@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>證據報告匯出項目</title>
+<style>
+/* VOICE: 校務工具，安靜、清楚，沿用專案設計規範（調課小幫手 tokens）
+   IDEA: 印報表前的「勾選單」：像影印室的送印單，勾哪幾項就印哪幾項
+   PICTURE: 實際的選擇面板本身，放在單科明細頁首下方
+   COLOUR and TYPE: 專案 tokens；赤陶只給主要按鈕，選取用深石板
+   LAYOUT: 定案方案 1a，桌機與手機寬並排 */
+:root{color-scheme:light dark;
+--ink:light-dark(#1E2430,#E8EAEE);--ink-2:light-dark(#3A4250,#C9CDD4);--muted:light-dark(#5A6372,#A2A9B4);
+--ground:light-dark(#F4F5F7,#14171C);--surface:light-dark(#FFFFFF,#1D2128);--sunk:light-dark(#F8F9FA,#181B21);
+--line:light-dark(#E2E5E9,#2E333C);--line-strong:light-dark(#C9CED5,#454B56);--control:light-dark(#878E99,#8A919C);
+--accent:light-dark(#B0502F,#C8653F);--accent-soft:light-dark(#F7EAE5,#3A241C);--select:light-dark(#2E3A4B,#C9D3E2);--on-select:light-dark(#fff,#14171C);
+--ok-soft:light-dark(#E5F1EA,#1C3127);--ok-text:light-dark(#24583F,#9FD3B6);--info-soft:light-dark(#EAEDF1,#262B33);--info-text:light-dark(#3A4556,#C2CAD6);
+--danger:light-dark(#A8382F,#E07A70);--warn-soft:light-dark(#FBF1DC,#3A2F17);--warn-text:light-dark(#6E4A0C,#E8C985);
+--shadow-pop:0 8px 24px rgba(30,36,48,.14);
+--font:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px var(--font);font-variant-numeric:tabular-nums;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:24px;line-height:32px;margin:0}h2{font-size:18px;line-height:26px;margin:0}h3{font-size:16px;margin:0}
+p{margin:0}.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.lead{margin-top:6px;color:var(--ink-2);max-width:70ch}
+.variant{margin-top:32px;border-top:2px solid var(--ink);padding-top:16px}
+.variant>p{margin:6px 0 16px;color:var(--ink-2);max-width:72ch}
+.devices{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.device{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:16px}
+.device.desk{flex:1 1 640px}.device.phone{flex:0 1 380px;padding:16px}
+.dlabel{font-size:13px;color:var(--muted)}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{font:inherit;font-weight:500;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.sm{min-height:36px;padding:0 10px;font-size:13px}
+.btn[aria-expanded=true]{border-color:var(--select);box-shadow:inset 0 0 0 1px var(--select)}
+:focus-visible{outline:3px solid var(--select);outline-offset:2px}
+.pick{border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-pop);background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:12px;max-width:520px}
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;align-self:flex-start}
+.seg button{font:inherit;font-weight:500;min-height:40px;padding:0 14px;border:0;border-right:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);cursor:pointer}
+.seg button:last-child{border-right:0}.seg button[aria-pressed=true]{background:var(--select);color:var(--on-select)}
+.list{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px}
+.item{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.item:last-child{border-bottom:0}.item.fixed{background:var(--sunk);color:var(--muted);cursor:default}
+.item input{width:18px;height:18px;accent-color:var(--select);flex:none}
+.item .tag{margin-left:auto;font-size:12px;line-height:16px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--info-soft);color:var(--info-text);white-space:nowrap}
+.formats{display:flex;gap:16px;flex-wrap:wrap}
+.check{display:inline-flex;align-items:center;gap:8px;min-height:40px}
+.check input{width:18px;height:18px;accent-color:var(--select)}
+.note{border-radius:8px;padding:10px 12px;font-size:13px;line-height:20px}
+.note.info{background:var(--info-soft);color:var(--info-text)}.note.warn{background:var(--warn-soft);color:var(--warn-text)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.phone .pick{max-width:none;box-shadow:none;border-radius:12px 12px 0 0;border-bottom:0}
+.sheet-dim{background:rgba(20,23,28,.35);border-radius:10px;padding-top:80px;display:flex;flex-direction:column;justify-content:flex-end}
+.next{margin-top:32px;color:var(--ink-2)}
+@media(max-width:600px){.device.desk{display:none}}
+</style>
+</head>
+<body>
+<div class="band">
+  <h1>證據報告：選擇匯出項目（定案 1a，2026-12-06）</h1>
+  <p class="lead">原按鈕＝「完整版」一鍵下載；基本資料（學生、科目、學期、產生時間、資料指紋）一定會印，不能取消。勾選結果記在計算設定裡，下次沿用。畫面皆為虛構資料。</p>
+
+  <section class="variant" id="1a">
+    <h2>保留原按鈕，旁邊多一顆「選擇項目…」</h2>
+    <p>原本的「下載 Excel」「下載 Word 證據報告」維持完整版、一鍵下載，熟悉的流程不變。要精簡時按「選擇項目…」展開面板。</p>
+    <div class="devices">
+      <div class="device desk"><span class="dlabel">桌機 1280（單科明細頁首）</span>
+        <div class="head"><div><h1 style="font-size:20px">數學・王小明（座號 99）</h1><p class="small muted">4 學分・任課 虛構甲老師・高一示範班</p></div>
+          <div class="actions"><button class="btn">列印</button><button class="btn" aria-expanded="true">選擇項目…</button><button class="btn">下載 Excel</button><button class="btn primary">下載 Word 證據報告</button></div></div>
+        <div class="pick" data-pick></div>
+      </div>
+      <div class="device phone"><span class="dlabel">手機 390（由下方滑出）</span>
+        <div class="sheet-dim"><div class="pick" data-pick></div></div>
+      </div>
+    </div>
+  </section>
+
+</div>
+<script>
+{
+const SECTIONS=[
+  ['conclusion','綜合判定與結論算式'],['crossing','達標時間點'],['weekly','週次對照表（含每週缺席明細）'],
+  ['totals','全學期總修習節數明細（含行事曆依據）'],['moves','調課紀錄與課表版本'],['disputes','家長異議與處理結果'],
+  ['anomalies','需人工核對的事項'],['regulations','規定依據與資料版本'],['signoff','簽核欄（含家長簽收）']];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(el){
+  const st=el._st||(el._st={mode:el.dataset.mode==='b'?'full':'custom',on:new Set(['conclusion','crossing','weekly','signoff']),word:true,excel:true});
+  const custom=st.mode==='custom';
+  const full=!custom||st.on.size===SECTIONS.length;
+  el.innerHTML=`
+    <div class="foot"><h3>匯出項目</h3>
+      <div class="seg" role="group" aria-label="版本"><button data-m="full" aria-pressed="${!custom}">完整版</button><button data-m="custom" aria-pressed="${custom}">自選</button></div></div>
+    ${custom?`<div class="list">
+      <label class="item fixed"><input type="checkbox" checked disabled>基本資料<span class="tag">一定包含</span></label>
+      ${SECTIONS.map(([k,l])=>`<label class="item"><input type="checkbox" data-k="${k}" ${st.on.has(k)?'checked':''}>${esc(l)}</label>`).join('')}
+    </div>
+    <div class="foot"><span class="actions"><button class="btn sm" data-all="1">全選</button><button class="btn sm" data-all="0">全不選</button></span>
+      <span class="small muted">已選 ${st.on.size}／${SECTIONS.length} 項</span></div>`
+    :`<p class="note info">● 完整版包含全部 ${SECTIONS.length} 個項目，與目前下載的報告相同。</p>`}
+    ${custom&&!full?`<p class="note warn">! 檔名與報告首頁會標示「選擇版」；未選的工作表，Excel 公式改存數值。</p>`:''}
+    <div class="formats"><label class="check"><input type="checkbox" data-f="word" ${st.word?'checked':''}>Word</label><label class="check"><input type="checkbox" data-f="excel" ${st.excel?'checked':''}>Excel</label></div>
+    <div class="foot"><button class="btn" data-close>取消</button><button class="btn primary" ${!(st.word||st.excel)?'disabled':''}>下載${full?'完整版':'選擇版'}</button></div>`;
+}
+for(const el of document.querySelectorAll('[data-pick]')){
+  render(el);
+  el.addEventListener('click',e=>{
+    const t=e.target;const st=el._st;
+    if(t.dataset.m){st.mode=t.dataset.m;render(el)}
+    else if(t.dataset.all){st.on=new Set(t.dataset.all==='1'?SECTIONS.map(x=>x[0]):[]);render(el)}
+  });
+  el.addEventListener('change',e=>{
+    const t=e.target;const st=el._st;
+    if(t.dataset.k){t.checked?st.on.add(t.dataset.k):st.on.delete(t.dataset.k);render(el)}
+    if(t.dataset.f){st[t.dataset.f]=t.checked;render(el)}
+  });
+}
+}
+</script>
+</body>
+</html>

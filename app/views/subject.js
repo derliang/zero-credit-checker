@@ -5,7 +5,7 @@ import { allMarkTypes, addDays } from '../model.js';
 import { variantSeg } from './overview.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
-const MODE_DESC = { narrow: '教師真正上課', broad: '只扣假日', loose: '開學日～休業式' };
+const MODE_DESC = { narrow: '扣假日、考試、活動停課', broad: '扣放假與天災停課', loose: '開學日～休業式，不扣' };
 
 export function subjectView(app, cls, result, studentId, subject) {
   const st = result.students.find((s) => s.student.id === studentId);
@@ -74,6 +74,7 @@ export function subjectView(app, cls, result, studentId, subject) {
         <p class="sub">${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${cls.name}・${app.data.semester.label || ''}</p></div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
+        <button class="btn" data-action="pick-open" data-scope="subject" data-student="${esc(studentId)}" data-subject="${esc(subject)}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
         <button class="btn" data-action="report" data-kind="xlsx" data-student="${esc(studentId)}" data-subject="${esc(subject)}">下載 Excel</button>
         <button class="btn primary" data-action="report" data-kind="docx" data-student="${esc(studentId)}" data-subject="${esc(subject)}">下載 Word 證據報告</button>
       </div>

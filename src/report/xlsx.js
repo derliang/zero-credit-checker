@@ -310,6 +310,10 @@ export function renderXlsx(model) {
     bs.height(br, 48);
     br++;
   }
+  bs.set(br, 1, { v: '說明', s: 'label' });
+  bs.merge(br, 2, br, 4, { v: model.regulationNote, s: 'td' });
+  bs.height(br, 34);
+  br++;
   br++;
   bs.merge(br, 1, br, 4, { v: '計算設定', s: 'section' }); br++;
   const settingRows = [

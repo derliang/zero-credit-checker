@@ -223,6 +223,7 @@ export function renderDocx(model) {
     body.push(para([{ text: r.title, b: true, color: C.navy }], { after: 20, keepNext: true }));
     body.push(para({ text: `「${r.text}」`, color: C.ink, sz: 19 }, { indent: 360, after: 100 }));
   }
+  body.push(para([{ text: '說明：', b: true, color: C.navy }, model.regulationNote], { after: 160, sz: 19 }));
   const okCount = model.checks.filter((c) => c.ok).length;
   body.push(table([
     [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有曠課、事假計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],

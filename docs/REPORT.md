@@ -14,7 +14,7 @@ const out = exportSubjectReport(result, {
   schoolName: '…', termLabel: '115 學年度第 1 學期', className: '…',
   disputes: [{ absenceId, raisedOn, claim, handling, result: '維持'|'更正', decidedOn }], // 選填：家長異議
   dateStyle: 'roc',            // 預設民國日期；'iso' 為西元
-  signers: ['製表人', '導師', '教務處', '學務處'],
+  signers: ['製表人', '導師', '教務處', '學務處', '家長簽收'], // 預設值
 });
 downloadFile(out.docx);       // 瀏覽器下載
 downloadFile(out.xlsx);
@@ -34,7 +34,9 @@ downloadFile(out.xlsx);
 | 需人工核對事項（引擎異常） | 有則列出 | 結論 |
 | 規定依據、計算設定、版本、資料指紋、自我核對、簽核欄 | 最後 | 依據與版本 |
 
-規定依據引自《高級中等學校學生學習評量辦法》（114 年 12 月 18 日修正）第5條第2項、第25條第1項、第2項。
+規定依據逐字引自《高級中等學校學生學習評量辦法》（114 年 12 月 18 日修正）第5條第2項（全文，含「或總修習節數達十八節」）、第25條第1項、第2項，並註明本報表採「每週修習一節為一學分」以學分 × 週數推算。
+
+日期一律用民國年（例：115/12/10（四））。檔案以 DEFLATE 壓縮（純 JavaScript 實作，`src/report/deflate.js`），範例 Word 約 16 KB、Excel 約 34 KB。
 
 ## 正確性保證
 

@@ -7,7 +7,7 @@ import { weekdayOf, addDays } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
 import { sha256Hex, stableStringify } from './sha256.js';
 
-export const REPORT_VERSION = '1.0.0';
+export const REPORT_VERSION = '1.1.0';
 
 const WEEKDAY = ['', '一', '二', '三', '四', '五', '六', '日'];
 
@@ -322,11 +322,14 @@ export function buildSubjectReport(result, opts) {
     anomalies,
     absentTotal: st.absentTotal, absentAlert: st.absentAlert,
     regulations: REGULATIONS,
+    regulationNote: subj.basis === 'credits'
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數；廣義、狹義再扣除依設定不列入的節數。'
+      : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。',
     settings: {
       modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),
       near: meta.near, countedPeriods: meta.countedPeriods,
     },
-    signers: opts.signers ?? ['製表人', '導師', '教務處', '學務處'],
+    signers: opts.signers ?? ['製表人', '導師', '教務處', '學務處', '家長簽收'],
     checks, checksOk: checks.every((c) => c.ok),
     modes: MODES.map((m) => ({ mode: m, label: MODE_LABELS[m] })),
     leaveTypes: LEAVE_TYPES,

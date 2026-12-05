@@ -1,0 +1,343 @@
+// 單科證據報告：把引擎結果整理成報表用的資料模型（Word 與 Excel 共用）。
+// 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
+
+import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES } from '../constants.js';
+import { weekdayOf, addDays } from '../date.js';
+import { abbreviationMatches } from '../schedule.js';
+import { sha256Hex, stableStringify } from './sha256.js';
+
+export const REPORT_VERSION = '1.0.0';
+
+const WEEKDAY = ['', '一', '二', '三', '四', '五', '六', '日'];
+
+/** 法規依據（全國法規資料庫／教育部主管法規查詢系統，114 年 12 月 18 日修正版本） */
+export const REGULATIONS = Object.freeze([
+  {
+    title: '高級中等學校學生學習評量辦法 第5條第2項',
+    text: '每一科目學分之計算，以每學期每週修習一節或總修習節數達十八節，為一學分。',
+  },
+  {
+    title: '高級中等學校學生學習評量辦法 第25條第1項',
+    text: '學生曠課及事假之缺課節數合計達該科目全學期總修習節數三分之一者，該科目學期學業成績以零分計算。但因學生或其家庭發生重大變故所請事假而缺課之節數，經提學生事務相關會議通過後，得不納入計算。',
+  },
+  {
+    title: '高級中等學校學生學習評量辦法 第25條第2項',
+    text: '學生缺課致影響課業時，學校應視其情形提供預警措施，並給予個別輔導。',
+  },
+]);
+
+export const VARIANTS = Object.freeze(['noExclusion', 'majorExcluded']);
+export const VARIANT_LABELS = Object.freeze({ noExclusion: '不排除重大變故事假', majorExcluded: '排除重大變故事假（經學生事務相關會議通過者）' });
+
+const LEVEL_LABELS = { reached: '已達 1/3', near: '接近', safe: '低風險', no_sessions: '無課' };
+const STATUS_LABELS = {
+  counted: '計入',
+  not_counted_type: '不計入（假別）',
+  no_class: '該節無課',
+  non_counted_period: '非計算節次',
+  non_credit: '無學分科目',
+  duplicate: '重複登記',
+  outside_semester: '學期外',
+  unknown_type: '假別無法辨識',
+  invalid: '資料錯誤',
+};
+const MOVE_STATUS = { applied: '已套用', cancelled: '已取消', from_empty: '未套用（原節次無課）', outside_semester: '未套用（學期外）', invalid: '未套用（資料不完整）' };
+
+/** 日期文字：roc → 115/09/14（一）；iso → 2026-09-14（一） */
+export function formatDate(iso, style = 'roc', withWeekday = true) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-');
+  const base = style === 'roc' ? `${Number(y) - 1911}/${m}/${d}` : iso;
+  return withWeekday ? `${base}（${WEEKDAY[weekdayOf(iso)]}）` : base;
+}
+export function formatShortDate(iso) {
+  const [, m, d] = iso.split('-');
+  return `${Number(m)}/${Number(d)}`;
+}
+export function weekdayLabel(iso) {
+  return WEEKDAY[weekdayOf(iso)];
+}
+
+const VERDICT_SHORT = { all: '達標', partial: '有爭議', none: '未達標', no_sessions: '無課' };
+const VERDICT_TONE = { all: 'bad', partial: 'warn', none: 'ok', no_sessions: 'muted' };
+
+/** 綜合判定：直接採用引擎的 verdict（三種都達標／部分達標＝有爭議／都未達標），只補報表用文字 */
+function reportVerdict(v) {
+  const unreached = MODES.filter((m) => !v.reachedModes.includes(m));
+  const explain = v.status === 'partial'
+    ? `${v.reachedModes.map((m) => MODE_LABELS[m]).join('、')}達 1/3；${unreached.map((m) => MODE_LABELS[m]).join('、')}未達，結果取決於採用的算法`
+    : v.status === 'all' ? '連分母最大的寬鬆算法也達 1/3' : v.status === 'none' ? '連分母最小的狹義算法也未達 1/3' : '';
+  return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
+}
+
+/**
+ * 組出單科證據報告資料模型。
+ * @param {object} result computeClass(input) 的結果
+ * @param {object} opts
+ * @param {string} opts.studentId
+ * @param {string} opts.subject
+ * @param {object} [opts.input] 原始輸入資料（計算資料指紋、列出行事曆依據）
+ * @param {string} [opts.generatedAt] ISO 時間；預設現在
+ * @param {string} [opts.schoolName] @param {string} [opts.termLabel] @param {string} [opts.className]
+ * @param {'roc'|'iso'} [opts.dateStyle] 預設 roc（民國）
+ * @param {{absenceId, raisedOn, claim, handling, result, decidedOn}[]} [opts.disputes] 家長異議
+ * @param {string[]} [opts.signers] 簽核欄
+ */
+export function buildSubjectReport(result, opts) {
+  const { studentId, subject } = opts;
+  const ds = opts.dateStyle ?? 'roc';
+  const fd = (d, w = true) => formatDate(d, ds, w);
+  const st = result.students.find((s) => s.student.id === studentId);
+  if (!st) throw new Error(`找不到學生：${studentId}`);
+  const subj = result.subjects.find((s) => s.subject === subject);
+  if (!subj) throw new Error(`找不到科目：${subject}`);
+  const sr = st.subjects.find((s) => s.subject === subject);
+  const meta = result.meta;
+  const markTypes = meta.markTypes ?? {};
+  const typeLabel = (t) => markTypes[t] ?? t;
+
+  // ---- 缺席（本科全部，含不計入者），依時間排序 ----
+  const absences = st.absences
+    .filter((a) => a.subject === subject && a.status !== 'duplicate')
+    .map((a) => ({ ...a }));
+  const sessionAt = new Map(subj.sessions.map((x) => [`${x.date}#${x.period}`, x]));
+  const disputes = new Map((opts.disputes ?? []).map((d) => [d.absenceId, d]));
+  const used = {};
+  for (const mode of MODES) for (const v of VARIANTS) used[`${mode}.${v}`] = new Set(sr.modes[mode][v].absenceIds);
+  const cum = Object.fromEntries(MODES.map((m) => [m, 0]));
+  absences.forEach((a, i) => {
+    const sess = sessionAt.get(`${a.date}#${a.period}`);
+    a.seq = i + 1;
+    a.week = sess?.week ?? null;
+    a.weekday = weekdayLabel(a.date);
+    a.dateText = fd(a.date);
+    a.shortDate = `${formatShortDate(a.date)}(${a.weekday})`;
+    a.statusLabel = STATUS_LABELS[a.status] ?? a.status;
+    a.countsIn = {};
+    a.countsInExcluded = {};
+    for (const mode of MODES) {
+      a.countsIn[mode] = used[`${mode}.noExclusion`].has(a.id);
+      a.countsInExcluded[mode] = used[`${mode}.majorExcluded`].has(a.id);
+      if (a.countsIn[mode]) cum[mode]++;
+    }
+    a.cumulative = { ...cum };
+    a.originText = a.slotOrigin === 'move' && a.move ? `調課（原訂 ${fd(a.move.fromDate)} 第${a.move.fromPeriod}節）` : '課表';
+    a.deductionText = (a.deductions ?? []).map((d) => d.label).join('、');
+    a.dispute = disputes.get(a.id) ?? null;
+    a.crossingIn = [];
+  });
+  const absById = new Map(absences.map((a) => [a.id, a]));
+
+  // ---- 結論（兩種排除方式 × 三模式） ----
+  const conclusion = VARIANTS.map((variant) => {
+    const rows = MODES.map((mode) => {
+      const r = sr.modes[mode][variant];
+      const threshold = Math.ceil(r.total / 3); // 達到此節數即達 1/3（整數：n×3 ≥ total ⇔ n ≥ ceil(total/3)）
+      if (r.crossing && absById.has(r.crossing.absenceId) && variant === 'noExclusion') absById.get(r.crossing.absenceId).crossingIn.push(mode);
+      return {
+        mode, modeLabel: MODE_LABELS[mode],
+        total: r.total, absent: r.absent, personal: r.personal, numerator: r.numerator, excludedMajor: r.excludedMajor,
+        threshold, reached: r.reached, remaining: r.remaining, level: r.level, levelLabel: LEVEL_LABELS[r.level] ?? r.level,
+        percentText: r.total > 0 ? `${((r.numerator * 100) / r.total).toFixed(1)}%` : '—',
+        fractionText: `${r.numerator}／${r.total}`,
+        formula: r.formula,
+        crossing: r.crossing ? { ...r.crossing, dateText: fd(r.crossing.date), typeLabel: absById.get(r.crossing.absenceId)?.typeLabel ?? '' } : null,
+      };
+    });
+    if (!sr.verdict?.[variant]) throw new Error('引擎版本過舊：缺少綜合判定 verdict（需 0.5.0 以上）');
+    const verdict = reportVerdict(sr.verdict[variant]);
+    return { variant, label: VARIANT_LABELS[variant], rows, verdict };
+  });
+  const majorCount = absences.filter((a) => a.majorEvent && a.type === 'personal' && a.status === 'counted').length;
+
+  // ---- 總節數明細 ----
+  const totalsDetail = MODES.map((mode) => {
+    const base = subj.basis === 'credits' ? subj.creditTotals[mode] + subj.deducted[mode] : subj.slotTotals[mode] + subj.deducted[mode];
+    const byType = Object.entries(subj.deductedByType?.[mode] ?? {}).map(([type, count]) => ({ type, label: typeLabel(type), count }));
+    const ded = subj.deducted[mode];
+    return {
+      mode, modeLabel: MODE_LABELS[mode],
+      rule: (meta.modeRules[mode] ?? []).map(typeLabel),
+      base, deducted: ded, byType, total: subj.totals[mode],
+      formula: ded ? `${base} − ${ded}（${byType.map((b) => `${b.label}${b.count}`).join('、')}）＝ ${subj.totals[mode]}` : `${base}（無扣除）＝ ${subj.totals[mode]}`,
+    };
+  });
+  const versionLabel = new Map((opts.input?.timetableVersions ?? []).map((v) => [v.id, v.label ?? v.id]));
+  const sessions = subj.sessions.map((x) => ({
+    date: x.date, dateText: fd(x.date, false), weekday: weekdayLabel(x.date), period: x.period, week: x.week, teacher: x.teacher,
+    originText: x.origin === 'move' && x.move ? `調課（原訂 ${formatShortDate(x.move.fromDate)} 第${x.move.fromPeriod}節）` : '課表',
+    versionLabel: versionLabel.get(x.versionId) ?? x.versionId ?? '',
+    reasons: x.deductions.map((d) => d.label).join('、'),
+    sources: [...new Set(x.deductions.map((d) => d.source).filter(Boolean))].join('、'),
+    deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
+    conflict: x.conflict,
+  }));
+  const deductedSessions = subj.sessions
+    .filter((x) => MODES.some((m) => !x.inMode[m]))
+    .map((x) => ({ shortDate: `${formatShortDate(x.date)}(${weekdayLabel(x.date)})`,
+      date: x.date, dateText: fd(x.date), period: x.period, week: x.week,
+      reasons: x.deductions.map((d) => d.label).join('、'),
+      types: x.deductions.map((d) => typeLabel(d.type)).join('、'),
+      sources: [...new Set(x.deductions.map((d) => d.source).filter(Boolean))].join('、'),
+      confidence: [...new Set(x.deductions.map((d) => d.confidence).filter((c) => c != null))].join('、'),
+      deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
+      origin: x.origin,
+    }));
+
+  // ---- 週次對照表（不排除版本為主；三模式並列） ----
+  const wb = Object.fromEntries(MODES.map((m) => [m, weeklyBreakdown(result, studentId, subject, m, 'noExclusion')]));
+  const weekNums = [...new Set(MODES.flatMap((m) => wb[m].rows.map((r) => r.week)))].sort((a, b) => a - b);
+  const allot = new Map((subj.weekAllotment ?? []).map((w) => [w.week, w]));
+  const plan = new Map((meta.weekPlan ?? []).map((w) => [w.week, w]));
+  const weeks = weekNums.map((w) => {
+    const rowOf = (m) => wb[m].rows.find((r) => r.week === w);
+    const monday = rowOf('loose')?.monday ?? addDays(meta.semester.weekOneMonday, (w - 1) * 7);
+    const first = monday < meta.semester.startDate ? meta.semester.startDate : monday;
+    const lastDay = addDays(monday, 4) > meta.semester.endDate ? meta.semester.endDate : addDays(monday, 4);
+    const out = {
+      week: w, monday, firstDay: first, lastDay,
+      rangeText: `${formatShortDate(first)}–${formatShortDate(lastDay)}`,
+      firstDayText: fd(first, false), lastDayText: fd(lastDay, false),
+      full: plan.get(w)?.full ?? true,
+      allotted: allot.get(w)?.periods ?? null,
+      slotSessions: rowOf('loose')?.slotSessions ?? 0,
+      sessions: {}, deducted: {}, counted: {}, cumulativeSessions: {}, cumulativeCounted: {},
+    };
+    for (const m of MODES) {
+      const r = rowOf(m);
+      out.sessions[m] = r?.sessions ?? 0;
+      out.deducted[m] = r?.deducted ?? 0;
+      out.counted[m] = r?.counted ?? 0;
+      out.cumulativeSessions[m] = r?.cumulativeSessions ?? 0;
+      out.cumulativeCounted[m] = r?.cumulativeCounted ?? 0;
+    }
+    out.absences = absences.filter((a) => a.week === w);
+    out.deductions = deductedSessions.filter((d) => d.week === w);
+    return out;
+  });
+  const weekTotals = {
+    allotted: subj.basis === 'credits' ? weeks.reduce((a, w) => a + (w.allotted ?? 0), 0) : null,
+    sessions: Object.fromEntries(MODES.map((m) => [m, wb[m].totalSessions])),
+    counted: Object.fromEntries(MODES.map((m) => [m, wb[m].totalCounted])),
+    deducted: Object.fromEntries(MODES.map((m) => [m, weeks.reduce((a, w) => a + w.deducted[m], 0)])),
+  };
+
+  // ---- 調課紀錄與課表版本 ----
+  const own = (mv) => mv.resolvedSubject === subject || (!mv.resolvedSubject && mv.subject && abbreviationMatches(mv.subject, subject));
+  const slotKey = (p) => (p ? `${p.date}#${p.period}` : '');
+  const ownTo = new Set(result.moveLog.filter(own).map((mv) => slotKey(mv.to)));
+  const ownFrom = new Set(result.moveLog.filter(own).map((mv) => slotKey(mv.from)));
+  const moves = result.moveLog
+    .filter((mv) => own(mv) || ownTo.has(slotKey(mv.from)) || ownFrom.has(slotKey(mv.to)))
+    .map((mv) => ({
+      id: mv.id, sheetId: mv.sheetId ?? '', subjectOnSheet: mv.subject ?? '', resolvedSubject: mv.resolvedSubject ?? '',
+      role: own(mv) ? '本科' : '對調科目',
+      from: mv.from ? `${fd(mv.from.date)} 第${mv.from.period}節` : '',
+      to: mv.to ? `${fd(mv.to.date)} 第${mv.to.period}節` : '',
+      fromDate: mv.from?.date ?? '', toDate: mv.to?.date ?? '',
+      status: mv.status, statusLabel: MOVE_STATUS[mv.status] ?? mv.status, note: mv.note ?? '',
+    }))
+    .sort((a, b) => (a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : a.role === '本科' ? -1 : 1));
+  const versions = (opts.input?.timetableVersions ?? []).map((v) => ({
+    id: v.id, label: v.label ?? v.id, startDate: v.startDate, endDate: v.endDate,
+    rangeText: `${fd(v.startDate, false)} ～ ${fd(v.endDate, false)}`,
+    sessions: subj.sessions.filter((x) => x.versionId === v.id).length,
+  }));
+
+  // ---- 行事曆依據（本科有被扣到的標記） ----
+  const calendar = [];
+  if (opts.input) {
+    const touched = new Set(deductedSessions.map((d) => d.date));
+    for (const m of opts.input.dayMarks ?? []) {
+      if (m.type === 'makeup') {
+        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: m.source ?? '', confidence: m.confidence ?? '' });
+        continue;
+      }
+      const end = m.endDate ?? m.date;
+      const hit = [...touched].some((d) => d >= m.date && d <= end);
+      if (!hit) continue;
+      calendar.push({
+        dateText: end !== m.date ? `${fd(m.date)}～${fd(end)}` : fd(m.date), type: typeLabel(m.type), label: m.label ?? '',
+        scope: '整天', source: m.source ?? '', confidence: m.confidence ?? '',
+      });
+    }
+    for (const m of opts.input.periodMarks ?? []) {
+      if (!touched.has(m.date)) continue;
+      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: m.source ?? '', confidence: m.confidence ?? '' });
+    }
+  }
+
+  // ---- 異常（與本科、本生有關者） ----
+  const relatedMoveIds = new Set(moves.map((m) => m.id));
+  const absIds = new Set(absences.map((a) => a.id));
+  const anomalies = [
+    ...result.anomalies.filter((x) => x.subject === subject || relatedMoveIds.has(x.moveId) || (x.moveIds ?? []).some((id) => relatedMoveIds.has(id))),
+    ...st.anomalies.filter((x) => absIds.has(x.absenceId) || (x.absenceId && !st.absences.find((a) => a.id === x.absenceId)?.subject)),
+  ].map((x) => ({ code: x.code, severity: x.severity, severityLabel: x.severity === 'error' ? '錯誤' : '提醒', message: x.message }));
+
+  // ---- 版本與指紋 ----
+  const generatedAt = opts.generatedAt ?? new Date().toISOString();
+  const fingerprint = opts.input ? sha256Hex(stableStringify(opts.input)) : null;
+
+  // 自我核對：週次表總計必須等於判定用總節數與分子；不符就是報表或引擎錯誤，不可輸出
+  const checks = [];
+  for (const m of MODES) {
+    const r = sr.modes[m].noExclusion;
+    checks.push({ name: `${MODE_LABELS[m]}：週次表上課節數合計＝總修習節數`, expected: r.total, actual: weekTotals.sessions[m] });
+    checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假`, expected: r.numerator, actual: weekTotals.counted[m] });
+    checks.push({ name: `${MODE_LABELS[m]}：缺席明細計入筆數＝曠課＋事假`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
+  }
+  for (const c of checks) c.ok = c.expected === c.actual;
+
+  return {
+    reportVersion: REPORT_VERSION,
+    header: {
+      title: '單科缺課證據報告',
+      schoolName: opts.schoolName ?? '',
+      termLabel: opts.termLabel ?? '',
+      className: opts.className ?? '',
+      student: { ...st.student },
+      subject, teachers: subj.teachers, credits: subj.credits, creditsSource: subj.creditsSource,
+      semester: { ...meta.semester, rangeText: `${fd(meta.semester.startDate)} ～ ${fd(meta.semester.endDate)}` },
+      generatedAt, generatedAtText: formatDateTime(generatedAt, ds),
+      engineVersion: meta.engineVersion ?? ENGINE_VERSION,
+      fingerprint, fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
+      dateStyle: ds,
+    },
+    basis: subj.basis,
+    basisText: subj.basis === 'credits' ? '學分 × 週數（第5條第2項：每週修習一節為一學分）' : '實際課表逐節計數',
+    creditFormula: subj.creditFormula,
+    slotTotals: subj.slotTotals,
+    weekRule: meta.weekRule,
+    weekRuleText: { partialActual: '完整週以學分計；開學週、休業式週等零星週只算原始課表實際節數', whole: '零星週也以一整週計', fixed: `依行事曆週數 ${meta.weeks} 週` }[meta.weekRule] ?? meta.weekRule,
+    conclusion, majorCount,
+    hasMajor: majorCount > 0,
+    totalsDetail, sessions, deductedSessions, calendar,
+    weeks, weekTotals,
+    absences,
+    otherLeaveCount: absences.filter((a) => a.status === 'not_counted_type').length,
+    moves, versions,
+    disputes: absences.filter((a) => a.dispute).map((a) => ({ ...a.dispute, raisedOnText: a.dispute.raisedOn ? fd(a.dispute.raisedOn, false) : '', decidedOnText: a.dispute.decidedOn ? fd(a.dispute.decidedOn, false) : '', absence: a })),
+    anomalies,
+    absentTotal: st.absentTotal, absentAlert: st.absentAlert,
+    regulations: REGULATIONS,
+    settings: {
+      modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),
+      near: meta.near, countedPeriods: meta.countedPeriods,
+    },
+    signers: opts.signers ?? ['製表人', '導師', '教務處', '學務處'],
+    checks, checksOk: checks.every((c) => c.ok),
+    modes: MODES.map((m) => ({ mode: m, label: MODE_LABELS[m] })),
+    leaveTypes: LEAVE_TYPES,
+  };
+}
+
+function formatDateTime(iso, ds) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  // 以台灣時間（UTC+8）顯示
+  const t = new Date(d.getTime() + 8 * 3600 * 1000);
+  const ymd = t.toISOString().slice(0, 10);
+  return `${formatDate(ymd, ds, false)} ${t.toISOString().slice(11, 16)}`;
+}

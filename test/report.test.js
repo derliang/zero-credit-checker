@@ -161,3 +161,41 @@ test('找不到學生或科目時拋出錯誤', () => {
   assert.throws(() => buildSubjectReport(result, { studentId: 'x', subject: '數學' }), /找不到學生/);
   assert.throws(() => buildSubjectReport(result, { studentId: 'st01', subject: '不存在' }), /找不到科目/);
 });
+
+test('DEFLATE：與 Node zlib 互相解壓一致（文字、隨機、空資料、長重複）', async () => {
+  const zlib = await import('node:zlib');
+  const { deflateRaw, inflateRaw } = await import('../src/report/deflate.js');
+  let seed = 7;
+  const rand = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) & 0xff;
+  const samples = [
+    new Uint8Array(0),
+    new TextEncoder().encode('<w:p><w:r><w:t>測試</w:t></w:r></w:p>'.repeat(500)),
+    Uint8Array.from({ length: 70000 }, rand),
+    new Uint8Array(100000).fill(65),
+  ];
+  for (const s of samples) {
+    const mine = deflateRaw(s);
+    assert.deepEqual(new Uint8Array(zlib.inflateRawSync(mine)), s);
+    assert.deepEqual(inflateRaw(mine), s);
+    assert.deepEqual(inflateRaw(new Uint8Array(zlib.deflateRawSync(s))), s); // 動態霍夫曼
+  }
+});
+
+test('壓縮後 Word／Excel 明顯變小，且可讀回', () => {
+  const { model } = demo();
+  const docx = renderDocx(model);
+  const xlsx = renderXlsx(model);
+  assert.ok(docx.length < 60000, `docx ${docx.length}`);
+  assert.ok(xlsx.length < 60000, `xlsx ${xlsx.length}`);
+  assert.ok(dec.decode(readZip(docx).get('word/document.xml')).includes('家長簽收'));
+  const stored = createZip([{ name: 'a.xml', data: 'x'.repeat(5000) }], undefined, { compress: false });
+  assert.ok(stored.length > 5000);
+});
+
+test('簽核欄預設含家長簽收；第5條第2項全文引用並附推算說明', () => {
+  const { model } = demo();
+  assert.deepEqual(model.signers, ['製表人', '導師', '教務處', '學務處', '家長簽收']);
+  assert.ok(model.regulations[0].text.includes('或總修習節數達十八節'));
+  const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
+  assert.ok(doc.includes('以「學分 × 週數」推算全學期總修習節數'));
+});

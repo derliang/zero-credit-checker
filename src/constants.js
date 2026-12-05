@@ -52,13 +52,13 @@ export const MARK_TYPES = Object.freeze({
 
 /** 計算模式 */
 export const MODES = Object.freeze(['narrow', 'broad', 'loose']);
-export const MODE_LABELS = Object.freeze({ narrow: '狹義', broad: '廣義', loose: '寬鬆' });
+export const MODE_LABELS = Object.freeze({ narrow: '實際上課', broad: '扣除假日', loose: '全學期' });
 
 /**
  * 各模式要扣除的標記類型（預設）。使用者可用 input.modeRules 逐模式改勾，
  * 也可用 input.markTypes 新增自訂類別（例：{ fieldtrip: '校外教學' }）。
- * 狹義＝教師真正上課的節數 → 假日、考試、模擬考、活動停課都扣。
- * 廣義＝只扣假日。寬鬆＝開學日至休業式，不扣任何假日。
+ * 實際上課＝教師真正上課的節數 → 假日、考試、模擬考、活動停課都扣。
+ * 扣除假日＝只扣假日。全學期＝開學日至休業式，不扣任何假日。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
   narrow: Object.freeze(['holiday', 'typhoon', 'exam', 'mock', 'activity']),

@@ -119,9 +119,9 @@ test('三模式：假日、期中考、模擬考、活動停課的扣除差異',
     ],
   });
   const r = computeClass(input);
-  // 數學：寬鬆 24；廣義 24−2(09/28)=22；狹義 22−1(10/14)−2(10/19)−1(10/26 第2節)=18
+  // 數學：全學期 24；扣除假日 24−2(09/28)=22；實際上課 22−1(10/14)−2(10/19)−1(10/26 第2節)=18
   assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 18, broad: 22, loose: 24 });
-  // 英文：模擬考 10/20 週二 2 節 → 狹義 14
+  // 英文：模擬考 10/20 週二 2 節 → 實際上課 14
   assert.deepEqual(subjectOf(r, '英文').totals, { narrow: 14, broad: 16, loose: 16 });
   // 國文（週一第3節）：09/28 假日、10/19 模擬考、10/26 活動
   assert.deepEqual(subjectOf(r, '國文').totals, { narrow: 5, broad: 7, loose: 8 });
@@ -129,7 +129,7 @@ test('三模式：假日、期中考、模擬考、活動停課的扣除差異',
   assert.deepEqual(subjectOf(r, '物理').totals, { narrow: 8, broad: 8, loose: 8 });
 
   const sr = studentSubject(r, '數學');
-  assert.equal(allModes(sr, 'loose').numerator, 2); // 假日、考試日的缺席都在寬鬆分母內
+  assert.equal(allModes(sr, 'loose').numerator, 2); // 假日、考試日的缺席都在全學期分母內
   assert.equal(allModes(sr, 'broad').numerator, 1); // 只有考試日那節
   assert.equal(allModes(sr, 'narrow').numerator, 0);
   const st = r.students[0];
@@ -144,7 +144,7 @@ test('三模式：假日、期中考、模擬考、活動停課的扣除差異',
   );
 });
 
-test('模式規則可由使用者覆寫（例：活動停課在廣義也扣）', () => {
+test('模式規則可由使用者覆寫（例：活動停課在扣除假日也扣）', () => {
   const input = baseInput({
     periodMarks: [{ date: '2026-10-26', periods: [2], kind: 'activity' }],
     modeRules: { broad: ['holiday', 'activity'] },
@@ -189,13 +189,13 @@ test('取消調課：不套用，缺席仍對應原課表', () => {
   assert.equal(daySlots(r.schedule, '2026-09-21').find((s) => s.period === '1').subject, '數學');
 });
 
-test('單向調課到假日：該節移到假日後，廣義總節數隨之減少並提示', () => {
+test('單向調課到假日：該節移到假日後，扣除假日總節數隨之減少並提示', () => {
   const input = baseInput({
     dayMarks: [{ date: '2026-09-28', type: 'holiday', label: '虛構紀念日' }],
     moves: [{ id: 'm9', subject: '數', from: { date: '2026-09-30', period: 3 }, to: { date: '2026-09-28', period: 5 } }],
   });
   const r = computeClass(input);
-  // 原本廣義 22，09/30 第3節移到假日 09/28 第5節 → 21；寬鬆仍 24
+  // 原本扣除假日 22，09/30 第3節移到假日 09/28 第5節 → 21；全學期仍 24
   assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 21, broad: 21, loose: 24 });
   assert.deepEqual(codes(r.anomalies), ['move_on_marked_day']);
 });

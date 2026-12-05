@@ -19,7 +19,7 @@ const marks = {
   periodMarks: [{ date: '2026-10-26', periods: [2], kind: 'activity', label: '校慶預演' }], // 週一第2節：數學 1
 };
 
-test('預設：狹義實際扣掉放假、天災停課、考試、學校活動沒上課的節數；廣義只扣放假與天災停課', () => {
+test('預設：實際上課實際扣掉放假、天災停課、考試、學校活動沒上課的節數；扣除假日只扣放假與天災停課', () => {
   const r = computeClass(creditInput(marks));
   const m = subjectOf(r, '數學');
   assert.deepEqual(m.totals, { narrow: 18, broad: 20, loose: 24 });
@@ -29,7 +29,7 @@ test('預設：狹義實際扣掉放假、天災停課、考試、學校活動�
   assert.deepEqual(r.meta.modeRules, DEFAULT_MODE_RULES);
 });
 
-test('使用者自訂扣除項目：狹義不扣考試、廣義也扣活動', () => {
+test('使用者自訂扣除項目：實際上課不扣考試、扣除假日也扣活動', () => {
   const r = computeClass(creditInput({
     ...marks,
     modeRules: { narrow: ['holiday', 'typhoon', 'activity'], broad: ['holiday', 'typhoon', 'activity'] },

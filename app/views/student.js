@@ -29,7 +29,7 @@ export function studentView(app, cls, result, studentId) {
       </div>
     </div>
     <section class="card">
-      <div class="card-head"><h2>各科判定</h2><span class="no-print">${variantSeg(app.ui)}</span></div>
+      <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${esc(studentId)}">下載本生各科證據報告</button></span></div>
       <div class="scroll"><table class="t">
         <thead><tr><th>科目</th><th>綜合判定</th><th class="num">狹義</th><th class="num">廣義</th><th class="num">寬鬆</th><th class="num">狹義還能缺</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
@@ -55,7 +55,7 @@ export function studentView(app, cls, result, studentId) {
         <button class="btn primary" data-action="add-absence" data-student="${esc(studentId)}" ${slots.length ? '' : 'disabled'}>加入請假紀錄</button>
       </div>
       <div class="card main">
-        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">只有曠課與事假計入 1/3</span></div>
+        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">只有曠課與事假計入 1/3・<a class="no-print" href="#/import">從 Excel 批次貼上 →</a></span></div>
         ${absences.length ? html`<div class="scroll"><table class="t">
           <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>假別</th><th>狀態</th><th class="no-print"></th></tr></thead>
           <tbody>${absences.map((a) => html`<tr>

@@ -22,6 +22,8 @@ export function emptyData() {
       near: { numerator: 1, denominator: 4 },
       absentAlert: 42,
       autoSeat: true,
+      schoolName: '',
+      signers: '',
     },
     classes: [],
     currentClassId: null,

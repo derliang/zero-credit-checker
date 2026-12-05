@@ -14,11 +14,32 @@ const out = exportSubjectReport(result, {
   schoolName: '…', termLabel: '115 學年度第 1 學期', className: '…',
   disputes: [{ absenceId, raisedOn, claim, handling, result: '維持'|'更正', decidedOn }], // 選填：家長異議
   dateStyle: 'roc',            // 預設民國日期；'iso' 為西元
-  signers: ['製表人', '導師', '教務處', '學務處'],
+  signers: ['製表人', '導師', '教務處', '學務處', '家長簽收'], // 預設值
+  sections: ['conclusion', 'weekly'], // 選填：只輸出這些區塊（選擇版）；省略＝完整版
 });
 downloadFile(out.docx);       // 瀏覽器下載
 downloadFile(out.xlsx);
 ```
+
+## 完整版與選擇版
+
+省略 `sections` 即「完整版」（全部項目）。給 `sections` 則為「選擇版」：基本資料（學生、科目、學期、產生時間、資料指紋）一律保留，其餘只輸出勾選的區塊；報告首頁與檔名標示「選擇版」與所含項目。可選區塊（`REPORT_SECTIONS`）：
+
+| key | 區塊 | Excel 工作表 |
+|---|---|---|
+| conclusion | 綜合判定與結論算式 | 結論（判定表） |
+| crossing | 達標時間點 | 結論（達標時間點欄） |
+| weekly | 週次對照表（含每週缺席明細） | 週次對照、缺席明細 |
+| totals | 全學期總修習節數明細（含行事曆依據） | 結論（算式表）、每節明細、行事曆依據 |
+| moves | 調課紀錄與課表版本 | 調課與課表 |
+| disputes | 家長異議與處理結果 | 家長異議 |
+| anomalies | 需人工核對的事項 | 結論（核對事項） |
+| regulations | 規定依據與資料版本 | 依據與版本 |
+| signoff | 簽核欄 | （Word 才有） |
+
+選擇版的 Excel 若引用到未輸出的工作表，該公式改存數值（數值仍是引擎結果）；自我核對照常執行。
+
+三種模式名稱：實際上課（narrow）、扣除假日（broad）、全學期（loose）。
 
 ## 報表內容
 
@@ -34,7 +55,9 @@ downloadFile(out.xlsx);
 | 需人工核對事項（引擎異常） | 有則列出 | 結論 |
 | 規定依據、計算設定、版本、資料指紋、自我核對、簽核欄 | 最後 | 依據與版本 |
 
-規定依據引自《高級中等學校學生學習評量辦法》（114 年 12 月 18 日修正）第5條第2項、第25條第1項、第2項。
+規定依據逐字引自《高級中等學校學生學習評量辦法》（114 年 12 月 18 日修正）第5條第2項（全文，含「或總修習節數達十八節」）、第25條第1項、第2項，並註明本報表採「每週修習一節為一學分」以學分 × 週數推算。
+
+日期一律用民國年（例：115/12/10（四））。檔案以 DEFLATE 壓縮（純 JavaScript 實作，`src/report/deflate.js`），範例 Word 約 16 KB、Excel 約 34 KB。
 
 ## 正確性保證
 

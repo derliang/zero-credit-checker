@@ -40,204 +40,229 @@ export function renderDocx(model) {
     [lab('產生時間'), td(h.generatedAtText), lab('資料指紋'), td(h.fingerprintShort || '—', { sz: 16 })],
   ], [1500, 3433, 1500, 3433]));
 
+  // 報告內容（完整版／選擇版）
+  body.push(para([{ text: '報告內容：', b: true, color: C.navy, sz: 18 }, { text: model.edition.text, color: C.ink, sz: 18 }], { before: 80, after: 0 }));
+  let n = 1;
+  const num = () => `${['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n++]}、`;
+  const S = model.sections;
+
   // ---------- 綜合判定 ----------
-  body.push(para('', { after: 60 }));
-  const main = model.conclusion[0];
-  const [fg, bg] = TONE[main.verdict.tone];
-  const verdictParas = [
-    para([{ text: '綜合判定　', color: fg, sz: 20 }, { text: main.verdict.short === '有爭議' ? '部分達標（有爭議）' : main.verdict.label, b: true, color: fg, sz: 32 }], { after: 40, before: 40 }),
-    para({ text: main.verdict.explain, color: fg, sz: 19 }, { after: 40 }),
-  ];
-  if (model.hasMajor) {
-    const ex = model.conclusion[1];
-    verdictParas.push(para({ text: `若排除重大變故事假（${model.majorCount} 節，須經學生事務相關會議通過）：${ex.verdict.short === '有爭議' ? '部分達標（有爭議）' : ex.verdict.label}`, color: C.ink, sz: 19 }, { after: 40 }));
+  if (S.conclusion) {
+    body.push(para('', { after: 60 }));
+    const main = model.conclusion[0];
+    const [fg, bg] = TONE[main.verdict.tone];
+    const verdictParas = [
+      para([{ text: '綜合判定　', color: fg, sz: 20 }, { text: main.verdict.short === '有爭議' ? '部分達標（有爭議）' : main.verdict.label, b: true, color: fg, sz: 32 }], { after: 40, before: 40 }),
+      para({ text: main.verdict.explain, color: fg, sz: 19 }, { after: 40 }),
+    ];
+    if (model.hasMajor) {
+      const ex = model.conclusion[1];
+      verdictParas.push(para({ text: `若排除重大變故事假（${model.majorCount} 節，須經學生事務相關會議通過）：${ex.verdict.short === '有爭議' ? '部分達標（有爭議）' : ex.verdict.label}`, color: C.ink, sz: 19 }, { after: 40 }));
+    }
+    body.push(table([[{ paras: verdictParas, fill: bg, borderTop: fg }]], [W], { noBorders: true, padV: 80 }));
   }
-  body.push(table([[{ paras: verdictParas, fill: bg, borderTop: fg }]], [W], { noBorders: true, padV: 80 }));
 
   // ---------- 一、結論與算式 ----------
-  body.push(heading('結論與算式', '一、'));
-  body.push(note('判定式：（曠課＋事假）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。三種計算模式並列。'));
-  for (const block of model.conclusion) {
-    if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
-    body.push(sub(block.label));
-    const rows = [[th('模式'), th('總修習節數'), th('曠課'), th('事假'), th('合計'), th('比例'), th('1/3 門檻'), th('判定'), th('還能再缺')]];
-    for (const r of block.rows) {
-      const tone = r.reached ? [C.red, C.redBg] : r.level === 'near' ? [C.amber, C.amberBg] : [C.green, C.greenBg];
-      rows.push([
-        td(r.modeLabel, { b: true, fill: C.head, align: 'center' }), tc(r.total), tc(r.absent), tc(r.personal), tc(r.numerator, { b: true }),
-        tc(r.percentText), tc(`${r.threshold} 節`), tc(r.reached ? '已達 1/3' : '未達', { b: true, color: tone[0], fill: tone[1] }),
-        tc(r.reached ? '—' : `${r.remaining} 節`, { color: r.level === 'near' ? C.amber : undefined }),
-      ]);
+  if (S.conclusion) {
+    body.push(heading('結論與算式', num()));
+    body.push(note('判定式：（曠課＋事假）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。三種計算模式並列。'));
+    for (const block of model.conclusion) {
+      if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
+      body.push(sub(block.label));
+      const rows = [[th('模式'), th('總修習節數'), th('曠課'), th('事假'), th('合計'), th('比例'), th('1/3 門檻'), th('判定'), th('還能再缺')]];
+      for (const r of block.rows) {
+        const tone = r.reached ? [C.red, C.redBg] : r.level === 'near' ? [C.amber, C.amberBg] : [C.green, C.greenBg];
+        rows.push([
+          td(r.modeLabel, { b: true, fill: C.head, align: 'center' }), tc(r.total), tc(r.absent), tc(r.personal), tc(r.numerator, { b: true }),
+          tc(r.percentText), tc(`${r.threshold} 節`), tc(r.reached ? '已達 1/3' : '未達', { b: true, color: tone[0], fill: tone[1] }),
+          tc(r.reached ? '—' : `${r.remaining} 節`, { color: r.level === 'near' ? C.amber : undefined }),
+        ]);
+      }
+      body.push(table(rows, [1000, 1250, 900, 900, 900, 1000, 1166, 1450, 1300], { headerRows: 1 }));
+      body.push(para(block.rows.map((r) => ({ text: `${r.modeLabel}：${r.formula}　` })), { after: 40, sz: 17, color: C.mute }));
     }
-    body.push(table(rows, [1000, 1250, 900, 900, 900, 1000, 1166, 1450, 1300], { headerRows: 1 }));
-    body.push(para(block.rows.map((r) => ({ text: `${r.modeLabel}：${r.formula}　` })), { after: 40, sz: 17, color: C.mute }));
+    if (!model.hasMajor) body.push(note('本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。'));
+    body.push(note(`全部科目曠課累計 ${model.absentTotal} 節${model.absentAlert ? '，已達 42 節，依規定應進行適性輔導。' : '（未達 42 節）。'}`));
   }
-  if (!model.hasMajor) body.push(note('本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。'));
-  body.push(note(`全部科目曠課累計 ${model.absentTotal} 節${model.absentAlert ? '，已達 42 節，依規定應進行適性輔導。' : '（未達 42 節）。'}`));
 
   // ---------- 二、達標時間點 ----------
-  body.push(heading('達標時間點', '二、'));
-  const crossRows = [[th('模式'), th('達標節次'), th('說明')]];
-  for (const block of model.conclusion) {
-    if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
-    for (const r of block.rows) {
-      const label = model.hasMajor ? `${r.modeLabel}（${block.variant === 'noExclusion' ? '不排除' : '排除'}）` : r.modeLabel;
-      crossRows.push(r.crossing
-        ? [td(label, { b: true }), tc(`${r.crossing.dateText} 第${r.crossing.period}節`, { b: true, color: C.red }), td(`第 ${r.crossing.cumulative} 節計入缺課（${r.crossing.typeLabel}），${r.crossing.cumulative} × 3 = ${r.crossing.cumulative * 3} ≥ ${r.total}`)]
-        : [td(label, { b: true }), tc('未達標', { color: C.green }), td(`目前 ${r.numerator} 節，達 ${r.threshold} 節才達 1/3`)]);
+  if (S.crossing) {
+    body.push(heading('達標時間點', num()));
+    const crossRows = [[th('模式'), th('達標節次'), th('說明')]];
+    for (const block of model.conclusion) {
+      if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
+      for (const r of block.rows) {
+        const label = model.hasMajor ? `${r.modeLabel}（${block.variant === 'noExclusion' ? '不排除' : '排除'}）` : r.modeLabel;
+        crossRows.push(r.crossing
+          ? [td(label, { b: true }), tc(`${r.crossing.dateText} 第${r.crossing.period}節`, { b: true, color: C.red }), td(`第 ${r.crossing.cumulative} 節計入缺課（${r.crossing.typeLabel}），${r.crossing.cumulative} × 3 = ${r.crossing.cumulative * 3} ≥ ${r.total}`)]
+          : [td(label, { b: true }), tc('未達標', { color: C.green }), td(`目前 ${r.numerator} 節，達 ${r.threshold} 節才達 1/3`)]);
+      }
     }
+    body.push(table(crossRows, [2300, 2800, 4766], { headerRows: 1 }));
   }
-  body.push(table(crossRows, [2300, 2800, 4766], { headerRows: 1 }));
 
   // ---------- 三、週次對照表 ----------
-  body.push(heading('週次對照表', '三、'));
-  const byCredits = model.basis === 'credits';
-  body.push(note(byCredits
-    ? `每週上課節數＝該週應上節數（${h.credits} 學分＝每週 ${h.credits} 節；開學週、休業式週等零星週依原始課表）－該週被扣除的節數。缺課只計曠課與事假；其他假別列出但不計入。`
-    : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課與事假；其他假別列出但不計入。'));
-  const mw = 640; // 每個模式欄寬
-  const widths = byCredits ? [560, 1290, 620, mw, mw, mw, mw, mw, mw, mw, mw, mw] : [560, 1910, mw, mw, mw, mw, mw, mw, mw, mw, mw];
-  const fixed = byCredits ? 3 : 2;
-  const used = widths.reduce((a, b) => a + b, 0);
-  widths[1] += W - used;
-  const head1 = [th('週次', { vMerge: 'restart' }), th('日期', { vMerge: 'restart' }), ...(byCredits ? [th('應上', { vMerge: 'restart' })] : []),
-    th('上課節數', { span: 3 }), th('計入缺課', { span: 3 }), th('累計缺課', { span: 3 })];
-  const head2 = [th('', { vMerge: 'continue' }), th('', { vMerge: 'continue' }), ...(byCredits ? [th('', { vMerge: 'continue' })] : []),
-    ...[0, 1, 2].flatMap(() => MODES.map((m) => th2(MODE_LABELS[m])))];
-  const wrows = [head1, head2];
-  model.weeks.forEach((w, i) => {
-    const fill = i % 2 ? C.zebra : undefined;
-    const hasAbs = w.absences.length > 0;
-    const kn = hasAbs || w.deductions.length > 0; // 週列與下方明細列同頁
+  if (S.weekly) {
+    body.push(heading('週次對照表', num()));
+    const byCredits = model.basis === 'credits';
+    body.push(note(byCredits
+      ? `每週上課節數＝該週應上節數（${h.credits} 學分＝每週 ${h.credits} 節；開學週、休業式週等零星週依原始課表）－該週被扣除的節數。缺課只計曠課與事假；其他假別列出但不計入。`
+      : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課與事假；其他假別列出但不計入。'));
+    const mw = 640; // 每個模式欄寬
+    const widths = byCredits ? [560, 1290, 620, mw, mw, mw, mw, mw, mw, mw, mw, mw] : [560, 1910, mw, mw, mw, mw, mw, mw, mw, mw, mw];
+    const fixed = byCredits ? 3 : 2;
+    const used = widths.reduce((a, b) => a + b, 0);
+    widths[1] += W - used;
+    const head1 = [th('週次', { vMerge: 'restart' }), th('日期', { vMerge: 'restart' }), ...(byCredits ? [th('應上', { vMerge: 'restart' })] : []),
+      th('上課節數', { span: 3 }), th('計入缺課', { span: 3 }), th('累計缺課', { span: 3 })];
+    const head2 = [th('', { vMerge: 'continue' }), th('', { vMerge: 'continue' }), ...(byCredits ? [th('', { vMerge: 'continue' })] : []),
+      ...[0, 1, 2].flatMap(() => MODES.map((m) => th2(MODE_LABELS[m])))];
+    const wrows = [head1, head2];
+    model.weeks.forEach((w, i) => {
+      const fill = i % 2 ? C.zebra : undefined;
+      const hasAbs = w.absences.length > 0;
+      const kn = hasAbs || w.deductions.length > 0; // 週列與下方明細列同頁
+      wrows.push([
+        tc(`${w.week}`, { fill, b: true, keepNext: kn }), tc(`${w.rangeText}${w.full ? '' : '（零星週）'}`, { fill, keepNext: kn }), ...(byCredits ? [tc(w.allotted ?? '', { fill, keepNext: kn })] : []),
+        ...MODES.map((m) => tc(w.sessions[m], { fill, keepNext: kn, color: w.deducted[m] ? C.amber : undefined, b: !!w.deducted[m] })),
+        ...MODES.map((m) => tc(w.counted[m] || '·', { keepNext: kn, fill: w.counted[m] ? C.redBg : fill, color: w.counted[m] ? C.red : C.mute, b: !!w.counted[m] })),
+        ...MODES.map((m) => tc(w.cumulativeCounted[m], { fill, keepNext: kn, color: hasAbs ? C.ink : C.mute })),
+      ]);
+      const lines = [];
+      for (const a of w.absences) {
+        const countedAny = MODES.some((m) => a.countsIn[m]);
+        const partial = countedAny && !MODES.every((m) => a.countsIn[m]);
+        const parts = [
+          { text: `${a.shortDate} 第${a.period}節　`, b: true, color: countedAny ? C.ink : C.mute },
+          { text: a.typeLabel, b: true, color: countedAny ? C.red : C.mute },
+          { text: countedAny ? (partial ? `（只計入${MODES.filter((m) => a.countsIn[m]).map((m) => MODE_LABELS[m]).join('、')}）` : '') : '（不計入）', color: C.mute },
+          a.majorEvent ? { text: '　重大變故', color: C.amber, b: true } : null,
+          { text: `　${a.slotOrigin === 'move' ? a.originText : '課表節次'}`, color: C.mute },
+          a.crossingIn.length ? { text: `　◆ ${a.crossingIn.map((m) => MODE_LABELS[m]).join('、')}在此節達 1/3`, color: C.red, b: true } : null,
+          a.dispute ? { text: `　▲ 家長異議：${a.dispute.result}`, color: C.amber, b: true } : null,
+        ].filter(Boolean);
+        lines.push(para(parts, { sz: 16, after: 0, before: 0, line: 250 }));
+      }
+      for (const d of w.deductions) {
+        const inModes = MODES.filter((m) => d.deductedIn[m]).map((m) => MODE_LABELS[m]).join('、');
+        lines.push(para([{ text: `${d.shortDate} 第${d.period}節　${d.reasons}`, color: C.amber, sz: 16 }, { text: `　（${inModes}扣除）`, color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
+      }
+      if (lines.length) {
+        wrows.push([td('', { fill }), { paras: lines, span: widths.length - 1, fill }]);
+      }
+    });
+    const T = model.weekTotals;
     wrows.push([
-      tc(`${w.week}`, { fill, b: true, keepNext: kn }), tc(`${w.rangeText}${w.full ? '' : '（零星週）'}`, { fill, keepNext: kn }), ...(byCredits ? [tc(w.allotted ?? '', { fill, keepNext: kn })] : []),
-      ...MODES.map((m) => tc(w.sessions[m], { fill, keepNext: kn, color: w.deducted[m] ? C.amber : undefined, b: !!w.deducted[m] })),
-      ...MODES.map((m) => tc(w.counted[m] || '·', { keepNext: kn, fill: w.counted[m] ? C.redBg : fill, color: w.counted[m] ? C.red : C.mute, b: !!w.counted[m] })),
-      ...MODES.map((m) => tc(w.cumulativeCounted[m], { fill, keepNext: kn, color: hasAbs ? C.ink : C.mute })),
+      td('總計', { span: 2, b: true, fill: C.head, align: 'center' }), ...(byCredits ? [tc(T.allotted, { b: true, fill: C.head })] : []),
+      ...MODES.map((m) => tc(T.sessions[m], { b: true, fill: C.head })),
+      ...MODES.map((m) => tc(T.counted[m], { b: true, fill: C.head, color: C.red })),
+      ...MODES.map((m) => tc(T.counted[m], { b: true, fill: C.head })),
     ]);
-    const lines = [];
-    for (const a of w.absences) {
-      const countedAny = MODES.some((m) => a.countsIn[m]);
-      const partial = countedAny && !MODES.every((m) => a.countsIn[m]);
-      const parts = [
-        { text: `${a.shortDate} 第${a.period}節　`, b: true, color: countedAny ? C.ink : C.mute },
-        { text: a.typeLabel, b: true, color: countedAny ? C.red : C.mute },
-        { text: countedAny ? (partial ? `（只計入${MODES.filter((m) => a.countsIn[m]).map((m) => MODE_LABELS[m]).join('、')}）` : '') : '（不計入）', color: C.mute },
-        a.majorEvent ? { text: '　重大變故', color: C.amber, b: true } : null,
-        { text: `　${a.slotOrigin === 'move' ? a.originText : '課表節次'}`, color: C.mute },
-        a.crossingIn.length ? { text: `　◆ ${a.crossingIn.map((m) => MODE_LABELS[m]).join('、')}在此節達 1/3`, color: C.red, b: true } : null,
-        a.dispute ? { text: `　▲ 家長異議：${a.dispute.result}`, color: C.amber, b: true } : null,
-      ].filter(Boolean);
-      lines.push(para(parts, { sz: 16, after: 0, before: 0, line: 250 }));
-    }
-    for (const d of w.deductions) {
-      const inModes = MODES.filter((m) => d.deductedIn[m]).map((m) => MODE_LABELS[m]).join('、');
-      lines.push(para([{ text: `${d.shortDate} 第${d.period}節　${d.reasons}`, color: C.amber, sz: 16 }, { text: `　（${inModes}扣除）`, color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
-    }
-    if (lines.length) {
-      wrows.push([td('', { fill }), { paras: lines, span: widths.length - 1, fill }]);
-    }
-  });
-  const T = model.weekTotals;
-  wrows.push([
-    td('總計', { span: 2, b: true, fill: C.head, align: 'center' }), ...(byCredits ? [tc(T.allotted, { b: true, fill: C.head })] : []),
-    ...MODES.map((m) => tc(T.sessions[m], { b: true, fill: C.head })),
-    ...MODES.map((m) => tc(T.counted[m], { b: true, fill: C.head, color: C.red })),
-    ...MODES.map((m) => tc(T.counted[m], { b: true, fill: C.head })),
-  ]);
-  body.push(table(wrows, widths, { headerRows: 2, sz: 17 }));
-  body.push(note('上課節數為橘色者，表示該週有節次被扣除（明細列於該週下方，並標示在哪些模式扣除）。◆＝跨過 1/3 的那一節；▲＝家長曾提出異議。', { before: 60 }));
+    body.push(table(wrows, widths, { headerRows: 2, sz: 17 }));
+    body.push(note('上課節數為橘色者，表示該週有節次被扣除（明細列於該週下方，並標示在哪些模式扣除）。◆＝跨過 1/3 的那一節；▲＝家長曾提出異議。', { before: 60 }));
+  }
 
   // ---------- 四、總節數明細 ----------
-  body.push(heading('全學期總修習節數明細', '四、'));
-  body.push(para([{ text: '計算基準：', b: true }, model.basisText]));
-  if (model.creditFormula) body.push(para([{ text: '基準節數：', b: true }, `${model.creditFormula} 節（${model.weekRuleText}）`]));
-  const trows = [[th('模式'), th('扣除項目設定'), th('基準'), th('扣除'), th('總修習節數'), th('扣除明細')]];
-  for (const t of model.totalsDetail) {
-    trows.push([td(t.modeLabel, { b: true, fill: C.head, align: 'center' }), td(t.rule.join('、') || '不扣除'), tc(t.base), tc(t.deducted ? `−${t.deducted}` : '0'), tc(t.total, { b: true }), td(t.byType.map((b) => `${b.label} ${b.count}`).join('、') || '—')]);
-  }
-  body.push(table(trows, [900, 2900, 900, 900, 1300, 2966], { headerRows: 1 }));
-  body.push(note(`核對：實際課表（含調課）逐節計數為 狹義 ${model.slotTotals.narrow}、廣義 ${model.slotTotals.broad}、寬鬆 ${model.slotTotals.loose} 節。`));
-  if (model.deductedSessions.length) {
-    body.push(sub('被扣除的節次'));
-    const drows = [[th('日期'), th('節次'), th('原因'), th('類別'), ...MODES.map((m) => th(MODE_LABELS[m]))]];
-    for (const d of model.deductedSessions) {
-      drows.push([tc(d.dateText), tc(`第${d.period}節`), td(d.reasons), tc(d.types), ...MODES.map((m) => tc(d.deductedIn[m] ? '扣除' : '計入', { color: d.deductedIn[m] ? C.amber : C.mute, b: d.deductedIn[m] }))]);
+  if (S.totals) {
+    body.push(heading('全學期總修習節數明細', num()));
+    body.push(para([{ text: '計算基準：', b: true }, model.basisText]));
+    if (model.creditFormula) body.push(para([{ text: '基準節數：', b: true }, `${model.creditFormula} 節（${model.weekRuleText}）`]));
+    const trows = [[th('模式'), th('扣除項目設定'), th('基準'), th('扣除'), th('總修習節數'), th('扣除明細')]];
+    for (const t of model.totalsDetail) {
+      trows.push([td(t.modeLabel, { b: true, fill: C.head, align: 'center' }), td(t.rule.join('、') || '不扣除'), tc(t.base), tc(t.deducted ? `−${t.deducted}` : '0'), tc(t.total, { b: true }), td(t.byType.map((b) => `${b.label} ${b.count}`).join('、') || '—')]);
     }
-    body.push(table(drows, [2000, 900, 2766, 1500, 900, 900, 900], { headerRows: 1 }));
-  }
-  if (model.calendar.length) {
-    body.push(sub('行事曆依據'));
-    const crows = [[th('日期'), th('類別'), th('名稱'), th('範圍'), th('資料來源')]];
-    for (const c of model.calendar) crows.push([td(c.dateText), tc(c.type), td(c.label), tc(c.scope), td(`${c.source}${c.confidence && c.confidence !== 'high' ? `（信心度：${c.confidence}）` : ''}`)]);
-    body.push(table(crows, [3300, 1200, 1900, 1200, 2266], { headerRows: 1 }));
+    body.push(table(trows, [900, 2900, 900, 900, 1300, 2966], { headerRows: 1 }));
+    body.push(note(`核對：實際課表（含調課）逐節計數為 ${MODES.map((m) => `${MODE_LABELS[m]} ${model.slotTotals[m]}`).join('、')} 節。`));
+    if (model.deductedSessions.length) {
+      body.push(sub('被扣除的節次'));
+      const drows = [[th('日期'), th('節次'), th('原因'), th('類別'), ...MODES.map((m) => th(MODE_LABELS[m]))]];
+      for (const d of model.deductedSessions) {
+        drows.push([tc(d.dateText), tc(`第${d.period}節`), td(d.reasons), tc(d.types), ...MODES.map((m) => tc(d.deductedIn[m] ? '扣除' : '計入', { color: d.deductedIn[m] ? C.amber : C.mute, b: d.deductedIn[m] }))]);
+      }
+      body.push(table(drows, [2000, 900, 2766, 1500, 900, 900, 900], { headerRows: 1 }));
+    }
+    if (model.calendar.length) {
+      body.push(sub('行事曆依據'));
+      const crows = [[th('日期'), th('類別'), th('名稱'), th('範圍'), th('資料來源')]];
+      for (const c of model.calendar) crows.push([td(c.dateText), tc(c.type), td(c.label), tc(c.scope), td(`${c.source}${c.confidence && c.confidence !== 'high' ? `（信心度：${c.confidence}）` : ''}`)]);
+      body.push(table(crows, [3300, 1200, 1900, 1200, 2266], { headerRows: 1 }));
+    }
   }
 
   // ---------- 五、調課紀錄與課表版本 ----------
-  body.push(heading('調課紀錄與課表版本', '五、'));
-  if (model.versions.length) {
-    const vrows = [[th('課表版本'), th('生效期間'), th('本科節數（逐節）')]];
-    for (const v of model.versions) vrows.push([td(v.label), tc(v.rangeText), tc(v.sessions)]);
-    body.push(table(vrows, [3400, 4066, 2400], { headerRows: 1 }));
-    body.push(para('', { after: 60 }));
-  }
-  if (model.moves.length) {
-    const mrows = [[th('調課單'), th('科目'), th('原訂'), th('改訂'), th('狀態'), th('備註')]];
-    for (const m of model.moves) {
-      const tone = m.status === 'applied' ? C.green : m.status === 'cancelled' ? C.mute : C.red;
-      mrows.push([td(m.sheetId || m.id), tc(`${m.subjectOnSheet}${m.role === '本科' ? '' : '（對調）'}`, { color: m.role === '本科' ? undefined : C.mute }), tc(m.from), tc(m.to), tc(m.statusLabel, { color: tone, b: true }), td(m.note)]);
+  if (S.moves) {
+    body.push(heading('調課紀錄與課表版本', num()));
+    if (model.versions.length) {
+      const vrows = [[th('課表版本'), th('生效期間'), th('本科節數（逐節）')]];
+      for (const v of model.versions) vrows.push([td(v.label), tc(v.rangeText), tc(v.sessions)]);
+      body.push(table(vrows, [3400, 4066, 2400], { headerRows: 1 }));
+      body.push(para('', { after: 60 }));
     }
-    body.push(table(mrows, [1400, 1100, 2300, 2300, 1300, 1466], { headerRows: 1 }));
-    body.push(note('調課單上的科目常為簡稱；系統以「原訂日期＋節次」在課表上定位科目，簡稱只用來比對。'));
-  } else {
-    body.push(note('本科沒有調課紀錄。'));
+    if (model.moves.length) {
+      const mrows = [[th('調課單'), th('科目'), th('原訂'), th('改訂'), th('狀態'), th('備註')]];
+      for (const m of model.moves) {
+        const tone = m.status === 'applied' ? C.green : m.status === 'cancelled' ? C.mute : C.red;
+        mrows.push([td(m.sheetId || m.id), tc(`${m.subjectOnSheet}${m.role === '本科' ? '' : '（對調）'}`, { color: m.role === '本科' ? undefined : C.mute }), tc(m.from), tc(m.to), tc(m.statusLabel, { color: tone, b: true }), td(m.note)]);
+      }
+      body.push(table(mrows, [1400, 1100, 2300, 2300, 1300, 1466], { headerRows: 1 }));
+      body.push(note('調課單上的科目常為簡稱；系統以「原訂日期＋節次」在課表上定位科目，簡稱只用來比對。'));
+    } else {
+      body.push(note('本科沒有調課紀錄。'));
+    }
   }
 
   // ---------- 六、家長異議 ----------
-  let n = 6;
-  const num = () => `${['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n++]}、`;
-  if (model.disputes.length) {
-    body.push(heading('家長異議與處理結果', num()));
-    for (const d of model.disputes) {
-      body.push(table([
-        [td('缺席節次', { fill: C.head, b: true }), td(`${d.absence.dateText} 第${d.absence.period}節　${d.absence.typeLabel}`), td('提出日期', { fill: C.head, b: true }), td(d.raisedOnText)],
-        [td('異議內容', { fill: C.head, b: true }), td(d.claim, { span: 3 })],
-        [td('查核與處理', { fill: C.head, b: true }), td(d.handling, { span: 3 })],
-        [td('結果', { fill: C.head, b: true }), td(d.result, { b: true, color: d.result === '更正' ? C.amber : C.ink }), td('決定日期', { fill: C.head, b: true }), td(d.decidedOnText)],
-      ], [1500, 3433, 1500, 3433]));
-      body.push(para('', { after: 60 }));
+  if (S.disputes) {
+    if (model.disputes.length) {
+      body.push(heading('家長異議與處理結果', num()));
+      for (const d of model.disputes) {
+        body.push(table([
+          [td('缺席節次', { fill: C.head, b: true }), td(`${d.absence.dateText} 第${d.absence.period}節　${d.absence.typeLabel}`), td('提出日期', { fill: C.head, b: true }), td(d.raisedOnText)],
+          [td('異議內容', { fill: C.head, b: true }), td(d.claim, { span: 3 })],
+          [td('查核與處理', { fill: C.head, b: true }), td(d.handling, { span: 3 })],
+          [td('結果', { fill: C.head, b: true }), td(d.result, { b: true, color: d.result === '更正' ? C.amber : C.ink }), td('決定日期', { fill: C.head, b: true }), td(d.decidedOnText)],
+        ], [1500, 3433, 1500, 3433]));
+        body.push(para('', { after: 60 }));
+      }
     }
   }
 
   // ---------- 需人工核對 ----------
-  if (model.anomalies.length) {
-    body.push(heading('需人工核對的事項', num()));
-    const arows = [[th('等級'), th('內容')]];
-    for (const a of model.anomalies) arows.push([tc(a.severityLabel, { color: a.severity === 'error' ? C.red : C.amber, b: true, fill: a.severity === 'error' ? C.redBg : C.amberBg }), td(a.message)]);
-    body.push(table(arows, [1000, 8866], { headerRows: 1 }));
+  if (S.anomalies) {
+    if (model.anomalies.length) {
+      body.push(heading('需人工核對的事項', num()));
+      const arows = [[th('等級'), th('內容')]];
+      for (const a of model.anomalies) arows.push([tc(a.severityLabel, { color: a.severity === 'error' ? C.red : C.amber, b: true, fill: a.severity === 'error' ? C.redBg : C.amberBg }), td(a.message)]);
+      body.push(table(arows, [1000, 8866], { headerRows: 1 }));
+    }
   }
 
   // ---------- 規定依據與資料版本 ----------
-  body.push(heading('規定依據與資料版本', num()));
-  for (const r of model.regulations) {
-    body.push(para([{ text: r.title, b: true, color: C.navy }], { after: 20, keepNext: true }));
-    body.push(para({ text: `「${r.text}」`, color: C.ink, sz: 19 }, { indent: 360, after: 100 }));
+  if (S.regulations) {
+    body.push(heading('規定依據與資料版本', num()));
+    for (const r of model.regulations) {
+      body.push(para([{ text: r.title, b: true, color: C.navy }], { after: 20, keepNext: true }));
+      body.push(para({ text: `「${r.text}」`, color: C.ink, sz: 19 }, { indent: 360, after: 100 }));
+    }
+    body.push(para([{ text: '說明：', b: true, color: C.navy }, model.regulationNote], { after: 160, sz: 19 }));
+    const okCount = model.checks.filter((c) => c.ok).length;
+    body.push(table([
+      [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有曠課、事假計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],
+      [td('產生時間', { fill: C.head, b: true }), td(h.generatedAtText)],
+      [td('版本', { fill: C.head, b: true }), td(`計算引擎 ${h.engineVersion}　報表 ${model.reportVersion}`)],
+      [td('資料指紋', { fill: C.head, b: true }), td(h.fingerprint ? `SHA-256　${h.fingerprint}` : '（未提供原始資料）', { sz: 15 })],
+      [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝總修習節數、週次表與缺席明細的計入數＝曠課＋事假）`, { color: model.checksOk ? C.green : C.red, b: true })],
+    ], [1700, 8166]));
+    body.push(note('資料指紋由本報告使用的全部輸入資料（課表、調課、行事曆、請假記錄與設定）計算而得；資料有任何更動，指紋就會不同。', { before: 60 }));
   }
-  const okCount = model.checks.filter((c) => c.ok).length;
-  body.push(table([
-    [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有曠課、事假計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],
-    [td('產生時間', { fill: C.head, b: true }), td(h.generatedAtText)],
-    [td('版本', { fill: C.head, b: true }), td(`計算引擎 ${h.engineVersion}　報表 ${model.reportVersion}`)],
-    [td('資料指紋', { fill: C.head, b: true }), td(h.fingerprint ? `SHA-256　${h.fingerprint}` : '（未提供原始資料）', { sz: 15 })],
-    [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝總修習節數、週次表與缺席明細的計入數＝曠課＋事假）`, { color: model.checksOk ? C.green : C.red, b: true })],
-  ], [1700, 8166]));
-  body.push(note('資料指紋由本報告使用的全部輸入資料（課表、調課、行事曆、請假記錄與設定）計算而得；資料有任何更動，指紋就會不同。', { before: 60 }));
 
   // ---------- 簽核 ----------
-  body.push(para('', { after: 200 }));
-  const sg = model.signers;
-  const sw = Math.floor(W / sg.length);
-  body.push(table([sg.map((s) => th2(s)), sg.map(() => td('', {}))], sg.map((_, i) => (i === sg.length - 1 ? W - sw * (sg.length - 1) : sw)), { rowHeight: 900 }));
+  if (S.signoff) {
+    body.push(para('', { after: 200 }));
+    const sg = model.signers;
+    const sw = Math.floor(W / sg.length);
+    body.push(table([sg.map((s) => th2(s)), sg.map(() => td('', {}))], sg.map((_, i) => (i === sg.length - 1 ? W - sw * (sg.length - 1) : sw)), { rowHeight: 900 }));
+  }
 
   const header = table([[
     { paras: [para({ text: [h.schoolName, h.termLabel, h.className].filter(Boolean).join('　'), color: C.mute, sz: 16 }, { after: 0 })] },

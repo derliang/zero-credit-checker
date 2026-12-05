@@ -250,7 +250,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
         <span class="small">本科重大變故事假 2 節；排除時：三種皆達</span>
       </div>
       <div class="mode-cards"><div class="mode-card">
-      <div class="card-head"><h3>狹義（教師真正上課）</h3>
+      <div class="card-head"><h3>實際上課（扣假日、考試、活動停課）</h3>
         <span class="badge v-all">✕ 已達</span></div>
       <div class="big">37 <span class="muted" style="font-size:15px;font-weight:400">／ 92 節</span></div>
       <div class="small">(27 + 10) × 3 = 111 ≥ 92</div>
@@ -258,7 +258,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
       <div class="small">達標時間點：10/19（一） 第 3 節，累計第 31 節</div>
       
     </div><div class="mode-card">
-      <div class="card-head"><h3>廣義（只扣假日）</h3>
+      <div class="card-head"><h3>扣除假日（扣放假與天災停課）</h3>
         <span class="badge v-all">✕ 已達</span></div>
       <div class="big">40 <span class="muted" style="font-size:15px;font-weight:400">／ 100 節</span></div>
       <div class="small">(30 + 10) × 3 = 120 ≥ 100</div>
@@ -266,7 +266,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
       <div class="small">達標時間點：10/19（一） 第 3 節，累計第 34 節</div>
       
     </div><div class="mode-card">
-      <div class="card-head"><h3>寬鬆（開學日～休業式）</h3>
+      <div class="card-head"><h3>全學期（開學日～休業式，不扣）</h3>
         <span class="badge v-all">✕ 已達</span></div>
       <div class="big">42 <span class="muted" style="font-size:15px;font-weight:400">／ 103 節</span></div>
       <div class="small">(32 + 10) × 3 = 126 ≥ 103</div>
@@ -281,7 +281,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
       <div class="cols">
         <div class="main scroll">
           <table class="t" style="min-width:900px">
-            <thead><tr><th>週次</th><th>日期</th><th class="num">應上</th><th>扣除節數與原因</th><th class="num">狹義</th><th class="num">廣義</th><th class="num">寬鬆</th><th class="num">曠課</th><th class="num">事假</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
+            <thead><tr><th>週次</th><th>日期</th><th class="num">應上</th><th>扣除節數與原因</th><th class="num">實際上課</th><th class="num">扣除假日</th><th class="num">全學期</th><th class="num">曠課</th><th class="num">事假</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
             <tbody>
               <tr class="">
                 <td>1</td><td style="white-space:nowrap">8/31～9/4</td>
@@ -464,12 +464,12 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
               </tr>
               <tr class="sub"><td></td><td>1 月小計</td><td class="num">13</td><td></td>
                 <td class="num">11</td><td class="num">13</td><td class="num">13</td><td class="num">0</td><td class="num">0</td><td class="num">37</td><td></td></tr>
-              <tr class="tot"><td></td><td>全學期總計</td><td class="num">103</td><td class="small">狹義扣 11、廣義扣 3、寬鬆扣 0</td>
+              <tr class="tot"><td></td><td>全學期總計</td><td class="num">103</td><td class="small">實際上課扣 11、扣除假日扣 3、全學期扣 0</td>
                 <td class="num">92</td><td class="num">100</td><td class="num">103</td>
-                <td class="num">27</td><td class="num">10</td><td class="num">37</td><td class="small">計入狹義的缺課</td></tr>
+                <td class="num">27</td><td class="num">10</td><td class="num">37</td><td class="small">計入實際上課的缺課</td></tr>
             </tbody>
           </table>
-          <p class="small muted" style="margin-top:8px">每週「狹義／廣義／寬鬆」為該週計入該模式總節數的節數（學分×週數制：應上節數減去該週被扣除的節數）。曠課、事假、累計以狹義計；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
+          <p class="small muted" style="margin-top:8px">每週「實際上課／扣除假日／全學期」為該週計入該模式總節數的節數（學分×週數制：應上節數減去該週被扣除的節數）。曠課、事假、累計以實際上課計；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
         </div>
         <aside class="side pop" aria-label="缺席追溯">
     <div class="card-head"><h3>8/31（一） 第 3 節・曠課</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
@@ -477,7 +477,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
     <div><b>調課：</b>無</div>
     <div><b>行事曆：</b>一般上課日，無扣除</div>
     <div><b>請假資料：</b>範例</div>
-    <div><b>計入：</b>狹義、廣義、寬鬆</div>
+    <div><b>計入：</b>實際上課、扣除假日、全學期</div>
     <a class="btn sm" href="#/timetable?date=2026-08-31">看當天實際課表</a></aside>
       </div>
     </section>
@@ -492,7 +492,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
         <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。</div>
         <div>課表：開學課表（8/31～11/22）、11/23 起新課表（11/23～1/20）</div>
         <div>調課 5 筆・行事曆標記 8 筆・請假紀錄 71 筆</div>
-        <div>扣除規則：狹義 假日、天災停課、考試、模擬考、活動停課；廣義 假日、天災停課；寬鬆 不扣</div>
+        <div>扣除規則：實際上課 假日、天災停課、考試、模擬考、活動停課；扣除假日 假日、天災停課；全學期 不扣</div>
         <div>計算引擎 0.5.0・產生於 2026/12/5 17:22:40</div>
       </div>
     </section>

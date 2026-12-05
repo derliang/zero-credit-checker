@@ -3,7 +3,7 @@ import { buildSubjectReport } from './model.js';
 import { renderDocx } from './docx.js';
 import { renderXlsx } from './xlsx.js';
 
-export { buildSubjectReport, REGULATIONS, REPORT_VERSION, formatDate } from './model.js';
+export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate } from './model.js';
 export { renderDocx } from './docx.js';
 export { renderXlsx } from './xlsx.js';
 export { createZip, readZip, crc32 } from './zip.js';
@@ -19,7 +19,7 @@ export function reportFileName(model, ext) {
   const h = model.header;
   const clean = (s) => String(s ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
   const day = h.generatedAt.slice(0, 10).replace(/-/g, '');
-  return `證據報告_${clean(h.className)}_${clean(h.student.seat)}_${clean(h.student.name)}_${clean(h.subject)}_${day}.${ext}`;
+  return `證據報告${model.edition.full ? '' : '(選擇版)'}_${clean(h.className)}_${clean(h.student.seat)}_${clean(h.student.name)}_${clean(h.subject)}_${day}.${ext}`;
 }
 
 /** 一次產生 Word 與 Excel */

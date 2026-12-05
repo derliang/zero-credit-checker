@@ -25,8 +25,11 @@ export function baseCells() {
   };
 }
 
+// 既有測試驗證的是「課表逐節計數」機制，因此明確指定 totalBasis: 'slots'；
+// 學分×週數（預設算法）另見 credits.test.js
 export function baseInput(overrides = {}) {
   return {
+    totalBasis: 'slots',
     semester: { startDate: '2026-09-07', endDate: '2026-10-30' },
     timetableVersions: [{ id: 'v1', label: '第一版', startDate: '2026-09-07', endDate: '2026-10-30', cells: baseCells() }],
     moves: [],

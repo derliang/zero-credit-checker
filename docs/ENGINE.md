@@ -3,10 +3,23 @@
 高中單科「(曠課＋事假) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
 
 ```bash
-npm test   # node --test，28 個標準答案測試
+npm test   # node --test，36 個標準答案測試
 ```
 
 ## 計算規則
+
+依據《高級中等學校學生學習評量辦法》（114/12/18 修正）第25條：曠課及事假合計達該科目「全學期總修習節數」1/3，學期成績以零分計；第5條：每學期每週修習一節為一學分。
+
+### 全學期總修習節數（預設 `totalBasis: 'credits'`）
+
+- 寬鬆＝學分 × 週數；廣義／狹義＝寬鬆 − 該科落在被扣除日子或節次的節數（依實際課表，含調課）。
+- 學分：`subjectSettings[科目].credits` 優先；未設定時由課表推算（學期內每個版本、單雙週的每週節數都一樣才採用，否則標 `credits_unknown` 並暫用逐節計數）。
+- 週數（`weekRule`，預設 `partialActual`，使用者 2026-12-05 決定）：週一～週五都在學期內的完整週以「學分」計；開學週、休業式週等不滿一週者，只算該科在那幾天原始課表上實際有的節數。
+  可選 `weekRule: 'whole'`（零星週也算一整週）；或給 `semester.weekCount`（行事曆正式週數，學分×週數）。結果附 `creditFormula`（如「3學分×20完整週＋零星週第21週2節＝62」）與 `weekAllotment` 逐週應上節數。
+- 核對：學分×週數 與 實際課表逐節計數不同時，標 `total_basis_mismatch`。
+- `totalBasis: 'slots'` 改以實際課表逐節計數為準。
+
+### 判定
 
 - 全程整數：達標 ⇔ `(曠課+事假) × 3 ≥ 總節數`（剛好 1/3 算達標）。
 - 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假)`。
@@ -37,7 +50,9 @@ npm test   # node --test，28 個標準答案測試
 
 ```js
 {
-  semester: { startDate: '2026-08-31', endDate: '2027-01-19', weekOneMonday?: '2026-08-31' },
+  semester: { startDate: '2026-08-31', endDate: '2027-01-19', weekOneMonday?: '2026-08-31', weekCount?: 21 },
+  totalBasis?: 'credits' | 'slots',
+  weekRule?: 'partialActual' | 'whole',
   timetableVersions: [{
     id, label, startDate, endDate,
     cells: {                       // 1=週一 … 5=週五
@@ -55,7 +70,7 @@ npm test   # node --test，28 個標準答案測試
     { date, type: 'makeup', followWeekday: 1, label },
   ],
   periodMarks: [{ date, periods: [5,6,7], kind: 'activity'|'holiday'|'exam'|'mock', label }],
-  subjectSettings: { '國文彈性': { credited: true } },
+  subjectSettings: { '國文彈性': { credited: true }, '地理': { credits: 2 } },
   countedPeriods?: [1,2,3,4,5,6,7],
   modeRules?: { narrow: [...], broad: [...], loose: [...] },
   near?: { numerator: 1, denominator: 4 },
@@ -68,8 +83,10 @@ npm test   # node --test，28 個標準答案測試
 
 ```js
 {
-  meta: { engineVersion, semester, modeRules, near, countedPeriods },
-  subjects: [{ subject, teachers, totals: { narrow, broad, loose },
+  meta: { engineVersion, semester, weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan, totalBasis, modeRules, near, countedPeriods },
+  subjects: [{ subject, teachers, credits, creditsSource: 'settings'|'timetable'|null, weeks, basis: 'credits'|'slots', creditFormula, weekAllotment,
+               totals: { narrow, broad, loose },          // 判定用（依 basis）
+               slotTotals, creditTotals, deducted,        // 核對用
                sessions: [{ date, period, week, teacher, origin: 'timetable'|'move', move, versionId, parity,
                             conflict, deductions: [{ type, label, scope, source, confidence }],
                             inMode: { narrow, broad, loose } }] }],
@@ -92,12 +109,14 @@ npm test   # node --test，28 個標準答案測試
 }
 ```
 
-`weeklyBreakdown(result, studentId, subject, mode, variant)` 給報表用：每週上課節數、被扣除節數、計入缺課、累計，以及該週缺席明細。
+`weeklyBreakdown(result, studentId, subject, mode, variant)` 給報表用：每週上課節數（學分制＝該週應上節數 `allotted` − 該週扣除；另附 `slotSessions` 實際課表節數）、被扣除節數、計入缺課、累計，以及該週缺席明細。
 
 ## 異常代碼
 
 | 代碼 | 等級 | 說明 |
 |---|---|---|
+| credits_unknown | error | 無法確定學分數，暫用逐節計數 |
+| total_basis_mismatch | warning | 學分×週數 與 課表逐節計數不同 |
 | timetable_version_overlap | error | 課表版本日期重疊 |
 | no_timetable_version | error | 上課日沒有課表版本 |
 | move_from_empty | error | 調課原訂節次沒課（不套用） |

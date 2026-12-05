@@ -6,7 +6,7 @@ import {
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.1.0';
+export const ENGINE_VERSION = '0.3.0';
 
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {
@@ -28,6 +28,38 @@ export function judge(numerator, total, near = DEFAULT_NEAR) {
   const remaining = Math.floor((total - 1) / 3) - numerator;
   const level = numerator * near.denominator >= total * near.numerator ? 'near' : 'safe';
   return { reached, remaining, level };
+}
+
+/**
+ * 學分數（＝每週節數，評量辦法第5條）。
+ * subjectSettings[科目].credits 優先；否則由課表推算：學期內每個課表版本、單雙週的每週節數都相同時才採用。
+ */
+export function resolveCredits(subject, subjectSettings, versions, semester, countedPeriods) {
+  const set = subjectSettings[subject]?.credits;
+  if (set != null) {
+    if (!Number.isInteger(set) || set < 0) return { credits: null, source: null, reason: `學分設定不是整數：${set}` };
+    return { credits: set, source: 'settings', reason: null };
+  }
+  const counts = new Set();
+  for (const v of versions) {
+    if (v.endDate < semester.startDate || v.startDate > semester.endDate) continue;
+    let odd = 0;
+    let even = 0;
+    for (const row of Object.values(v.cells ?? {})) {
+      for (const [p, cell] of Object.entries(row ?? {})) {
+        if (!countedPeriods.has(periodKey(p)) || !cell) continue;
+        if (cell.odd !== undefined || cell.even !== undefined) {
+          if (cell.odd?.subject?.trim() === subject) odd++;
+          if (cell.even?.subject?.trim() === subject) even++;
+        } else if (cell.subject?.trim() === subject) { odd++; even++; }
+      }
+    }
+    if (odd !== even) return { credits: null, source: null, reason: `課表「${v.label ?? v.id}」單週 ${odd} 節、雙週 ${even} 節不同` };
+    if (odd > 0) counts.add(odd);
+  }
+  if (counts.size === 1) return { credits: [...counts][0], source: 'timetable', reason: null };
+  if (counts.size > 1) return { credits: null, source: null, reason: `各課表版本每週節數不同（${[...counts].join('、')}）` };
+  return { credits: null, source: null, reason: '課表中找不到此科' };
 }
 
 function buildMarkIndex(input, anomalies) {
@@ -123,12 +155,82 @@ export function computeClass(input) {
       });
     }
   }
+  // 週次：開學日所在週～休業式所在週。週一至週五全在學期內者為完整週。
+  const firstWeek = weekIndex(semester.startDate, schedule.weekOneMonday);
+  const lastWeek = weekIndex(semester.endDate, schedule.weekOneMonday);
+  const weekPlan = [];
+  for (let w = firstWeek; w <= lastWeek; w++) {
+    const monday = addDays(schedule.weekOneMonday, (w - 1) * 7);
+    const days = eachDay(monday, addDays(monday, 6)).filter((d) => d >= semester.startDate && d <= semester.endDate);
+    weekPlan.push({ week: w, monday, full: monday >= semester.startDate && addDays(monday, 4) <= semester.endDate, days });
+  }
+  // 週數算法：fixed＝使用者輸入行事曆週數；partialActual（預設）＝完整週×學分＋零星週依課表實際節數；whole＝零星週也算一整週
+  const weekRule = Number.isInteger(semester.weekCount) ? 'fixed' : (input.weekRule ?? 'partialActual');
+  if (!['fixed', 'partialActual', 'whole'].includes(weekRule)) throw new Error(`weekRule 只能是 partialActual 或 whole：${weekRule}`);
+  const weeks = weekRule === 'fixed' ? semester.weekCount : weekPlan.length;
+  const fullWeeks = weekPlan.filter((w) => w.full).length;
+  /** 某科在某些日子依「原始課表」（不含調課）的節數 */
+  const baseCount = (subject, dates) => {
+    let n = 0;
+    for (const d of dates) for (const slot of schedule.baseDay(d).values()) if (slot.subject === subject && countedPeriods.has(slot.period)) n++;
+    return n;
+  };
+  const basis = input.totalBasis ?? 'credits';
+  if (!['credits', 'slots'].includes(basis)) throw new Error(`totalBasis 只能是 credits 或 slots：${basis}`);
+
   const subjectList = [...subjects.values()]
     .map((s) => {
       s.sessions.sort(compareSlotPos);
-      const totals = {};
-      for (const mode of MODES) totals[mode] = s.sessions.filter((x) => x.inMode[mode]).length;
-      return { subject: s.subject, teachers: [...s.teachers].sort(), totals, sessions: s.sessions };
+      const slotTotals = {};
+      const deducted = {};
+      for (const mode of MODES) {
+        slotTotals[mode] = s.sessions.filter((x) => x.inMode[mode]).length;
+        deducted[mode] = s.sessions.length - slotTotals[mode];
+      }
+      const cr = resolveCredits(s.subject, subjectSettings, input.timetableVersions ?? [], semester, countedPeriods);
+      let creditTotals = null;
+      let weekAllotment = null;
+      let creditFormula = null;
+      if (cr.credits != null) {
+        creditTotals = {};
+        weekAllotment = [];
+        if (weekRule === 'fixed') {
+          for (let i = 0; i < weeks; i++) weekAllotment.push({ week: firstWeek + i, full: true, periods: cr.credits });
+        } else {
+          for (const w of weekPlan) {
+            const periods = w.full || weekRule === 'whole' ? cr.credits : baseCount(s.subject, w.days);
+            weekAllotment.push({ week: w.week, full: w.full, periods });
+          }
+        }
+        const base = weekAllotment.reduce((a, w) => a + w.periods, 0);
+        for (const mode of MODES) creditTotals[mode] = base - deducted[mode];
+        const partial = weekAllotment.filter((w) => !w.full);
+        creditFormula = partial.length && weekRule === 'partialActual'
+          ? `${cr.credits}學分×${fullWeeks}完整週＋零星週${partial.map((w) => `第${w.week}週${w.periods}節`).join('、')}＝${base}`
+          : `${cr.credits}學分×${weeks}週＝${base}`;
+        if (creditTotals.loose !== slotTotals.loose) {
+          anomalies.push({
+            code: 'total_basis_mismatch', severity: 'warning', subject: s.subject,
+            message: `${s.subject}：${creditFormula} 節，但實際課表逐節計數為 ${slotTotals.loose} 節，請核對學分、週數或課表`,
+          });
+        }
+      }
+      let totals = slotTotals;
+      let usedBasis = 'slots';
+      if (basis === 'credits') {
+        if (creditTotals) { totals = creditTotals; usedBasis = 'credits'; }
+        else {
+          anomalies.push({
+            code: 'credits_unknown', severity: 'error', subject: s.subject,
+            message: `${s.subject}：無法確定學分數（${cr.reason}），暫以實際課表逐節計數，請設定學分`,
+          });
+        }
+      }
+      return {
+        subject: s.subject, teachers: [...s.teachers].sort(),
+        credits: cr.credits, creditsSource: cr.source, weeks, basis: usedBasis, creditFormula, weekAllotment,
+        totals, slotTotals, creditTotals, deducted, sessions: s.sessions,
+      };
     })
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
   const subjectIndex = new Map(subjectList.map((s) => [s.subject, s]));
@@ -152,6 +254,7 @@ export function computeClass(input) {
     meta: {
       engineVersion: ENGINE_VERSION,
       semester: { ...semester, weekOneMonday: schedule.weekOneMonday },
+      weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan: weekPlan.map(({ week, monday, full }) => ({ week, monday, full })), totalBasis: basis,
       modeRules, near, countedPeriods: [...countedPeriods],
     },
     subjects: subjectList,
@@ -301,13 +404,22 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
   const absById = new Map(st.absences.map((a) => [a.id, a]));
   const weeks = new Map();
   const wk = (w) => {
-    if (!weeks.has(w)) weeks.set(w, { week: w, monday: addDays(classResult.meta.semester.weekOneMonday, (w - 1) * 7), sessions: 0, deducted: 0, counted: 0, absences: [] });
+    if (!weeks.has(w)) weeks.set(w, { week: w, monday: addDays(classResult.meta.semester.weekOneMonday, (w - 1) * 7), sessions: 0, slotSessions: 0, deducted: 0, counted: 0, absences: [] });
     return weeks.get(w);
   };
+  const byCredits = s.basis === 'credits';
+  const allot = new Map((s.weekAllotment ?? []).map((w) => [w.week, w.periods]));
+  if (byCredits) for (const w of allot.keys()) wk(w);
   for (const x of s.sessions) {
     const w = wk(x.week);
-    if (x.inMode[mode]) w.sessions++;
-    else w.deducted++;
+    w.slotSessions = (w.slotSessions ?? 0) + (x.inMode[mode] ? 1 : 0);
+    if (!x.inMode[mode]) w.deducted++;
+  }
+  for (const w of weeks.values()) {
+    w.slotSessions = w.slotSessions ?? 0;
+    // 學分制：每週應上 學分 節，扣掉該週被扣除的節次；逐節制：該週實際課表節數
+    w.allotted = byCredits ? (allot.get(w.week) ?? 0) : null;
+    w.sessions = byCredits ? w.allotted - w.deducted : w.slotSessions;
   }
   // 該週全部缺席（含病假等不計入者，供明細列出）
   for (const a of st.absences) {
@@ -328,5 +440,5 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
     r.cumulativeSessions = cs;
     r.cumulativeCounted = cc;
   }
-  return { rows, totalSessions: cs, totalCounted: cc };
+  return { basis: s.basis, rows, totalSessions: cs, totalCounted: cc };
 }

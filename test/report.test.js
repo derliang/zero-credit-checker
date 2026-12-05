@@ -1,0 +1,163 @@
+// 報表匯出測試（全部虛構資料）
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { computeClass } from '../src/index.js';
+import {
+  buildSubjectReport, renderDocx, renderXlsx, exportSubjectReport, createZip, readZip, crc32, sha256Hex, stableStringify, formatDate, reportFileName,
+} from '../src/report/index.js';
+import { demoInput, demoDisputes, demoOptions } from '../examples/demo-input.js';
+import { baseInput, mathSlots, absencesAt } from './fixtures.js';
+
+const dec = new TextDecoder();
+const GEN = '2026-12-22T02:30:00Z';
+const demo = () => {
+  const result = computeClass(demoInput);
+  const model = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, disputes: demoDisputes, generatedAt: GEN, ...demoOptions });
+  return { result, model };
+};
+
+test('ZIP：寫出再讀回，內容與 CRC 一致', () => {
+  const z = createZip([{ name: 'a.txt', data: 'hello' }, { name: '中文/檔名.xml', data: '<x>測試</x>' }]);
+  const files = readZip(z);
+  assert.equal(dec.decode(files.get('a.txt')), 'hello');
+  assert.equal(dec.decode(files.get('中文/檔名.xml')), '<x>測試</x>');
+  assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+});
+
+test('SHA-256 標準向量與穩定序列化', () => {
+  assert.equal(sha256Hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+  assert.equal(sha256Hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+  assert.equal(stableStringify({ b: 1, a: [1, { d: 2, c: 3 }] }), stableStringify({ a: [1, { c: 3, d: 2 }], b: 1 }));
+});
+
+test('日期格式：民國與西元', () => {
+  assert.equal(formatDate('2026-12-10'), '115/12/10（四）');
+  assert.equal(formatDate('2027-01-01', 'iso'), '2027-01-01（五）');
+  assert.equal(formatDate('2026-09-01', 'roc', false), '115/09/01');
+});
+
+test('報表數字全部直接取自引擎，三模式與兩種排除方式一致', () => {
+  const { result, model } = demo();
+  const sr = result.students[0].subjects.find((s) => s.subject === '數學');
+  for (const block of model.conclusion) {
+    for (const row of block.rows) {
+      const e = sr.modes[row.mode][block.variant];
+      assert.equal(row.total, e.total);
+      assert.equal(row.absent, e.absent);
+      assert.equal(row.personal, e.personal);
+      assert.equal(row.numerator, e.numerator);
+      assert.equal(row.reached, e.reached);
+      assert.equal(row.threshold * 3 >= row.total && (row.threshold - 1) * 3 < row.total, true);
+    }
+    assert.equal(block.verdict.status, sr.verdict[block.variant].status);
+  }
+  assert.equal(model.checksOk, true);
+});
+
+test('範例：狹義達標、廣義寬鬆未達 → 有爭議；排除重大變故後都未達', () => {
+  const { model } = demo();
+  const [noEx, ex] = model.conclusion;
+  assert.equal(noEx.verdict.status, 'partial');
+  assert.equal(noEx.verdict.short, '有爭議');
+  assert.deepEqual(noEx.rows.map((r) => r.total), [69, 76, 80]);
+  assert.deepEqual(noEx.rows.map((r) => r.numerator), [24, 25, 25]);
+  assert.equal(ex.verdict.status, 'none');
+  assert.equal(model.hasMajor, true);
+  assert.equal(model.majorCount, 4);
+  // 達標時間點：狹義第 23 節缺課（12/10 第3節）
+  assert.deepEqual(noEx.rows[0].crossing && { date: noEx.rows[0].crossing.date, period: noEx.rows[0].crossing.period, n: noEx.rows[0].crossing.cumulative }, { date: '2026-12-10', period: '3', n: 23 });
+  // 考試日缺席只計入廣義、寬鬆
+  const onExam = model.absences.find((a) => a.id === 'L27');
+  assert.deepEqual(onExam.countsIn, { narrow: false, broad: true, loose: true });
+});
+
+test('週次表：每週上課節數加總＝總修習節數，累計缺課最後一週＝合計', () => {
+  const { model } = demo();
+  for (const m of ['narrow', 'broad', 'loose']) {
+    assert.equal(model.weeks.reduce((a, w) => a + w.sessions[m], 0), model.conclusion[0].rows.find((r) => r.mode === m).total);
+    assert.equal(model.weeks.at(-1).cumulativeCounted[m], model.weekTotals.counted[m]);
+  }
+  // 零星週：開學週（週二開學）與休業式週（週三）
+  assert.equal(model.weeks[0].full, false);
+  assert.equal(model.weeks.at(-1).full, false);
+  // 病假、公假列出但不計入
+  assert.equal(model.otherLeaveCount, 3);
+});
+
+test('調課：列出本科與對調科目，取消的調課標示已取消', () => {
+  const { model } = demo();
+  const ids = model.moves.map((m) => `${m.id}:${m.status}:${m.role}`);
+  assert.ok(ids.includes('M01:applied:本科'));
+  assert.ok(ids.includes('M02:applied:對調科目'));
+  assert.ok(ids.includes('M03:cancelled:本科'));
+  // 調課後的缺席：L31（12/11 第1節原為化學，調入數學）
+  const l31 = model.absences.find((a) => a.id === 'L31');
+  assert.equal(l31.slotOrigin, 'move');
+  assert.equal(l31.dispute.result, '維持');
+});
+
+test('沒有重大變故事假時 hasMajor 為 false', () => {
+  const input = baseInput({ absences: absencesAt(mathSlots(), ['曠課', '事假', '曠課']) });
+  const result = computeClass(input);
+  const model = buildSubjectReport(result, { studentId: 's1', subject: '數學', input, generatedAt: GEN });
+  assert.equal(model.hasMajor, false);
+  assert.equal(model.checksOk, true);
+  assert.equal(model.basis, 'slots');
+  renderDocx(model);
+  renderXlsx(model);
+});
+
+test('Excel：工作表齊全、每個公式都有計算結果', () => {
+  const { model } = demo();
+  const files = readZip(renderXlsx(model));
+  const wb = dec.decode(files.get('xl/workbook.xml'));
+  for (const name of ['結論', '週次對照', '缺席明細', '每節明細', '調課與課表', '行事曆依據', '家長異議', '依據與版本']) assert.match(wb, new RegExp(`name="${name}"`));
+  let formulas = 0;
+  for (const [name, data] of files) {
+    if (!name.startsWith('xl/worksheets/')) continue;
+    const xml = dec.decode(data);
+    for (const m of xml.matchAll(/<f>[^<]*<\/f>(<v>[^<]*<\/v>)?/g)) {
+      formulas++;
+      assert.ok(m[1], `${name} 有公式沒有計算結果`);
+    }
+  }
+  assert.ok(formulas > 300);
+  // 結論表狹義列：總修習節數 69、曠課+事假 24、判定已達
+  const sum = dec.decode(files.get('xl/worksheets/sheet1.xml'));
+  assert.match(sum, /<c r="B11"[^>]*><f>'週次對照'!I\d+<\/f><v>69<\/v><\/c>/);
+  assert.match(sum, /<c r="E11"[^>]*><f>C11\+D11<\/f><v>24<\/v><\/c>/);
+  assert.match(sum, /<c r="H11"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
+});
+
+test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () => {
+  const { model } = demo();
+  const files = readZip(renderDocx(model));
+  const doc = dec.decode(files.get('word/document.xml'));
+  assert.match(doc, /<w:pgSz w:w="11906" w:h="16838"\/>/);
+  assert.ok(doc.includes('部分達標（有爭議）'));
+  assert.ok(doc.includes('第25條第1項'));
+  assert.ok(doc.includes(model.header.fingerprint));
+  for (const a of model.absences) assert.ok(doc.includes(`${a.shortDate} 第${a.period}節`), `缺少 ${a.id}`);
+  assert.ok(files.has('word/footer1.xml'));
+});
+
+test('同樣資料與產生時間 → 輸出位元組完全相同（可重現）', () => {
+  const a = exportSubjectReport(computeClass(demoInput), { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions });
+  const b = exportSubjectReport(computeClass(demoInput), { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions });
+  assert.deepEqual(a.docx.bytes, b.docx.bytes);
+  assert.deepEqual(a.xlsx.bytes, b.xlsx.bytes);
+  assert.equal(reportFileName(a.model, 'docx'), '證據報告_高一示範班_99_王小明（虛構）_數學_20261222.docx');
+});
+
+test('資料一改，指紋就不同', () => {
+  const r1 = buildSubjectReport(computeClass(demoInput), { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN });
+  const changed = { ...demoInput, absences: demoInput.absences.slice(1) };
+  const r2 = buildSubjectReport(computeClass(changed), { studentId: 'st01', subject: '數學', input: changed, generatedAt: GEN });
+  assert.notEqual(r1.header.fingerprint, r2.header.fingerprint);
+});
+
+test('找不到學生或科目時拋出錯誤', () => {
+  const result = computeClass(demoInput);
+  assert.throws(() => buildSubjectReport(result, { studentId: 'x', subject: '數學' }), /找不到學生/);
+  assert.throws(() => buildSubjectReport(result, { studentId: 'st01', subject: '不存在' }), /找不到科目/);
+});

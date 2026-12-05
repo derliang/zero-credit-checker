@@ -2,8 +2,7 @@
 
 純前端網頁工具，協助高中導師與教務人員檢核學生單一科目「曠課＋事假」是否達到全學期總修習節數的 1/3。達標者，該科學期學業成績依規定以 0 分計算。
 
-> 目前進度：規格已定案（見 [docs/SPEC.md](docs/SPEC.md)），**計算引擎與匯入解析（Word 課表、Word 調課單、ICS 行事曆）已完成**；網頁介面與報表尚未實作。匯入說明見 [docs/IMPORT.md](docs/IMPORT.md)。
-> **網頁介面已完成**（`app/`）：班級總覽、單科證據明細、學生與請假、課表與調課、計算設定、班級與學生、匯入；資料自動存在使用者選的本機資料夾。
+> 目前進度：規格已定案（見 [docs/SPEC.md](docs/SPEC.md)）；計算引擎、匯入解析（Word 課表、Word 調課單、ICS 行事曆）、**網頁介面**（`app/`）與 **Word／Excel 單科證據報告**皆已完成。匯入說明見 [docs/IMPORT.md](docs/IMPORT.md)，報表說明見 [docs/REPORT.md](docs/REPORT.md)。
 
 ## 規定與公式
 
@@ -67,6 +66,7 @@ npm test
 
 - [docs/SPEC.md](docs/SPEC.md)：完整規格書（已定案事項與待辦）
 - [docs/ENGINE.md](docs/ENGINE.md)：計算引擎的規則、輸入輸出格式與異常代碼
+- [docs/REPORT.md](docs/REPORT.md)：單科證據報告（Word／Excel 匯出）
 
 ## 授權
 

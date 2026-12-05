@@ -31,7 +31,7 @@ npm test   # node --test，標準答案測試（引擎 49 個；匯入解析另�
 
 | 模式 | 預設扣除 |
 |---|---|
-| narrow 實際上課（教師真正上課） | 放假 holiday、天災停課 typhoon、考試 exam、模擬考 mock、學校活動 activity |
+| narrow 實際上課（教師真正上課的節數） | 放假 holiday、天災停課 typhoon、考試 exam、模擬考 mock、學校活動 activity |
 | broad 扣除假日 | 放假、天災停課 |
 | loose 全學期（開學日～休業式） | 不扣 |
 

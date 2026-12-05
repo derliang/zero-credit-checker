@@ -24,6 +24,7 @@ export function emptyData() {
       autoSeat: true,
       schoolName: '',
       signers: '',
+      reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
     },
     classes: [],
     currentClassId: null,

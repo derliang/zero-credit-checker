@@ -209,3 +209,19 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
   .page { padding: 0; max-width: none; }
   table.t thead th { position: static; }
 }
+
+/* 證據報告「選擇項目」面板（DESIGN.md §4） */
+.pick-layer { position: fixed; inset: 0; z-index: 30; display: flex; justify-content: flex-end; align-items: flex-start; padding: 76px 24px 24px; pointer-events: none; }
+.pick-dim { position: absolute; inset: 0; background: transparent; pointer-events: auto; }
+.pick { position: relative; pointer-events: auto; width: min(520px, 100%); max-height: calc(100vh - 100px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.pick-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.pick-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.pick-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pick-item:last-child { border-bottom: 0; }
+.pick-item.fixed { background: var(--surface-sunk); color: var(--muted); cursor: default; }
+.pick-tag { margin-left: auto; }
+@media (max-width: 600px) {
+  .pick-layer { align-items: flex-end; padding: 0; }
+  .pick-dim { background: rgba(30, 36, 48, .35); }
+  .pick { width: 100%; border-radius: var(--radius-lg) var(--radius-lg) 0 0; border-bottom: 0; max-height: 85vh; }
+}

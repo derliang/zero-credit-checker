@@ -1,0 +1,242 @@
+// 本機儲存：資料只存在使用者選的資料夾（File System Access API，Chrome／Edge 電腦版）。
+// 不支援的瀏覽器改用「手動存檔」：開啟／下載 JSON 檔。
+// 瀏覽器內部儲存（IndexedDB）只記住「是哪個資料夾」的授權代號，不放任何資料。
+
+export const DATA_FILE = '0學分資料.json';
+export const BACKUP_DIR = '備份';
+export const FORMAT = 'zero-credit-checker';
+export const SCHEMA_VERSION = 1;
+export const DEFAULT_KEEP_BACKUPS = 10;
+export const DEFAULT_BACKUP_INTERVAL_MS = 10 * 60 * 1000;
+
+/** 這個瀏覽器能不能直接存到資料夾 */
+export function supportsFolderAccess(g = globalThis) {
+  return typeof g.showDirectoryPicker === 'function';
+}
+
+/** 包成存檔格式 */
+export function wrap(data, { now = new Date(), appVersion = '' } = {}) {
+  return { format: FORMAT, schemaVersion: SCHEMA_VERSION, savedAt: now.toISOString(), appVersion, data };
+}
+
+/** 讀存檔文字並檢查格式；錯誤時丟出中文訊息 */
+export function unwrap(text) {
+  let obj;
+  try { obj = JSON.parse(text); } catch { throw new Error('檔案不是有效的 JSON，可能已損壞。'); }
+  if (!obj || obj.format !== FORMAT) throw new Error('這不是 0 學分檢核的存檔檔案。');
+  if (!Number.isInteger(obj.schemaVersion) || obj.schemaVersion > SCHEMA_VERSION) {
+    throw new Error(`存檔版本 ${obj.schemaVersion} 比程式新，請更新程式後再開啟。`);
+  }
+  if (!obj.data || typeof obj.data !== 'object') throw new Error('存檔裡沒有資料。');
+  return obj;
+}
+
+export function serialize(data, opts) {
+  return JSON.stringify(wrap(data, opts), null, 2);
+}
+
+function pad(n) { return String(n).padStart(2, '0'); }
+/** 備份檔名：0學分資料-20261205-160233.json（本地時間） */
+export function backupName(d) {
+  return `0學分資料-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`;
+}
+const BACKUP_RE = /^0學分資料-\d{8}-\d{6}\.json$/;
+
+async function writeText(dir, name, text) {
+  const fh = await dir.getFileHandle(name, { create: true });
+  const w = await fh.createWritable();   // 瀏覽器先寫暫存檔，close 時才一次取代，不會留下寫一半的檔案
+  await w.write(text);
+  await w.close();
+  return fh;
+}
+
+async function readText(dir, name) {
+  const fh = await dir.getFileHandle(name);
+  const f = await fh.getFile();
+  return f.text();
+}
+
+/** 資料夾存放：讀、寫、備份 */
+export class FolderStore {
+  constructor(dirHandle, { keepBackups = DEFAULT_KEEP_BACKUPS, backupIntervalMs = DEFAULT_BACKUP_INTERVAL_MS, now = () => new Date(), appVersion = '' } = {}) {
+    this.dir = dirHandle;
+    this.keepBackups = keepBackups;
+    this.backupIntervalMs = backupIntervalMs;
+    this.now = now;
+    this.appVersion = appVersion;
+    this.lastBackupAt = null;
+  }
+
+  get name() { return this.dir.name; }
+
+  /** 確認（必要時要求）讀寫權限。request=false 時只查詢，不跳出詢問。 */
+  async ensurePermission(request = true) {
+    const opts = { mode: 'readwrite' };
+    if (typeof this.dir.queryPermission !== 'function') return true;
+    if ((await this.dir.queryPermission(opts)) === 'granted') return true;
+    if (!request) return false;
+    return (await this.dir.requestPermission(opts)) === 'granted';
+  }
+
+  /** 讀取資料；資料夾內沒有存檔時回傳 null */
+  async load() {
+    let text;
+    try { text = await readText(this.dir, DATA_FILE); } catch (e) {
+      if (e && e.name === 'NotFoundError') return null;
+      throw e;
+    }
+    return unwrap(text).data;
+  }
+
+  /** 存檔：寫入、讀回驗證、依間隔留備份 */
+  async save(data) {
+    const now = this.now();
+    const text = serialize(data, { now, appVersion: this.appVersion });
+    await writeText(this.dir, DATA_FILE, text);
+    const back = await readText(this.dir, DATA_FILE);
+    if (back !== text) throw new Error('存檔後讀回的內容不一致，請改用「匯出備份檔」。');
+    if (this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs) {
+      await this.backup(text, now);
+    }
+    return { savedAt: now };
+  }
+
+  async backup(text, now = this.now()) {
+    const bdir = await this.dir.getDirectoryHandle(BACKUP_DIR, { create: true });
+    await writeText(bdir, backupName(now), text);
+    this.lastBackupAt = now;
+    await this.pruneBackups(bdir);
+  }
+
+  async listBackups() {
+    let bdir;
+    try { bdir = await this.dir.getDirectoryHandle(BACKUP_DIR); } catch { return []; }
+    const names = [];
+    for await (const [name, h] of bdir.entries()) if (h.kind === 'file' && BACKUP_RE.test(name)) names.push(name);
+    return names.sort().reverse();   // 新的在前（檔名即時間）
+  }
+
+  async pruneBackups(bdir) {
+    const names = await this.listBackups();
+    for (const name of names.slice(this.keepBackups)) await bdir.removeEntry(name);
+  }
+
+  async loadBackup(name) {
+    if (!BACKUP_RE.test(name)) throw new Error('備份檔名不正確。');
+    const bdir = await this.dir.getDirectoryHandle(BACKUP_DIR);
+    return unwrap(await readText(bdir, name)).data;
+  }
+}
+
+/**
+ * 自動儲存：資料一變動就排程，停止變動 delay 毫秒後寫入。
+ * onStatus({ state: 'idle'|'pending'|'saving'|'saved'|'needs-permission'|'error', savedAt?, error? })
+ */
+export class AutoSaver {
+  constructor(store, { delay = 800, onStatus = () => {}, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) } = {}) {
+    this.store = store;
+    this.delay = delay;
+    this.onStatus = onStatus;
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
+    this.timer = null;
+    this.pending = null;     // 尚未寫入的最新資料
+    this.running = null;     // 進行中的寫入
+    this.dirty = false;
+    this.changedDuringWrite = false;
+  }
+
+  schedule(data) {
+    this.pending = data;
+    this.dirty = true;
+    if (this.running) this.changedDuringWrite = true;
+    this.onStatus({ state: 'pending' });
+    if (this.timer) this.clearTimer(this.timer);
+    this.timer = this.setTimer(() => { this.timer = null; this.flush(); }, this.delay);
+  }
+
+  /** 立刻寫入目前待存的資料（關閉頁面前、手動按存檔時用） */
+  async flush() {
+    if (this.timer) { this.clearTimer(this.timer); this.timer = null; }
+    if (this.running) await this.running;          // 一次只寫一個
+    if (this.pending === null) return;
+    const data = this.pending;
+    this.pending = null;
+    this.running = (async () => {
+      try {
+        if (!(await this.store.ensurePermission(false))) {
+          this.pending = this.pending ?? data;
+          this.onStatus({ state: 'needs-permission' });
+          return;
+        }
+        this.onStatus({ state: 'saving' });
+        const { savedAt } = await this.store.save(data);
+        if (this.pending === null) this.dirty = false;
+        this.onStatus({ state: 'saved', savedAt });
+      } catch (error) {
+        this.pending = this.pending ?? data;           // 留著，下次再試
+        this.onStatus({ state: 'error', error });
+      }
+    })();
+    try { await this.running; } finally { this.running = null; }
+    if (this.changedDuringWrite) {
+      // 寫入期間又有新變動：排下一次。失敗或等待授權時不自動重試，避免一直跳錯。
+      this.changedDuringWrite = false;
+      if (this.timer) this.clearTimer(this.timer);
+      this.timer = this.setTimer(() => { this.timer = null; this.flush(); }, this.delay);
+    }
+  }
+}
+
+// ---- 手動存檔（不支援資料夾的瀏覽器）----
+
+/** 下載存檔：產生檔案並觸發下載 */
+export function downloadData(data, { filename = DATA_FILE, doc = globalThis.document, appVersion = '' } = {}) {
+  const blob = new Blob([serialize(data, { appVersion })], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = doc.createElement('a');
+  a.href = url; a.download = filename;
+  doc.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** 讀取使用者選的存檔檔案（File 物件） */
+export async function readDataFile(file) {
+  return unwrap(await file.text()).data;
+}
+
+// ---- 記住資料夾（只存授權代號，不存資料）----
+
+const IDB_NAME = 'zero-credit-checker';
+const IDB_STORE = 'handles';
+const IDB_KEY = 'dataFolder';
+
+function idb(g = globalThis) {
+  return new Promise((resolve, reject) => {
+    const req = g.indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function idbDo(mode, fn) {
+  const db = await idb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, mode);
+      const req = fn(tx.objectStore(IDB_STORE));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+export const rememberFolder = (handle) => idbDo('readwrite', (s) => s.put(handle, IDB_KEY));
+export const recallFolder = () => idbDo('readonly', (s) => s.get(IDB_KEY)).then((h) => h ?? null);
+export const forgetFolder = () => idbDo('readwrite', (s) => s.delete(IDB_KEY));
+
+/** 讓使用者選資料夾 */
+export async function pickFolder(g = globalThis) {
+  const dir = await g.showDirectoryPicker({ id: 'zero-credit-data', mode: 'readwrite', startIn: 'documents' });
+  await rememberFolder(dir);
+  return dir;
+}

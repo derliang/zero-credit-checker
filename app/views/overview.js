@@ -1,0 +1,170 @@
+// 班級總覽：矩陣（預設）／風險清單
+import { html, esc, modeLabel, verdictView, fmtDate } from '../ui.js';
+import { subjectOrder } from '../model.js';
+
+const MODES = ['narrow', 'broad', 'loose'];
+
+export function overviewView(app, cls, result) {
+  const ui = app.ui;
+  const variant = ui.variant;
+  const order = subjectOrder(cls);
+  const subjects = [...result.subjects].sort((a, b) => order(a.subject) - order(b.subject));
+  const students = [...result.students].sort((a, b) => (a.student.seat ?? 999) - (b.student.seat ?? 999));
+  const alertOf = (st) => st.subjects.some((sr) => { const v = verdictView(sr, variant); return v.cls !== 'safe' && v.cls !== 'none'; }) || st.absentAlert;
+  const rows = ui.onlyAlerts ? students.filter(alertOf) : students;
+
+  // 摘要
+  const all = [], partial = [], near = [];
+  for (const st of students) for (const sr of st.subjects) {
+    const v = verdictView(sr, variant);
+    const item = { st, sr };
+    if (v.cls === 'all') all.push(item); else if (v.cls === 'partial') partial.push(item); else if (v.cls === 'near') near.push(item);
+  }
+  const ppl = (list) => new Set(list.map((x) => x.st.student.id)).size;
+  const brief = (list, withModes) => list.slice(0, 4).map((x) => `${x.st.student.name} ${x.sr.subject}${withModes ? `（${x.sr.verdict[variant].reachedModes.map(modeLabel).join('、')}達）` : ''}`).join('；') + (list.length > 4 ? ' …' : '');
+  const alerts = students.filter((s) => s.absentAlert);
+  const anomalies = result.anomalies.length + students.reduce((n, s) => n + s.anomalies.length, 0);
+
+  const modeBtns = [['combined', '綜合判定'], ['narrow', '狹義'], ['broad', '廣義'], ['loose', '寬鬆'], ['all', '三種並列']];
+  const sem = app.data.semester;
+
+  return html`
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h1>班級總覽</h1>
+        <p class="sub">${cls.name}・${sem.label || ''}（${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}）・${students.length} 位學生・${result.meta.engineVersion ? `計算引擎 ${result.meta.engineVersion}` : ''}</p>
+      </div>
+      <div class="actions no-print">
+        <button class="btn" data-action="print">列印</button>
+        <button class="btn" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>
+        <a class="btn primary" href="#/student/${esc(students[0]?.student.id ?? '')}">登記請假</a>
+      </div>
+    </div>
+
+    <section class="grid-auto" aria-label="摘要">
+      <div class="tile all"><span class="t">✕ 已達 1/3（三種模式皆達）</span><span class="n">${ppl(all)} 人・${all.length} 科</span><span class="d">${brief(all) || '無'}</span></div>
+      <div class="tile partial"><span class="t">◐ 有爭議（部分模式達標）</span><span class="n">${ppl(partial)} 人・${partial.length} 科</span><span class="d">${brief(partial, true) || '無'}</span></div>
+      <div class="tile near"><span class="t">! 接近（≥ ${app.data.settings.near.numerator}/${app.data.settings.near.denominator}）</span><span class="n">${ppl(near)} 人・${near.length} 科</span><span class="d">${brief(near) || '無'}</span></div>
+      <div class="tile plain"><span class="t">曠課累計達 ${app.data.settings.absentAlert} 節</span><span class="n">${alerts.length} 人</span><span class="d">${alerts.map((s) => `${s.student.name} ${s.absentTotal} 節`).join('；') || '無'}</span></div>
+      <a class="tile plain" href="#/overview?anomalies=1"><span class="t" style="color: var(--warn-text)">! 待人工確認</span><span class="n">${anomalies} 筆</span><span class="d">課表、調課、缺席資料的異常 →</span></a>
+    </section>
+
+    <section class="card">
+      <div class="toolbar no-print">
+        <div class="seg" role="group" aria-label="版型">
+          <button aria-pressed="${ui.overviewView === 'matrix'}" data-action="ui" data-key="overviewView" data-value="matrix">全班矩陣</button>
+          <button aria-pressed="${ui.overviewView === 'list'}" data-action="ui" data-key="overviewView" data-value="list">風險清單</button>
+        </div>
+        ${ui.overviewView === 'matrix' ? html`<div class="seg" role="group" aria-label="計算模式">
+          ${modeBtns.map(([k, l]) => html`<button aria-pressed="${ui.mode === k}" data-action="ui" data-key="mode" data-value="${k}">${l}</button>`)}
+        </div>` : ''}
+        ${variantSeg(ui)}
+        <label class="check"><input type="checkbox" data-action="ui-check" data-key="onlyAlerts" ${ui.onlyAlerts ? 'checked' : ''}> 只看有警示的學生</label>
+      </div>
+      ${ui.overviewView === 'matrix' ? matrix(app, subjects, rows, variant) : riskList(app, students, subjects, variant)}
+      <p class="small muted">點格子看該生該科的逐週明細與每一次缺席；點姓名看該生全部科目與請假紀錄。${result.nonCreditSubjects?.length ? `不列入檢核：${result.nonCreditSubjects.map((s) => s.subject ?? s).join('、')}（可在「計算設定」修改）。` : ''}</p>
+    </section>
+
+    ${anomalyCard(app, result, students)}
+  </div>`;
+}
+
+export function variantSeg(ui) {
+  return html`<div class="check" role="group" aria-label="重大變故事假">
+    <span class="muted">重大變故事假</span>
+    <div class="seg">
+      <button aria-pressed="${ui.variant === 'noExclusion'}" data-action="ui" data-key="variant" data-value="noExclusion">不排除</button>
+      <button aria-pressed="${ui.variant === 'majorExcluded'}" data-action="ui" data-key="variant" data-value="majorExcluded">排除</button>
+    </div>
+  </div>`;
+}
+
+function cellFor(sr, mode, variant) {
+  if (mode === 'combined') {
+    const v = verdictView(sr, variant);
+    const n = sr.modes.narrow[variant];
+    if (v.cls === 'all') return { cls: 'all', main: '✕ 已達', sub: '三種模式皆達' };
+    if (v.cls === 'partial') return { cls: 'partial', main: '◐ 有爭議', sub: `${sr.verdict[variant].reachedModes.length}／3 種達標` };
+    if (v.cls === 'none') return { cls: 'none', main: '—', sub: '無課' };
+    if (v.cls === 'safe' && !n.numerator) return { cls: 'none', main: '0', sub: '' };
+    return { cls: v.cls, main: `${v.cls === 'near' ? '! ' : ''}${n.numerator} 節`, sub: `狹義剩 ${n.remaining}` };
+  }
+  if (mode === 'all') {
+    const v = verdictView(sr, variant);
+    const r = MODES.map((m) => sr.modes[m][variant]);
+    return { cls: v.cls, main: `${r[0].numerator}／${r[1].numerator}／${r[2].numerator}`, sub: r.map((x) => x.reached ? '達' : `剩${x.remaining}`).join('・') };
+  }
+  const r = sr.modes[mode][variant];
+  if (r.level === 'no_sessions') return { cls: 'none', main: '—', sub: '無課' };
+  const cls = r.reached ? 'all' : r.level === 'near' ? 'near' : 'safe';
+  if (cls === 'safe' && !r.numerator) return { cls: 'none', main: `0／${r.total}`, sub: '' };
+  return { cls, main: `${r.reached ? '✕ ' : r.level === 'near' ? '! ' : ''}${r.numerator}／${r.total}`, sub: r.reached ? '已達 1/3' : `剩 ${r.remaining}` };
+}
+
+function matrix(app, subjects, rows, variant) {
+  const mode = app.ui.mode;
+  const head = (s) => {
+    const t = s.totals;
+    const tot = mode === 'combined' || mode === 'all' ? `${t.narrow}/${t.broad}/${t.loose}` : t[mode];
+    return html`<th scope="col"><div class="s">${s.subject}</div><div>${s.credits ?? '?'} 學分・${tot} 節</div></th>`;
+  };
+  if (!rows.length) return html`<div class="empty-state">${app.ui.onlyAlerts ? '目前沒有需要警示的學生。' : '這個班還沒有學生。'}</div>`;
+  return html`<div class="scroll"><table class="mx">
+    <thead><tr><th scope="col">座號</th><th scope="col" style="text-align:left">姓名</th><th scope="col" style="white-space:nowrap">曠課累計</th>${subjects.map(head)}</tr></thead>
+    <tbody>${rows.map((st) => html`<tr>
+      <td class="seat">${st.student.seat ?? ''}</td>
+      <td class="name"><a href="#/student/${esc(st.student.id)}">${st.student.name}</a></td>
+      <td class="${st.absentAlert ? 'absent-alert' : ''}" style="white-space:nowrap">${st.absentTotal} 節</td>
+      ${subjects.map((s) => {
+        const sr = st.subjects.find((x) => x.subject === s.subject);
+        if (!sr) return html`<td></td>`;
+        const c = cellFor(sr, mode, variant);
+        return html`<td><a class="c ${c.cls}" href="#/subject/${esc(st.student.id)}/${encodeURIComponent(s.subject)}" aria-label="${st.student.name} ${s.subject} ${c.main} ${c.sub}"><b>${c.main}</b><span>${c.sub}</span></a></td>`;
+      })}
+    </tr>`)}</tbody></table></div>
+    <div class="small" style="display:flex;gap:16px;flex-wrap:wrap;color:var(--ink-2)">
+      <span><b style="color:var(--danger)">✕</b> 已達 1/3</span><span><b style="color:var(--danger)">◐</b> 有爭議（部分模式達標）</span><span><b style="color:var(--warn)">!</b> 接近</span>
+      <span>「剩」＝還能再缺幾節；表頭節數：${mode === 'combined' || mode === 'all' ? '狹義/廣義/寬鬆' : modeLabel(mode)}${mode === 'all' ? '；格內：三種模式的缺課節數' : ''}</span>
+    </div>`;
+}
+
+function riskList(app, students, subjects, variant) {
+  const rank = { all: 0, partial: 1, near: 2 };
+  const items = [];
+  for (const st of students) for (const sr of st.subjects) {
+    const v = verdictView(sr, variant);
+    if (v.cls in rank) items.push({ st, sr, v });
+  }
+  items.sort((a, b) => rank[a.v.cls] - rank[b.v.cls] || (a.sr.modes.narrow[variant].remaining ?? 0) - (b.sr.modes.narrow[variant].remaining ?? 0));
+  if (app.ui.onlyAlerts === false) {
+    // 清單本來就只列有風險者
+  }
+  const credits = new Map(subjects.map((s) => [s.subject, s.credits]));
+  const rest = students.filter((st) => !items.some((i) => i.st === st)).length;
+  return html`<div>
+    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>綜合判定</span><span>三種模式（缺課／總節數，刻度＝1/3）</span><span>還能缺（狹義）</span></div>
+    ${items.length ? items.map(({ st, sr, v }) => html`<a class="risk-row" href="#/subject/${esc(st.student.id)}/${encodeURIComponent(sr.subject)}">
+      <div><div class="strong">${st.student.seat ?? ''} ${st.student.name}</div><div class="small muted">${sr.subject}（${credits.get(sr.subject) ?? '?'} 學分）</div></div>
+      <span><span class="badge v-${v.cls}">${v.badge}</span></span>
+      <div class="bars">${MODES.map((m) => { const r = sr.modes[m][variant]; const pct = r.total ? Math.min(100, r.numerator / r.total * 100) : 0;
+        return html`<div class="bar"><span>${modeLabel(m)}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
+      <span class="strong">${sr.modes.narrow[variant].reached ? '已達' : `${sr.modes.narrow[variant].remaining} 節`}</span>
+    </a>`) : html`<div class="empty-state">沒有接近或達到 1/3 的科目。</div>`}
+    ${rest ? html`<p class="small muted" style="padding:12px">其餘 ${rest} 位學生，所有科目都在警示門檻以下。</p>` : ''}
+  </div>`;
+}
+
+const SEV = { error: 'danger', warning: 'warn', info: 'info' };
+function anomalyCard(app, result, students) {
+  const list = [...result.anomalies.map((a) => ({ ...a, who: '' })), ...students.flatMap((s) => s.anomalies.map((a) => ({ ...a, who: s.student.name })))];
+  if (!list.length) return '';
+  const open = app.ui.showAnomalies;
+  return html`<section class="card" id="anomalies">
+    <div class="card-head"><h2>待人工確認（${list.length}）</h2>
+      <button class="btn sm no-print" data-action="ui-toggle" data-key="showAnomalies">${open ? '收起' : '展開'}</button></div>
+    ${open ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">
+      ${list.map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}</li>`)}
+    </ul>` : html`<p class="small muted">錯誤 ${list.filter((a) => a.severity === 'error').length} 筆、提醒 ${list.filter((a) => a.severity !== 'error').length} 筆。計算仍會進行，但請逐筆核對。</p>`}
+  </section>`;
+}

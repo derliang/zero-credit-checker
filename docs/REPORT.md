@@ -1,7 +1,7 @@
 # 單科證據報告（Word／Excel 匯出）
 
 在瀏覽器端直接產生 `.docx`（給家長、會議，A4 直式可列印）與 `.xlsx`（教務留存，可用公式核對），不需要後端、沒有相依套件。
-範例檔（全部虛構）：[`examples/範例_單科證據報告.docx`](../examples/)、[`examples/範例_單科證據報告.xlsx`](../examples/)。
+範例檔（全部虛構）：執行 `node scripts/build-examples.mjs` 會在 `examples/` 產生 `範例_單科證據報告.docx` 與 `.xlsx`（`.gitignore` 不提交 Office 檔，以免誤傳真實資料）。
 
 ```js
 import { computeClass } from './src/index.js';

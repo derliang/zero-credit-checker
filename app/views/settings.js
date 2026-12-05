@@ -25,7 +25,7 @@ export function settingsView(app, cls, result) {
             ${['narrow', 'broad', 'loose'].map((m) => html`<td style="text-align:center"><label class="check" style="justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}扣除" data-action="rule" data-mode="${m}" data-type="${k}" ${s.modeRules[m].includes(k) ? 'checked' : ''}></label></td>`)}
             <td>${k in MARK_TYPES ? '' : html`<button class="btn sm danger" data-action="marktype-del" data-type="${esc(k)}">刪除</button>`}</td></tr>`)}</tbody></table>
         <div class="actions"><input type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學" style="width:220px"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
-        <p class="small muted">新增的類別會出現在課表的標示工具裡。寬鬆模式依規定以開學日至休業式計，預設不扣任何節次。</p>
+        <p class="small muted">新增的類別會出現在課表的標示工具裡。全學期模式依規定以開學日至休業式計，預設不扣任何節次。</p>
       </section>
       <div class="side" style="display:flex;flex-direction:column;gap:24px">
         <section class="card">

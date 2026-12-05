@@ -25,7 +25,7 @@ export function overviewView(app, cls, result) {
   const alerts = students.filter((s) => s.absentAlert);
   const anomalies = result.anomalies.length + students.reduce((n, s) => n + s.anomalies.length, 0);
 
-  const modeBtns = [['combined', '綜合判定'], ['narrow', '狹義'], ['broad', '廣義'], ['loose', '寬鬆'], ['all', '三種並列']];
+  const modeBtns = [['combined', '綜合判定'], ['narrow', '實際上課'], ['broad', '扣除假日'], ['loose', '全學期'], ['all', '三種並列']];
   const sem = app.data.semester;
 
   return html`
@@ -37,6 +37,7 @@ export function overviewView(app, cls, result) {
       </div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
+        <button class="btn" data-action="pick-open" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'}>選擇項目…</button>
         <button class="btn" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>
         <a class="btn primary" href="#/student/${esc(students[0]?.student.id ?? '')}">登記請假</a>
       </div>
@@ -88,7 +89,7 @@ function cellFor(sr, mode, variant) {
     if (v.cls === 'partial') return { cls: 'partial', main: '◐ 有爭議', sub: `${sr.verdict[variant].reachedModes.length}／3 種達標` };
     if (v.cls === 'none') return { cls: 'none', main: '—', sub: '無課' };
     if (v.cls === 'safe' && !n.numerator) return { cls: 'none', main: '0', sub: '' };
-    return { cls: v.cls, main: `${v.cls === 'near' ? '! ' : ''}${n.numerator} 節`, sub: `狹義剩 ${n.remaining}` };
+    return { cls: v.cls, main: `${v.cls === 'near' ? '! ' : ''}${n.numerator} 節`, sub: `實際上課剩 ${n.remaining}` };
   }
   if (mode === 'all') {
     const v = verdictView(sr, variant);
@@ -125,7 +126,7 @@ function matrix(app, subjects, rows, variant) {
     </tr>`)}</tbody></table></div>
     <div class="small" style="display:flex;gap:16px;flex-wrap:wrap;color:var(--ink-2)">
       <span><b style="color:var(--danger)">✕</b> 已達 1/3</span><span><b style="color:var(--danger)">◐</b> 有爭議（部分模式達標）</span><span><b style="color:var(--warn)">!</b> 接近</span>
-      <span>「剩」＝還能再缺幾節；表頭節數：${mode === 'combined' || mode === 'all' ? '狹義/廣義/寬鬆' : modeLabel(mode)}${mode === 'all' ? '；格內：三種模式的缺課節數' : ''}</span>
+      <span>「剩」＝還能再缺幾節；表頭節數：${mode === 'combined' || mode === 'all' ? '實際上課/扣除假日/全學期' : modeLabel(mode)}${mode === 'all' ? '；格內：三種模式的缺課節數' : ''}</span>
     </div>`;
 }
 
@@ -143,7 +144,7 @@ function riskList(app, students, subjects, variant) {
   const credits = new Map(subjects.map((s) => [s.subject, s.credits]));
   const rest = students.filter((st) => !items.some((i) => i.st === st)).length;
   return html`<div>
-    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>綜合判定</span><span>三種模式（缺課／總節數，刻度＝1/3）</span><span>還能缺（狹義）</span></div>
+    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>綜合判定</span><span>三種模式（缺課／總節數，刻度＝1/3）</span><span>還能缺（實際上課）</span></div>
     ${items.length ? items.map(({ st, sr, v }) => html`<a class="risk-row" href="#/subject/${esc(st.student.id)}/${encodeURIComponent(sr.subject)}">
       <div><div class="strong">${st.student.seat ?? ''} ${st.student.name}</div><div class="small muted">${sr.subject}（${credits.get(sr.subject) ?? '?'} 學分）</div></div>
       <span><span class="badge v-${v.cls}">${v.badge}</span></span>

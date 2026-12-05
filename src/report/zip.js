@@ -1,5 +1,7 @@
-// 最小 ZIP 寫出器（不壓縮，STORE）：瀏覽器與 Node 皆可用，無相依套件。
-// .docx / .xlsx 都是 ZIP 包 XML，不壓縮的 ZIP 完全合法，Word、Excel、LibreOffice 都能開。
+// 最小 ZIP 寫出器：瀏覽器與 Node 皆可用，無相依套件。
+// 預設以 DEFLATE 壓縮（壓縮後沒有變小的檔案改用 STORE 原樣存放，例如已壓縮過的 .docx）。
+
+import { deflateRaw, inflateRaw } from './deflate.js';
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -22,9 +24,11 @@ const enc = new TextEncoder();
 /**
  * @param {{ name: string, data: string | Uint8Array }[]} files
  * @param {Date} [date] 檔案時間（固定時間可讓輸出可重現）
+ * @param {{ compress?: boolean }} [opts] compress 預設 true
  * @returns {Uint8Array}
  */
-export function createZip(files, date = new Date(Date.UTC(2026, 0, 1))) {
+export function createZip(files, date = new Date(Date.UTC(2026, 0, 1)), opts = {}) {
+  const compress = opts.compress ?? true;
   const dosTime = ((date.getUTCHours() << 11) | (date.getUTCMinutes() << 5) | (date.getUTCSeconds() >> 1)) & 0xffff;
   const dosDate = (((date.getUTCFullYear() - 1980) << 9) | ((date.getUTCMonth() + 1) << 5) | date.getUTCDate()) & 0xffff;
   const locals = [];
@@ -32,18 +36,21 @@ export function createZip(files, date = new Date(Date.UTC(2026, 0, 1))) {
   let offset = 0;
   for (const f of files) {
     const name = enc.encode(f.name);
-    const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
-    const crc = crc32(data);
+    const raw = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+    const crc = crc32(raw);
+    const packed = compress && raw.length > 64 ? deflateRaw(raw) : null;
+    const method = packed && packed.length < raw.length ? 8 : 0;
+    const data = method === 8 ? packed : raw;
     const lh = new DataView(new ArrayBuffer(30));
     lh.setUint32(0, 0x04034b50, true);
     lh.setUint16(4, 20, true);
     lh.setUint16(6, 0x0800, true); // UTF-8 檔名
-    lh.setUint16(8, 0, true); // STORE
+    lh.setUint16(8, method, true); // 0＝STORE，8＝DEFLATE
     lh.setUint16(10, dosTime, true);
     lh.setUint16(12, dosDate, true);
     lh.setUint32(14, crc, true);
     lh.setUint32(18, data.length, true);
-    lh.setUint32(22, data.length, true);
+    lh.setUint32(22, raw.length, true);
     lh.setUint16(26, name.length, true);
     lh.setUint16(28, 0, true);
     locals.push(new Uint8Array(lh.buffer), name, data);
@@ -52,12 +59,12 @@ export function createZip(files, date = new Date(Date.UTC(2026, 0, 1))) {
     ch.setUint16(4, 20, true);
     ch.setUint16(6, 20, true);
     ch.setUint16(8, 0x0800, true);
-    ch.setUint16(10, 0, true);
+    ch.setUint16(10, method, true);
     ch.setUint16(12, dosTime, true);
     ch.setUint16(14, dosDate, true);
     ch.setUint32(16, crc, true);
     ch.setUint32(20, data.length, true);
-    ch.setUint32(24, data.length, true);
+    ch.setUint32(24, raw.length, true);
     ch.setUint16(28, name.length, true);
     ch.setUint32(42, offset, true);
     centrals.push(new Uint8Array(ch.buffer), name);
@@ -77,7 +84,7 @@ export function createZip(files, date = new Date(Date.UTC(2026, 0, 1))) {
   return out;
 }
 
-/** 讀回不壓縮 ZIP（測試與核對用） */
+/** 讀回 ZIP（STORE 或 DEFLATE；測試與核對用） */
 export function readZip(bytes) {
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const dec = new TextDecoder();
@@ -90,8 +97,9 @@ export function readZip(bytes) {
     const nlen = dv.getUint16(p + 26, true);
     const xlen = dv.getUint16(p + 28, true);
     const name = dec.decode(bytes.subarray(p + 30, p + 30 + nlen));
-    const data = bytes.subarray(p + 30 + nlen + xlen, p + 30 + nlen + xlen + size);
-    if (method !== 0) throw new Error(`不支援壓縮格式：${name}`);
+    const stored = bytes.subarray(p + 30 + nlen + xlen, p + 30 + nlen + xlen + size);
+    if (method !== 0 && method !== 8) throw new Error(`不支援壓縮格式：${name}`);
+    const data = method === 8 ? inflateRaw(stored) : stored;
     if (crc32(data) !== crc) throw new Error(`CRC 錯誤：${name}`);
     files.set(name, data);
     p += 30 + nlen + xlen + size;

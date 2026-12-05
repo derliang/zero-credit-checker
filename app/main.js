@@ -13,6 +13,8 @@ import { classesView, parseRoster, fillSeats } from './views/classes.js';
 import { importView } from './views/importview.js';
 import { parseLeavePaste, toAbsences } from './leavepaste.js';
 import { subjectReport, bundleReports } from './report.js';
+import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
+import { REPORT_SECTIONS } from '../src/report/index.js';
 import { downloadFile } from '../src/report/index.js';
 import { daySlots } from '../src/index.js';
 
@@ -27,6 +29,7 @@ const app = {
     mode: 'combined', variant: 'noExclusion', overviewView: 'matrix', onlyAlerts: false, showAnomalies: false,
     ttTab: 'actual', ttDate: '', ttTool: '', ttLabel: '', ttSel: '', ttVersion: '', ttVCell: '',
     absDate: '', selAbs: '', imp: {},
+    pick: null, pickMode: 'full', pickWord: true, pickExcel: true,
   },
 };
 
@@ -149,7 +152,7 @@ function render() {
   }
   const y = window.scrollY;
   const focusId = document.activeElement?.id;
-  root.innerHTML = String(nav(r.name)) + String(body);
+  root.innerHTML = String(nav(r.name)) + String(body) + String(reportPickView(app));
   window.scrollTo(0, y);
   if (focusId) document.getElementById(focusId)?.focus();
   document.title = `${({ overview: '班級總覽', student: '學生', subject: '單科明細', timetable: '課表與調課', settings: '計算設定', classes: '班級與學生', import: '匯入資料' })[r.name] ?? ''}・0 學分檢核`;
@@ -174,6 +177,26 @@ function toast(msg) {
 
 // ---------- 事件 ----------
 const val = (id) => document.getElementById(id)?.value ?? '';
+
+/** 打包下載（學生頁：本生全部科目；總覽：已達與有爭議）。回傳是否有產生 */
+function downloadBundle(c, result, scope, studentId, kinds, sections) {
+  const variant = app.ui.variant;
+  const items = [];
+  for (const st of result.students) {
+    if (scope === 'student' && st.student.id !== studentId) continue;
+    for (const sr of st.subjects) {
+      const v = verdictView(sr, variant);
+      if (scope === 'student' || v.cls === 'all' || v.cls === 'partial') items.push({ studentId: st.student.id, subject: sr.subject });
+    }
+  }
+  if (!items.length) { toast('沒有需要產生報告的科目'); return false; }
+  const name = scope === 'student' ? `證據報告_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '證據報告_已達與有爭議';
+  const out = bundleReports(app.data, c, result, items, kinds, sections ? `${name}_選擇版` : name, sections);
+  if (out.count) downloadFile(out.file);
+  const what = kinds.map((k) => (k === 'docx' ? 'Word' : 'Excel')).join('＋');
+  toast(out.failed.length ? `已打包 ${out.count} 科；${out.failed.length} 科自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 科（${what}${sections ? '，選擇版' : ''}）`);
+  return out.count > 0;
+}
 
 root.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
@@ -284,7 +307,7 @@ root.addEventListener('click', async (e) => {
         if (!name) return;
         const key = `custom_${Date.now().toString(36)}`;
         change((data) => { data.settings.markTypes = { ...data.settings.markTypes, [key]: name }; data.settings.modeRules = { ...data.settings.modeRules, narrow: [...data.settings.modeRules.narrow, key] }; });
-        toast(`已新增「${name}」，預設只在狹義扣除`); break;
+        toast(`已新增「${name}」，預設只在實際上課扣除`); break;
       }
       case 'marktype-del': change((data) => {
         const { [d.type]: _, ...rest } = data.settings.markTypes; data.settings.markTypes = rest;
@@ -332,21 +355,30 @@ root.addEventListener('click', async (e) => {
       }
       case 'report-bundle': {
         const result = compute(app.data, c, app.rev);
-        const variant = app.ui.variant;
-        const items = [];
-        for (const st of result.students) {
-          if (d.scope === 'student' && st.student.id !== d.student) continue;
-          for (const sr of st.subjects) {
-            const v = verdictView(sr, variant);
-            if (d.scope === 'student' || v.cls === 'all' || v.cls === 'partial') items.push({ studentId: st.student.id, subject: sr.subject });
-          }
-        }
-        if (!items.length) { toast('沒有需要產生報告的科目'); break; }
-        const name = d.scope === 'student' ? `證據報告_${result.students.find((s) => s.student.id === d.student)?.student.name ?? ''}` : '證據報告_已達與有爭議';
-        const out = bundleReports(app.data, c, result, items, ['docx', 'xlsx'], name);
-        if (out.count) downloadFile(out.file);
-        toast(out.failed.length ? `已打包 ${out.count} 科；${out.failed.length} 科自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 科（Word＋Excel 各一份）`);
+        downloadBundle(c, result, d.scope, d.student, ['docx', 'xlsx'], undefined);
         break;
+      }
+
+      // 證據報告：選擇項目面板
+      case 'pick-open': app.ui.pick = { scope: d.scope, student: d.student ?? '', subject: d.subject ?? '' };
+        if (!app.ui.pickModeSet) { app.ui.pickMode = Array.isArray(app.data.settings.reportSections) ? 'custom' : 'full'; }
+        render(); document.getElementById('pick-title')?.focus(); break;
+      case 'pick-close': app.ui.pick = null; render(); break;
+      case 'pick-mode': app.ui.pickMode = d.value; app.ui.pickModeSet = true; render(); break;
+      case 'pick-all': change((data) => { data.settings.reportSections = d.value === '1' ? REPORT_SECTIONS.map((x) => x.key) : []; }); break;
+      case 'pick-download': {
+        const p = app.ui.pick;
+        const kinds = [app.ui.pickWord !== false ? 'docx' : null, app.ui.pickExcel !== false ? 'xlsx' : null].filter(Boolean);
+        const sections = pickedSections(app);
+        const result = compute(app.data, c, app.rev);
+        if (p.scope === 'subject') {
+          try {
+            const out = subjectReport(app.data, c, result, p.student, p.subject, sections);
+            kinds.forEach((k, i) => setTimeout(() => downloadFile(out[k]), i * 400));
+            toast(`已產生${out.model.edition.label}：${kinds.map((k) => out[k].fileName).join('、')}（自我核對 ${out.model.checks.length} 項皆一致）`);
+          } catch (err) { toast(err.message); break; }
+        } else if (!downloadBundle(c, result, p.scope, p.student, kinds, sections)) break;
+        app.ui.pick = null; render(); break;
       }
 
       // 請假紀錄批次貼上
@@ -384,6 +416,10 @@ root.addEventListener('click', async (e) => {
   }
 });
 
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && app.ui.pick) { app.ui.pick = null; render(); }
+});
+
 root.addEventListener('change', async (e) => {
   const t = e.target;
   const a = t.dataset?.action;
@@ -393,6 +429,12 @@ root.addEventListener('change', async (e) => {
   try {
     switch (a) {
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'pick-format': app.ui[d.key] = t.checked; render(); break;
+      case 'pick-sec': change((data) => {
+        const on = new Set(customSections(data));
+        if (t.checked) on.add(d.key); else on.delete(d.key);
+        data.settings.reportSections = REPORT_SECTIONS.map((x) => x.key).filter((k) => on.has(k));
+      }); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
       case 'class-switch': app.data.currentClassId = t.value; app.rev++; app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render(); break;

@@ -1,6 +1,6 @@
 // 學分×週數（預設算法）標準答案測試。依據：高級中等學校學生學習評量辦法第5條
-// 「每學期每週修習一節……為一學分」，故 全學期總修習節數（寬鬆）＝學分×週數，
-// 廣義／狹義再扣該科落在假日／考試等的節數。課表逐節計數保留作核對。
+// 「每學期每週修習一節……為一學分」，故 全學期總修習節數（全學期）＝學分×週數，
+// 扣除假日／實際上課再扣該科落在假日／考試等的節數。課表逐節計數保留作核對。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeClass, weeklyBreakdown } from '../src/index.js';
@@ -29,7 +29,7 @@ test('預設以學分×週數計：學分由課表推算（數學每週3節→3�
   assert.equal(subjectOf(r, '美術').totals.loose, 4);
 });
 
-test('三模式：寬鬆＝學分×週數，廣義／狹義扣除該科落在假日、考試的節數', () => {
+test('三模式：全學期＝學分×週數，扣除假日／實際上課扣除該科落在假日、考試的節數', () => {
   const r = computeClass(creditInput({
     dayMarks: [
       { date: '2026-09-28', type: 'holiday', label: '虛構紀念日' },
@@ -38,7 +38,7 @@ test('三模式：寬鬆＝學分×週數，廣義／狹義扣除該科落在假
     ],
     periodMarks: [{ date: '2026-10-26', periods: [2, 3], kind: 'activity', label: '校慶預演' }],
   }));
-  // 數學 3×8=24；廣義扣 09/28 兩節 → 22；狹義再扣 10/14、10/19 兩節、10/26 第2節 → 18
+  // 數學 3×8=24；扣除假日扣 09/28 兩節 → 22；實際上課再扣 10/14、10/19 兩節、10/26 第2節 → 18
   assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 18, broad: 22, loose: 24 });
   assert.deepEqual(subjectOf(r, '數學').deducted, { narrow: 6, broad: 2, loose: 0 });
   assert.deepEqual(subjectOf(r, '國文').totals, { narrow: 5, broad: 7, loose: 8 });

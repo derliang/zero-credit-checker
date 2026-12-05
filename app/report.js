@@ -3,7 +3,7 @@ import { exportSubjectReport, createZip, MIME } from '../src/report/index.js';
 import { engineInput } from './model.js';
 
 /** 報表共用選項 */
-export function reportOptions(data, cls, studentId, subject) {
+export function reportOptions(data, cls, studentId, subject, sections) {
   const s = data.settings ?? {};
   const signers = String(s.signers ?? '').split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
   return {
@@ -14,24 +14,25 @@ export function reportOptions(data, cls, studentId, subject) {
     className: cls.name,
     dateStyle: 'roc',
     ...(signers.length ? { signers } : {}),
+    ...(sections ? { sections } : {}),
   };
 }
 
 /** 單科報告 → { docx, xlsx, model } */
-export function subjectReport(data, cls, result, studentId, subject) {
-  return exportSubjectReport(result, reportOptions(data, cls, studentId, subject));
+export function subjectReport(data, cls, result, studentId, subject, sections) {
+  return exportSubjectReport(result, reportOptions(data, cls, studentId, subject, sections));
 }
 
 /**
- * 多科報告打包。items: [{studentId, subject}]，kinds: ['docx','xlsx']。
+ * 多科報告打包。items: [{studentId, subject}]，kinds: ['docx','xlsx']，sections 省略＝完整版。
  * 回傳 { file: {bytes, fileName, mime}, count, failed: [{studentId, subject, message}] }
  */
-export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '證據報告') {
+export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '證據報告', sections) {
   const files = [];
   const failed = [];
   for (const it of items) {
     try {
-      const out = subjectReport(data, cls, result, it.studentId, it.subject);
+      const out = subjectReport(data, cls, result, it.studentId, it.subject, sections);
       for (const k of kinds) files.push({ name: out[k].fileName, data: out[k].bytes });
     } catch (err) {
       failed.push({ ...it, message: err.message });

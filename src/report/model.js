@@ -7,7 +7,7 @@ import { weekdayOf, addDays } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
 import { sha256Hex, stableStringify } from './sha256.js';
 
-export const REPORT_VERSION = '1.0.0';
+export const REPORT_VERSION = '1.2.0';
 
 const WEEKDAY = ['', '一', '二', '三', '四', '五', '六', '日'];
 
@@ -26,6 +26,27 @@ export const REGULATIONS = Object.freeze([
     text: '學生缺課致影響課業時，學校應視其情形提供預警措施，並給予個別輔導。',
   },
 ]);
+
+/** 報表可選的區塊（基本資料、頁首頁尾與資料指紋一律保留） */
+export const REPORT_SECTIONS = Object.freeze([
+  { key: 'conclusion', label: '綜合判定與結論算式' },
+  { key: 'crossing', label: '達標時間點' },
+  { key: 'weekly', label: '週次對照表（含每週缺席明細）' },
+  { key: 'totals', label: '全學期總修習節數明細（含行事曆依據）' },
+  { key: 'moves', label: '調課紀錄與課表版本' },
+  { key: 'disputes', label: '家長異議與處理結果' },
+  { key: 'anomalies', label: '需人工核對的事項' },
+  { key: 'regulations', label: '規定依據與資料版本' },
+  { key: 'signoff', label: '簽核欄' },
+]);
+
+/** sections：區塊代碼陣列；省略＝完整版（全選） */
+export function resolveSections(sections) {
+  const keys = REPORT_SECTIONS.map((x) => x.key);
+  if (sections == null) return Object.fromEntries(keys.map((k) => [k, true]));
+  for (const k of sections) if (!keys.includes(k)) throw new Error(`未知的報表區塊：${k}`);
+  return Object.fromEntries(keys.map((k) => [k, sections.includes(k)]));
+}
 
 export const VARIANTS = Object.freeze(['noExclusion', 'majorExcluded']);
 export const VARIANT_LABELS = Object.freeze({ noExclusion: '不排除重大變故事假', majorExcluded: '排除重大變故事假（經學生事務相關會議通過者）' });
@@ -67,7 +88,7 @@ function reportVerdict(v) {
   const unreached = MODES.filter((m) => !v.reachedModes.includes(m));
   const explain = v.status === 'partial'
     ? `${v.reachedModes.map((m) => MODE_LABELS[m]).join('、')}達 1/3；${unreached.map((m) => MODE_LABELS[m]).join('、')}未達，結果取決於採用的算法`
-    : v.status === 'all' ? '連分母最大的寬鬆算法也達 1/3' : v.status === 'none' ? '連分母最小的狹義算法也未達 1/3' : '';
+    : v.status === 'all' ? '連分母最大的全學期算法也達 1/3' : v.status === 'none' ? '連分母最小的實際上課算法也未達 1/3' : '';
   return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
 }
 
@@ -83,9 +104,12 @@ function reportVerdict(v) {
  * @param {'roc'|'iso'} [opts.dateStyle] 預設 roc（民國）
  * @param {{absenceId, raisedOn, claim, handling, result, decidedOn}[]} [opts.disputes] 家長異議
  * @param {string[]} [opts.signers] 簽核欄
+ * @param {string[]} [opts.sections] 要包含的區塊（REPORT_SECTIONS 的 key）；省略＝完整版
  */
 export function buildSubjectReport(result, opts) {
   const { studentId, subject } = opts;
+  const sections = resolveSections(opts.sections);
+  const full = REPORT_SECTIONS.every((x) => sections[x.key]);
   const ds = opts.dateStyle ?? 'roc';
   const fd = (d, w = true) => formatDate(d, ds, w);
   const st = result.students.find((s) => s.student.id === studentId);
@@ -292,6 +316,13 @@ export function buildSubjectReport(result, opts) {
 
   return {
     reportVersion: REPORT_VERSION,
+    sections,
+    edition: {
+      full,
+      label: full ? '完整版' : '選擇版',
+      included: REPORT_SECTIONS.filter((x) => sections[x.key]).map((x) => x.label),
+      text: full ? '完整版（包含全部項目）' : `選擇版：${REPORT_SECTIONS.filter((x) => sections[x.key]).map((x) => x.label).join('、') || '只有基本資料'}`,
+    },
     header: {
       title: '單科缺課證據報告',
       schoolName: opts.schoolName ?? '',
@@ -322,11 +353,14 @@ export function buildSubjectReport(result, opts) {
     anomalies,
     absentTotal: st.absentTotal, absentAlert: st.absentAlert,
     regulations: REGULATIONS,
+    regulationNote: subj.basis === 'credits'
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數；扣除假日、實際上課再扣除依設定不列入的節數。'
+      : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。',
     settings: {
       modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),
       near: meta.near, countedPeriods: meta.countedPeriods,
     },
-    signers: opts.signers ?? ['製表人', '導師', '教務處', '學務處'],
+    signers: opts.signers ?? ['製表人', '導師', '教務處', '學務處', '家長簽收'],
     checks, checksOk: checks.every((c) => c.ok),
     modes: MODES.map((m) => ({ mode: m, label: MODE_LABELS[m] })),
     leaveTypes: LEAVE_TYPES,

@@ -91,3 +91,14 @@ test('請假貼上：逐節展開、標出錯誤與重複、全天依課表展�
   assert.equal(abs.length, pv.ok + pv.warn);
   assert.ok(abs.every((a) => a.source === '批次貼上' && a.studentId === st.id));
 });
+
+test('打包下載：選擇版只含勾選項目，檔名標示選擇版', () => {
+  const { d, cls, r } = setup();
+  const items = [];
+  for (const st of r.students) for (const sr of st.subjects) if (sr.verdict.noExclusion.status !== 'none') items.push({ studentId: st.student.id, subject: sr.subject });
+  const out = bundleReports(d, cls, r, items.slice(0, 2), ['docx'], '證據報告_選擇版', ['conclusion', 'weekly']);
+  assert.equal(out.failed.length, 0);
+  const files = readZip(out.file.bytes);
+  assert.equal(files.size, Math.min(2, items.length));
+  for (const name of files.keys()) assert.match(name, /^證據報告\(選擇版\)_.*\.docx$/);
+});

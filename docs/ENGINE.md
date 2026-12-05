@@ -3,7 +3,7 @@
 高中單科「(曠課＋事假) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
 
 ```bash
-npm test   # node --test，36 個標準答案測試
+npm test   # node --test，41 個標準答案測試
 ```
 
 ## 計算規則
@@ -25,13 +25,15 @@ npm test   # node --test，36 個標準答案測試
 - 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假)`。
 - 警示：`reached` 已達標／`near` 接近（預設 ≥ 1/4，可設定）／`safe` 低風險／`no_sessions` 無課。
 - 只計第 1～7 節；科目名含「自主學習、彈性、社團、自治」預設無學分，可逐科覆寫。
-- 三模式扣除規則（可覆寫 `modeRules`）：
+- 三模式扣除項目由使用者勾選（`modeRules`），預設：
 
-| 模式 | 扣除 |
+| 模式 | 預設扣除 |
 |---|---|
-| narrow 狹義（教師真正上課） | 假日、考試、模擬考、活動停課 |
-| broad 廣義 | 假日 |
+| narrow 狹義（教師真正上課） | 放假 holiday、天災停課 typhoon、考試 exam、模擬考 mock、學校活動 activity |
+| broad 廣義 | 放假、天災停課 |
 | loose 寬鬆（開學日～休業式） | 不扣 |
+
+  可用 `markTypes` 新增自訂類別（例 `{ fieldtrip: '校外教學' }`），再加進任一模式的 `modeRules`。每科輸出 `deductedByType` 列出各模式依類別扣了幾節。
 
 - 一節缺席只有在該節屬於某模式的分母時，才計入該模式的分子。
 - 重大變故：只排除勾了 `majorEvent` 的「事假」；結果同時給 `noExclusion`（不排除）與 `majorExcluded`（排除）。
@@ -66,10 +68,11 @@ npm test   # node --test，36 個標準答案測試
   }],
   moves: [{ id, sheetId?, subject?: '數', from: { date, period }, to: { date, period }, cancelled?: false, note? }],
   dayMarks: [
-    { date, endDate?, type: 'holiday'|'exam'|'mock'|'activity', label, source?, confidence? },
+    { date, endDate?, type: 'holiday'|'typhoon'|'exam'|'mock'|'activity'|自訂, label, source?, confidence? },
     { date, type: 'makeup', followWeekday: 1, label },
   ],
-  periodMarks: [{ date, periods: [5,6,7], kind: 'activity'|'holiday'|'exam'|'mock', label }],
+  periodMarks: [{ date, periods: [5,6,7], kind: 'activity'|'holiday'|'typhoon'|'exam'|'mock'|自訂, label }],
+  markTypes?: { fieldtrip: '校外教學' },
   subjectSettings: { '國文彈性': { credited: true }, '地理': { credits: 2 } },
   countedPeriods?: [1,2,3,4,5,6,7],
   modeRules?: { narrow: [...], broad: [...], loose: [...] },
@@ -132,5 +135,6 @@ npm test   # node --test，36 個標準答案測試
 | absence_outside_semester / absence_unknown_type / absence_invalid | warning/error | 學期外／假別無法辨識／資料錯誤 |
 | absence_unknown_student | error | 學生不在名單 |
 | mark_unknown_type / mark_invalid_date | error | 行事曆標記錯誤 |
+| mode_rule_unknown_type | error | 扣除項目勾了未定義的類別 |
 
 所有測試資料皆為虛構。

@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>單科明細（模擬頁・虛構資料）</title>
+<style>
+/* 0 學分檢核：樣式。tokens 沿用「調課小幫手 設計規範」，見 docs/design/DESIGN.md */
+:root {
+  --ink: #1E2430; --ink-2: #3A4250; --muted: #5A6372; --faint: #666E7B;
+  --ground: #F4F5F7; --surface: #FFFFFF; --surface-sunk: #F8F9FA; --tab-back: #ECEEF1;
+  --line: #E2E5E9; --line-strong: #C9CED5; --control-border: #878E99;
+  --accent: #B0502F; --accent-hover: #95412A; --accent-soft: #F7EAE5; --accent-text: #8E3E24;
+  --select: #2E3A4B; --select-soft: #E6E9EE; --focus: #2E3A4B;
+  --ok: #2F7352; --ok-soft: #E5F1EA; --ok-text: #24583F;
+  --warn: #B07A1F; --warn-soft: #FBF1DC; --warn-text: #6E4A0C;
+  --danger: #A8382F; --danger-soft: #F9E5E2; --danger-text: #7D2A23;
+  --info: #4E5B6E; --info-soft: #EAEDF1; --info-text: #3A4556;
+  --swap: #2F7352; --swap-soft: #E5F1EA; --swap-text: #24583F;
+  --holiday: #4F5765; --holiday-soft: #E6E8EC;
+  --exam: #5E5AA0; --exam-soft: #EDECF7; --exam-text: #45417F;
+  --event: #3C6E9E; --event-soft: #E5EEF6; --event-text: #2C5478;
+  --alt: #8E4468; --alt-soft: #F6E8EF; --alt-text: #7A3558;
+  --grade-10: #8E6656; --grade-11: #5F7445; --grade-12: #8A5368;
+  --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
+  --shadow-card: 0 1px 2px rgba(30, 36, 48, .06); --shadow-pop: 0 8px 24px rgba(30, 36, 48, .14);
+  --font: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ground); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 24px; font-variant-numeric: tabular-nums; }
+a { color: var(--select); } a:hover { color: var(--ink); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+h1 { margin: 0; font-size: 24px; line-height: 32px; }
+h2 { margin: 0; font-size: 18px; line-height: 26px; }
+h3 { margin: 0; font-size: 16px; line-height: 24px; }
+p { margin: 0; }
+code { font-size: 13px; background: var(--surface-sunk); padding: 1px 4px; border-radius: 4px; }
+.muted { color: var(--muted); } .small { font-size: 13px; line-height: 20px; } .strong { font-weight: 700; }
+.hidden { display: none !important; }
+
+/* 主選單 */
+.nav { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); min-height: 60px; padding: 0 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; }
+.brand { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.nav-links { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 auto; }
+.nav-links a { text-decoration: none; font-weight: 500; min-height: 44px; padding: 0 14px; border-radius: var(--radius-md); display: flex; align-items: center; color: var(--ink-2); }
+.nav-links a[aria-current="page"] { background: var(--accent-soft); color: var(--accent-text); box-shadow: inset 0 -3px 0 var(--accent); }
+.nav-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.class-pick { font: inherit; font-weight: 500; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); }
+
+/* 版面 */
+.page { max-width: 1392px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
+.page-head .sub { margin-top: 4px; color: var(--muted); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 20px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px 16px; }
+.cols { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.cols > .main { flex: 999 1 720px; min-width: 0; }
+.cols > .side { flex: 1 1 320px; min-width: 0; }
+.grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.crumbs { font-size: 13px; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* 按鈕與控制項 */
+.btn { font: inherit; font-weight: 500; min-height: 44px; padding: 0 16px; border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; text-decoration: none; }
+.btn:hover { border-color: var(--control-border); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.danger { color: var(--danger); border-color: var(--danger); }
+.btn.sm { min-height: 36px; padding: 0 10px; font-size: 13px; }
+.btn[disabled] { background: var(--line-strong); border-color: var(--line-strong); color: var(--ink-2); cursor: not-allowed; }
+.seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-md); overflow: hidden; }
+.seg button { font: inherit; font-weight: 500; min-height: 40px; padding: 0 14px; border: 0; border-right: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-2); cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--select); color: #fff; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
+input[type=text], input[type=date], input[type=number], select, textarea { font: inherit; font-size: 15px; min-height: 40px; border: 1px solid var(--control-border); border-radius: var(--radius-md); padding: 0 8px; background: var(--surface); color: var(--ink); }
+textarea { padding: 8px; min-height: 96px; }
+input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-color: var(--select); }
+.check { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
+
+/* 標籤 */
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 20px; padding: 4px 10px; border-radius: 999px; }
+.pill.ok { background: var(--ok-soft); color: var(--ok-text); }
+.pill.warn { background: var(--warn-soft); color: var(--warn-text); }
+.pill.danger { background: var(--danger-soft); color: var(--danger-text); }
+.pill.info { background: var(--info-soft); color: var(--info-text); }
+button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
+.badge { font-size: 12px; line-height: 16px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.v-all { background: var(--danger); color: #fff; }
+.v-partial { border: 2px dashed var(--danger); color: var(--danger-text); background: var(--surface); }
+.v-near { background: var(--warn-soft); color: var(--warn-text); }
+.v-safe { background: var(--surface-sunk); color: var(--ink-2); }
+
+/* 摘要 */
+.tile { border-radius: var(--radius-lg); padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; text-decoration: none; }
+.tile .n { font-size: 28px; line-height: 36px; font-weight: 700; }
+.tile .t { font-size: 13px; font-weight: 700; }
+.tile .d { font-size: 13px; line-height: 20px; }
+.tile.all { background: var(--danger-soft); color: var(--danger-text); }
+.tile.partial { background: var(--surface); border: 2px dashed var(--danger); color: var(--danger-text); padding: 14px 18px; }
+.tile.near { background: var(--warn-soft); color: var(--warn-text); }
+.tile.plain { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
+.tile.plain .n { color: var(--ink); }
+
+/* 表格 */
+.scroll { overflow-x: auto; }
+table.t { border-collapse: collapse; width: 100%; }
+table.t th, table.t td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+table.t thead th { background: var(--surface-sunk); font-size: 13px; font-weight: 500; color: var(--ink-2); position: sticky; top: 0; }
+table.t td.num, table.t th.num { text-align: right; }
+table.t tr.sub td { background: var(--surface-sunk); font-weight: 700; }
+table.t tr.tot td { background: var(--select-soft); font-weight: 700; }
+table.t tr.future td { color: var(--muted); }
+table.grid { border-collapse: collapse; }
+table.grid th, table.grid td { border: 1px solid var(--line); padding: 6px 8px; text-align: center; }
+table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-weight: 500; }
+
+/* 總覽矩陣 */
+.mx { border-collapse: collapse; width: 100%; }
+.mx th, .mx td { border-bottom: 1px solid var(--line); padding: 0; text-align: center; }
+.mx thead th { background: var(--surface-sunk); color: var(--ink-2); font-weight: 500; font-size: 13px; line-height: 18px; padding: 8px 6px; position: sticky; top: 0; z-index: 1; }
+.mx thead th .s { font-size: 15px; color: var(--ink); font-weight: 700; }
+.mx td.name { text-align: left; padding: 0 8px; font-weight: 700; white-space: nowrap; }
+.mx td.seat { color: var(--muted); width: 48px; }
+.mx a.c { display: flex; flex-direction: column; justify-content: center; min-height: 52px; min-width: 76px; padding: 4px 6px; margin: 2px; text-decoration: none; color: var(--ink-2); border-radius: var(--radius-sm); }
+.mx a.c:hover { outline: 2px solid var(--select); }
+.mx a.c b { font-weight: 700; }
+.mx a.c span { font-size: 13px; line-height: 18px; }
+.c.all { background: var(--danger-soft); color: var(--danger-text) !important; }
+.c.partial { border: 2px dashed var(--danger); color: var(--danger-text) !important; }
+.c.near { background: var(--warn-soft); color: var(--warn-text) !important; }
+.c.none { color: var(--muted) !important; }
+.absent-alert { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
+
+/* 風險清單 */
+.risk-row { display: grid; grid-template-columns: 200px 140px minmax(0, 1fr) 140px; gap: 16px; align-items: center; padding: 12px; border-bottom: 1px solid var(--line); text-decoration: none; color: var(--ink); }
+.risk-row:hover { background: var(--surface-sunk); }
+.bars { display: flex; flex-direction: column; gap: 6px; }
+.bar { display: grid; grid-template-columns: 40px minmax(0, 1fr) 84px; gap: 8px; align-items: center; font-size: 13px; }
+.bar .track { position: relative; height: 10px; background: var(--surface-sunk); border: 1px solid var(--line); border-radius: 4px; }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--control-border); }
+.bar .fill.reached { background: var(--danger); } .bar .fill.near { background: var(--warn); }
+.bar .tick { position: absolute; left: 33.333%; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+
+/* 缺席標籤 */
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { font: inherit; font-size: 13px; line-height: 20px; min-height: 32px; padding: 2px 8px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid var(--line-strong); background: var(--surface-sunk); color: var(--muted); }
+.chip.absent { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger); }
+.chip.personal { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn); }
+.chip.other { border-style: dashed; }
+.chip[aria-pressed="true"] { outline: 3px solid var(--select); outline-offset: 1px; }
+
+/* 課表格 */
+.tt { display: grid; border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 760px; }
+.tt > * { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tt .ph { background: var(--surface-sunk); padding: 6px 8px; display: flex; flex-direction: column; justify-content: center; }
+.tt .ph.nc { color: var(--muted); }
+.tt .dh { font: inherit; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface-sunk); color: var(--ink); min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; padding: 4px; }
+.tt .dh .dn { font-size: 20px; font-weight: 700; line-height: 28px; }
+.tt .dh.sel { background: var(--select); color: #fff; }
+.tt .dh.holiday { background: var(--holiday-soft); color: var(--holiday); }
+.tt .dh.exam, .tt .dh.mock { background: var(--exam-soft); color: var(--exam-text); }
+.tt .dh.today .dn { color: var(--accent-text); }
+.cell { font: inherit; text-align: left; min-height: 68px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; cursor: pointer; background: var(--surface); border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--ink); }
+.cell:hover { box-shadow: inset 0 0 0 2px var(--select); }
+.cell .s { font-weight: 700; }
+.cell .tch { font-size: 13px; line-height: 18px; color: var(--muted); }
+.cell .tag { font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; align-self: flex-start; }
+.cell.nc { background: var(--surface-sunk); } .cell.nc .s { font-weight: 400; color: var(--muted); font-size: 13px; }
+.cell.empty .s { color: var(--muted); font-weight: 400; }
+.cell.in { background: var(--swap-soft); box-shadow: inset 0 0 0 2px var(--swap); }
+.cell.out .s { text-decoration: line-through; color: var(--muted); }
+.cell.out { box-shadow: inset 0 0 0 1px var(--line-strong); border-style: dashed; }
+.cell.m-holiday, .cell.m-typhoon { background: var(--holiday-soft); }
+.cell.m-exam, .cell.m-mock { background: var(--exam-soft); }
+.cell.m-activity, .cell.m-custom { background: var(--event-soft); }
+.cell.sel { box-shadow: inset 0 0 0 3px var(--select); }
+.tag.in { background: var(--swap); color: #fff; }
+.tag.holiday, .tag.typhoon { background: var(--holiday); color: #fff; }
+.tag.exam, .tag.mock { background: var(--exam); color: #fff; }
+.tag.activity, .tag.custom { background: var(--event); color: #fff; }
+.tag.alt { background: var(--alt-soft); color: var(--alt-text); }
+.tag.nc { background: var(--surface-sunk); color: var(--muted); border: 1px solid var(--line-strong); }
+.tag.conflict { background: var(--danger); color: #fff; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; background: var(--surface-sunk); border-radius: var(--radius-md); }
+.tools .btn[aria-pressed="true"] { background: var(--select); color: #fff; border-color: var(--select); }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { font: inherit; font-weight: 500; min-height: 44px; padding: 0 18px; border: 0; border-radius: 8px 8px 0 0; background: var(--tab-back); color: var(--ink-2); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--surface); border: 1px solid var(--line); border-bottom: 0; margin-bottom: -1px; color: var(--ink); }
+
+/* 提示列與對話框 */
+.note { border-radius: var(--radius-md); padding: 10px 12px; font-size: 13px; line-height: 20px; }
+.note.ok { background: var(--ok-soft); color: var(--ok-text); }
+.note.warn { background: var(--warn-soft); color: var(--warn-text); }
+.note.danger { background: var(--danger-soft); color: var(--danger-text); }
+.note.info { background: var(--info-soft); color: var(--info-text); }
+.pop { border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 16px; background: var(--surface); font-size: 13px; line-height: 20px; color: var(--ink-2); display: flex; flex-direction: column; gap: 6px; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--select); color: #fff; padding: 10px 18px; border-radius: var(--radius-md); box-shadow: var(--shadow-pop); z-index: 50; }
+.empty-state { text-align: center; padding: 48px 16px; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.avatar { width: 28px; height: 28px; border-radius: 999px; color: #fff; font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; flex: none; }
+.list-nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: var(--radius-md); text-decoration: none; color: var(--ink-2); }
+.list-nav a[aria-current="true"] { background: var(--select-soft); color: var(--ink); font-weight: 700; }
+.mode-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.mode-card { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 16px; display: flex; flex-direction: column; gap: 6px; }
+.mode-card .big { font-size: 28px; line-height: 36px; font-weight: 700; }
+
+@media (max-width: 720px) {
+  .page { padding: 16px; }
+  .risk-row { grid-template-columns: 1fr; }
+}
+@media print {
+  .nav, .no-print, .tools { display: none !important; }
+  body { background: #fff; font-size: 12pt; }
+  .card { box-shadow: none; border: 0; padding: 0; }
+  .page { padding: 0; max-width: none; }
+  table.t thead th { position: static; }
+}
+
+</style>
+</head>
+<body>
+<div id="app"><header class="nav no-print">
+    <div class="brand"><span style="color:var(--accent)"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M3 9h18M8 2v4M16 2v4M8 14h3M8 17h6"></path></svg></span> 0 學分檢核</div>
+    <nav class="nav-links" aria-label="主選單"><a href="#/overview" aria-current="&quot;page&quot;">班級總覽</a><a href="#/timetable">課表與調課</a><a href="#/classes">班級與學生</a><a href="#/settings">計算設定</a><a href="#/import">匯入資料</a></nav>
+    <div class="nav-right">
+      <label><span class="hidden">目前班級</span><select class="class-pick" data-action="class-switch" aria-label="目前班級"><option value="c_mxaokkotwqor1" selected="">高一甲班</option></select></label>
+      <span id="save-status" class="pill warn">! 範例資料，不會存檔</span>
+      
+    </div>
+  </header>
+  <div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div><div class="page">
+    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">班級總覽</a><span>›</span><a href="#/student/s1">1 林一帆</a><span>›</span><span>數學</span></nav>
+    <div class="page-head">
+      <div><h1>數學・林一帆（座號 1，學號 915001）</h1>
+        <p class="sub">5 學分・任課 甲老師・高一甲班・115 學年度第一學期（範例）</p></div>
+      <div class="actions no-print"><button class="btn" data-action="print">列印</button></div>
+    </div>
+
+    <section class="card">
+      <div class="toolbar">
+        <span class="badge v-all" style="font-size:16px;line-height:24px;padding:6px 14px">✕ 綜合判定：三種模式皆達 1/3</span>
+        <span class="no-print"><div class="check" role="group" aria-label="重大變故事假">
+    <span class="muted">重大變故事假</span>
+    <div class="seg">
+      <button aria-pressed="true" data-action="ui" data-key="variant" data-value="noExclusion">不排除</button>
+      <button aria-pressed="" data-action="ui" data-key="variant" data-value="majorExcluded">排除</button>
+    </div>
+  </div></span>
+        <span class="small">本科重大變故事假 2 節；排除時：三種皆達</span>
+      </div>
+      <div class="mode-cards"><div class="mode-card">
+      <div class="card-head"><h3>狹義（教師真正上課）</h3>
+        <span class="badge v-all">✕ 已達</span></div>
+      <div class="big">37 <span class="muted" style="font-size:15px;font-weight:400">／ 92 節</span></div>
+      <div class="small">(27 + 10) × 3 = 111 ≥ 92</div>
+      <div class="small">總節數：5學分×20完整週＋零星週第21週3節 − 扣除 11（假日 3、考試 7、模擬考 1） ＝ 92</div>
+      <div class="small">達標時間點：10/19（一） 第 3 節，累計第 31 節</div>
+      
+    </div><div class="mode-card">
+      <div class="card-head"><h3>廣義（只扣假日）</h3>
+        <span class="badge v-all">✕ 已達</span></div>
+      <div class="big">40 <span class="muted" style="font-size:15px;font-weight:400">／ 100 節</span></div>
+      <div class="small">(30 + 10) × 3 = 120 ≥ 100</div>
+      <div class="small">總節數：5學分×20完整週＋零星週第21週3節 − 扣除 3（假日 3） ＝ 100</div>
+      <div class="small">達標時間點：10/19（一） 第 3 節，累計第 34 節</div>
+      
+    </div><div class="mode-card">
+      <div class="card-head"><h3>寬鬆（開學日～休業式）</h3>
+        <span class="badge v-all">✕ 已達</span></div>
+      <div class="big">42 <span class="muted" style="font-size:15px;font-weight:400">／ 103 節</span></div>
+      <div class="small">(32 + 10) × 3 = 126 ≥ 103</div>
+      <div class="small">總節數：5學分×20完整週＋零星週第21週3節 ＝ 103</div>
+      <div class="small">達標時間點：10/16（五） 第 1 節，累計第 35 節</div>
+      
+    </div></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>逐週上課與缺課</h2><span class="small muted no-print">點缺席標籤可追溯：課表版本、調課、行事曆標記、請假資料來源</span></div>
+      <div class="cols">
+        <div class="main scroll">
+          <table class="t" style="min-width:900px">
+            <thead><tr><th>週次</th><th>日期</th><th class="num">應上</th><th>扣除節數與原因</th><th class="num">狹義</th><th class="num">廣義</th><th class="num">寬鬆</th><th class="num">曠課</th><th class="num">事假</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
+            <tbody>
+              <tr class="">
+                <td>1</td><td style="white-space:nowrap">8/31～9/4</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num">4</td><td class="num">1</td>
+                <td class="num">5</td>
+                <td><div class="chips"><button class="chip absent" aria-pressed="true" data-action="sel-abs" data-id="a_mxaokkoycpag2">8/31（一） 3 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozq6ao3">9/1（二） 1 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozhbfd4">9/2（三） 2 事假・重大變故</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz7r7x5">9/3（四） 4 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozdx016">9/4（五） 1 曠課</button></div></td>
+              </tr>
+              <tr class="sub"><td></td><td>8 月小計</td><td class="num">5</td><td></td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td><td class="num">4</td><td class="num">1</td><td class="num">5</td><td></td></tr><tr class="">
+                <td>2</td><td style="white-space:nowrap">9/7～9/11</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num">4</td><td class="num">1</td>
+                <td class="num">10</td>
+                <td><div class="chips"><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz46xz7">9/7（一） 3 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozh6je8">9/8（二） 1 事假・重大變故</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz8fxp9">9/9（三） 2 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoznbpha">9/10（四） 4 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozgsvrb">9/11（五） 1 曠課</button></div></td>
+              </tr><tr class="">
+                <td>3</td><td style="white-space:nowrap">9/14～9/18</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num">3</td><td class="num">2</td>
+                <td class="num">15</td>
+                <td><div class="chips"><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozhat4c">9/14（一） 3 事假</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozg7w9d">9/15（二） 1 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz0yyae">9/16（三） 2 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozb7awf">9/17（四） 4 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozcoiug">9/18（五） 1 事假</button></div></td>
+              </tr><tr class="">
+                <td>4</td><td style="white-space:nowrap">9/21～9/25</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num">4</td><td class="num">1</td>
+                <td class="num">20</td>
+                <td><div class="chips"><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz2i64h">9/21（一） 3 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozhkbti">9/22（二） 1 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozxakuj">9/23（三） 2 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozd6puk">9/24（四） 4 事假</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz8o1ml">9/25（五） 1 曠課</button></div></td>
+              </tr><tr class="">
+                <td>5</td><td style="white-space:nowrap">9/28～10/2</td>
+                <td class="num">5</td>
+                <td class="small">教師節 1</td>
+                <td class="num">4</td><td class="num">4</td><td class="num">5</td>
+                <td class="num">3</td><td class="num">1</td>
+                <td class="num">24</td>
+                <td><div class="chips"><button class="chip other" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozutcbm">9/28（一） 3 曠課（不計）</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoznmnzn">9/29（二） 1 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozi9yio">9/30（三） 2 事假</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozjyzsp">10/1（四） 4 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoztwycq">10/2（五） 1 曠課</button></div></td>
+              </tr>
+              <tr class="sub"><td></td><td>9 月小計</td><td class="num">20</td><td></td>
+                <td class="num">19</td><td class="num">19</td><td class="num">20</td><td class="num">14</td><td class="num">5</td><td class="num">24</td><td></td></tr><tr class="">
+                <td>6</td><td style="white-space:nowrap">10/5～10/9</td>
+                <td class="num">5</td>
+                <td class="small">國慶日補假 1</td>
+                <td class="num">4</td><td class="num">4</td><td class="num">5</td>
+                <td class="num">3</td><td class="num">1</td>
+                <td class="num">28</td>
+                <td><div class="chips"><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz8tlar">10/5（一） 3 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozkl6ws">10/6（二） 1 事假</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozv29vt">10/7（三） 2 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoztzosu">10/8（四） 4 曠課</button><button class="chip other" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz40fyv">10/9（五） 1 曠課（不計）</button></div></td>
+              </tr><tr class="">
+                <td>7</td><td style="white-space:nowrap">10/12～10/16</td>
+                <td class="num">5</td>
+                <td class="small">第一次期中考 3</td>
+                <td class="num">2</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num">2</td>
+                <td class="num">30</td>
+                <td><div class="chips"><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozumj5w">10/12（一） 3 事假</button><button class="chip other" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozapkxx">10/14（三） 2 曠課（不計）</button><button class="chip other" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozq2n9y">10/15（四） 4 曠課（不計）</button><button class="chip other" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozikfkz">10/15（四） 5 曠課（不計）</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozd35v10">10/16（五） 1 事假</button></div></td>
+              </tr><tr class="">
+                <td>8</td><td style="white-space:nowrap">10/19～10/23</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num">4</td><td class="num">1</td>
+                <td class="num">35</td>
+                <td><div class="chips"><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozliu811">10/19（一） 3 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz1f8e12">10/20（二） 1 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz5ctj13">10/21（三） 2 曠課</button><button class="chip personal" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoz2z7214">10/22（四） 4 事假</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkoznbu215">10/23（五） 1 曠課</button></div></td>
+              </tr><tr class="">
+                <td>9</td><td style="white-space:nowrap">10/26～10/30</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num">2</td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozlap716">10/26（一） 3 曠課</button><button class="chip absent" aria-pressed="" data-action="sel-abs" data-id="a_mxaokkozqe1n17">10/27（二） 1 曠課</button></div></td>
+              </tr>
+              <tr class="sub"><td></td><td>10 月小計</td><td class="num">20</td><td></td>
+                <td class="num">16</td><td class="num">19</td><td class="num">20</td><td class="num">9</td><td class="num">4</td><td class="num">37</td><td></td></tr><tr class="">
+                <td>10</td><td style="white-space:nowrap">11/2～11/6</td>
+                <td class="num">5</td>
+                <td class="small">學測模擬考 1</td>
+                <td class="num">4</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="">
+                <td>11</td><td style="white-space:nowrap">11/9～11/13</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="">
+                <td>12</td><td style="white-space:nowrap">11/16～11/20</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="">
+                <td>13</td><td style="white-space:nowrap">11/23～11/27</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="">
+                <td>14</td><td style="white-space:nowrap">11/30～12/4</td>
+                <td class="num">5</td>
+                <td class="small">第二次期中考 2</td>
+                <td class="num">3</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr>
+              <tr class="sub"><td></td><td>11 月小計</td><td class="num">25</td><td></td>
+                <td class="num">22</td><td class="num">25</td><td class="num">25</td><td class="num">0</td><td class="num">0</td><td class="num">37</td><td></td></tr><tr class="future">
+                <td>15</td><td style="white-space:nowrap">12/7～12/11</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="future">
+                <td>16</td><td style="white-space:nowrap">12/14～12/18</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="future">
+                <td>17</td><td style="white-space:nowrap">12/21～12/25</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="future">
+                <td>18</td><td style="white-space:nowrap">12/28～1/1</td>
+                <td class="num">5</td>
+                <td class="small">元旦 1</td>
+                <td class="num">4</td><td class="num">4</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr>
+              <tr class="sub"><td></td><td>12 月小計</td><td class="num">20</td><td></td>
+                <td class="num">19</td><td class="num">19</td><td class="num">20</td><td class="num">0</td><td class="num">0</td><td class="num">37</td><td></td></tr><tr class="future">
+                <td>19</td><td style="white-space:nowrap">1/4～1/8</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="future">
+                <td>20</td><td style="white-space:nowrap">1/11～1/15</td>
+                <td class="num">5</td>
+                <td class="small">—</td>
+                <td class="num">5</td><td class="num">5</td><td class="num">5</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr><tr class="future">
+                <td>21</td><td style="white-space:nowrap">1/18～1/22</td>
+                <td class="num">3</td>
+                <td class="small">期末考 2</td>
+                <td class="num">1</td><td class="num">3</td><td class="num">3</td>
+                <td class="num"></td><td class="num"></td>
+                <td class="num">37</td>
+                <td><div class="chips"></div></td>
+              </tr>
+              <tr class="sub"><td></td><td>1 月小計</td><td class="num">13</td><td></td>
+                <td class="num">11</td><td class="num">13</td><td class="num">13</td><td class="num">0</td><td class="num">0</td><td class="num">37</td><td></td></tr>
+              <tr class="tot"><td></td><td>全學期總計</td><td class="num">103</td><td class="small">狹義扣 11、廣義扣 3、寬鬆扣 0</td>
+                <td class="num">92</td><td class="num">100</td><td class="num">103</td>
+                <td class="num">27</td><td class="num">10</td><td class="num">37</td><td class="small">計入狹義的缺課</td></tr>
+            </tbody>
+          </table>
+          <p class="small muted" style="margin-top:8px">每週「狹義／廣義／寬鬆」為該週計入該模式總節數的節數（學分×週數制：應上節數減去該週被扣除的節數）。曠課、事假、累計以狹義計；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
+        </div>
+        <aside class="side pop" aria-label="缺席追溯">
+    <div class="card-head"><h3>8/31（一） 第 3 節・曠課</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
+    <div><b>課表：</b>版本「開學課表」，本節 數學（甲老師）</div>
+    <div><b>調課：</b>無</div>
+    <div><b>行事曆：</b>一般上課日，無扣除</div>
+    <div><b>請假資料：</b>範例</div>
+    <div><b>計入：</b>狹義、廣義、寬鬆</div>
+    <a class="btn sm" href="#/timetable?date=2026-08-31">看當天實際課表</a></aside>
+      </div>
+    </section>
+
+    <section class="cols">
+      <div class="card main">
+        <h2>本科調課紀錄</h2>
+        <ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px"><li class="">單 1・10/13（二） 第 1 節 → 10/15（四） 第 5 節</li><li class="">單 2・11/27（五） 第 1 節 → 11/26（四） 第 3 節</li></ul>
+      </div>
+      <div class="card side small">
+        <h2>規定依據與資料版本</h2>
+        <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。</div>
+        <div>課表：開學課表（8/31～11/22）、11/23 起新課表（11/23～1/20）</div>
+        <div>調課 5 筆・行事曆標記 8 筆・請假紀錄 71 筆</div>
+        <div>扣除規則：狹義 假日、天災停課、考試、模擬考、活動停課；廣義 假日、天災停課；寬鬆 不扣</div>
+        <div>計算引擎 0.5.0・產生於 2026/12/5 17:22:40</div>
+      </div>
+    </section>
+  </div></div>
+</body>
+</html>

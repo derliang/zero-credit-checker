@@ -72,7 +72,11 @@ export function subjectView(app, cls, result, studentId, subject) {
     <div class="page-head">
       <div><h1>${subject}・${st.student.name}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
         <p class="sub">${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${cls.name}・${app.data.semester.label || ''}</p></div>
-      <div class="actions no-print"><button class="btn" data-action="print">列印</button></div>
+      <div class="actions no-print">
+        <button class="btn" data-action="print">列印</button>
+        <button class="btn" data-action="report" data-kind="xlsx" data-student="${esc(studentId)}" data-subject="${esc(subject)}">下載 Excel</button>
+        <button class="btn primary" data-action="report" data-kind="docx" data-student="${esc(studentId)}" data-subject="${esc(subject)}">下載 Word 證據報告</button>
+      </div>
     </div>
 
     <section class="card">

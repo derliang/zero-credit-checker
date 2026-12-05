@@ -37,6 +37,7 @@ export function overviewView(app, cls, result) {
       </div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
+        <button class="btn" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>
         <a class="btn primary" href="#/student/${esc(students[0]?.student.id ?? '')}">登記請假</a>
       </div>
     </div>

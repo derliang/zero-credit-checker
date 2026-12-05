@@ -1,10 +1,11 @@
 // 匯入：行事曆 ICS、Word 課表、Word 調課單、備份檔。全部先預覽，按「確認套用」才寫入。
 import { html, esc, fmtDate, periodLabel } from '../ui.js';
+import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式' };
 
-export function importView(app) {
+export function importView(app, cls, result) {
   const p = app.ui.imp ?? {};
   return html`<div class="page">
     <div class="page-head"><div><h1>匯入資料</h1><p class="sub">檔案只在這台電腦上讀取，不會上傳。匯入結果在按「確認套用」前都不會用在計算裡。</p></div></div>
@@ -15,7 +16,7 @@ export function importView(app) {
       ${pick('mv', '調課單', 'Word 調課單（.docx）', '.docx')}
       ${pick('backup', '備份檔', '0學分資料.json 或備份資料夾裡的檔案', '.json,application/json')}
     </div>
-    <div class="note info">請假紀錄的匯入格式等收到學校樣本後再加入；目前請在學生頁面登記。</div>
+    ${leaveCard(app, cls, result)}
     ${p.ics ? icsPreview(app, p.ics) : ''}
     ${p.tt ? ttPreview(app, p.tt) : ''}
     ${p.mv ? mvPreview(app, p.mv) : ''}
@@ -113,5 +114,33 @@ function backupPreview(app, b) {
     <p>存檔時間 ${b.savedAt ? new Date(b.savedAt).toLocaleString('zh-TW', { hour12: false }) : '—'}・${n} 個班級・${s} 位學生</p>
     <div class="note warn">! 還原會取代目前所有資料。目前資料夾裡的備份不受影響。</div>
     <div class="actions" style="justify-content:flex-end"><button class="btn" data-action="import-clear" data-kind="backup">放棄</button><button class="btn primary" data-action="backup-apply">以這份備份取代目前資料</button></div>
+  </section>`;
+}
+
+const LV = { ok: ['', '●'], warn: ['warn', '!'], skip: ['info', '–'], error: ['danger', '✕'] };
+
+function leaveCard(app, cls, result) {
+  const pv = app.ui.leavePreview;
+  return html`<section class="card">
+    <div class="card-head"><h2>請假紀錄：從 Excel 貼上</h2><span class="small muted">${cls ? cls.name : '請先建立班級'}</span></div>
+    <p class="small">每列一筆，依序為「學生（座號、學號或姓名）・日期・節次・假別・備註」，可直接從 Excel 複製多列貼上。節次可寫 3、3-5、3,5 或「全天」；日期可寫 11/3、115/11/3、2026-11-03。備註寫「重大變故」的事假會標為重大變故事假。學校請假系統的匯出格式等收到樣本後再加入。</p>
+    <textarea id="leave-paste" rows="6" placeholder="3	11/3	2-4	事假	家中有事&#10;林一帆	2026-11-05	全天	曠課" style="width:100%;font-family:inherit" ${cls ? '' : 'disabled'}>${app.ui.leaveText ?? ''}</textarea>
+    <div class="actions" style="justify-content:flex-end"><button class="btn" data-action="leave-preview" ${cls && result ? '' : 'disabled'}>預覽</button></div>
+    ${pv ? html`
+      <p class="small">可套用 ${pv.ok + pv.warn} 節${pv.warn ? `（其中 ${pv.warn} 節該節沒課，會記錄但不計入）` : ''}・略過 ${pv.skip} 節・<span style="color:var(--danger-text)">無法套用 ${pv.error} 列</span></p>
+      <div class="scroll"><table class="t">
+        <thead><tr><th></th><th>學生</th><th>日期</th><th>節次</th><th>科目（依當天實際課表）</th><th>假別</th><th>備註</th><th>說明</th></tr></thead>
+        <tbody>${pv.rows.map((r) => html`<tr class="${LV[r.level][0] ? `row-${LV[r.level][0]}` : ''}">
+          <td><span class="${r.level === 'error' ? 'strong' : ''}" style="color:${r.level === 'error' ? 'var(--danger-text)' : r.level === 'warn' ? 'var(--warn-text)' : 'var(--ink-3)'}">${LV[r.level][1]}</span></td>
+          <td>${r.student ? `${r.student.seat ?? ''} ${r.student.name}` : html`<span class="muted">${r.raw}</span>`}</td>
+          <td>${r.date ? fmtDate(r.date) : '—'}</td><td>${r.period != null ? periodLabel(r.period) : '—'}</td><td>${r.subject ?? '—'}</td>
+          <td>${r.type ? LEAVE[r.type] : '—'}${r.majorEvent ? '（重大變故）' : ''}</td><td class="small">${r.note}</td>
+          <td class="small" style="color:${r.level === 'error' ? 'var(--danger-text)' : r.level === 'warn' ? 'var(--warn-text)' : 'inherit'}">${r.message}</td></tr>`)}</tbody>
+      </table></div>
+      <div class="actions" style="justify-content:flex-end">
+        <span class="small muted" style="margin-right:auto">紅色列不會套用，請修正後重新預覽。</span>
+        <button class="btn" data-action="leave-clear">放棄</button>
+        <button class="btn primary" data-action="leave-apply" ${pv.ok + pv.warn ? '' : 'disabled'}>確認套用 ${pv.ok + pv.warn} 節</button>
+      </div>` : ''}
   </section>`;
 }

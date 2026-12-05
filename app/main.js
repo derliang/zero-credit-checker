@@ -3,7 +3,7 @@ import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } fro
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap } from './storage.js';
 import { emptyData, normalizeData, newClass, compute, canCompute, uid, addDays, allMarkTypes } from './model.js';
 import { demoData } from './demo.js';
-import { html, esc, icon, fmtDate, todayIso } from './ui.js';
+import { html, esc, icon, fmtDate, todayIso, verdictView } from './ui.js';
 import { overviewView } from './views/overview.js';
 import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
@@ -11,6 +11,10 @@ import { timetableView } from './views/timetable.js';
 import { settingsView } from './views/settings.js';
 import { classesView, parseRoster, fillSeats } from './views/classes.js';
 import { importView } from './views/importview.js';
+import { parseLeavePaste, toAbsences } from './leavepaste.js';
+import { subjectReport, bundleReports } from './report.js';
+import { downloadFile } from '../src/report/index.js';
+import { daySlots } from '../src/index.js';
 
 const root = document.getElementById('app');
 const app = {
@@ -140,7 +144,7 @@ function render() {
     case 'timetable': body = c ? timetableView(app, c, ready ? result : null) : needs('請先新增班級'); break;
     case 'settings': body = settingsView(app, c, ready ? result : null); break;
     case 'classes': body = classesView(app); break;
-    case 'import': body = importView(app); break;
+    case 'import': body = importView(app, c, ready ? result : null); break;
     default: body = needs('找不到這個頁面');
   }
   const y = window.scrollY;
@@ -315,6 +319,52 @@ root.addEventListener('click', async (e) => {
         change(() => { c.students = [...c.students, ...rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }))]; });
         app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位`); break;
       }
+
+      // 證據報告
+      case 'report': {
+        const result = compute(app.data, c, app.rev);
+        try {
+          const out = subjectReport(app.data, c, result, d.student, d.subject);
+          downloadFile(out[d.kind]);
+          toast(`已產生 ${out[d.kind].fileName}（自我核對 ${out.model.checks.length} 項皆一致）`);
+        } catch (err) { toast(err.message); }
+        break;
+      }
+      case 'report-bundle': {
+        const result = compute(app.data, c, app.rev);
+        const variant = app.ui.variant;
+        const items = [];
+        for (const st of result.students) {
+          if (d.scope === 'student' && st.student.id !== d.student) continue;
+          for (const sr of st.subjects) {
+            const v = verdictView(sr, variant);
+            if (d.scope === 'student' || v.cls === 'all' || v.cls === 'partial') items.push({ studentId: st.student.id, subject: sr.subject });
+          }
+        }
+        if (!items.length) { toast('沒有需要產生報告的科目'); break; }
+        const name = d.scope === 'student' ? `證據報告_${result.students.find((s) => s.student.id === d.student)?.student.name ?? ''}` : '證據報告_已達與有爭議';
+        const out = bundleReports(app.data, c, result, items, ['docx', 'xlsx'], name);
+        if (out.count) downloadFile(out.file);
+        toast(out.failed.length ? `已打包 ${out.count} 科；${out.failed.length} 科自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 科（Word＋Excel 各一份）`);
+        break;
+      }
+
+      // 請假紀錄批次貼上
+      case 'leave-preview': {
+        const result = compute(app.data, c, app.rev);
+        app.ui.leaveText = val('leave-paste');
+        app.ui.leavePreview = parseLeavePaste(app.ui.leaveText, {
+          students: c.students, absences: c.absences, semester: app.data.semester,
+          slotsOf: (date) => (result?.schedule ? daySlots(result.schedule, date) : []),
+        });
+        render(); break;
+      }
+      case 'leave-apply': {
+        const list = toAbsences(app.ui.leavePreview ?? { rows: [] });
+        change(() => { c.absences = [...c.absences, ...list.map((a) => ({ id: uid('a'), ...a }))]; });
+        app.ui.leavePreview = null; app.ui.leaveText = ''; render(); toast(`已加入 ${list.length} 節請假紀錄`); break;
+      }
+      case 'leave-clear': app.ui.leavePreview = null; render(); break;
 
       // 匯入
       case 'import-clear': app.ui.imp = { ...app.ui.imp, [d.kind]: null }; render(); break;

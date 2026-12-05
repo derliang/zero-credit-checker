@@ -35,6 +35,11 @@ export function settingsView(app, cls, result) {
           <label class="field">休業式<input type="date" value="${esc(app.data.semester.endDate)}" data-action="sem" data-key="endDate"></label>
         </section>
         <section class="card">
+          <h2>證據報告</h2>
+          <label class="field">學校名稱（印在報表標題）<input type="text" value="${esc(s.schoolName ?? '')}" data-action="set" data-key="schoolName" placeholder="例如：○○高級中學"></label>
+          <label class="field">簽核欄（以頓號分隔）<input type="text" value="${esc(s.signers ?? '')}" data-action="set" data-key="signers" placeholder="製表人、導師、教務處、學務處"></label>
+        </section>
+        <section class="card">
           <h2>零星週與週數</h2>
           ${[['partialActual', '零星週只算實際節數（預設）', '開學、休業式不在週一或週五時，那一週只算該科在那幾天課表上的節數'], ['whole', '零星週也算一整週', ''], ['count', '使用正式週數', '學分 × 指定週數']].map(([k, l, d]) => html`<label class="check" style="align-items:flex-start"><input type="radio" name="weekRule" data-action="set" data-key="weekRule" value="${k}" ${s.weekRule === k ? 'checked' : ''} style="margin-top:3px"><span>${l}${d ? html`<br><span class="small muted">${d}</span>` : ''}</span></label>`)}
           ${s.weekRule === 'count' ? html`<label class="check">週數<input type="number" min="1" max="30" value="${s.weekCount ?? ''}" data-action="set-num" data-key="weekCount" style="width:80px"></label>` : ''}

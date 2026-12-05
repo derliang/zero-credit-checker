@@ -6,7 +6,7 @@ import {
   parseTimetableDocx, assembleVersions, parseMovesDocx, checkMovesAgainstTimetable, toEngineMoves,
   parseIcs, importCalendar, marksForClass, buildClassInput, openZip, periodsFromTitle, scopeOf,
 } from '../src/import/index.js';
-import { computeClass } from '../src/engine.js';
+import { computeClass, isCredited } from '../src/engine.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
 const TITLE = (cls) => p(`一一五學年度第一學期領域課程表　${cls}　導師：王小明`);
@@ -111,8 +111,8 @@ test('課表：國中部班級略過', async () => {
 
 test('課表：多版本組合，前一版結束日＝下一版開始前一天；缺第一段時報錯', () => {
   const { versions, warnings } = assembleVersions([
-    { id: 'b', startDate: '2026-11-23', endsAtSemesterEnd: true, cells: {} },
-    { id: 'a', startDate: null, cells: {} },
+    { id: 'b', startDate: '2026-11-23', endsAtSemesterEnd: true, cells: { 1: { 1: { subject: '英語文' } } } },
+    { id: 'a', startDate: null, cells: { 1: { 1: { subject: '數學' } } } },
   ], SEM);
   assert.deepEqual(versions.map((v) => [v.id, v.startDate, v.endDate]), [['a', '2026-08-31', '2026-11-22'], ['b', '2026-11-23', '2027-01-20']]);
   assert.equal(warnings.length, 0);
@@ -201,6 +201,20 @@ test('調課單對照課表：改訂節次原本有課又沒被調走 → 黃色
   assert.equal(chk.results[0].status, 'ok');
   assert.equal(chk.results[0].severity, 'warning');
   assert.match(chk.results[0].targetWarning, /英語文/);
+});
+
+test('調課單對照課表：正課與課後輔導互調 → 黃色提示；(輔) 科目預設無學分', async () => {
+  const tt = await sampleTimetable();
+  const v = tt.classes[0].version;
+  v.cells[3][8] = { subject: '歷史(輔)', teacher: '何十全' };
+  const mv = await parseMovesDocx(docx(movesTable({ className: '高一甲', range: [115, 9, 2, 9, 4], rows: [['歷', [9, 2, 3, 8], [9, 4, 5, 1]], ['體', [9, 4, 5, 1], [9, 2, 3, 8]]] })));
+  const chk = checkMovesAgainstTimetable(mv, { 高一甲: [v] }, SEM);
+  assert.deepEqual(chk.results.map((r) => r.status), ['ok', 'ok']);
+  assert.ok(chk.results.every((r) => r.crossWarning && r.severity === 'warning'));
+  assert.equal(chk.stats.crossWarnings, 2);
+  assert.equal(isCredited('歷史(輔)'), false);
+  assert.equal(isCredited('數學課後'), false);
+  assert.equal(isCredited('歷史'), true);
 });
 
 // ───────────── ICS ─────────────
@@ -328,4 +342,25 @@ test('串接：三種匯入 → buildClassInput → computeClass 節數正確', 
   // 9/3 第3節已調成數學 → 這筆曠課記在數學
   const st = res.students[0].subjects.find((s) => s.subject === '數學');
   assert.equal(st.modes.loose.noExclusion.absent, 1);
+});
+
+test('課表：新舊兩份課表合併：內容相同只留一份；舊版到新版生效前一天；兩份都沒日期報錯', () => {
+  const A = { 1: { 1: { subject: '數學', teacher: '林一中' } } };
+  const B = { 1: { 1: { subject: '英語文', teacher: '張三明' } } };
+  // 先匯入新版（11/23 起），再匯入舊版（無日期）
+  let r = assembleVersions([{ id: 'new', startDate: '2026-11-23', cells: B }, { id: 'old', startDate: null, cells: A }], SEM);
+  assert.deepEqual(r.versions.map((v) => [v.id, v.startDate, v.endDate]), [['old', '2026-08-31', '2026-11-22'], ['new', '2026-11-23', '2027-01-20']]);
+  // 已有整學期版本，再匯入同內容（重複匯入）→ 不重複
+  r = assembleVersions([{ id: 'a', startDate: '2026-08-31', endDate: '2027-01-20', cells: A }, { id: 'b', startDate: null, cells: A }], SEM);
+  assert.deepEqual(r.versions.map((v) => [v.id, v.startDate, v.endDate]), [['a', '2026-08-31', '2027-01-20']]);
+  // 新舊檔同內容、都從 9/7 起 → 一份，並提示缺開學週
+  r = assembleVersions([{ id: 'x', startDate: '2026-09-07', cells: A }, { id: 'y', startDate: '2026-09-07', cells: A }], SEM);
+  assert.equal(r.versions.length, 1);
+  assert.equal(r.warnings[0].code, 'version_gap_start');
+  // 舊檔 9/7 起、新檔 11/23 起
+  r = assembleVersions([{ id: 'n', startDate: '2026-11-23', cells: B }, { id: 'o', startDate: '2026-09-07', cells: A }], SEM);
+  assert.deepEqual(r.versions.map((v) => [v.id, v.startDate, v.endDate]), [['o', '2026-09-07', '2026-11-22'], ['n', '2026-11-23', '2027-01-20']]);
+  // 兩份內容不同都沒日期 → 無法判斷先後
+  r = assembleVersions([{ id: 'p', startDate: null, cells: A }, { id: 'q', startDate: null, cells: B }], SEM);
+  assert.ok(r.warnings.some((w) => w.code === 'version_order_unknown'));
 });

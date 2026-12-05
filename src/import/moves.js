@@ -255,6 +255,12 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
           const ok = !mv.subject || candidates.some((s) => abbreviationMatches(mv.subject, s));
           if (ok) Object.assign(r, { status: 'ok', accepted: true, message: `「${mv.subject ?? ''}」＝課表「${entry.subject}」` });
           else Object.assign(r, { status: 'mismatch', severity: 'error', message: `單據「${mv.subject}」與課表「${entry.subject}」不符，請確認後才套用` });
+          // 第1～7節與第0、8、9節之間互調：一邊計入、一邊不計入
+          const counted = (p) => /^[1-7]$/.test(String(p));
+          if (counted(mv.from.period) !== counted(mv.to.period)) {
+            r.crossWarning = `原訂第${mv.from.period}節 → 改訂第${mv.to.period}節：${counted(mv.from.period) ? '計入的節次移到不計入的時段（如課後輔導）' : '不計入的時段（如課後輔導）移進第1～7節'}，請確認`;
+            if (r.severity !== 'error') r.severity = 'warning';
+          }
           // 改訂節次原本有課、又沒有被其他調課移出 → 會變同節兩課
           const target = baseSlot(versions, mv.to.date, mv.to.period, weekOneMonday).entry;
           if (target && !vacated.has(`${mv.to.date}#${mv.to.period}`)) {
@@ -276,6 +282,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       cancelled: results.filter((r) => r.status === 'cancelled').length,
       other: results.filter((r) => !['ok', 'mismatch', 'from_empty', 'cancelled'].includes(r.status)).length,
       targetWarnings: results.filter((r) => r.targetWarning).length,
+      crossWarnings: results.filter((r) => r.crossWarning).length,
     },
   };
 }

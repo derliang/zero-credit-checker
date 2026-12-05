@@ -39,7 +39,7 @@ export function normalizeLeaveType(t) {
 export const DEFAULT_COUNTED_PERIODS = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
 
 /** 科目名稱含以下字樣者，預設為無學分（不納入）。可用 subjectSettings 逐科覆寫。 */
-export const DEFAULT_NON_CREDIT_KEYWORDS = Object.freeze(['自主學習', '彈性', '社團', '自治']);
+export const DEFAULT_NON_CREDIT_KEYWORDS = Object.freeze(['自主學習', '彈性', '社團', '自治', '(輔)', '（輔）', '課後']);
 
 /** 不上課標記類型 */
 export const MARK_TYPES = Object.freeze({

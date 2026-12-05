@@ -1,0 +1,286 @@
+// 行事曆事件 → 學期起訖、不上課日（假日／考試／模擬考／活動停課）的待確認預覽。
+// 每一筆判讀都附來源事件、理由與信心度；信心度不是 high 的，預設不採用（標黃待確認）。
+import { parseIcs } from './ics.js';
+import { toHalfWidth, classKey, warn, addDaysIso } from './common.js';
+import { toDayNumber, weekdayOf, eachDay } from '../date.js';
+
+/** 預設各節時間（可由課表匯入的 periodTimes 取代） */
+export const DEFAULT_PERIOD_TIMES = Object.freeze({
+  0: { start: '07:25', end: '07:55' },
+  1: { start: '08:00', end: '08:50' },
+  2: { start: '09:00', end: '09:50' },
+  3: { start: '10:00', end: '10:50' },
+  4: { start: '11:00', end: '11:50' },
+  5: { start: '12:55', end: '13:45' },
+  6: { start: '13:50', end: '14:40' },
+  7: { start: '14:45', end: '15:35' },
+  8: { start: '15:50', end: '16:40' },
+  9: { start: '16:45', end: '17:30' },
+});
+
+const NATIONAL_HOLIDAYS = /元旦|和平紀念日|二二八|兒童節|民族掃墓節|清明節|勞動節|端午節|中秋節|教師節|國慶日|光復節|行憲紀念日|春節|除夕|農曆(新年|春節)|小年夜|開國紀念日/;
+const HOLIDAY_WORDS = /補假|放假|國定假日|連假|颱風假|停止上班上課|停班停課|全天停課|彈性放假/;
+const EXAM_WORDS = /期中考|期末考|段考|定期評量|第[一二三1-3]次(段考|評量)/;
+const MOCK_WORDS = /模擬考|模考/;
+const STOP_WORDS = /停課/;
+const MAKEUP_WORDS = /補課|補班|補行上課/;
+const START_WORDS = /開學日/;
+const END_WORDS = /休業(典禮|式)/;
+/** 教師／行政事務：學生照常上課 */
+const STAFF_WORDS = /會議|教研會|會報|研習|委員會|[招輔特實性課推考]委會|性平會|課發會|校務|行政|家長|座談|親職|遊學團|籌備|大掃除|清洗|高壓電|註冊|住宿登記|拍照|合照|抽查|教職員|老師|教師|導師會|工作會|說明會\(線上|線上講座/;
+/** 原本就在非計分時段（班會、社團、自主學習、早自習、掃地時間） */
+const NONCREDIT_WORDS = /班會|社團\d|社團\s*\d|自主學習|晨讀|品學堂|導師時間|禮堂集合|靈性時間|掃地時間|第0節|早自習|課後精進|留校自習|寒假輔導|暑期輔導|暑假輔導/;
+const NOT_EXAM_WORDS = /重補修|自學|補考|考生服務|嘉勉|誓師|祈福|茶會|說明/;
+
+/** 從標題抓年級範圍：回傳 { grades:Set<1|2|3>|null(全部), junior:boolean, high:boolean } */
+export function scopeOf(summary) {
+  const s = toHalfWidth(summary);
+  const grades = new Set();
+  let high = false;
+  let allHigh = false;
+  for (const m of s.matchAll(/高(?:、|,|，)?初?([一二三]+)/g)) {
+    high = true;
+    for (const ch of m[1]) grades.add('一二三'.indexOf(ch) + 1);
+  }
+  if (/高(?:、|,|，)?初?中|高中部|全校|全體學生|高初中/.test(s)) { high = true; allHigh = true; }
+  const junior = /初[一二三中]|國中|[七八九]年級|國[一二三](?![文語])/.test(s);
+  if (high) return { grades: allHigh || grades.size === 0 ? null : grades, high: true, junior };
+  return { grades: null, high: false, junior };
+}
+
+/** 從標題抓班級（例：「戶外教學-高一甲」）。有 classNames 時以名單比對。 */
+export function classesOf(summary, classNames = null) {
+  const s = toHalfWidth(summary).replace(/\s/g, '');
+  if (classNames?.length) {
+    return classNames.filter((n) => s.includes(classKey(n)));
+  }
+  const out = [];
+  for (const m of s.matchAll(/高([一二三])([^\x00-\x7f一二三初中高、，（）\s])班?(?=$|[、，,()（）\-－—\s]|班)/g)) out.push(`高${m[1]}${m[2]}班`);
+  return out;
+}
+
+/** 從標題抓節次：「(第6、7節)」「第6~9節」「5到9節停課」「第6.7節」 */
+export function periodsFromTitle(summary) {
+  const s = toHalfWidth(summary).replace(/\s/g, '');
+  const out = new Set();
+  const range = (a, b) => { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.add(i); };
+  for (const m of s.matchAll(/第?(\d)(?:節)?(?:到|至|~|～|-|－)第?(\d)節/g)) range(Number(m[1]), Number(m[2]));
+  for (const m of s.matchAll(/第((?:\d[、,，.．]?)+)節/g)) {
+    if (/下課起|後起/.test(s.slice(m.index + m[0].length, m.index + m[0].length + 4))) continue;
+    for (const d of m[1].match(/\d/g)) out.add(Number(d));
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+function toMin(t) {
+  const [h, m] = t.split(':').map(Number);
+  return h * 60 + m;
+}
+
+/** 依時間算重疊的節次（重疊至少 minOverlap 分鐘） */
+export function periodsFromTime(startTime, endTime, periodTimes = DEFAULT_PERIOD_TIMES, minOverlap = 10) {
+  if (!startTime || !endTime) return [];
+  const a = toMin(startTime);
+  const b = endTime === '24:00' ? 1440 : toMin(endTime);
+  const out = [];
+  for (const [p, t] of Object.entries(periodTimes)) {
+    const ov = Math.min(b, toMin(t.end)) - Math.max(a, toMin(t.start));
+    if (ov >= minOverlap) out.push(Number(p));
+  }
+  return out.sort((x, y) => x - y);
+}
+
+function isWeekend(iso) {
+  return weekdayOf(iso) >= 6;
+}
+
+function weekdaysIn(startDate, endDate) {
+  return eachDay(startDate, endDate).filter((d) => !isWeekend(d));
+}
+
+/** 單一事件判讀 */
+export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNames = null } = {}) {
+  const s = toHalfWidth(ev.summary);
+  const scope = scopeOf(s);
+  const classes = classesOf(s, classNames);
+  const base = {
+    event: { uid: ev.uid, summary: ev.summary, startDate: ev.startDate, endDate: ev.endDate, startTime: ev.startTime, endTime: ev.endTime, allDay: ev.allDay },
+    startDate: ev.startDate, endDate: ev.endDate,
+    grades: scope.grades ? [...scope.grades] : null,
+    classes: classes.length ? classes : null,
+    periods: null,
+  };
+  const r = (decision, confidence, reason, extra = {}) => ({ ...base, decision, confidence, reason, ...extra });
+
+  if (START_WORDS.test(s) && ev.allDay) return r('semesterStart', 'high', '標題為「開學日」');
+  if (END_WORDS.test(s)) return r('semesterEnd', 'high', '標題含「休業典禮／休業式」', { startDate: ev.startDate, endDate: ev.startDate });
+  if (scope.junior && !scope.high && classes.length === 0) return r('ignore', 'high', '國中部專屬事件');
+
+  const days = weekdaysIn(ev.startDate, ev.endDate);
+  if (MAKEUP_WORDS.test(s)) {
+    const m = /補(?:週|星期)([一二三四五])/.exec(s) ?? /[(（](?:週|星期)([一二三四五])[)）]/.exec(s);
+    return r('makeup', m ? 'medium' : 'low', m ? `補課日，標題指出上星期${m[1]}的課` : '補課日，請指定要上星期幾的課', { followWeekday: m ? '一二三四五'.indexOf(m[1]) + 1 : null });
+  }
+  if (!days.length) return r('ignore', 'high', '落在週末');
+
+  // 標題節次或時間
+  let periods = periodsFromTitle(s);
+  if (!periods.length && !ev.allDay) periods = periodsFromTime(ev.startTime, ev.endTime, periodTimes);
+  const countedPeriods = periods.filter((p) => p >= 1 && p <= 7);
+
+  if (EXAM_WORDS.test(s) && !NOT_EXAM_WORDS.test(s)) {
+    if (ev.allDay) return r('exam', 'high', '標題含考試字樣（期中考／期末考）');
+    return r('exam', 'medium', '考試事件但不是全天，請確認節次', { periods: countedPeriods.length ? countedPeriods : null });
+  }
+  if (MOCK_WORDS.test(s) && !NOT_EXAM_WORDS.test(s)) {
+    if (ev.allDay) return r('mock', 'high', '標題含「模擬考」');
+    return r('mock', 'medium', '模擬考但不是全天，請確認節次', { periods: countedPeriods.length ? countedPeriods : null });
+  }
+  if (HOLIDAY_WORDS.test(s) || (NATIONAL_HOLIDAYS.test(s) && !/慶祝|彩排|活動|晚會|禮拜|感恩/.test(s))) {
+    if (ev.allDay) return r('holiday', 'high', NATIONAL_HOLIDAYS.test(s) ? '國定假日' : '標題含放假／補假');
+    return r('holiday', 'medium', '假日事件但不是全天，請確認');
+  }
+  if (STOP_WORDS.test(s)) {
+    if (periods.length && !countedPeriods.length) return r('ignore', 'high', `停課節次 ${periods.join('、')} 不在第1～7節`, { periods });
+    if (countedPeriods.length) return r('activity', /隨班|照常|另行/.test(s) ? 'medium' : 'high', `標題寫明第${countedPeriods.join('、')}節停課${/隨班|照常|另行/.test(s) ? '（標題另有隨班／照常說明，請確認哪幾節真的停課）' : ''}`, { periods: countedPeriods });
+    return r('activity', ev.allDay ? 'medium' : 'low', '標題含「停課」但沒有節次', { periods: null });
+  }
+  if (STAFF_WORDS.test(s)) return r('ignore', 'high', '教師／行政事務，學生照常上課');
+  if (NONCREDIT_WORDS.test(s)) return r('ignore', 'high', '原本就在非計分時段（班會、社團、自主學習、早自習、課後等）');
+  if (/正式上課/.test(s)) return r('ignore', 'high', '上課標記');
+  if (!ev.allDay && !countedPeriods.length) return r('ignore', 'high', periods.length ? `只占第${periods.join('、')}節，不在第1～7節` : '不在上課時間');
+
+  // 其他：可能占用上課節次的學生活動 → 待確認
+  if (ev.allDay) {
+    return r('activity', 'low', classes.length ? '班級全天活動（如校外教學），請確認是否停課' : '全天活動，請確認是否停課', { periods: null });
+  }
+  return r('activity', 'low', `活動占用第${countedPeriods.join('、')}節，請確認這些節次是否停課`, { periods: countedPeriods });
+}
+
+function semesterLabel(startDate) {
+  const y = Number(startDate.slice(0, 4));
+  const m = Number(startDate.slice(5, 7));
+  return m >= 7 ? `${y - 1911}上` : `${y - 1912}下`;
+}
+
+/**
+ * 解析＋判讀 ICS。
+ * @param {string} text ICS 文字
+ * @param {object} [options]
+ * @param {{startDate:string,endDate:string}} [options.semester] 指定學期；未指定則自動找開學日→休業式
+ * @param {string} [options.referenceDate] 自動選學期的基準日（預設今天）
+ * @param {object} [options.periodTimes] 各節時間（課表匯入的 periodTimes）
+ * @param {string[]} [options.classNames] 班級名單（辨識班級專屬活動）
+ */
+export function importCalendar(text, options = {}) {
+  const parsed = parseIcs(text, options);
+  return classifyCalendar(parsed.events, { ...options, parseWarnings: parsed.warnings, calendarName: parsed.calendarName });
+}
+
+export function classifyCalendar(events, options = {}) {
+  const warnings = [...(options.parseWarnings ?? [])];
+  const items = events.map((ev) => classifyEvent(ev, options));
+
+  // 學期候選：開學日 → 之後第一個休業式
+  const starts = items.filter((i) => i.decision === 'semesterStart').sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const ends = items.filter((i) => i.decision === 'semesterEnd').sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const candidates = [];
+  for (const s of starts) {
+    const e = ends.find((x) => x.startDate > s.startDate && toDayNumber(x.startDate) - toDayNumber(s.startDate) < 220);
+    if (!e) continue;
+    const next = starts.find((x) => x.startDate > s.startDate);
+    if (next && next.startDate < e.startDate) continue;
+    // 同一天多個休業式事件（例如分年級）→ 取最晚的
+    const sameTerm = ends.filter((x) => x.startDate >= e.startDate && toDayNumber(x.startDate) - toDayNumber(e.startDate) < 10);
+    const last = sameTerm[sameTerm.length - 1];
+    candidates.push({
+      startDate: s.startDate, endDate: last.startDate, label: semesterLabel(s.startDate),
+      startEvent: s.event.summary, endEvent: last.event.summary,
+      endEvents: sameTerm.map((x) => ({ date: x.startDate, summary: x.event.summary, time: x.event.startTime, grades: x.grades })),
+    });
+  }
+  let semester = options.semester ?? null;
+  let semesterSource = 'options';
+  if (!semester) {
+    const ref = options.referenceDate ?? new Date().toISOString().slice(0, 10);
+    semester = candidates.find((c) => c.startDate <= ref && ref <= c.endDate)
+      ?? [...candidates].reverse().find((c) => c.startDate <= ref)
+      ?? candidates[candidates.length - 1] ?? null;
+    semesterSource = 'calendar';
+    if (!semester) warn(warnings, 'error', 'calendar_no_semester', '行事曆中找不到「開學日」與「休業典禮／休業式」，請手動設定學期起訖');
+    else {
+      warn(warnings, 'warning', 'calendar_semester_detected', `自動判讀學期 ${semester.label}：${semester.startDate}（${semester.startEvent}）～${semester.endDate}（${semester.endEvent}），請確認`);
+      if (semester.endEvents?.length > 1) warn(warnings, 'warning', 'calendar_multiple_end', `休業式有 ${semester.endEvents.length} 筆：${semester.endEvents.map((e) => `${e.date} ${e.summary}`).join('；')}`);
+    }
+  }
+
+  const inTerm = semester ? items.filter((i) => i.endDate >= semester.startDate && i.startDate <= semester.endDate) : [];
+  const dayMarks = [];
+  const periodMarks = [];
+  const reviewItems = [];
+  for (const it of inTerm) {
+    it.accepted = it.confidence === 'high' && !['ignore', 'semesterStart', 'semesterEnd'].includes(it.decision);
+    it.needsReview = it.confidence !== 'high' && it.decision !== 'ignore';
+    if (it.needsReview) reviewItems.push(it);
+    if (!['holiday', 'exam', 'mock', 'activity', 'makeup'].includes(it.decision)) continue;
+    const meta = {
+      label: it.event.summary, source: `ics:${it.event.uid ?? ''}:${it.event.startDate}`,
+      confidence: it.confidence, reason: it.reason, grades: it.grades, classes: it.classes,
+      needsReview: it.needsReview, accepted: it.accepted,
+    };
+    const s = it.startDate < semester.startDate ? semester.startDate : it.startDate;
+    const e = it.endDate > semester.endDate ? semester.endDate : it.endDate;
+    if (it.decision === 'makeup') {
+      dayMarks.push({ date: s, type: 'makeup', followWeekday: it.followWeekday ?? null, ...meta });
+    } else if (it.periods?.length) {
+      for (const d of weekdaysIn(s, e)) periodMarks.push({ date: d, periods: it.periods, kind: it.decision, ...meta });
+    } else {
+      dayMarks.push({ date: s, ...(e !== s ? { endDate: e } : {}), type: it.decision, ...meta });
+    }
+  }
+
+  const count = (pred) => inTerm.filter(pred).length;
+  return {
+    kind: 'calendar',
+    calendarName: options.calendarName ?? null,
+    semester, semesterSource, semesterCandidates: candidates,
+    items: inTerm,
+    dayMarks, periodMarks,
+    reviewItems,
+    warnings,
+    stats: {
+      events: events.length,
+      inSemester: inTerm.length,
+      holiday: count((i) => i.decision === 'holiday'),
+      exam: count((i) => i.decision === 'exam'),
+      mock: count((i) => i.decision === 'mock'),
+      activity: count((i) => i.decision === 'activity'),
+      makeup: count((i) => i.decision === 'makeup'),
+      ignored: count((i) => i.decision === 'ignore'),
+      accepted: inTerm.filter((i) => i.accepted).length,
+      needsReview: reviewItems.length,
+    },
+  };
+}
+
+/**
+ * 取某班適用的標記（engine 的 dayMarks／periodMarks）。
+ * 只帶入已採用（accepted）的；acceptedSources 可加入使用者確認過的待確認項。
+ */
+export function marksForClass(cal, { className, grade, acceptedSources = [] } = {}) {
+  const ok = new Set(acceptedSources);
+  const ck = className ? classKey(className) : null;
+  const applies = (m) => {
+    if (!(m.accepted || ok.has(m.source))) return false;
+    if (m.classes?.length) return ck != null && m.classes.some((c) => classKey(c) === ck);
+    if (m.grades?.length) return grade != null && m.grades.includes(grade);
+    return true;
+  };
+  const strip = ({ grades, classes, needsReview, accepted, reason, ...rest }) => rest;
+  return {
+    dayMarks: cal.dayMarks.filter(applies).map(strip),
+    periodMarks: cal.periodMarks.filter(applies).map(strip),
+  };
+}
+
+export { addDaysIso };

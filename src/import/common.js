@@ -1,0 +1,84 @@
+// 匯入共用工具：中文數字、民國年、班級名稱、警示。
+import { fromDayNumber, toDayNumber, isValidDate } from '../date.js';
+
+const CN_DIGIT = { 〇: 0, 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+
+/** 全形數字轉半形 */
+export function toHalfWidth(s) {
+  return String(s ?? '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
+}
+
+/** '一一五' → 115、'十二' → 12、'115' → 115；無法解析回傳 null */
+export function parseChineseNumber(s) {
+  const t = toHalfWidth(s).trim();
+  if (/^\d+$/.test(t)) return Number(t);
+  if (!t) return null;
+  if (/^[〇零一二三四五六七八九]+$/.test(t)) return Number([...t].map((c) => CN_DIGIT[c]).join(''));
+  const m = /^([一二三四五六七八九])?十([一二三四五六七八九])?$/.exec(t);
+  if (m) return (m[1] ? CN_DIGIT[m[1]] : 1) * 10 + (m[2] ? CN_DIGIT[m[2]] : 0);
+  return null;
+}
+
+/** 星期文字 → 1～7（一/1/週一/星期一） */
+export function parseWeekday(s) {
+  const t = toHalfWidth(s).replace(/星期|週|周|禮拜/g, '').trim();
+  if (/^[1-7]$/.test(t)) return Number(t);
+  const i = '一二三四五六日'.indexOf(t);
+  if (i >= 0 && t.length === 1) return i + 1;
+  if (t === '天') return 7;
+  return null;
+}
+
+export function ymd(y, m, d) {
+  const iso = `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return isValidDate(iso) ? iso : null;
+}
+
+/**
+ * 學年度＋學期 → 該學期大約涵蓋的西元年月範圍（用來把「月/日」補上年份）。
+ * 第一學期：8月～隔年1月；第二學期：2月～7月。
+ */
+export function termYearFor(academicYear, term, month) {
+  const y = academicYear + 1911;
+  if (term === 2) return y + 1;
+  return month >= 7 ? y : y + 1;
+}
+
+/** 只有月日時，挑最接近 anchor 日期的年份 */
+export function nearestYearDate(month, day, anchorIso) {
+  const ay = Number(anchorIso.slice(0, 4));
+  let best = null;
+  for (const y of [ay - 1, ay, ay + 1]) {
+    const iso = ymd(y, month, day);
+    if (!iso) continue;
+    const dist = Math.abs(toDayNumber(iso) - toDayNumber(anchorIso));
+    if (!best || dist < best.dist) best = { iso, dist };
+  }
+  return best?.iso ?? null;
+}
+
+export function addDaysIso(iso, k) {
+  return fromDayNumber(toDayNumber(iso) + k);
+}
+
+/** 班級名稱正規化（比對用）：去空白、全形轉半形、去掉結尾「班」 */
+export function classKey(name) {
+  return toHalfWidth(name).replace(/\s/g, '').replace(/班$/, '');
+}
+
+/** 年級：高一=1、高二=2、高三=3；國中部回傳 null */
+export function gradeOfClass(name) {
+  const m = /^高([一二三])/.exec(classKey(name));
+  return m ? '一二三'.indexOf(m[1]) + 1 : null;
+}
+
+export function isJuniorClassName(name) {
+  return /^(初|國)[一二三中]?/.test(classKey(name)) || /^[789]年/.test(classKey(name));
+}
+
+/** 統一的警示格式。severity：error＝紅（必須處理）、warning＝黃（待確認）、info＝提示 */
+export function warn(list, severity, code, message, extra = {}) {
+  const w = { severity, code, message, ...extra };
+  list.push(w);
+  return w;
+}

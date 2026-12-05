@@ -2,11 +2,11 @@
 import { eachDay, isValidDate, weekIndex, addDays } from './date.js';
 import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
-  DEFAULT_NON_CREDIT_KEYWORDS, MODES, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES,
+  DEFAULT_NON_CREDIT_KEYWORDS, MODES, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.3.0';
+export const ENGINE_VERSION = '0.4.0';
 
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {
@@ -62,7 +62,7 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
   return { credits: null, source: null, reason: '課表中找不到此科' };
 }
 
-function buildMarkIndex(input, anomalies) {
+function buildMarkIndex(input, anomalies, MARK_TYPES) {
   const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence}]
   const add = (date, m) => {
     if (!byDate.has(date)) byDate.set(date, []);
@@ -115,7 +115,13 @@ export function computeClass(input) {
 
   const schedule = buildActualSchedule(input);
   anomalies.push(...schedule.anomalies);
-  const marksAt = buildMarkIndex(input, anomalies);
+  const markTypes = { ...BUILTIN_MARK_TYPES, ...(input.markTypes ?? {}) };
+  for (const mode of MODES) {
+    for (const t of modeRules[mode]) {
+      if (!markTypes[t]) anomalies.push({ code: 'mode_rule_unknown_type', severity: 'error', mode, message: `${mode} 模式的扣除項目「${t}」不是已定義的類別` });
+    }
+  }
+  const marksAt = buildMarkIndex(input, anomalies, markTypes);
 
   // 調課落在假日/考試日
   for (const mv of schedule.moveLog) {
@@ -183,9 +189,18 @@ export function computeClass(input) {
       s.sessions.sort(compareSlotPos);
       const slotTotals = {};
       const deducted = {};
+      const deductedByType = {};
       for (const mode of MODES) {
         slotTotals[mode] = s.sessions.filter((x) => x.inMode[mode]).length;
         deducted[mode] = s.sessions.length - slotTotals[mode];
+        // 每一節只歸到一個類別（依該模式扣除項目的順序取第一個符合者），合計＝deducted
+        const by = {};
+        for (const x of s.sessions) {
+          if (x.inMode[mode]) continue;
+          const t = modeRules[mode].find((r) => x.deductions.some((d) => d.type === r));
+          by[t] = (by[t] ?? 0) + 1;
+        }
+        deductedByType[mode] = by;
       }
       const cr = resolveCredits(s.subject, subjectSettings, input.timetableVersions ?? [], semester, countedPeriods);
       let creditTotals = null;
@@ -229,7 +244,7 @@ export function computeClass(input) {
       return {
         subject: s.subject, teachers: [...s.teachers].sort(),
         credits: cr.credits, creditsSource: cr.source, weeks, basis: usedBasis, creditFormula, weekAllotment,
-        totals, slotTotals, creditTotals, deducted, sessions: s.sessions,
+        totals, slotTotals, creditTotals, deducted, deductedByType, sessions: s.sessions,
       };
     })
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
@@ -255,7 +270,7 @@ export function computeClass(input) {
       engineVersion: ENGINE_VERSION,
       semester: { ...semester, weekOneMonday: schedule.weekOneMonday },
       weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan: weekPlan.map(({ week, monday, full }) => ({ week, monday, full })), totalBasis: basis,
-      modeRules, near, countedPeriods: [...countedPeriods],
+      modeRules, markTypes, near, countedPeriods: [...countedPeriods],
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),

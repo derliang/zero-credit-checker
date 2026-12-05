@@ -2,11 +2,11 @@
 import { eachDay, isValidDate, weekIndex, addDays } from './date.js';
 import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
-  DEFAULT_NON_CREDIT_KEYWORDS, MODES, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
+  DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.4.0';
+export const ENGINE_VERSION = '0.5.0';
 
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {
@@ -363,17 +363,54 @@ function computeStudent(student, rawAbsences, ctx) {
       };
     }
     const otherLeave = mapped.filter((r) => r.subject === s.subject && r.status === 'not_counted_type');
-    return { subject: s.subject, modes, countedAbsenceIds: mine.map((r) => r.id), otherLeaveIds: otherLeave.map((r) => r.id) };
+    const verdict = {
+      noExclusion: combinedVerdict(modes, 'noExclusion'),
+      majorExcluded: combinedVerdict(modes, 'majorExcluded'),
+    };
+    return { subject: s.subject, modes, verdict, countedAbsenceIds: mine.map((r) => r.id), otherLeaveIds: otherLeave.map((r) => r.id) };
   });
 
+  // 總覽用：各綜合判定的科目數
+  const summary = {};
+  for (const v of ['noExclusion', 'majorExcluded']) {
+    const c = { all: 0, partial: 0, none: 0, no_sessions: 0 };
+    for (const x of subjectsOut) c[x.verdict[v].status]++;
+    summary[v] = c;
+  }
   return {
     student,
+    summary,
     absentTotal,
     absentAlert: absentTotal >= ABSENT_ALERT_THRESHOLD,
     absences: mapped.sort(compareSlotPos),
     subjects: subjectsOut,
     anomalies,
   };
+}
+
+export const VERDICT_LABELS = Object.freeze({
+  all: '三種都達標',
+  partial: '部分達標',
+  none: '都未達標',
+  no_sessions: '無上課節數',
+});
+
+/**
+ * 綜合判定：三種模式（狹義、廣義、寬鬆）是否達標。
+ * all＝連分母最大、對學生最有利的寬鬆也達標；partial＝結果取決於採用的算法，應標示為有爭議；none＝都未達標。
+ * 因為總節數 狹義 ≤ 廣義 ≤ 寬鬆，正常情況下達標的一定是「狹義」「狹義＋廣義」或三種全部。
+ */
+export function combinedVerdict(modes, variant = 'noExclusion') {
+  const rs = MODES.map((m) => [m, modes[m][variant]]);
+  if (rs.every(([, r]) => r.level === 'no_sessions')) {
+    return { status: 'no_sessions', label: VERDICT_LABELS.no_sessions, reachedModes: [], disputed: false };
+  }
+  const reachedModes = rs.filter(([, r]) => r.reached).map(([m]) => m);
+  const status = reachedModes.length === MODES.length ? 'all' : reachedModes.length > 0 ? 'partial' : 'none';
+  const label = status === 'partial'
+    ? `${VERDICT_LABELS.partial}（${reachedModes.map((m) => MODE_LABELS[m]).join('、')}）`
+    : VERDICT_LABELS[status];
+  return { status, label, reachedModes, disputed: status === 'partial' };
 }
 
 function variantResult(records, total, excludeMajor, near) {

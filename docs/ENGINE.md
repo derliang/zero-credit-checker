@@ -3,7 +3,7 @@
 高中單科「(曠課＋事假) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
 
 ```bash
-npm test   # node --test，41 個標準答案測試
+npm test   # node --test，49 個標準答案測試
 ```
 
 ## 計算規則
@@ -20,6 +20,8 @@ npm test   # node --test，41 個標準答案測試
 - `totalBasis: 'slots'` 改以實際課表逐節計數為準。
 
 ### 判定
+
+- 綜合判定 `verdict`：三種模式都達標＝`all`「三種都達標」；部分模式達標＝`partial`「部分達標（狹義、廣義）」且 `disputed: true`；都未達標＝`none`。總節數必為 狹義 ≤ 廣義 ≤ 寬鬆（寬鬆分母最大、對學生最有利）。
 
 - 全程整數：達標 ⇔ `(曠課+事假) × 3 ≥ 總節數`（剛好 1/3 算達標）。
 - 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假)`。
@@ -98,10 +100,12 @@ npm test   # node --test，41 個標準答案測試
   anomalies: [{ code, severity: 'error'|'warning', message, ... }],     // 班級層級
   students: [{
     student, absentTotal, absentAlert,
+    summary: { noExclusion|majorExcluded: { all, partial, none, no_sessions } },   // 總覽用：各綜合判定科目數
     absences: [{ id, date, period, type, typeLabel, majorEvent, subject, teacher, slotOrigin, move, deductions,
                  status: 'counted'|'not_counted_type'|'no_class'|'non_counted_period'|'non_credit'|'duplicate'|'outside_semester'|'unknown_type'|'invalid',
                  counted: { narrow, broad, loose } }],
     subjects: [{ subject, countedAbsenceIds, otherLeaveIds,
+                 verdict: { noExclusion|majorExcluded: { status: 'all'|'partial'|'none'|'no_sessions', label, reachedModes, disputed } },
                  modes: { narrow|broad|loose: { noExclusion|majorExcluded: {
                    total, absent, personal, numerator, excludedMajor, formula,
                    reached, remaining, level, crossing: { absenceId, date, period, cumulative } | null,

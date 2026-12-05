@@ -44,6 +44,7 @@ export const DEFAULT_NON_CREDIT_KEYWORDS = Object.freeze(['自主學習', '彈�
 /** 不上課標記類型 */
 export const MARK_TYPES = Object.freeze({
   holiday: '假日',
+  typhoon: '天災停課',
   exam: '考試',
   mock: '模擬考',
   activity: '活動停課',
@@ -54,13 +55,14 @@ export const MODES = Object.freeze(['narrow', 'broad', 'loose']);
 export const MODE_LABELS = Object.freeze({ narrow: '狹義', broad: '廣義', loose: '寬鬆' });
 
 /**
- * 各模式要扣除的標記類型（預設）。
+ * 各模式要扣除的標記類型（預設）。使用者可用 input.modeRules 逐模式改勾，
+ * 也可用 input.markTypes 新增自訂類別（例：{ fieldtrip: '校外教學' }）。
  * 狹義＝教師真正上課的節數 → 假日、考試、模擬考、活動停課都扣。
  * 廣義＝只扣假日。寬鬆＝開學日至休業式，不扣任何假日。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
-  narrow: Object.freeze(['holiday', 'exam', 'mock', 'activity']),
-  broad: Object.freeze(['holiday']),
+  narrow: Object.freeze(['holiday', 'typhoon', 'exam', 'mock', 'activity']),
+  broad: Object.freeze(['holiday', 'typhoon']),
   loose: Object.freeze([]),
 });
 

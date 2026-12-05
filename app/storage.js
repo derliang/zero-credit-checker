@@ -133,7 +133,7 @@ export class FolderStore {
  * onStatus({ state: 'idle'|'pending'|'saving'|'saved'|'needs-permission'|'error', savedAt?, error? })
  */
 export class AutoSaver {
-  constructor(store, { delay = 800, onStatus = () => {}, setTimer = setTimeout, clearTimer = clearTimeout } = {}) {
+  constructor(store, { delay = 800, onStatus = () => {}, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id) } = {}) {
     this.store = store;
     this.delay = delay;
     this.onStatus = onStatus;

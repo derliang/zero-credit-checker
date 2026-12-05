@@ -12,12 +12,13 @@ const q = (name) => `'${name}'`;
 
 export function renderXlsx(model) {
   const h = model.header;
+  const SEC = model.sections;
   const S = { sum: '結論', week: '週次對照', abs: '缺席明細', sess: '每節明細', move: '調課與課表', cal: '行事曆依據', disp: '家長異議', basis: '依據與版本' };
 
   // ---------------- 每節明細 ----------------
   const sess = new Sheet(S.sess);
   sess.landscape = true;
-  const sessCols = ['序', '週次', '日期', '星期', '節次', '任課教師', '節次來源', '課表版本', '行事曆／停課標記', '狹義', '廣義', '寬鬆', '標記來源'];
+  const sessCols = ['序', '週次', '日期', '星期', '節次', '任課教師', '節次來源', '課表版本', '行事曆／停課標記', '實際上課', '扣除假日', '全學期', '標記來源'];
   sess.merge(1, 1, 1, sessCols.length, { v: `每節明細：${h.subject}（本學期每一節課，含調課後實際節次）`, s: 'title' }).height(1, 26);
   sess.merge(2, 1, 2, sessCols.length, { v: '「計入」＝該節屬於該模式的總修習節數；「扣除」＝依扣除項目設定不列入。本表為週次對照「扣除」欄的來源。', s: 'note' });
   sess.row(4, sessCols, 'th');
@@ -40,8 +41,8 @@ export function renderXlsx(model) {
   // ---------------- 缺席明細 ----------------
   const abs = new Sheet(S.abs);
   abs.landscape = true;
-  const absCols = ['序', '週次', '日期', '星期', '節次', '假別', '重大變故', '狹義計入', '廣義計入', '寬鬆計入',
-    '狹義計入(排除)', '廣義計入(排除)', '寬鬆計入(排除)', '狹義累計', '狀態', '科目來源', '任課教師', '行事曆標記', '登錄來源', '備註', '家長異議'];
+  const absCols = ['序', '週次', '日期', '星期', '節次', '假別', '重大變故', '實際上課計入', '扣除假日計入', '全學期計入',
+    '實際上課計入(排除)', '扣除假日計入(排除)', '全學期計入(排除)', '實際上課累計', '狀態', '科目來源', '任課教師', '行事曆標記', '登錄來源', '備註', '家長異議'];
   abs.merge(1, 1, 1, absCols.length, { v: `缺席明細：${h.student.name}／${h.subject}`, s: 'title' }).height(1, 26);
   abs.merge(2, 1, 2, absCols.length, { v: '列出本科全部缺席（含病假、公假等不計入 1/3 者）。「計入」欄＝是否計入該模式的曠課＋事假；「(排除)」欄＝排除重大變故事假後。', s: 'note' });
   abs.row(4, absCols, 'th');
@@ -144,92 +145,98 @@ export function renderXlsx(model) {
     ['任課教師', h.teachers.join('、'), '學期期間', h.semester.rangeText],
     ['總節數算法', model.basisText, '週數規則', model.weekRuleText],
     ['產生時間', h.generatedAtText, '資料指紋', h.fingerprintShort || '（未提供原始資料）'],
+    ['報告內容', model.edition.text, undefined, undefined],
   ];
   info.forEach((row, i) => {
     const r = 4 + i;
     sum.set(r, 1, { v: row[0], s: 'label' });
-    sum.merge(r, 2, r, 5, { v: row[1], s: 'td' });
+    if (row[2] !== undefined) sum.merge(r, 2, r, 5, { v: row[1], s: 'td' });
+    if (row[2] === undefined) { sum.merge(r, 2, r, NC, { v: row[1], s: 'td' }); sum.height(r, 30); return; }
     sum.set(r, 6, { v: row[2], s: 'label' });
     sum.merge(r, 7, r, NC, { v: row[3], s: 'td' });
     sum.height(r, 30);
   });
-  let r = 9;
+  let r = 4 + info.length + 1;
   const tone = { bad: 'bannerBad', ok: 'bannerOk', warn: 'bannerWarn', muted: 'bannerMuted' };
   const conclusionRows = {};
-  for (const block of model.conclusion) {
-    const v = block.verdict;
-    sum.merge(r, 1, r, NC, { v: block.label, s: 'section' });
-    sum.height(r, 22);
-    r++;
-    const hr = r;
-    sum.row(r, ['模式', '總修習節數', '曠課', '事假', '曠課＋事假', '比例', '1/3 門檻（節）', '判定', '還能再缺', '達標時間點'], 'th');
-    sum.height(r, 30);
-    r++;
-    const first = r;
-    for (const row of block.rows) {
-      const m = row.mode;
-      const colAbs = absCol[block.variant][m];
-      sum.row(r, [
-        { v: row.modeLabel, s: 'label' },
-        { v: row.total, f: wkTotal(9, m), s: 'tdn' },
-        { v: row.absent, f: `COUNTIFS(${absRange(absCol.type)},"曠課",${absRange(colAbs)},"是")`, s: 'tdn' },
-        { v: row.personal, f: `COUNTIFS(${absRange(absCol.type)},"事假",${absRange(colAbs)},"是")`, s: 'tdn' },
-        { v: row.numerator, f: `C${r}+D${r}`, s: 'tdn' },
-        { v: row.total > 0 ? row.numerator / row.total : 0, f: `IF(B${r}>0,E${r}/B${r},0)`, s: 'pct' },
-        { v: row.threshold, f: `ROUNDUP(B${r}/3,0)`, s: 'tdn' },
-        { v: row.reached ? '已達 1/3' : '未達', f: `IF(E${r}*3>=B${r},"已達 1/3","未達")`, s: row.reached ? 'bad' : 'ok' },
-        { v: row.remaining ?? 0, f: `IF(E${r}*3>=B${r},0,INT((B${r}-1)/3)-E${r})`, s: row.reached ? 'bad' : row.level === 'near' ? 'warn' : 'tdn' },
-        { v: row.crossing ? `${row.crossing.dateText} 第${row.crossing.period}節（第 ${row.crossing.cumulative} 節缺課）` : '—', s: row.crossing ? 'badL' : 'tdc' },
-      ]);
+  if (SEC.conclusion) {
+    for (const block of model.conclusion) {
+      const v = block.verdict;
+      sum.merge(r, 1, r, NC, { v: block.label, s: 'section' });
+      sum.height(r, 22);
       r++;
+      const hr = r;
+      sum.row(r, ['模式', '總修習節數', '曠課', '事假', '曠課＋事假', '比例', '1/3 門檻（節）', '判定', '還能再缺', '達標時間點'], 'th');
+      sum.height(r, 30);
+      r++;
+      const first = r;
+      for (const row of block.rows) {
+        const m = row.mode;
+        const colAbs = absCol[block.variant][m];
+        sum.row(r, [
+          { v: row.modeLabel, s: 'label' },
+          { v: row.total, f: wkTotal(9, m), s: 'tdn' },
+          { v: row.absent, f: `COUNTIFS(${absRange(absCol.type)},"曠課",${absRange(colAbs)},"是")`, s: 'tdn' },
+          { v: row.personal, f: `COUNTIFS(${absRange(absCol.type)},"事假",${absRange(colAbs)},"是")`, s: 'tdn' },
+          { v: row.numerator, f: `C${r}+D${r}`, s: 'tdn' },
+          { v: row.total > 0 ? row.numerator / row.total : 0, f: `IF(B${r}>0,E${r}/B${r},0)`, s: 'pct' },
+          { v: row.threshold, f: `ROUNDUP(B${r}/3,0)`, s: 'tdn' },
+          { v: row.reached ? '已達 1/3' : '未達', f: `IF(E${r}*3>=B${r},"已達 1/3","未達")`, s: row.reached ? 'bad' : 'ok' },
+          { v: row.remaining ?? 0, f: `IF(E${r}*3>=B${r},0,INT((B${r}-1)/3)-E${r})`, s: row.reached ? 'bad' : row.level === 'near' ? 'warn' : 'tdn' },
+          { v: !SEC.crossing ? '（未選）' : row.crossing ? `${row.crossing.dateText} 第${row.crossing.period}節（第 ${row.crossing.cumulative} 節缺課）` : '—', s: row.crossing ? 'badL' : 'tdc' },
+        ]);
+        r++;
+      }
+      conclusionRows[block.variant] = { hr, first, last: r - 1 };
+      const verdictText = v.status === 'all' ? '三種都達標' : v.status === 'partial' ? '部分達標（有爭議）' : v.status === 'none' ? '都未達標' : '無上課節數';
+      sum.set(r, 1, { v: '綜合判定', s: 'label' });
+      sum.merge(r, 2, r, 4, {
+        v: verdictText,
+        f: `IF(COUNTIF(H${first}:H${r - 1},"已達 1/3")=3,"三種都達標",IF(COUNTIF(H${first}:H${r - 1},"已達 1/3")=0,"都未達標","部分達標（有爭議）"))`,
+        s: tone[v.tone],
+      });
+      sum.merge(r, 5, r, NC, { v: v.explain, s: v.tone === 'bad' ? 'badL' : v.tone === 'warn' ? 'warnL' : 'okL' });
+      sum.height(r, 26);
+      r += 2;
     }
-    conclusionRows[block.variant] = { hr, first, last: r - 1 };
-    const verdictText = v.status === 'all' ? '三種都達標' : v.status === 'partial' ? '部分達標（有爭議）' : v.status === 'none' ? '都未達標' : '無上課節數';
-    sum.set(r, 1, { v: '綜合判定', s: 'label' });
-    sum.merge(r, 2, r, 4, {
-      v: verdictText,
-      f: `IF(COUNTIF(H${first}:H${r - 1},"已達 1/3")=3,"三種都達標",IF(COUNTIF(H${first}:H${r - 1},"已達 1/3")=0,"都未達標","部分達標（有爭議）"))`,
-      s: tone[v.tone],
+    sum.merge(r, 1, r, NC, {
+      v: model.hasMajor
+        ? `本科有 ${model.majorCount} 節事假勾選為「重大變故」；是否排除須經學生事務相關會議通過（第25條第1項但書），兩種結果並列。`
+        : '本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。',
+      s: 'note',
     });
-    sum.merge(r, 5, r, NC, { v: v.explain, s: v.tone === 'bad' ? 'badL' : v.tone === 'warn' ? 'warnL' : 'okL' });
-    sum.height(r, 26);
+    sum.height(r, 30);
     r += 2;
   }
-  sum.merge(r, 1, r, NC, {
-    v: model.hasMajor
-      ? `本科有 ${model.majorCount} 節事假勾選為「重大變故」；是否排除須經學生事務相關會議通過（第25條第1項但書），兩種結果並列。`
-      : '本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。',
-    s: 'note',
-  });
-  sum.height(r, 30);
-  r += 2;
 
-  // 總節數算式
-  sum.merge(r, 1, r, NC, { v: '全學期總修習節數算式', s: 'section' });
-  r++;
-  sum.row(r, ['模式', '基準節數', '扣除節數', undefined, undefined, undefined, undefined, undefined, undefined, undefined], 'th');
-  sum.merge(r, 4, r, 5, { v: '總修習節數', s: 'th' });
-  sum.merge(r, 6, r, 8, { v: '扣除明細', s: 'th' });
-  sum.merge(r, 9, r, NC, { v: '扣除項目設定', s: 'th' });
-  r++;
-  for (const t of model.totalsDetail) {
-    sum.row(r, [
-      { v: t.modeLabel, s: 'label' },
-      byCredits ? { v: t.base, f: `${q(S.week)}!E${WT}`, s: 'tdn' } : { v: t.base, f: `COUNTA(${sessRange('C')})`, s: 'tdn' },
-      { v: t.deducted, f: wkTotal(6, t.mode), s: 'tdn' },
-    ]);
-    sum.merge(r, 4, r, 5, { v: t.total, f: `B${r}-C${r}`, s: 'total' });
-    sum.merge(r, 6, r, 8, { v: t.byType.map((b) => `${b.label} ${b.count} 節`).join('、') || '無', s: 'td' });
-    sum.merge(r, 9, r, NC, { v: t.rule.join('、') || '不扣除', s: 'td' });
-    sum.height(r, 22);
+  if (SEC.totals) {
+    // 總節數算式
+    sum.merge(r, 1, r, NC, { v: '全學期總修習節數算式', s: 'section' });
     r++;
+    sum.row(r, ['模式', '基準節數', '扣除節數', undefined, undefined, undefined, undefined, undefined, undefined, undefined], 'th');
+    sum.merge(r, 4, r, 5, { v: '總修習節數', s: 'th' });
+    sum.merge(r, 6, r, 8, { v: '扣除明細', s: 'th' });
+    sum.merge(r, 9, r, NC, { v: '扣除項目設定', s: 'th' });
+    r++;
+    for (const t of model.totalsDetail) {
+      sum.row(r, [
+        { v: t.modeLabel, s: 'label' },
+        byCredits ? { v: t.base, f: `${q(S.week)}!E${WT}`, s: 'tdn' } : { v: t.base, f: `COUNTA(${sessRange('C')})`, s: 'tdn' },
+        { v: t.deducted, f: wkTotal(6, t.mode), s: 'tdn' },
+      ]);
+      sum.merge(r, 4, r, 5, { v: t.total, f: `B${r}-C${r}`, s: 'total' });
+      sum.merge(r, 6, r, 8, { v: t.byType.map((b) => `${b.label} ${b.count} 節`).join('、') || '無', s: 'td' });
+      sum.merge(r, 9, r, NC, { v: t.rule.join('、') || '不扣除', s: 'td' });
+      sum.height(r, 22);
+      r++;
+    }
+    sum.merge(r, 1, r, NC, { v: `基準：${model.creditFormula ?? `實際課表逐節計數 ${model.slotTotals.loose} 節`}。課表逐節計數（核對用）：${MODES.map((m) => `${MODE_LABELS[m]} ${model.slotTotals[m]}`).join('、')} 節。`, s: 'note' });
+    sum.height(r, 30);
+    r += 2;
   }
-  sum.merge(r, 1, r, NC, { v: `基準：${model.creditFormula ?? `實際課表逐節計數 ${model.slotTotals.loose} 節`}。課表逐節計數（核對用）：狹義 ${model.slotTotals.narrow}、廣義 ${model.slotTotals.broad}、寬鬆 ${model.slotTotals.loose} 節。`, s: 'note' });
-  sum.height(r, 30);
-  r += 2;
   sum.merge(r, 1, r, NC, { v: `全部科目曠課累計：${model.absentTotal} 節${model.absentAlert ? '（已達 42 節，依規定應進行適性輔導）' : '（未達 42 節）'}`, s: model.absentAlert ? 'badL' : 'note' });
   r++;
-  if (model.anomalies.length) {
+  if (SEC.anomalies && model.anomalies.length) {
     r++;
     sum.merge(r, 1, r, NC, { v: `需人工核對的事項（${model.anomalies.length}）`, s: 'section' });
     r++;
@@ -344,6 +351,24 @@ export function renderXlsx(model) {
   }
   [26, 30, 30, 30].forEach((w, i) => bs.width(i + 1, w));
 
-  const sheets = [sum, wk, abs, sess, mv, cal, ...(disp ? [disp] : []), bs];
+  const sheets = [
+    sum,
+    ...(SEC.weekly ? [wk, abs] : []),
+    ...(SEC.totals ? [sess, cal] : []),
+    ...(SEC.moves ? [mv] : []),
+    ...(SEC.disputes && disp ? [disp] : []),
+    ...(SEC.regulations ? [bs] : []),
+  ];
+  // 選擇版：引用到未輸出工作表的公式改為只留數值（數值仍是引擎算出的結果）
+  const kept = new Set(sheets.map((x) => x.name));
+  const missing = Object.values(S).filter((name) => !kept.has(name));
+  for (const sh of sheets) {
+    for (const row of sh.cells.values()) {
+      for (const cell of row.values()) {
+        if (cell.f && missing.some((name) => cell.f.includes(q(name)))) delete cell.f;
+      }
+    }
+  }
+  // 同一列內引用了已移除公式的儲存格仍保留公式（例如 E＝C＋D），結果不變
   return buildXlsx(sheets, { title: `${h.title}－${h.student.name}－${h.subject}`, created: h.generatedAt });
 }

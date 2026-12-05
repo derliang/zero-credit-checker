@@ -93,7 +93,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div class="cols">
         <div class="main scroll">
           <table class="t" style="min-width:900px">
-            <thead><tr><th>週次</th><th>日期</th>${s.basis === 'credits' ? html`<th class="num">應上</th>` : ''}<th>扣除節數與原因</th><th class="num">狹義</th><th class="num">廣義</th><th class="num">寬鬆</th><th class="num">曠課</th><th class="num">事假</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
+            <thead><tr><th>週次</th><th>日期</th>${s.basis === 'credits' ? html`<th class="num">應上</th>` : ''}<th>扣除節數與原因</th><th class="num">實際上課</th><th class="num">扣除假日</th><th class="num">全學期</th><th class="num">曠課</th><th class="num">事假</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
             <tbody>
               ${groups.map((g) => html`${g.rows.map((w) => html`<tr class="${w.monday > today ? 'future' : ''}">
                 <td>${w.week}</td><td style="white-space:nowrap">${fmtDate(w.monday, false)}～${fmtDate(addDays(w.monday, 4), false)}</td>
@@ -106,12 +106,12 @@ export function subjectView(app, cls, result, studentId, subject) {
               </tr>`)}
               <tr class="sub"><td></td><td>${g.label}小計</td>${s.basis === 'credits' ? html`<td class="num">${sum(g.rows, 'allotted')}</td>` : ''}<td></td>
                 <td class="num">${sum(g.rows, 'n')}</td><td class="num">${sum(g.rows, 'b')}</td><td class="num">${sum(g.rows, 'l')}</td><td class="num">${sum(g.rows, 'a')}</td><td class="num">${sum(g.rows, 'p')}</td><td class="num">${g.rows.at(-1).cum}</td><td></td></tr>`)}
-              <tr class="tot"><td></td><td>全學期總計</td>${s.basis === 'credits' ? html`<td class="num">${sum(weeks, 'allotted')}</td>` : ''}<td class="small">狹義扣 ${s.deducted.narrow}、廣義扣 ${s.deducted.broad}、寬鬆扣 ${s.deducted.loose}</td>
+              <tr class="tot"><td></td><td>全學期總計</td>${s.basis === 'credits' ? html`<td class="num">${sum(weeks, 'allotted')}</td>` : ''}<td class="small">實際上課扣 ${s.deducted.narrow}、扣除假日扣 ${s.deducted.broad}、全學期扣 ${s.deducted.loose}</td>
                 <td class="num">${sr.modes.narrow[variant].total}</td><td class="num">${sr.modes.broad[variant].total}</td><td class="num">${sr.modes.loose[variant].total}</td>
-                <td class="num">${sum(weeks, 'a')}</td><td class="num">${sum(weeks, 'p')}</td><td class="num">${weeks.at(-1)?.cum ?? 0}</td><td class="small">計入狹義的缺課</td></tr>
+                <td class="num">${sum(weeks, 'a')}</td><td class="num">${sum(weeks, 'p')}</td><td class="num">${weeks.at(-1)?.cum ?? 0}</td><td class="small">計入實際上課的缺課</td></tr>
             </tbody>
           </table>
-          <p class="small muted" style="margin-top:8px">每週「狹義／廣義／寬鬆」為該週計入該模式總節數的節數${s.basis === 'credits' ? '（學分×週數制：應上節數減去該週被扣除的節數）' : ''}。曠課、事假、累計以狹義計；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
+          <p class="small muted" style="margin-top:8px">每週「實際上課／扣除假日／全學期」為該週計入該模式總節數的節數${s.basis === 'credits' ? '（學分×週數制：應上節數減去該週被扣除的節數）' : ''}。曠課、事假、累計以實際上課計；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
         </div>
         ${sel ? html`<aside class="side pop" aria-label="缺席追溯">${trace(app, cls, result, s, sel, markNames)}</aside>` : ''}
       </div>
@@ -127,7 +127,7 @@ export function subjectView(app, cls, result, studentId, subject) {
         <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。</div>
         <div>課表：${cls.timetableVersions.map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`).join('、') || '無'}</div>
         <div>調課 ${cls.moves.length} 筆・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・請假紀錄 ${cls.absences.filter((a) => a.studentId === studentId).length} 筆</div>
-        <div>扣除規則：狹義 ${app.data.settings.modeRules.narrow.map((k) => markNames[k] ?? k).join('、') || '不扣'}；廣義 ${app.data.settings.modeRules.broad.map((k) => markNames[k] ?? k).join('、') || '不扣'}；寬鬆 ${app.data.settings.modeRules.loose.map((k) => markNames[k] ?? k).join('、') || '不扣'}</div>
+        <div>扣除規則：實際上課 ${app.data.settings.modeRules.narrow.map((k) => markNames[k] ?? k).join('、') || '不扣'}；扣除假日 ${app.data.settings.modeRules.broad.map((k) => markNames[k] ?? k).join('、') || '不扣'}；全學期 ${app.data.settings.modeRules.loose.map((k) => markNames[k] ?? k).join('、') || '不扣'}</div>
         <div>計算引擎 ${result.meta.engineVersion}・產生於 ${new Date().toLocaleString('zh-TW', { hour12: false })}</div>
       </div>
     </section>

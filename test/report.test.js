@@ -54,7 +54,7 @@ test('報表數字全部直接取自引擎，三模式與兩種排除方式一�
   assert.equal(model.checksOk, true);
 });
 
-test('範例：狹義達標、廣義寬鬆未達 → 有爭議；排除重大變故後都未達', () => {
+test('範例：實際上課達標、扣除假日全學期未達 → 有爭議；排除重大變故後都未達', () => {
   const { model } = demo();
   const [noEx, ex] = model.conclusion;
   assert.equal(noEx.verdict.status, 'partial');
@@ -64,9 +64,9 @@ test('範例：狹義達標、廣義寬鬆未達 → 有爭議；排除重大變
   assert.equal(ex.verdict.status, 'none');
   assert.equal(model.hasMajor, true);
   assert.equal(model.majorCount, 4);
-  // 達標時間點：狹義第 23 節缺課（12/10 第3節）
+  // 達標時間點：實際上課第 23 節缺課（12/10 第3節）
   assert.deepEqual(noEx.rows[0].crossing && { date: noEx.rows[0].crossing.date, period: noEx.rows[0].crossing.period, n: noEx.rows[0].crossing.cumulative }, { date: '2026-12-10', period: '3', n: 23 });
-  // 考試日缺席只計入廣義、寬鬆
+  // 考試日缺席只計入扣除假日、全學期
   const onExam = model.absences.find((a) => a.id === 'L27');
   assert.deepEqual(onExam.countsIn, { narrow: false, broad: true, loose: true });
 });
@@ -122,11 +122,11 @@ test('Excel：工作表齊全、每個公式都有計算結果', () => {
     }
   }
   assert.ok(formulas > 300);
-  // 結論表狹義列：總修習節數 69、曠課+事假 24、判定已達
+  // 結論表實際上課列：總修習節數 69、曠課+事假 24、判定已達
   const sum = dec.decode(files.get('xl/worksheets/sheet1.xml'));
-  assert.match(sum, /<c r="B11"[^>]*><f>'週次對照'!I\d+<\/f><v>69<\/v><\/c>/);
-  assert.match(sum, /<c r="E11"[^>]*><f>C11\+D11<\/f><v>24<\/v><\/c>/);
-  assert.match(sum, /<c r="H11"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
+  assert.match(sum, /<c r="B12"[^>]*><f>'週次對照'!I\d+<\/f><v>69<\/v><\/c>/);
+  assert.match(sum, /<c r="E12"[^>]*><f>C12\+D12<\/f><v>24<\/v><\/c>/);
+  assert.match(sum, /<c r="H12"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
 });
 
 test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () => {
@@ -198,4 +198,26 @@ test('簽核欄預設含家長簽收；第5條第2項全文引用並附推算說
   assert.ok(model.regulations[0].text.includes('或總修習節數達十八節'));
   const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
   assert.ok(doc.includes('以「學分 × 週數」推算全學期總修習節數'));
+});
+
+test('選擇版：只輸出勾選的區塊，基本資料一律保留', async () => {
+  const { REPORT_SECTIONS } = await import('../src/report/index.js');
+  const result = computeClass(demoInput);
+  const out = exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, disputes: demoDisputes, generatedAt: GEN, ...demoOptions, sections: ['conclusion', 'weekly'] });
+  assert.equal(out.model.edition.full, false);
+  assert.match(out.docx.fileName, /^證據報告\(選擇版\)_/);
+  const doc = dec.decode(readZip(out.docx.bytes).get('word/document.xml'));
+  assert.ok(doc.includes('王小明（虛構）'));
+  assert.ok(doc.includes('結論與算式') && doc.includes('週次對照表'));
+  for (const gone of ['達標時間點', '調課紀錄與課表版本', '規定依據與資料版本', '家長簽收', '家長異議與處理結果']) assert.ok(!doc.includes(gone), gone);
+  assert.ok(doc.includes('選擇版：綜合判定與結論算式、週次對照表（含每週缺席明細）'));
+  const files = readZip(out.xlsx.bytes);
+  const wb = dec.decode(files.get('xl/workbook.xml'));
+  assert.deepEqual([...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]), ['結論', '週次對照', '缺席明細']);
+  // 留下的公式不得引用未輸出的工作表
+  for (const [name, data] of files) if (name.startsWith('xl/worksheets/')) assert.ok(!dec.decode(data).includes("'每節明細'!"), name);
+  // 完整版＝全選
+  const fullOut = exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, sections: REPORT_SECTIONS.map((x) => x.key) });
+  assert.equal(fullOut.model.edition.full, true);
+  assert.throws(() => buildSubjectReport(result, { studentId: 'st01', subject: '數學', sections: ['xxx'] }), /未知的報表區塊/);
 });

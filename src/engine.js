@@ -396,9 +396,9 @@ export const VERDICT_LABELS = Object.freeze({
 });
 
 /**
- * 綜合判定：三種模式（狹義、廣義、寬鬆）是否達標。
- * all＝連分母最大、對學生最有利的寬鬆也達標；partial＝結果取決於採用的算法，應標示為有爭議；none＝都未達標。
- * 因為總節數 狹義 ≤ 廣義 ≤ 寬鬆，正常情況下達標的一定是「狹義」「狹義＋廣義」或三種全部。
+ * 綜合判定：三種模式（實際上課、扣除假日、全學期）是否達標。
+ * all＝連分母最大、對學生最有利的全學期也達標；partial＝結果取決於採用的算法，應標示為有爭議；none＝都未達標。
+ * 因為總節數 實際上課 ≤ 扣除假日 ≤ 全學期，正常情況下達標的一定是「實際上課」「實際上課＋扣除假日」或三種全部。
  */
 export function combinedVerdict(modes, variant = 'noExclusion') {
   const rs = MODES.map((m) => [m, modes[m][variant]]);

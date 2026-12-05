@@ -7,7 +7,7 @@ import { weekdayOf, addDays } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
 import { sha256Hex, stableStringify } from './sha256.js';
 
-export const REPORT_VERSION = '1.2.0';
+export const REPORT_VERSION = '1.3.0';
 
 const WEEKDAY = ['', '一', '二', '三', '四', '五', '六', '日'];
 
@@ -174,6 +174,22 @@ export function buildSubjectReport(result, opts) {
     return { variant, label: VARIANT_LABELS[variant], rows, verdict };
   });
   const majorCount = absences.filter((a) => a.majorEvent && a.type === 'personal' && a.status === 'counted').length;
+  // 每筆缺席的白話說明（Excel 缺席明細「說明」欄）：為何不計、調課來源、達標點、異議、備註
+  for (const a of absences) {
+    const parts = [];
+    if (a.status === 'not_counted_type') parts.push(`${a.typeLabel}不列入 1/3`);
+    else if (a.status !== 'counted') parts.push(a.statusLabel);
+    else {
+      const off = MODES.filter((m) => !a.countsIn[m]);
+      if (off.length) parts.push(`${off.map((m) => MODE_LABELS[m]).join('、')}不計：${a.deductionText || '該節不在總修習節數內'}`);
+      if (MODES.some((m) => a.countsIn[m] && !a.countsInExcluded[m])) parts.push('重大變故事假：排除後不計');
+    }
+    if (a.crossingIn.length) parts.push(`◆ ${a.crossingIn.map((m) => MODE_LABELS[m]).join('、')}在此節達 1/3`);
+    if (a.slotOrigin === 'move' && a.move) parts.push(a.originText);
+    if (a.dispute) parts.push(`家長異議（${a.dispute.result}）：${a.dispute.claim}`);
+    if (a.note) parts.push(`備註：${a.note}`);
+    a.explainText = parts.join('；');
+  }
 
   // ---- 總節數明細 ----
   const totalsDetail = MODES.map((mode) => {

@@ -124,9 +124,9 @@ test('Excel：工作表齊全、每個公式都有計算結果', () => {
   assert.ok(formulas > 300);
   // 結論表實際上課列：總修習節數 69、曠課+事假 24、判定已達
   const sum = dec.decode(files.get('xl/worksheets/sheet1.xml'));
-  assert.match(sum, /<c r="B12"[^>]*><f>'週次對照'!I\d+<\/f><v>69<\/v><\/c>/);
-  assert.match(sum, /<c r="E12"[^>]*><f>C12\+D12<\/f><v>24<\/v><\/c>/);
-  assert.match(sum, /<c r="H12"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
+  assert.match(sum, /<c r="B14"[^>]*><f>'週次對照'!H\d+<\/f><v>69<\/v><\/c>/);
+  assert.match(sum, /<c r="E14"[^>]*><f>C14\+D14<\/f><v>24<\/v><\/c>/);
+  assert.match(sum, /<c r="H14"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
 });
 
 test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () => {
@@ -220,4 +220,29 @@ test('選擇版：只輸出勾選的區塊，基本資料一律保留', async ()
   const fullOut = exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, sections: REPORT_SECTIONS.map((x) => x.key) });
   assert.equal(fullOut.model.edition.full, true);
   assert.throws(() => buildSubjectReport(result, { studentId: 'st01', subject: '數學', sections: ['xxx'] }), /未知的報表區塊/);
+});
+
+test('Excel 列印：每頁一頁寬、固定內容欄寬足夠、缺席明細用「計入／不計」', async () => {
+  const { textWidth } = await import('../src/report/xlsx-writer.js');
+  assert.equal(textWidth('115/12/10（四）'), 15);
+  const { model } = demo();
+  const files = readZip(renderXlsx(model));
+  const wb = dec.decode(files.get('xl/workbook.xml'));
+  const names = [...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]);
+  names.forEach((name, i) => {
+    const xml = dec.decode(files.get(`xl/worksheets/sheet${i + 1}.xml`));
+    assert.match(xml, /<pageSetup paperSize="9" orientation="(portrait|landscape)" fitToWidth="1" fitToHeight="0"\/>/, name);
+    // 日期欄（含星期）寬度要放得下一整行
+    const widths = Object.fromEntries([...xml.matchAll(/<col min="(\d+)" max="\d+" width="([\d.]+)"/g)].map((m) => [m[1], Number(m[2])]));
+    for (const m of xml.matchAll(/<c r="([A-Z]+)\d+" s="\d+" t="inlineStr"><is><t xml:space="preserve">(1\d\d\/\d\d\/\d\d（.）)<\/t>/g)) {
+      const col = [...m[1]].reduce((c, ch) => c * 26 + ch.charCodeAt(0) - 64, 0);
+      if (widths[col] != null) assert.ok(widths[col] >= textWidth(m[2]), `${name} ${m[1]} 欄太窄`);
+    }
+  });
+  const absIdx = names.indexOf('缺席明細') + 1;
+  const abs = dec.decode(files.get(`xl/worksheets/sheet${absIdx}.xml`));
+  assert.ok(!/<t xml:space="preserve">否<\/t>/.test(abs));
+  assert.ok(abs.includes('>計入<') && abs.includes('>不計<'));
+  assert.ok(abs.includes('病假不列入 1/3'));
+  assert.match(wb, /_xlnm.Print_Titles" localSheetId="\d+">'缺席明細'!\$4:\$5</);
 });

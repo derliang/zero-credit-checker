@@ -19,7 +19,8 @@ export const DEFAULT_PERIOD_TIMES = Object.freeze({
 });
 
 const NATIONAL_HOLIDAYS = /元旦|和平紀念日|二二八|兒童節|民族掃墓節|清明節|勞動節|端午節|中秋節|教師節|國慶日|光復節|行憲紀念日|春節|除夕|農曆(新年|春節)|小年夜|開國紀念日/;
-const HOLIDAY_WORDS = /補假|放假|國定假日|連假|颱風假|停止上班上課|停班停課|全天停課|彈性放假/;
+const TYPHOON_WORDS = /颱風假|颱風停課|天災|停止上班上課|停班停課|豪雨停課|地震停課/;
+const HOLIDAY_WORDS = /補假|放假|國定假日|連假|全天停課|彈性放假/;
 const EXAM_WORDS = /期中考|期末考|段考|定期評量|第[一二三1-3]次(段考|評量)/;
 const MOCK_WORDS = /模擬考|模考/;
 const STOP_WORDS = /停課/;
@@ -136,6 +137,10 @@ export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNam
     if (ev.allDay) return r('mock', 'high', '標題含「模擬考」');
     return r('mock', 'medium', '模擬考但不是全天，請確認節次', { periods: countedPeriods.length ? countedPeriods : null });
   }
+  if (TYPHOON_WORDS.test(s)) {
+    if (ev.allDay) return r('typhoon', 'high', '天災停課（颱風、豪雨等）');
+    return r('typhoon', 'medium', '天災停課但不是全天，請確認節次', { periods: countedPeriods.length ? countedPeriods : null });
+  }
   if (HOLIDAY_WORDS.test(s) || (NATIONAL_HOLIDAYS.test(s) && !/慶祝|彩排|活動|晚會|禮拜|感恩/.test(s))) {
     if (ev.allDay) return r('holiday', 'high', NATIONAL_HOLIDAYS.test(s) ? '國定假日' : '標題含放假／補假');
     return r('holiday', 'medium', '假日事件但不是全天，請確認');
@@ -222,7 +227,7 @@ export function classifyCalendar(events, options = {}) {
     it.accepted = it.confidence === 'high' && !['ignore', 'semesterStart', 'semesterEnd'].includes(it.decision);
     it.needsReview = it.confidence !== 'high' && it.decision !== 'ignore';
     if (it.needsReview) reviewItems.push(it);
-    if (!['holiday', 'exam', 'mock', 'activity', 'makeup'].includes(it.decision)) continue;
+    if (!['holiday', 'typhoon', 'exam', 'mock', 'activity', 'makeup'].includes(it.decision)) continue;
     const meta = {
       label: it.event.summary, source: `ics:${it.event.uid ?? ''}:${it.event.startDate}`,
       confidence: it.confidence, reason: it.reason, grades: it.grades, classes: it.classes,
@@ -252,6 +257,7 @@ export function classifyCalendar(events, options = {}) {
       events: events.length,
       inSemester: inTerm.length,
       holiday: count((i) => i.decision === 'holiday'),
+      typhoon: count((i) => i.decision === 'typhoon'),
       exam: count((i) => i.decision === 'exam'),
       mock: count((i) => i.decision === 'mock'),
       activity: count((i) => i.decision === 'activity'),

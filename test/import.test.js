@@ -311,6 +311,7 @@ test('串接：三種匯入 → buildClassInput → computeClass 節數正確', 
     'BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20260910', 'DTEND;VALUE=DATE:20260911', 'SUMMARY:高一二期中考', 'UID:t2', 'END:VEVENT',
     'END:VCALENDAR'].join('\r\n');
   const cal = importCalendar(ics, { semester: sem });
+  assert.equal(cal.items.find((i) => i.event.uid === 't1').decision, 'typhoon');
   const { input, moveChecks } = buildClassInput({ timetables: [tt], moves: [mv], calendar: cal, className: '高一甲班' });
   assert.equal(moveChecks.filter((r) => r.status === 'ok').length, 2);
   assert.equal(input.moves.length, 2);
@@ -320,7 +321,7 @@ test('串接：三種匯入 → buildClassInput → computeClass 節數正確', 
     absences: [{ id: 'x1', studentId: 's1', date: '2026-09-03', period: 3, type: '曠課' }],
   });
   const math = res.subjects.find((s) => s.subject === '數學');
-  // 數學 2 學分 × 2 週＝4；廣義扣 9/7 颱風假 1 節＝3；狹義再扣 9/10 期中考（英語文那天，數學已調到 9/3）＝3
+  // 數學 2 學分 × 2 週＝4；廣義扣 9/7 颱風假（天災停課，廣義預設扣除）1 節＝3；狹義再扣 9/10 期中考（英語文那天，數學已調到 9/3）＝3
   assert.deepEqual(math.totals, { loose: 4, broad: 3, narrow: 3 });
   const eng = res.subjects.find((s) => s.subject === '英語文');
   assert.deepEqual(eng.totals, { loose: 2, broad: 2, narrow: 1 });

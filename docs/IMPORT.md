@@ -67,7 +67,8 @@ ICS 解析（`parseIcs`）：
 | decision | 規則 | 信心度 |
 |---|---|---|
 | semesterStart / semesterEnd | 「開學日」全日事件／「休業典禮、休業式」 | high |
-| holiday | 國定假日名稱、補假、放假、颱風假 | 全日 high |
+| holiday | 國定假日名稱、補假、放假 | 全日 high |
+| typhoon | 颱風假、天災停課、停班停課 | 全日 high |
 | exam | 期中考、期末考、段考（排除重補修、自學、補考） | 全日 high |
 | mock | 模擬考、模考 | 全日 high |
 | activity | 標題寫明「第N節停課」 | high（附「隨班」等說明時 medium） |

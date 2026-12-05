@@ -1,0 +1,120 @@
+// docx → 依序排列的段落與表格（含格線位置、合併儲存格、斜線框線）。
+import { openZip } from './zip.js';
+import { parseXml, kids, kid, walk } from './xml.js';
+
+/** 段落文字（含 Tab、換行） */
+export function paragraphText(p) {
+  let s = '';
+  for (const el of walk(p)) {
+    if (el.name === 'w:t') s += el.children.map((c) => c.text ?? '').join('');
+    else if (el.name === 'w:tab') s += '\t';
+    else if (el.name === 'w:br' || el.name === 'w:cr') s += '\n';
+  }
+  return s;
+}
+
+function hasDiagonal(tcPr) {
+  const b = kid(tcPr, 'w:tcBorders');
+  if (!b) return null;
+  for (const name of ['w:tl2br', 'w:tr2bl']) {
+    const d = kid(b, name);
+    if (d && d.attrs['w:val'] && !['nil', 'none'].includes(d.attrs['w:val'])) return name === 'w:tl2br' ? 'tl2br' : 'tr2bl';
+  }
+  return null;
+}
+
+function parseTable(tbl) {
+  const rows = [];
+  for (const tr of kids(tbl, 'w:tr')) {
+    let col = 0;
+    const cells = [];
+    const trPr = kid(tr, 'w:trPr');
+    const before = Number(kid(trPr, 'w:gridBefore')?.attrs['w:val'] ?? 0);
+    col += before;
+    for (const tc of cellsOf(tr)) {
+      const tcPr = kid(tc, 'w:tcPr');
+      const span = Number(kid(tcPr, 'w:gridSpan')?.attrs['w:val'] ?? 1) || 1;
+      const vm = kid(tcPr, 'w:vMerge');
+      const vMerge = vm ? (vm.attrs['w:val'] === 'restart' ? 'restart' : 'continue') : null;
+      const paragraphs = paragraphsOf(tc).map(paragraphText);
+      cells.push({
+        gridStart: col, span, vMerge, diagonal: hasDiagonal(tcPr),
+        paragraphs, text: paragraphs.join('\n'),
+      });
+      col += span;
+    }
+    rows.push(cells);
+  }
+  return { type: 'table', rows };
+}
+
+/** 一列中的儲存格（穿透 w:sdt 等包裝） */
+function cellsOf(tr) {
+  const out = [];
+  for (const c of tr.children) {
+    if (c.name === 'w:tc') out.push(c);
+    else if (c.name === 'w:sdt' || c.name === 'w:customXml') {
+      for (const e of walk(c)) if (e.name === 'w:tc') out.push(e);
+    }
+  }
+  return out;
+}
+
+/** 儲存格內的段落（不進入巢狀表格） */
+function paragraphsOf(tc) {
+  const out = [];
+  const visit = (el) => {
+    for (const c of el.children ?? []) {
+      if (!c.name) continue;
+      if (c.name === 'w:p') out.push(c);
+      else if (c.name !== 'w:tbl' && c.name !== 'w:tcPr') visit(c);
+    }
+  };
+  visit(tc);
+  return out;
+}
+
+/** document.xml 字串 → blocks */
+export function parseDocumentXml(xml) {
+  const doc = parseXml(xml);
+  const body = [...walk(doc)].find((e) => e.name === 'w:body');
+  if (!body) throw new Error('docx 內容格式不正確（找不到 w:body）');
+  const blocks = [];
+  const visit = (el) => {
+    for (const c of el.children) {
+      if (c.name === 'w:p') blocks.push({ type: 'p', text: paragraphText(c) });
+      else if (c.name === 'w:tbl') blocks.push(parseTable(c));
+      else if (c.name === 'w:sdt' || c.name === 'w:sdtContent' || c.name === 'w:customXml') visit(c);
+    }
+  };
+  visit(body);
+  return blocks;
+}
+
+/** docx 檔（ArrayBuffer/Uint8Array）→ blocks */
+export async function readDocx(data) {
+  const zip = openZip(data);
+  const xml = await zip.readText('word/document.xml');
+  if (xml == null) throw new Error('不是 Word docx 檔（缺少 word/document.xml）。舊版 .doc 請先另存為 .docx');
+  return parseDocumentXml(xml);
+}
+
+/**
+ * 把表格展開成格線：grid[r][c] = 儲存格（gridSpan 會占多格；vMerge continue 取上方的內容）。
+ */
+export function tableGrid(table) {
+  const grid = [];
+  table.rows.forEach((cells, r) => {
+    const row = [];
+    for (const cell of cells) {
+      let eff = cell;
+      if (cell.vMerge === 'continue' && r > 0) {
+        const above = grid[r - 1]?.[cell.gridStart];
+        if (above) eff = { ...above, mergedFromAbove: true };
+      }
+      for (let k = 0; k < cell.span; k++) row[cell.gridStart + k] = eff;
+    }
+    grid.push(row);
+  });
+  return grid;
+}

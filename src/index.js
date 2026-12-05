@@ -3,3 +3,4 @@ export { computeClass, judge, isCredited, resolveCredits, weeklyBreakdown, ENGIN
 export { buildActualSchedule, daySlots, abbreviationMatches, periodKey } from './schedule.js';
 export * from './constants.js';
 export * as dates from './date.js';
+export * as importers from './import/index.js';

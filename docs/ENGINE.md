@@ -3,7 +3,7 @@
 高中單科「(曠課＋事假) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
 
 ```bash
-npm test   # node --test，36 個標準答案測試
+npm test   # node --test，54 個測試（引擎 36＋匯入 18）
 ```
 
 ## 計算規則

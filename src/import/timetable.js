@@ -1,0 +1,392 @@
+// 課表 docx 匯入：每班一張表 → 課表版本（待確認預覽）。
+import { readDocx, tableGrid } from './docx.js';
+import {
+  toHalfWidth, parseChineseNumber, parseWeekday, termYearFor, ymd, addDaysIso,
+  classKey, gradeOfClass, isJuniorClassName, warn,
+} from './common.js';
+
+/** 非數字節次的對照（與調課單、行事曆的「第8節」「第9節」一致） */
+export const SPECIAL_PERIOD_ROWS = Object.freeze([
+  { re: /課後輔導|輔導課/, period: '8', label: '課後輔導' },
+  { re: /課後營隊|營隊/, period: '9', label: '課後營隊' },
+]);
+
+/** 第二個以後的詞若符合這些結尾，視為「另一科」而不是教師 */
+const SUBJECT_SUFFIX = /(語|語文|學群|科學|探究|彈性|活動|教育|課程|社團|選修|補強|科技|文學|\))$/;
+
+const TITLE_RE = /(\S+?)學年度\s*第\s*(\S)\s*學期.*?課程表\s*(\S+?班)\s*(?:導師\s*[:：]\s*(\S+))?\s*$/;
+const TITLE_LOOSE_RE = /課程表|課表/;
+const SEPARATOR_RE = /^[／/＼\\]$/;
+
+function cleanTokens(paragraphs) {
+  const raw = [];
+  for (const p of paragraphs) {
+    for (const line of String(p).split('\n')) {
+      const t = toHalfWidth(line).replace(/\s+/g, ' ').trim();
+      if (t) raw.push(t);
+    }
+  }
+  // 「(雙語)」「(輔)」這類接在前一個詞後面
+  const out = [];
+  for (const t of raw) {
+    if (/^[(（]/.test(t) && out.length && !SEPARATOR_RE.test(out[out.length - 1])) out[out.length - 1] += t.replace(/（/g, '(').replace(/）/g, ')');
+    else out.push(t.replace(/（/g, '(').replace(/）/g, ')'));
+  }
+  return out;
+}
+
+/** 教師詞：被拆成單字的姓名（吳／美琍）接回去 */
+function joinTeachers(tokens) {
+  const out = [];
+  for (const t of tokens) {
+    if (out.length && out[out.length - 1].length === 1 && /^[一-鿿]$/.test(out[out.length - 1]) && /^[一-鿿]{1,2}$/.test(t)) {
+      out[out.length - 1] += t;
+    } else out.push(t);
+  }
+  return out.join('、');
+}
+
+function entryOf(tokens) {
+  if (!tokens.length) return null;
+  return { subject: tokens[0], teacher: joinTeachers(tokens.slice(1)) };
+}
+
+/**
+ * 把一格的文字切成「科目＋教師」的組。
+ * @returns {{ entries: {subject,teacher}[], separator: boolean }}
+ */
+export function splitCellEntries(tokens, vocab = { subjects: new Set(), teachers: new Set() }) {
+  const sepIdx = tokens.findIndex((t) => SEPARATOR_RE.test(t));
+  if (sepIdx >= 0) {
+    const left = tokens.slice(0, sepIdx);
+    const right = tokens.slice(sepIdx + 1);
+    return { entries: [entryOf(left), entryOf(right)].filter(Boolean), separator: true };
+  }
+  const groups = [];
+  for (const t of tokens) {
+    if (!groups.length) { groups.push([t]); continue; }
+    const isTeacher = vocab.teachers.has(t) && !vocab.subjects.has(t);
+    const looksSubject = !isTeacher && (vocab.subjects.has(t) || SUBJECT_SUFFIX.test(t)) && !/^[A-Za-z .'-]+$/.test(t);
+    // 一組至少要有一個教師詞才開新組（避免「科目＋科目說明」被切開）
+    if (looksSubject && groups[groups.length - 1].length >= 2) groups.push([t]);
+    else groups[groups.length - 1].push(t);
+  }
+  return { entries: groups.map(entryOf).filter(Boolean), separator: false };
+}
+
+function parsePeriodLabel(text) {
+  const t = toHalfWidth(text).replace(/\s/g, '');
+  const m = /第([0-9零〇一二三四五六七八九十]+)節/.exec(t);
+  if (m) {
+    const n = parseChineseNumber(m[1]);
+    if (n != null) return { period: String(n), label: `第${n}節` };
+  }
+  for (const s of SPECIAL_PERIOD_ROWS) if (s.re.test(t)) return { period: s.period, label: s.label };
+  return null;
+}
+
+function parseTimes(text) {
+  const times = toHalfWidth(text).match(/\d{1,2}:\d{2}/g) ?? [];
+  if (times.length >= 2) return { start: times[0].padStart(5, '0'), end: times[1].padStart(5, '0') };
+  return null;
+}
+
+/**
+ * 備註中的版本生效日：「自11/23開始調課至期末」「9/7調課至期末」「自10月5日起至11月20日」
+ */
+export function parseVersionRemark(text, ctx) {
+  const t = toHalfWidth(text).replace(/\s/g, '');
+  const md = '(\\d{1,2})[/月](\\d{1,2})日?';
+  const re = new RegExp(`${md}(?:起|開始)?.*?(?:至|到)(期末|學期末|學期結束|${md})`);
+  const m = re.exec(t);
+  const single = m ? null : new RegExp(`${md}(?:起|開始)`).exec(t);
+  if (!m && !single) return null;
+  const mk = (mo, d) => (ctx.academicYear ? ymd(termYearFor(ctx.academicYear, ctx.term, Number(mo)), Number(mo), Number(d)) : null);
+  if (m) {
+    const toEnd = /期末|學期/.test(m[3]);
+    return { startDate: mk(m[1], m[2]), endDate: toEnd ? null : mk(m[4], m[5]), toSemesterEnd: toEnd, text };
+  }
+  return { startDate: mk(single[1], single[2]), endDate: null, toSemesterEnd: true, text };
+}
+
+/** 先掃一次所有格子，建立「科目詞」與「教師詞」字典，幫助判斷同格兩科 */
+function buildVocab(tables) {
+  const subjects = new Set();
+  const teachers = new Set();
+  for (const grid of tables) {
+    for (const row of grid) {
+      for (const cell of row) {
+        if (!cell) continue;
+        const toks = cleanTokens(cell.paragraphs);
+        if (toks.length >= 2 && !SEPARATOR_RE.test(toks[0])) {
+          subjects.add(toks[0]);
+          if (!SEPARATOR_RE.test(toks[1])) teachers.add(toks[1]);
+        }
+      }
+    }
+  }
+  return { subjects, teachers };
+}
+
+/**
+ * 解析課表 docx。
+ * @param {ArrayBuffer|Uint8Array} data
+ * @param {object} [options]
+ * @param {{startDate:string,endDate:string}} [options.semester] 學期起訖，用來補版本起訖
+ * @param {'group'|'parity'} [options.pairMode='group'] 同格兩科但沒有斜線時的預設解讀
+ * @param {string} [options.fileName]
+ */
+export async function parseTimetableDocx(data, options = {}) {
+  return parseTimetableBlocks(await readDocx(data), options);
+}
+
+export function parseTimetableBlocks(blocks, options = {}) {
+  const pairMode = options.pairMode ?? 'group';
+  const semester = options.semester ?? null;
+  const warnings = [];
+  const skipped = [];
+  const found = [];
+
+  // 1) 依序配對「標題段落 → 表格 → 備註段落」
+  let pendingTitle = null;
+  let current = null;
+  for (const b of blocks) {
+    if (b.type === 'p') {
+      const text = toHalfWidth(b.text).trim();
+      if (!text) continue;
+      if (TITLE_LOOSE_RE.test(text) && /班/.test(text)) {
+        pendingTitle = text;
+        current = null;
+      } else if (current && /^※/.test(text)) {
+        current.remarks.push(text);
+      } else if (!current && pendingTitle && /^※/.test(text)) {
+        // 表格前的備註
+      }
+    } else if (b.type === 'table') {
+      current = { title: pendingTitle, table: b, remarks: [] };
+      found.push(current);
+      pendingTitle = null;
+    }
+  }
+
+  const grids = found.map((f) => tableGrid(f.table));
+  const vocab = buildVocab(grids);
+  const classes = [];
+  let academicYear = null;
+  let term = null;
+
+  found.forEach((f, idx) => {
+    const grid = grids[idx];
+    const tm = f.title ? TITLE_RE.exec(f.title) : null;
+    const className = tm ? tm[3] : (f.title?.match(/(\S+班)/)?.[1] ?? null);
+    if (!className) {
+      skipped.push({ tableIndex: idx + 1, reason: '找不到班級標題' });
+      warn(warnings, 'warning', 'timetable_no_title', `第 ${idx + 1} 張表找不到「…課程表 ○○班」標題，已略過`, { tableIndex: idx + 1 });
+      return;
+    }
+    if (isJuniorClassName(className) || gradeOfClass(className) == null) {
+      skipped.push({ tableIndex: idx + 1, className, reason: '非高中部班級' });
+      return;
+    }
+    const ay = tm ? parseChineseNumber(tm[1]) : null;
+    const tr = tm ? parseChineseNumber(tm[2]) : null;
+    if (ay) academicYear = academicYear ?? ay;
+    if (tr) term = term ?? tr;
+    const cls = parseClassTable(grid, {
+      className, homeroom: tm?.[4] ?? null, academicYear: ay ?? academicYear, term: tr ?? term,
+      remarks: f.remarks, vocab, pairMode, semester, tableIndex: idx + 1, fileName: options.fileName,
+    });
+    classes.push(cls);
+  });
+
+  if (!found.length) warn(warnings, 'error', 'timetable_no_table', '檔案中找不到任何表格');
+  for (const c of classes) warnings.push(...c.warnings.map((w) => ({ ...w, className: c.className })));
+
+  return {
+    kind: 'timetable',
+    academicYear, term,
+    classes,
+    skipped,
+    warnings,
+    stats: {
+      tables: found.length,
+      classes: classes.length,
+      skipped: skipped.length,
+      cells: classes.reduce((s, c) => s + c.stats.cells, 0),
+      reviewCells: classes.reduce((s, c) => s + c.stats.reviewCells, 0),
+      errors: warnings.filter((w) => w.severity === 'error').length,
+      reviews: warnings.filter((w) => w.severity === 'warning').length,
+    },
+  };
+}
+
+function parseClassTable(grid, ctx) {
+  const warnings = [];
+  // 找標頭列（含週一～週五）
+  let headerRow = -1;
+  const dayCols = new Map(); // gridCol → weekday
+  for (let r = 0; r < Math.min(grid.length, 4) && headerRow < 0; r++) {
+    const seen = new Map();
+    grid[r].forEach((cell, c) => {
+      if (!cell) return;
+      const t = toHalfWidth(cell.text).replace(/\s/g, '');
+      const m = /^(?:週|星期|周)?([一二三四五六日])$/.exec(t) ?? /^(?:週|星期|周)([一二三四五六日])/.exec(t);
+      if (m) seen.set(c, parseWeekday(m[1]));
+    });
+    if (new Set(seen.values()).size >= 3) { headerRow = r; for (const [c, w] of seen) dayCols.set(c, w); }
+  }
+  const cells = {};
+  const periodTimes = {};
+  const cellNotes = [];
+  let cellCount = 0;
+  let reviewCells = 0;
+  if (headerRow < 0) {
+    warn(warnings, 'error', 'timetable_no_header', `${ctx.className}：找不到「週一～週五」標頭列`);
+  } else {
+    for (let r = headerRow + 1; r < grid.length; r++) {
+      const row = grid[r];
+      const first = row.find(Boolean);
+      const pl = first ? parsePeriodLabel(first.paragraphs[0] ?? first.text) : null;
+      if (!pl) continue;
+      const times = parseTimes(first.text);
+      if (times) periodTimes[pl.period] = times;
+      // 同一天可能有多個儲存格（例如課後輔導分兩組）
+      const perDay = new Map();
+      const seenCells = new Set();
+      row.forEach((cell, c) => {
+        const wd = dayCols.get(c);
+        if (!wd || !cell || seenCells.has(cell)) return;
+        seenCells.add(cell);
+        if (!perDay.has(wd)) perDay.set(wd, []);
+        perDay.get(wd).push(cell);
+      });
+      for (const [wd, list] of perDay) {
+        const parsed = list.map((cell) => ({ cell, tokens: cleanTokens(cell.paragraphs) })).filter((x) => x.tokens.length);
+        if (!parsed.length) continue;
+        cellCount++;
+        const raw = parsed.map((x) => x.tokens.join('/')).join(' | ');
+        const where = { weekday: wd, period: pl.period, raw };
+        let value;
+        let note = null;
+        if (parsed.length > 1) {
+          // 同一天同一節兩個儲存格：視為分組同時上課
+          const entries = parsed.map((x) => splitCellEntries(x.tokens, ctx.vocab).entries).flat();
+          value = combineGroup(entries);
+          note = { ...where, interpretation: 'group', severity: Number(pl.period) >= 1 && Number(pl.period) <= 7 ? 'warning' : 'info', message: `同一節分成 ${parsed.length} 格，視為分組同時上課` };
+        } else {
+          const { cell, tokens } = parsed[0];
+          let { entries, separator } = splitCellEntries(tokens, ctx.vocab);
+          // 有斜線但字典判斷不出第二科：偶數個詞時對半切（科目/教師/科目/教師）
+          if (cell.diagonal && entries.length === 1 && tokens.length >= 4 && tokens.length % 2 === 0) {
+            const h = tokens.length / 2;
+            entries = [entryOf(tokens.slice(0, h)), entryOf(tokens.slice(h))];
+          }
+          if (entries.length === 1) {
+            value = { subject: entries[0].subject, teacher: entries[0].teacher };
+            if (cell.diagonal) note = { ...where, interpretation: 'single', severity: 'warning', message: '格子有斜線但只讀到一門課，請確認' };
+          } else if (cell.diagonal || separator) {
+            // 線左（先出現）＝雙週、線右（後出現）＝單週
+            value = { even: entries[0], odd: entries[1] };
+            note = {
+              ...where, interpretation: 'parity', severity: entries.length > 2 ? 'error' : 'info',
+              message: `單雙週：雙週「${entries[0].subject}」、單週「${entries[1].subject}」${cell.diagonal ? '（偵測到斜線）' : '（以「／」分隔）'}`,
+            };
+          } else if (ctx.pairMode === 'parity') {
+            value = { even: entries[0], odd: entries[1] };
+            note = { ...where, interpretation: 'parity', severity: 'warning', message: `同格兩科、沒有斜線，依設定當作單雙週（雙週「${entries[0].subject}」、單週「${entries[1].subject}」），請確認` };
+          } else {
+            value = combineGroup(entries);
+            note = { ...where, interpretation: 'group', severity: 'warning', message: `同格 ${entries.length} 科、沒有斜線，當作分組同時上課「${value.subject}」，請確認不是單雙週` };
+          }
+        }
+        if (!cells[wd]) cells[wd] = {};
+        cells[wd][pl.period] = value;
+        if (note) {
+          const counted = /^[1-7]$/.test(pl.period);
+          if (!counted && note.severity === 'warning') note.severity = 'info';
+          cellNotes.push(note);
+          if (note.severity !== 'info') reviewCells++;
+        }
+      }
+    }
+    if (!Object.keys(periodTimes).length) warn(warnings, 'info', 'timetable_no_times', `${ctx.className}：沒有讀到各節時間`);
+  }
+
+  // 版本起訖
+  let startDate = ctx.semester?.startDate ?? null;
+  let endDate = ctx.semester?.endDate ?? null;
+  let effective = null;
+  for (const rm of ctx.remarks) {
+    if (/單週|雙週/.test(rm)) continue;
+    const v = parseVersionRemark(rm, ctx);
+    if (v) {
+      effective = v;
+      if (v.startDate) startDate = v.startDate;
+      if (v.endDate) endDate = v.endDate;
+      warn(warnings, 'warning', 'timetable_version_from_remark',
+        `${ctx.className}：備註「${rm.replace(/^※/, '')}」→ 這份課表自 ${v.startDate ?? '?'} 起生效${v.endDate ? `至 ${v.endDate}` : '至學期末'}。${v.startDate && ctx.semester && v.startDate > ctx.semester.startDate ? `${ctx.semester.startDate}～${addDaysIso(v.startDate, -1)} 需要另一份（調整前的）課表。` : ''}`,
+        { startDate: v.startDate });
+    } else if (/調課|調整|異動|更動|變更/.test(rm)) {
+      warn(warnings, 'warning', 'timetable_remark_no_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」提到調整但沒有日期，請確認這份課表的生效期間`);
+    }
+  }
+  if (!startDate || !endDate) {
+    warn(warnings, 'info', 'timetable_dates_pending', `${ctx.className}：尚未設定學期起訖，版本起訖待行事曆匯入後補上`);
+  }
+  for (const n of cellNotes) if (n.severity !== 'info') warnings.push({ severity: n.severity, code: `cell_${n.interpretation}`, message: `${ctx.className} 週${'一二三四五六日'[n.weekday - 1]}第${n.period}節：${n.message}`, weekday: n.weekday, period: n.period });
+
+  const label = `${ctx.className}${effective?.startDate ? `（${effective.startDate.slice(5).replace('-', '/')}起）` : ''}`;
+  return {
+    className: ctx.className,
+    classKey: classKey(ctx.className),
+    grade: gradeOfClass(ctx.className),
+    homeroomTeacher: ctx.homeroom,
+    academicYear: ctx.academicYear,
+    term: ctx.term,
+    version: {
+      id: `${classKey(ctx.className)}@${effective?.startDate ?? 'start'}`,
+      label,
+      startDate,
+      endDate,
+      startsFromRemark: !!effective?.startDate,
+      endsAtSemesterEnd: effective ? effective.toSemesterEnd : true,
+      cells,
+    },
+    periodTimes,
+    remarks: ctx.remarks,
+    cellNotes,
+    source: { fileName: ctx.fileName ?? null, tableIndex: ctx.tableIndex },
+    warnings,
+    stats: { cells: cellCount, reviewCells },
+  };
+}
+
+function combineGroup(entries) {
+  const uniq = [];
+  for (const e of entries) if (!uniq.some((u) => u.subject === e.subject && u.teacher === e.teacher)) uniq.push(e);
+  if (uniq.length === 1) return { subject: uniq[0].subject, teacher: uniq[0].teacher };
+  return {
+    subject: uniq.map((e) => e.subject).join('／'),
+    teacher: uniq.map((e) => e.teacher).filter(Boolean).join('／'),
+    group: uniq,
+  };
+}
+
+/**
+ * 同一班多份課表（不同生效日）→ 依開始日排序，前一版的結束日＝下一版開始前一天。
+ * 第一版若晚於學期開始，報缺口。
+ */
+export function assembleVersions(versions, semester) {
+  const warnings = [];
+  const list = versions.map((v) => ({ ...v })).sort((a, b) => String(a.startDate ?? '').localeCompare(String(b.startDate ?? '')));
+  list.forEach((v, i) => {
+    if (!v.startDate && semester) v.startDate = semester.startDate;
+    const next = list[i + 1];
+    if (next?.startDate) v.endDate = addDaysIso(next.startDate, -1);
+    else if (semester && (v.endsAtSemesterEnd ?? true)) v.endDate = semester.endDate;
+  });
+  if (semester && list.length && list[0].startDate > semester.startDate) {
+    warn(warnings, 'error', 'version_gap_start', `${semester.startDate}～${addDaysIso(list[0].startDate, -1)} 沒有課表，請匯入調整前的課表`, { startDate: semester.startDate, endDate: addDaysIso(list[0].startDate, -1) });
+  }
+  return { versions: list, warnings };
+}

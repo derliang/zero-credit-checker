@@ -1,0 +1,9 @@
+{
+  "name": "zero-credit-checker",
+  "version": "0.1.0",
+  "description": "高中單科缺課 1/3（0 學分）檢核：計算引擎",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": { "test": "node --test test/*.test.js" },
+  "license": "MIT"
+}

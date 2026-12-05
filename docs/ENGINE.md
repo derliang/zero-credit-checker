@@ -1,0 +1,117 @@
+# 計算引擎說明
+
+高中單科「(曠課＋事假) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
+
+```bash
+npm test   # node --test，28 個標準答案測試
+```
+
+## 計算規則
+
+- 全程整數：達標 ⇔ `(曠課+事假) × 3 ≥ 總節數`（剛好 1/3 算達標）。
+- 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假)`。
+- 警示：`reached` 已達標／`near` 接近（預設 ≥ 1/4，可設定）／`safe` 低風險／`no_sessions` 無課。
+- 只計第 1～7 節；科目名含「自主學習、彈性、社團、自治」預設無學分，可逐科覆寫。
+- 三模式扣除規則（可覆寫 `modeRules`）：
+
+| 模式 | 扣除 |
+|---|---|
+| narrow 狹義（教師真正上課） | 假日、考試、模擬考、活動停課 |
+| broad 廣義 | 假日 |
+| loose 寬鬆（開學日～休業式） | 不扣 |
+
+- 一節缺席只有在該節屬於某模式的分母時，才計入該模式的分子。
+- 重大變故：只排除勾了 `majorEvent` 的「事假」；結果同時給 `noExclusion`（不排除）與 `majorExcluded`（排除）。
+- 曠課 42 節：全部節次、全部科目的曠課（同節去重、學期內）。
+
+## 實際課表還原順序
+
+1. 依日期找課表版本（`startDate`～`endDate`）。
+2. 週六若有 `makeup` 標記，依 `followWeekday` 那天的課表上課。
+3. 單雙週：以 `weekOneMonday`（預設開學日所在週的週一）為第 1 週＝單週。
+4. 調課：所有有效調課先「移出」原訂節次，再「移入」改訂節次（兩節互換不受順序影響）。
+   科目依「原訂日期＋節次」在課表上定位；單據上的簡稱只用來比對，不符時列異常但仍依日期節次套用。
+   `cancelled: true` 的調課不套用。
+
+## 輸入資料結構（JSON 可序列化）
+
+```js
+{
+  semester: { startDate: '2026-08-31', endDate: '2027-01-19', weekOneMonday?: '2026-08-31' },
+  timetableVersions: [{
+    id, label, startDate, endDate,
+    cells: {                       // 1=週一 … 5=週五
+      1: {
+        0: { subject: '晨讀', teacher: '…' },
+        1: { subject: '數學', teacher: '…' },
+        6: { odd: { subject, teacher }, even: { subject, teacher } },  // 單雙週
+        after1: { subject, teacher },  // 課後輔導等非數字節次，不計入
+      },
+    },
+  }],
+  moves: [{ id, sheetId?, subject?: '數', from: { date, period }, to: { date, period }, cancelled?: false, note? }],
+  dayMarks: [
+    { date, endDate?, type: 'holiday'|'exam'|'mock'|'activity', label, source?, confidence? },
+    { date, type: 'makeup', followWeekday: 1, label },
+  ],
+  periodMarks: [{ date, periods: [5,6,7], kind: 'activity'|'holiday'|'exam'|'mock', label }],
+  subjectSettings: { '國文彈性': { credited: true } },
+  countedPeriods?: [1,2,3,4,5,6,7],
+  modeRules?: { narrow: [...], broad: [...], loose: [...] },
+  near?: { numerator: 1, denominator: 4 },
+  students: [{ id, studentNo, seat, name }],
+  absences: [{ id, studentId, date, period, type: '曠課'|'事假'|'病假'|'公假'|'喜喪'|'生理假'|'天災'|'其他', majorEvent?, note?, source? }],
+}
+```
+
+## 輸出：`computeClass(input)`
+
+```js
+{
+  meta: { engineVersion, semester, modeRules, near, countedPeriods },
+  subjects: [{ subject, teachers, totals: { narrow, broad, loose },
+               sessions: [{ date, period, week, teacher, origin: 'timetable'|'move', move, versionId, parity,
+                            conflict, deductions: [{ type, label, scope, source, confidence }],
+                            inMode: { narrow, broad, loose } }] }],
+  nonCreditSubjects: [...],
+  moveLog: [{ ...move, status: 'applied'|'cancelled'|'from_empty'|'outside_semester'|'invalid', resolvedSubject, resolvedTeacher }],
+  anomalies: [{ code, severity: 'error'|'warning', message, ... }],     // 班級層級
+  students: [{
+    student, absentTotal, absentAlert,
+    absences: [{ id, date, period, type, typeLabel, majorEvent, subject, teacher, slotOrigin, move, deductions,
+                 status: 'counted'|'not_counted_type'|'no_class'|'non_counted_period'|'non_credit'|'duplicate'|'outside_semester'|'unknown_type'|'invalid',
+                 counted: { narrow, broad, loose } }],
+    subjects: [{ subject, countedAbsenceIds, otherLeaveIds,
+                 modes: { narrow|broad|loose: { noExclusion|majorExcluded: {
+                   total, absent, personal, numerator, excludedMajor, formula,
+                   reached, remaining, level, crossing: { absenceId, date, period, cumulative } | null,
+                   absenceIds, excludedAbsenceIds } } } }],
+    anomalies: [...],                                                     // 該生的異常
+  }],
+  schedule,   // 內部結構；用 daySlots(result.schedule, date) 取任一天的實際課表
+}
+```
+
+`weeklyBreakdown(result, studentId, subject, mode, variant)` 給報表用：每週上課節數、被扣除節數、計入缺課、累計，以及該週缺席明細。
+
+## 異常代碼
+
+| 代碼 | 等級 | 說明 |
+|---|---|---|
+| timetable_version_overlap | error | 課表版本日期重疊 |
+| no_timetable_version | error | 上課日沒有課表版本 |
+| move_from_empty | error | 調課原訂節次沒課（不套用） |
+| move_subject_mismatch | warning | 調課單簡稱與課表不符 |
+| move_target_conflict | error | 同節多課（暫以調入者計算） |
+| move_duplicate_from | error | 同一節被兩筆調課移出 |
+| move_to_non_school_day / move_on_marked_day | warning | 調課到非上課日／假日考試日 |
+| move_outside_semester / move_invalid | error | 調課日期不在學期內／資料不完整 |
+| absence_duplicate | warning/error | 同節重複登記（假別相同/不同），以第一筆為準 |
+| absence_no_class | warning | 該節實際課表沒課 |
+| absence_on_holiday / _exam / _mock / _activity | warning | 缺席落在不上課的日子或節次 |
+| absence_on_conflict | error | 缺席節次有同節多課 |
+| absence_outside_semester / absence_unknown_type / absence_invalid | warning/error | 學期外／假別無法辨識／資料錯誤 |
+| absence_unknown_student | error | 學生不在名單 |
+| mark_unknown_type / mark_invalid_date | error | 行事曆標記錯誤 |
+
+所有測試資料皆為虛構。

@@ -1,0 +1,229 @@
+// 實際課表還原：課表版本 → 單雙週 → 補課日 → 調課（逐筆）
+import { weekdayOf, eachDay, weekIndex, mondayOf, isValidDate } from './date.js';
+
+export function periodKey(p) {
+  return String(p).trim();
+}
+
+/** 節次排序值：數字節次依數字，其餘（課後輔導等）排在後面 */
+export function periodOrder(p) {
+  const k = periodKey(p);
+  return /^\d+$/.test(k) ? Number(k) : 1000;
+}
+
+export function compareSlotPos(a, b) {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  const d = periodOrder(a.period) - periodOrder(b.period);
+  if (d !== 0) return d;
+  const ka = periodKey(a.period);
+  const kb = periodKey(b.period);
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+}
+
+/**
+ * 科目簡稱比對：簡稱的每個字依序出現在全名中即視為相符（數→數學、公→公民與社會）。
+ */
+export function abbreviationMatches(hint, fullName) {
+  if (!hint) return true;
+  const h = String(hint).replace(/\s/g, '');
+  const f = String(fullName ?? '');
+  if (h === f) return true;
+  let i = 0;
+  for (const ch of f) if (ch === h[i]) i++;
+  return i === h.length;
+}
+
+function isEmptyEntry(e) {
+  return !e || !e.subject || String(e.subject).trim() === '';
+}
+
+/** 解析單一課表格，回傳 {subject, teacher, parity} 或 null */
+function resolveCell(cell, parity) {
+  if (!cell) return null;
+  if (cell.odd !== undefined || cell.even !== undefined) {
+    const e = parity === 'odd' ? cell.odd : cell.even;
+    return isEmptyEntry(e) ? null : { subject: String(e.subject).trim(), teacher: e.teacher ?? '', parity };
+  }
+  return isEmptyEntry(cell) ? null : { subject: String(cell.subject).trim(), teacher: cell.teacher ?? '', parity: null };
+}
+
+/**
+ * 建立整學期實際課表。
+ * @returns {{ days: Map<string, Map<string, Slot>>, info: Map<string, DayInfo>, moveLog: object[], anomalies: object[] }}
+ *   Slot = { date, period, subject, teacher, origin:'timetable'|'move', versionId, parity, move?, displaced? }
+ */
+export function buildActualSchedule(input) {
+  const { semester } = input;
+  const versions = input.timetableVersions ?? [];
+  const anomalies = [];
+  const weekOneMonday = semester.weekOneMonday ?? mondayOf(semester.startDate);
+
+  // 版本重疊檢查
+  for (let i = 0; i < versions.length; i++) {
+    for (let j = i + 1; j < versions.length; j++) {
+      const a = versions[i];
+      const b = versions[j];
+      if (a.startDate <= b.endDate && b.startDate <= a.endDate) {
+        anomalies.push({
+          code: 'timetable_version_overlap', severity: 'error',
+          message: `課表版本「${a.label ?? a.id}」與「${b.label ?? b.id}」日期重疊`,
+          versionIds: [a.id, b.id],
+        });
+      }
+    }
+  }
+
+  // 補課日（週六上某天的課）
+  const makeup = new Map();
+  for (const m of input.dayMarks ?? []) {
+    if (m.type === 'makeup') makeup.set(m.date, m);
+  }
+
+  const versionFor = (date) => {
+    let best = null;
+    for (const v of versions) {
+      if (v.startDate <= date && date <= v.endDate) {
+        if (!best || v.startDate > best.startDate) best = v; // 重疊時取較晚開始者（已另報異常）
+      }
+    }
+    return best;
+  };
+
+  const info = new Map();
+  const baseCache = new Map();
+
+  /** 某日依課表（未調課）的各節 */
+  function baseDay(date) {
+    if (baseCache.has(date)) return baseCache.get(date);
+    const result = new Map();
+    let dayInfo = { date, schoolDay: false, weekday: weekdayOf(date), followWeekday: null, versionId: null, week: null, parity: null };
+    const inSemester = semester.startDate <= date && date <= semester.endDate;
+    if (inSemester) {
+      let wd = dayInfo.weekday;
+      if (makeup.has(date)) wd = Number(makeup.get(date).followWeekday);
+      if (wd >= 1 && wd <= 5) {
+        const week = weekIndex(date, weekOneMonday);
+        const parity = week % 2 === 0 ? 'even' : 'odd';
+        const v = versionFor(date);
+        dayInfo = { ...dayInfo, schoolDay: true, followWeekday: wd, versionId: v?.id ?? null, week, parity };
+        if (v) {
+          const row = v.cells?.[wd] ?? v.cells?.[String(wd)] ?? {};
+          for (const [p, cell] of Object.entries(row)) {
+            const r = resolveCell(cell, parity);
+            if (r) {
+              const pk = periodKey(p);
+              result.set(pk, { date, period: pk, subject: r.subject, teacher: r.teacher, parity: r.parity, origin: 'timetable', versionId: v.id });
+            }
+          }
+        }
+      }
+    }
+    info.set(date, dayInfo);
+    baseCache.set(date, result);
+    return result;
+  }
+
+  // 1) 逐日建立基礎課表
+  const days = new Map();
+  for (const date of eachDay(semester.startDate, semester.endDate)) {
+    const base = baseDay(date);
+    days.set(date, new Map(base));
+    const di = info.get(date);
+    if (di.schoolDay && !di.versionId) {
+      anomalies.push({ code: 'no_timetable_version', severity: 'error', date, message: `${date} 是上課日，但沒有任何課表版本涵蓋` });
+    }
+  }
+
+  // 2) 調課：先全部「移出」，再全部「移入」，兩節互換因此不受順序影響
+  const moveLog = [];
+  const active = [];
+  for (const mv of input.moves ?? []) {
+    const entry = { ...mv, status: 'applied', resolvedSubject: null, resolvedTeacher: null };
+    moveLog.push(entry);
+    if (mv.cancelled) { entry.status = 'cancelled'; continue; }
+    const bad = [mv.from?.date, mv.to?.date].filter((d) => !isValidDate(d ?? ''));
+    if (bad.length || mv.from?.period == null || mv.to?.period == null) {
+      entry.status = 'invalid';
+      anomalies.push({ code: 'move_invalid', severity: 'error', moveId: mv.id, message: `調課 ${mv.id} 日期或節次不完整` });
+      continue;
+    }
+    const inSem = (d) => semester.startDate <= d && d <= semester.endDate;
+    if (!inSem(mv.from.date) || !inSem(mv.to.date)) {
+      entry.status = 'outside_semester';
+      anomalies.push({ code: 'move_outside_semester', severity: 'error', moveId: mv.id, message: `調課 ${mv.id} 的日期不在學期內，未套用` });
+      continue;
+    }
+    const fromP = periodKey(mv.from.period);
+    const src = baseDay(mv.from.date).get(fromP);
+    if (!src) {
+      entry.status = 'from_empty';
+      anomalies.push({
+        code: 'move_from_empty', severity: 'error', moveId: mv.id, date: mv.from.date, period: fromP,
+        message: `調課 ${mv.id}：原訂 ${mv.from.date} 第${fromP}節 課表上沒有課，未套用`,
+      });
+      continue;
+    }
+    entry.resolvedSubject = src.subject;
+    entry.resolvedTeacher = src.teacher;
+    if (mv.subject && !abbreviationMatches(mv.subject, src.subject)) {
+      anomalies.push({
+        code: 'move_subject_mismatch', severity: 'warning', moveId: mv.id, date: mv.from.date, period: fromP,
+        message: `調課 ${mv.id}：單據科目「${mv.subject}」與課表「${src.subject}」不符（已依日期節次套用，請確認）`,
+      });
+    }
+    if (!info.get(mv.to.date)?.schoolDay) {
+      anomalies.push({
+        code: 'move_to_non_school_day', severity: 'warning', moveId: mv.id, date: mv.to.date,
+        message: `調課 ${mv.id}：改訂日期 ${mv.to.date} 不是上課日`,
+      });
+    }
+    active.push({ mv, entry, src, fromP, toP: periodKey(mv.to.period) });
+  }
+
+  // 同一原訂節次被移出兩次
+  const fromSeen = new Map();
+  for (const a of active) {
+    const k = `${a.mv.from.date}#${a.fromP}`;
+    if (fromSeen.has(k)) {
+      anomalies.push({
+        code: 'move_duplicate_from', severity: 'error', moveIds: [fromSeen.get(k), a.mv.id], date: a.mv.from.date, period: a.fromP,
+        message: `${a.mv.from.date} 第${a.fromP}節 被兩筆調課移出`,
+      });
+    } else fromSeen.set(k, a.mv.id);
+  }
+
+  const vacated = new Set();
+  for (const a of active) {
+    days.get(a.mv.from.date).delete(a.fromP);
+    vacated.add(`${a.mv.from.date}#${a.fromP}`);
+  }
+  for (const a of active) {
+    const { mv, src, toP } = a;
+    const day = days.get(mv.to.date);
+    const occupant = day.get(toP);
+    const slot = {
+      date: mv.to.date, period: toP, subject: src.subject, teacher: src.teacher, parity: src.parity,
+      origin: 'move', versionId: src.versionId, move: { id: mv.id, fromDate: mv.from.date, fromPeriod: a.fromP },
+    };
+    if (occupant) {
+      const why = occupant.origin === 'move' ? '兩筆調課移入同一節' : '改訂節次原本有課且未被調走';
+      anomalies.push({
+        code: 'move_target_conflict', severity: 'error', moveId: mv.id, date: mv.to.date, period: toP,
+        subjects: [occupant.subject, src.subject],
+        message: `同節多課：${mv.to.date} 第${toP}節 同時有「${occupant.subject}」與「${src.subject}」（${why}）。暫以調入的「${src.subject}」計算，請確認`,
+      });
+      slot.displaced = [...(occupant.displaced ?? []), { subject: occupant.subject, teacher: occupant.teacher, origin: occupant.origin, move: occupant.move }];
+    }
+    day.set(toP, slot);
+  }
+
+  return { days, info, moveLog, anomalies, weekOneMonday };
+}
+
+/** 取出某一天的實際課表（依節次排序） */
+export function daySlots(schedule, date) {
+  const m = schedule.days.get(date);
+  if (!m) return [];
+  return [...m.values()].sort(compareSlotPos);
+}
+

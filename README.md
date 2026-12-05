@@ -51,6 +51,7 @@ npm test
 
 - [docs/SPEC.md](docs/SPEC.md)：完整規格書（已定案事項與待辦）
 - [docs/ENGINE.md](docs/ENGINE.md)：計算引擎的規則、輸入輸出格式與異常代碼
+- [docs/REPORT.md](docs/REPORT.md)：單科證據報告（Word／Excel 匯出）
 
 ## 授權
 

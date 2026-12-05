@@ -217,7 +217,7 @@ export function buildActualSchedule(input) {
     day.set(toP, slot);
   }
 
-  return { days, info, moveLog, anomalies, weekOneMonday };
+  return { days, info, moveLog, anomalies, weekOneMonday, baseDay };
 }
 
 /** 取出某一天的實際課表（依節次排序） */

@@ -386,7 +386,9 @@ test('異常：調課原訂沒課、科目簡稱不符、同節多課（調入�
     absences: [{ id: 'k1', studentId: 's1', date: '2026-09-15', period: 1, type: '曠課' }],
   });
   const r = computeClass(input);
-  assert.deepEqual(codes(r.anomalies), ['move_from_empty', 'move_subject_mismatch', 'move_target_conflict', 'move_target_conflict']);
+  assert.deepEqual(codes(r.anomalies), ['move_from_empty', 'move_subject_mismatch', 'move_target_conflict', 'move_target_conflict', 'total_basis_mismatch', 'total_basis_mismatch']);
+  // 同節多課讓英文少 1 節（15）、數學少 1 節（23），與 學分×週數（16、24）不符 → 核對提示
+  assert.deepEqual(r.anomalies.filter((a) => a.code === 'total_basis_mismatch').map((a) => a.subject).sort(), ['數學', '英文']);
   assert.equal(r.moveLog.find((m) => m.id === 'e1').status, 'from_empty');
   const conflict = daySlots(r.schedule, '2026-09-15').find((s) => s.period === '1');
   assert.equal(conflict.subject, '國文');

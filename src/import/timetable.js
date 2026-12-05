@@ -378,11 +378,27 @@ function combineGroup(entries) {
  */
 export function assembleVersions(versions, semester) {
   const warnings = [];
-  const list = versions.map((v) => ({ ...v })).sort((a, b) => String(a.startDate ?? '').localeCompare(String(b.startDate ?? '')));
+  const startOf = (v) => v.startDate ?? semester?.startDate ?? '';
+  // 內容完全相同的版本（例如同一份課表匯入兩次、新舊檔中沒變的班）只留生效最早的一份
+  const byCells = new Map();
+  versions.forEach((v, i) => {
+    const key = JSON.stringify(v.cells ?? {});
+    const prev = byCells.get(key);
+    if (!prev || startOf(v) < startOf(prev.v)) byCells.set(key, { v, i });
+  });
+  const list = [...byCells.values()]
+    .sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)
+    .map(({ v }) => ({ ...v }));
+  if (semester) {
+    const unknown = list.filter((v) => !v.startDate);
+    if (unknown.length > 1) {
+      warn(warnings, 'error', 'version_order_unknown', `有 ${unknown.length} 份內容不同的課表都沒有生效日期，無法判斷先後，請手動設定起訖`);
+    }
+  }
   list.forEach((v, i) => {
     if (!v.startDate && semester) v.startDate = semester.startDate;
     const next = list[i + 1];
-    if (next?.startDate) v.endDate = addDaysIso(next.startDate, -1);
+    if (next && startOf(next) > v.startDate) v.endDate = addDaysIso(startOf(next), -1);
     else if (semester && (v.endsAtSemesterEnd ?? true)) v.endDate = semester.endDate;
   });
   if (semester && list.length && list[0].startDate > semester.startDate) {

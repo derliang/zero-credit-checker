@@ -12,6 +12,12 @@ export function colName(c) {
   return s;
 }
 export const ref = (r, c) => `${colName(c)}${r}`;
+export function parseRef(a) {
+  const m = /^([A-Z]+)(\d+)$/.exec(a);
+  let c = 0;
+  for (const ch of m[1]) c = c * 26 + (ch.charCodeAt(0) - 64);
+  return { r: Number(m[2]), c };
+}
 
 const FONT = 'Microsoft JhengHei';
 // [名稱, 字型, 填色, 框線, 對齊, 數字格式]
@@ -35,7 +41,7 @@ const STYLES = {
   dim: [3, 0, 1, { h: 'center', v: 'center' }],
   label: [1, 3, 1, { h: 'left', v: 'center', wrap: true }],
   total: [1, 3, 1, { h: 'center', v: 'center' }],
-  totalL: [1, 3, 1, { h: 'left', v: 'center' }],
+  totalL: [1, 3, 1, { h: 'left', v: 'center', wrap: true }],
   pct: [0, 0, 1, { h: 'center', v: 'center' }, 164],
   bad: [6, 4, 1, { h: 'center', v: 'center', wrap: true }],
   ok: [7, 5, 1, { h: 'center', v: 'center', wrap: true }],
@@ -44,6 +50,7 @@ const STYLES = {
   okL: [7, 5, 1, { h: 'left', v: 'center', wrap: true }],
   warnL: [8, 6, 1, { h: 'left', v: 'center', wrap: true }],
   detail: [9, 7, 1, { h: 'left', v: 'center', wrap: true }],
+  mark: [1, 8, 1, { h: 'center', v: 'center' }],
   bannerBad: [10, 9, 0, { h: 'left', v: 'center', wrap: true }],
   bannerOk: [10, 10, 0, { h: 'left', v: 'center', wrap: true }],
   bannerWarn: [10, 11, 0, { h: 'left', v: 'center', wrap: true }],
@@ -72,6 +79,38 @@ function stylesXml() {
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="${FONTS.length}">${fonts}</fonts><fills count="${FILLS.length}">${fills}</fills><borders count="2">${borders}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLE_NAMES.length}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
 
+
+/** 顯示寬度（以 Excel 欄寬單位計：半形 1、全形／中文 2） */
+export function textWidth(str) {
+  let w = 0;
+  for (const ch of String(str ?? '')) {
+    const c = ch.codePointAt(0);
+    const wide = (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF)
+      || (c >= 0xFE30 && c <= 0xFE4F) || (c >= 0xFF00 && c <= 0xFF60) || (c >= 0xFFE0 && c <= 0xFFE6)
+      || (c >= 0x2010 && c <= 0x2027) || (c >= 0x2190 && c <= 0x21FF) || (c >= 0x25A0 && c <= 0x27BF) || c >= 0x1F000;
+    w += wide ? 2 : 1;
+  }
+  return w;
+}
+/** 不可斷行的樣式（表頭、合計、標題列）：寬度不足時加寬欄位 */
+const NO_WRAP = new Set(['mark', 'th', 'th2', 'total', 'totalL', 'tdn', 'pct', 'bad', 'ok', 'warn', 'dim', 'tdc', 'title', 'section', 'sub', 'bannerBad', 'bannerOk', 'bannerWarn', 'bannerMuted']);
+const fontOf = (style) => FONTS[STYLES[style ?? 'default'][0]];
+const cellText = (cell) => (cell?.v == null ? '' : typeof cell.v === 'number' && cell.s === 'pct' ? `${(cell.v * 100).toFixed(1)}%` : String(cell.v));
+/** 文字在某字型下的寬度（欄寬單位） */
+function measure(text, style) {
+  const f = fontOf(style);
+  const k = (f.sz / 10) * (f.b ? 1.08 : 1);
+  return Math.max(0, ...String(text).split('\n').map((l) => textWidth(l) * k));
+}
+// A4、邊界 0.4 吋：可印寬度（像素，96dpi）
+const PRINT_PX = { portrait: (8.27 - 0.8) * 96, landscape: (11.69 - 0.8) * 96 };
+// 可印高度（點），上 0.5 吋、下 0.6 吋
+const PRINT_PT = { portrait: (11.69 - 1.1) * 72, landscape: (8.27 - 1.1) * 72 };
+const DEFAULT_ROW_PT = 16.5;
+// 直向縮到這個比例以上仍清楚可讀，就用直向
+const PORTRAIT_MIN_SCALE = 0.87;
+const colPx = (w) => Math.round(w * 7 + 5);
+
 export class Sheet {
   constructor(name) {
     if (name.length > 31 || /[\\/?*[\]:]/.test(name)) throw new Error(`工作表名稱不合法：${name}`);
@@ -83,7 +122,11 @@ export class Sheet {
     this.freeze = null;
     this.landscape = false;
     this.printTitleRows = null;
+    this.keeps = [];
+    this.rowBreaks = [];
   }
+  /** 列 r1～r2 必須印在同一頁（例如標題＋表頭＋內容），放不下就整段移到下一頁 */
+  keep(r1, r2) { if (r2 >= r1) this.keeps.push([r1, r2]); return this; }
   /** cell: { v, f, s }；v 為數字或文字，f 為公式（不含 =），s 為樣式名稱 */
   set(r, c, cell) {
     if (!this.cells.has(r)) this.cells.set(r, new Map());
@@ -111,6 +154,109 @@ export class Sheet {
   width(c, w) { this.widths[c] = w; return this; }
   height(r, h) { this.heights[r] = h; return this; }
 
+  /**
+   * 依內容自動排版：欄寬（固定內容不斷行）、列高（可斷行的文字不被截斷）、直向／橫向。
+   * caps：{欄: 最大寬}，超過的長文字才斷行。
+   */
+  layout({ caps = {}, min = 4 } = {}) {
+    const merged = new Map(); // 起點 'r,c' -> {r1,c1,r2,c2}
+    const covered = new Set();
+    for (const m of this.merges) {
+      const [a, b] = m.split(':').map(parseRef);
+      merged.set(`${a.r},${a.c}`, { r1: a.r, c1: a.c, r2: b.r, c2: b.c });
+      for (let r = a.r; r <= b.r; r++) for (let c = a.c; c <= b.c; c++) if (!(r === a.r && c === a.c)) covered.add(`${r},${c}`);
+    }
+    const widths = {};
+    for (const [r, row] of this.cells) {
+      for (const [c, cell] of row) {
+        const k = `${r},${c}`;
+        if (covered.has(k)) continue;
+        const m = merged.get(k);
+        if (m && m.c2 > m.c1) continue;
+        const need = measure(cellText(cell), cell.s) + 2;
+        widths[c] = Math.max(widths[c] ?? min, need);
+      }
+    }
+    for (const c of Object.keys(widths)) {
+      const cap = caps[c];
+      if (cap != null) widths[c] = Math.min(widths[c], cap);
+      if (this.widths[c] == null) this.widths[c] = Math.round(widths[c] * 10) / 10;
+    }
+    // 合併儲存格：不可斷行者，寬度不足就把最後一欄加寬
+    for (const [k, m] of merged) {
+      if (m.c2 === m.c1) continue;
+      const [r, c] = k.split(',').map(Number);
+      const cell = this.get(r, c);
+      if (!cell || !NO_WRAP.has(cell.s) || cell.s === 'title' || cell.s === 'sub' || cell.s === 'section' || cell.s.startsWith('banner')) continue;
+      let span = 0;
+      for (let x = m.c1; x <= m.c2; x++) span += this.widths[x] ?? 8.43;
+      const need = measure(cellText(cell), cell.s) + 2;
+      if (need > span) this.widths[m.c2] = (this.widths[m.c2] ?? 8.43) + Math.ceil(need - span);
+    }
+    // 列高
+    for (const [r, row] of this.cells) {
+      if (this.heights[r] != null) continue;
+      let h = 0;
+      for (const [c, cell] of row) {
+        const k = `${r},${c}`;
+        if (covered.has(k)) continue;
+        const m = merged.get(k);
+        const r2 = m?.r2 ?? r;
+        let avail = 0;
+        for (let x = c; x <= (m?.c2 ?? c); x++) avail += this.widths[x] ?? 8.43;
+        avail = Math.max(2, avail - 1.5);
+        const f = fontOf(cell.s);
+        const k2 = (f.sz / 10) * (f.b ? 1.08 : 1);
+        let lines = 0;
+        for (const seg of cellText(cell).split('\n')) lines += Math.max(1, Math.ceil((textWidth(seg) * k2) / avail));
+        const lineH = Math.ceil(f.sz * 1.45);
+        const need = lines * lineH + 5;
+        h = Math.max(h, r2 > r ? need / (r2 - r + 1) : need);
+      }
+      if (h > 17) this.heights[r] = Math.ceil(h);
+    }
+    // 直向或橫向：可印寬度放得下就直向，否則橫向（仍放不下時縮放到一頁寬）
+    const maxCol = Math.max(...Object.keys(this.widths).map(Number), 1);
+    let px = 0;
+    for (let c = 1; c <= maxCol; c++) px += colPx(this.widths[c] ?? 8.43);
+    this.landscape = px * PORTRAIT_MIN_SCALE > PRINT_PX.portrait;
+    this.printWidthPx = px;
+    this.paginate();
+    return this;
+  }
+
+  /** 依列高與縮放比例估算分頁，在不可拆開的段落前插入分頁符號 */
+  paginate() {
+    const orient = this.landscape ? 'landscape' : 'portrait';
+    const scale = Math.min(1, PRINT_PX[orient] / this.printWidthPx);
+    const cap = (PRINT_PT[orient] / scale) * 0.94; // 留安全餘裕：不同軟體的列高略有差異
+    const hOf = (r) => this.heights[r] ?? DEFAULT_ROW_PT;
+    const [t1, t2] = this.printTitleRows ?? [0, -1];
+    let titleH = 0;
+    for (let r = t1; r <= t2; r++) titleH += hOf(r);
+    const keepAt = new Map();
+    for (const [a, b] of this.keeps) keepAt.set(a, Math.max(keepAt.get(a) ?? a, b));
+    const maxRow = Math.max(1, ...this.cells.keys());
+    this.rowBreaks = [];
+    let used = 0;
+    let pageStart = 1;
+    const newPage = (r, manual) => {
+      if (manual) this.rowBreaks.push(r);
+      pageStart = r;
+      used = r > t2 && t2 > 0 ? titleH : 0;
+    };
+    for (let r = 1; r <= maxRow; r++) {
+      const end = keepAt.get(r);
+      if (end != null && r > pageStart) {
+        let g = 0;
+        for (let x = r; x <= end; x++) g += hOf(x);
+        if (used + g > cap && g <= cap - titleH) newPage(r, true);
+      }
+      if (used + hOf(r) > cap && r > pageStart) newPage(r, false);
+      used += hOf(r);
+    }
+  }
+
   xml() {
     const rows = [...this.cells.keys()].sort((a, b) => a - b);
     const maxCol = Math.max(1, ...[...this.cells.values()].flatMap((m) => [...m.keys()]));
@@ -127,7 +273,7 @@ export class Sheet {
       : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
     const merges = this.merges.length ? `<mergeCells count="${this.merges.length}">${this.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="16.5"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L${esc(this.name)}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="16.5"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;L${esc(this.name)}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
   }
 }
 

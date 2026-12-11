@@ -2,6 +2,7 @@
 
 - 純前端：`src/` 計算引擎與匯入解析、`app/` 網頁介面（直接開 `app/index.html`，需經由本機伺服器或 GitHub Pages 提供，ES module 不能用 file://）。
 - `npm test` 跑全部測試（Node 18+，無相依套件）。改引擎或匯入必須補測試。
+- 本機 CI：`.githooks/pre-push` 在 push 前自動跑 `npm test`；新 clone 先跑一次 `npm install`（`prepare` 設定 `core.hooksPath`）才生效。
 - 個資：repo 只放虛構資料。真實課表、調課單、行事曆、請假紀錄、學生名單一律不得提交。
 
 ## 設計規範（改頁面前必讀）

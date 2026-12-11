@@ -125,8 +125,9 @@ test('Excel：工作表齊全、每個公式都有計算結果', () => {
   // 結論表實際上課節數列：總修習節數 71、曠課+事假 24、判定已達
   const sum = dec.decode(files.get('xl/worksheets/sheet1.xml'));
   assert.match(sum, /<c r="B14"[^>]*><f>'週次對照'!H\d+<\/f><v>71<\/v><\/c>/);
-  assert.match(sum, /<c r="E14"[^>]*><f>C14\+D14<\/f><v>24<\/v><\/c>/);
-  assert.match(sum, /<c r="H14"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
+  assert.match(sum, /<c r="E14"[^>]*><f>COUNTIFS\([^<]*(?:"|&quot;)缺(?:"|&quot;)[^<]*\)<\/f><v>0<\/v><\/c>/); // 缺 欄（2026-12-11 起計入）
+  assert.match(sum, /<c r="F14"[^>]*><f>C14\+D14\+E14<\/f><v>24<\/v><\/c>/);
+  assert.match(sum, /<c r="I14"[^>]*t="str"><f>[^<]*<\/f><v>已達 1\/3<\/v><\/c>/);
 });
 
 test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () => {
@@ -260,4 +261,28 @@ test('三種節數名稱與始業式／休業式：報表用新名稱，休業�
   const doc = dec.decode(readZip(exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions }).docx.bytes).get('word/document.xml'));
   for (const name of ['實際上課節數', '應上課節數', '表定上課節數']) assert.ok(doc.includes(name), name);
   for (const old of ['扣除假日', '>全學期<']) assert.ok(!doc.includes(old), old);
+});
+
+test('報表含「缺」：結論列分欄、合計＝曠＋事＋缺，報表自我核對全部一致', () => {
+  const input = baseInput({ absences: absencesAt(mathSlots(), ['曠課', '缺', '事假', '缺', '病假', '缺']) });
+  const result = computeClass(input);
+  const model = buildSubjectReport(result, { studentId: 's1', subject: '數學', input, generatedAt: GEN });
+  const row = model.conclusion.find((b) => b.variant === 'noExclusion').rows.find((r) => r.mode === 'loose');
+  assert.deepEqual([row.absent, row.personal, row.missing, row.numerator], [1, 1, 3, 5]);
+  assert.ok(model.checksOk, JSON.stringify(model.checks.filter((c) => c.expected !== c.actual)));
+  const files = readZip(renderXlsx(model));
+  const sum = dec.decode(files.get('xl/worksheets/sheet1.xml'));
+  assert.match(sum, /<f>C(\d+)\+D\1\+E\1<\/f><v>5<\/v>/);
+  const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
+  assert.match(doc, /（曠課＋事假＋缺）× 3/);
+});
+
+test('報表說明文字的計入假別依設定產生，不寫死「曠課、事假」', () => {
+  const input = baseInput({ absences: absencesAt(mathSlots(), ['缺']) });
+  const model = buildSubjectReport(computeClass(input), { studentId: 's1', subject: '數學', input, generatedAt: GEN });
+  const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
+  assert.match(doc, /只有曠課、事假、缺計入/);
+  const xml = [...readZip(renderXlsx(model)).entries()].filter(([n]) => n.startsWith('xl/worksheets/')).map(([, d]) => dec.decode(d)).join('');
+  assert.match(xml, /只有曠課、事假、缺計入；病假、[^<]*遲到、早退、自等列出但不計入/);
+  assert.doesNotMatch(doc + xml, /只有曠課、事假計入/);
 });

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>匯入預覽對話框（全校課表、缺曠 .xls，含錯誤列）・0 學分檢核模擬頁</title>
+<!-- 設計稿（方案 1d，定案 2026-12-11），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
+<style>
+body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
+.frame { margin:24px auto; max-width:1280px; display:flex; flex-direction:column; gap:8px; }
+.frame-label { margin:0 16px; font-size:13px; color:#3A4250; }
+.frame > .zc { border:1px solid #C9CED5; }
+/* 0 學分檢核改版稿：tokens 取自 docs/design/DESIGN.md（淺色），深色為本輪新提案 */
+.zc {
+  --ink:#1E2430; --ink-2:#3A4250; --muted:#5A6372; --faint:#666E7B;
+  --ground:#F4F5F7; --surface:#FFFFFF; --surface-sunk:#F8F9FA; --tab-back:#ECEEF1;
+  --line:#E2E5E9; --line-strong:#C9CED5; --control-border:#878E99;
+  --accent:#B0502F; --accent-soft:#F7EAE5; --accent-text:#8E3E24; --on-accent:#FFFFFF;
+  --select:#2E3A4B; --select-soft:#E6E9EE; --on-select:#FFFFFF;
+  --ok:#2F7352; --ok-soft:#E5F1EA; --ok-text:#24583F;
+  --warn:#B07A1F; --warn-soft:#FBF1DC; --warn-text:#6E4A0C;
+  --danger:#A8382F; --danger-soft:#F9E5E2; --danger-text:#7D2A23; --on-danger:#FFFFFF;
+  --info:#4E5B6E; --info-soft:#EAEDF1; --info-text:#3A4556;
+  --exam-soft:#EDECF7; --exam-text:#45417F; --event-soft:#E5EEF6; --event-text:#2C5478;
+  --holiday-soft:#E6E8EC; --holiday:#4F5765;
+  --shadow-card:0 1px 2px rgba(30,36,48,.06); --shadow-pop:0 8px 24px rgba(30,36,48,.14);
+  font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+  font-size:15px; line-height:24px; color:var(--ink); background:var(--ground);
+  font-variant-numeric:tabular-nums; box-sizing:border-box;
+}
+.zc.dark {
+  --ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
+  --ground:#13171D; --surface:#1B2028; --surface-sunk:#222833; --tab-back:#262C36;
+  --line:#2E3540; --line-strong:#454D5A; --control-border:#737B88;
+  --accent:#E08A66; --accent-soft:#3A2620; --accent-text:#F2AE91; --on-accent:#1E120C;
+  --select:#C9D3E2; --select-soft:#2A3340; --on-select:#13171D;
+  --ok:#62B68C; --ok-soft:#173022; --ok-text:#93D3B1;
+  --warn:#D9A543; --warn-soft:#362A12; --warn-text:#EDCB86;
+  --danger:#E57A6E; --danger-soft:#3C1F1C; --danger-text:#F4ABA3; --on-danger:#1C0B09;
+  --info:#9AA7B9; --info-soft:#242B36; --info-text:#C3CDDA;
+  --exam-soft:#29283F; --exam-text:#C9C6F2; --event-soft:#1C2B3B; --event-text:#AACAEA;
+  --holiday-soft:#2A2F37; --holiday:#A9B0BC;
+  --shadow-card:0 1px 2px rgba(0,0,0,.4); --shadow-pop:0 8px 24px rgba(0,0,0,.5);
+}
+.zc *, .zc *::before, .zc *::after { box-sizing:border-box; }
+.zc h1 { margin:0; font-size:24px; line-height:32px; }
+.zc h2 { margin:0; font-size:18px; line-height:26px; }
+.zc h3 { margin:0; font-size:16px; line-height:24px; }
+.zc p { margin:0; }
+.zc a { color:var(--ink); }
+.zc .muted { color:var(--muted); }
+.zc .small { font-size:13px; line-height:20px; }
+.zc .b { font-weight:700; }
+.zc .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow-card); padding:20px; display:flex; flex-direction:column; gap:16px; min-width:0; }
+.zc .btn { font:inherit; font-weight:500; min-height:44px; padding:0 16px; border-radius:8px; border:1px solid var(--line-strong); background:var(--surface); color:var(--ink); display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; cursor:pointer; white-space:nowrap; }
+.zc .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.zc .btn.ghost { border-color:transparent; background:transparent; color:var(--ink-2); }
+.zc .btn.sm { min-height:36px; padding:0 12px; font-size:13px; }
+.zc .seg { display:inline-flex; border:1px solid var(--line-strong); border-radius:8px; overflow:hidden; }
+.zc .seg button { font:inherit; font-size:13px; font-weight:500; min-height:36px; padding:0 12px; border:0; border-right:1px solid var(--line-strong); background:var(--surface); color:var(--ink-2); }
+.zc .seg button:last-child { border-right:0; }
+.zc .seg button[aria-pressed="true"] { background:var(--select); color:var(--on-select); }
+.zc .pill { display:inline-flex; align-items:center; gap:6px; font-size:13px; line-height:20px; padding:2px 10px; border-radius:999px; white-space:nowrap; }
+.zc .ok { background:var(--ok-soft); color:var(--ok-text); }
+.zc .warn { background:var(--warn-soft); color:var(--warn-text); }
+.zc .danger { background:var(--danger-soft); color:var(--danger-text); }
+.zc .info { background:var(--info-soft); color:var(--info-text); }
+.zc .note { border-radius:8px; padding:10px 12px; font-size:13px; line-height:20px; }
+.zc .badge { font-size:12px; line-height:16px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+.zc .v-all { background:var(--danger); color:var(--on-danger); }
+.zc .v-partial { border:2px dashed var(--danger); color:var(--danger-text); }
+.zc .v-near { background:var(--warn-soft); color:var(--warn-text); }
+/* 新元件：流程步驟 */
+.zc .num { width:28px; height:28px; flex:none; border-radius:999px; display:grid; place-items:center; font-size:13px; font-weight:700; border:2px solid var(--line-strong); color:var(--muted); background:var(--surface); }
+.zc .num.done { background:var(--ok); border-color:var(--ok); color:var(--surface); }
+.zc .num.now { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.zc .num.attn { background:var(--warn-soft); border-color:var(--warn); color:var(--warn-text); }
+.zc table.t { border-collapse:collapse; width:100%; }
+.zc table.t th, .zc table.t td { border-bottom:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+.zc table.t thead th { background:var(--surface-sunk); font-size:13px; font-weight:500; color:var(--ink-2); }
+.zc .scroll { overflow-x:auto; }
+.zc .tag { font-size:12px; line-height:16px; font-weight:700; padding:1px 6px; border-radius:4px; }
+.zc .lbl { font-size:12px; line-height:16px; font-weight:700; letter-spacing:.04em; color:var(--muted); }
+/* 方案 1d 外框 */
+.zc .top { display:flex; align-items:center; gap:16px; padding:0 24px; min-height:56px; flex-wrap:wrap; }
+.zc .flow { display:flex; flex-wrap:wrap; gap:8px 20px; padding:2px 24px 8px; align-items:center; }
+.zc .st { display:flex; align-items:center; gap:8px; min-height:48px; padding:4px 12px; border-radius:8px; text-decoration:none; color:var(--ink-2); white-space:nowrap; }
+.zc .st small { display:block; font-size:12px; line-height:16px; color:var(--muted); }
+.zc .st.on { background:var(--accent-soft); color:var(--accent-text); font-weight:700; }
+.zc .st.on small { color:var(--accent-text); }
+.zc .vr { width:1px; height:28px; background:var(--line-strong); }
+.zc .pg { flex:1; width:100%; max-width:1280px; margin:0 auto; padding:24px; display:flex; flex-direction:column; gap:20px; }
+.zc .ph { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; }
+.zc .acts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.zc .ctl { font:inherit; font-weight:500; min-height:40px; padding:0 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); }
+.zc .chip { font-size:13px; line-height:20px; padding:2px 8px; border-radius:6px; border:1px solid var(--line-strong); background:var(--surface-sunk); color:var(--muted); white-space:nowrap; }
+.zc .chip.ab { background:var(--danger-soft); color:var(--danger-text); border-color:var(--danger); }
+.zc .chip.pe { background:var(--warn-soft); color:var(--warn-text); border-color:var(--warn); }
+.zc .hd { background:var(--surface-sunk); font-weight:700; font-size:13px; padding:8px; text-align:center; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.zc .cl { padding:6px 8px; min-height:52px; font-size:13px; line-height:18px; display:flex; flex-direction:column; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.zc .cl b { font-size:15px; }
+@media (prefers-color-scheme: dark) {
+  .zc {
+--ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
+  --ground:#13171D; --surface:#1B2028; --surface-sunk:#222833; --tab-back:#262C36;
+  --line:#2E3540; --line-strong:#454D5A; --control-border:#737B88;
+  --accent:#E08A66; --accent-soft:#3A2620; --accent-text:#F2AE91; --on-accent:#1E120C;
+  --select:#C9D3E2; --select-soft:#2A3340; --on-select:#13171D;
+  --ok:#62B68C; --ok-soft:#173022; --ok-text:#93D3B1;
+  --warn:#D9A543; --warn-soft:#362A12; --warn-text:#EDCB86;
+  --danger:#E57A6E; --danger-soft:#3C1F1C; --danger-text:#F4ABA3; --on-danger:#1C0B09;
+  --info:#9AA7B9; --info-soft:#242B36; --info-text:#C3CDDA;
+  --exam-soft:#29283F; --exam-text:#C9C6F2; --event-soft:#1C2B3B; --event-text:#AACAEA;
+  --holiday-soft:#2A2F37; --holiday:#A9B0BC;
+  --shadow-card:0 1px 2px rgba(0,0,0,.4); --shadow-pop:0 8px 24px rgba(0,0,0,.5);
+  }
+}
+
+
+</style>
+</head>
+<body>
+<section class="frame"><h2 class="frame-label">桌機 1280・全校課表</h2>
+<div class="zc" style="min-height: 900px; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; opacity: .5">
+    <div style="height: 60px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 120px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 480px; background: var(--surface); border-radius: 12px"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(19,23,29,.45)"></div>
+  <section role="dialog" aria-label="課表匯入預覽" style="position: absolute; top: 40px; left: 50%; transform: translateX(-50%); width: min(880px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; max-height: 820px">
+    <div style="padding: 20px 24px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap"><h2>匯入全校課表：先確認再套用</h2><span class="small muted">115-1 全校課表.docx・115 學年度第 1 學期</span><button class="btn ghost sm" aria-label="關閉" style="margin-left: auto">✕</button></div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="pill ok">✓ 可建立 29 班</span><span class="pill warn">! 1 班有提醒</span><span class="pill danger">✕ 1 班無法讀取</span></div>
+    </div>
+    <div style="padding: 16px 24px; overflow: auto; display: flex; flex-direction: column; gap: 12px">
+      <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。判定與報表只統計「統計對象」的學生。</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: var(--surface-sunk); border-radius: 8px"><span class="small b">統計對象</span><span class="pill info">高一甲班＋3 位學生・15 人</span><button class="btn sm">變更…</button><span class="small muted">勾「統計整班」＝整班統計；只挑幾位學生請到「班級與學生」</span></div>
+      <div class="scroll"><table class="t">
+        <thead><tr><th>班級</th><th>導師</th><th>生效</th><th>統計整班</th><th>檢查</th></tr></thead>
+        <tbody>
+          <tr><td class="b">高一甲班</td><td>甲老師</td><td>整學期</td><td><input type="checkbox" checked aria-label="高一甲班整班統計"></td><td><span class="pill ok">✓ 無問題</span></td></tr>
+          <tr style="background: var(--warn-soft)"><td class="b">高一乙班</td><td>乙老師</td><td>11/23 起</td><td><input type="checkbox" aria-label="高一乙班整班統計"> <span class="small muted">已挑 2 人</span></td><td class="small" style="color: var(--warn-text)">! 週三第 5 節同節兩科，套用後請確認</td></tr>
+          <tr style="background: var(--danger-soft)"><td class="b">高三丁班</td><td>—</td><td>—</td><td class="muted">—</td><td class="small" style="color: var(--danger-text)">✕ 表格欄位不完整，這班不會建立；請檢查原始檔</td></tr>
+          <tr><td colspan="5" class="small muted" style="text-align: center">⋯ 另外 27 班無問題　<a href="#">全部顯示</a></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div style="padding: 16px 24px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <span class="small muted" style="flex: 1 1 280px">按「套用」前不會改動任何資料。</span>
+      <button class="btn">取消</button>
+      <button class="btn primary">套用：建立 29 班課表</button>
+    </div>
+  </section>
+</div>
+</section>
+<section class="frame"><h2 class="frame-label">桌機 1280・缺曠 .xls</h2>
+<div class="zc" style="min-height: 900px; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; opacity: .5">
+    <div style="height: 60px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 120px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 480px; background: var(--surface); border-radius: 12px"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(19,23,29,.45)"></div>
+  <section role="dialog" aria-label="缺曠匯入預覽" style="position: absolute; top: 40px; left: 50%; transform: translateX(-50%); width: min(880px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; max-height: 840px">
+    <div style="padding: 20px 24px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap"><h2>匯入缺曠紀錄：先確認再套用</h2><span class="small muted">115-1缺曠.xls</span><button class="btn ghost sm" aria-label="關閉" style="margin-left: auto">✕</button></div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="pill ok">✓ 可匯入 1,198 列</span><span class="pill warn">! 4 列待確認</span><span class="pill danger">✕ 2 列無法匯入</span></div>
+    </div>
+    <div style="padding: 16px 24px; overflow: auto; display: flex; flex-direction: column; gap: 14px">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 10px">
+        <div style="background: var(--surface-sunk); border-radius: 8px; padding: 10px 12px"><span class="small muted">班級</span><div class="b">高一甲班</div></div>
+        <div style="background: var(--surface-sunk); border-radius: 8px; padding: 10px 12px"><span class="small muted">人數</span><div class="b">12 人</div></div>
+        <div style="background: var(--surface-sunk); border-radius: 8px; padding: 10px 12px"><span class="small muted">資料列</span><div class="b">1,204 列</div></div>
+        <div style="background: var(--surface-sunk); border-radius: 8px; padding: 10px 12px"><span class="small muted">日期範圍</span><div class="b">8/31～12/9</div></div>
+      </div>
+      <div><h3 style="margin-bottom: 6px">假別分布</h3><div style="display: flex; gap: 6px; flex-wrap: wrap"><span class="chip ab">曠 412</span><span class="chip pe">事 286</span><span class="chip ab">缺 9</span><span class="chip">病 301</span><span class="chip">公 120</span><span class="chip">自 74</span><span class="chip" style="background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn)">Ｑ（未知）1</span></div><p class="small muted" style="margin-top: 6px">計入 1/3：曠、事、缺的第 1～7 節。其他假別與第 0、8、9 節照樣匯入、完整記錄。</p></div>
+      <div><h3 style="margin-bottom: 6px">異常清單（6 列）</h3>
+      <div class="scroll"><table class="t">
+        <thead><tr><th>列</th><th>學生</th><th>日期</th><th>節次</th><th>問題</th><th>處理</th></tr></thead>
+        <tbody>
+          <tr style="background: var(--danger-soft)"><td>418</td><td>6 吳六安</td><td>12/3（三）</td><td>第 4 節</td><td class="small" style="color: var(--danger-text)">✕ 同一天同一節重複，假別衝突（曠／事）</td><td><select class="ctl" aria-label="處理方式"><option>先不匯入這兩列</option><option>採用「曠」</option><option>採用「事」</option></select></td></tr>
+          <tr style="background: var(--danger-soft)"><td>902</td><td>—</td><td>—</td><td>—</td><td class="small" style="color: var(--danger-text)">✕ 空白列</td><td class="small muted">略過</td></tr>
+          <tr style="background: var(--warn-soft)"><td>77</td><td>1 林一帆</td><td>11/18（三）</td><td>第 3 節</td><td class="small" style="color: var(--warn-text)">! 未知假別「Ｑ」：會記錄、不計入</td><td class="small muted">匯入後可改</td></tr>
+          <tr style="background: var(--warn-soft)"><td>533</td><td>3 張三和</td><td>10/7（一）</td><td>第 2 節</td><td class="small" style="color: var(--warn-text)">! 星期與日期不符（檔案寫「一」，10/7 是星期三）</td><td class="small muted">以日期為準</td></tr>
+          <tr><td colspan="6" class="small muted" style="text-align: center">⋯ 另外 2 列　<a href="#">全部顯示</a></td></tr>
+        </tbody>
+      </table></div></div>
+    </div>
+    <div style="padding: 16px 24px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <span class="small muted" style="flex: 1 1 280px">按「確定匯入」前不會改動任何資料。匯入後自動驗算。</span>
+      <button class="btn">取消</button>
+      <button class="btn primary">確定匯入 1,202 列</button>
+    </div>
+  </section>
+</div>
+</section>
+<section class="frame"><h2 class="frame-label">桌機 1280・調課單（統計對象的班＋其他班待確認）</h2>
+<div class="zc" style="min-height: 900px; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; opacity: .5">
+    <div style="height: 60px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 120px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 480px; background: var(--surface); border-radius: 12px"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(19,23,29,.45)"></div>
+  <section role="dialog" aria-label="調課單匯入預覽" style="position: absolute; top: 40px; left: 50%; transform: translateX(-50%); width: min(880px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; max-height: 820px">
+    <div style="padding: 20px 24px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap"><h2>匯入調課單：先確認再套用</h2><span class="small muted">12月第2週調課單.docx・全校 46 筆</span><button class="btn ghost sm" aria-label="關閉" style="margin-left: auto">✕</button></div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="pill ok">✓ 統計對象的班級 5 筆可套用</span><span class="pill warn">! 3 筆待確認（其他班）</span><span class="pill danger">✕ 1 筆無法套用</span></div>
+    </div>
+    <div style="padding: 16px 24px; overflow: auto; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><p class="small muted" style="flex: 1 1 360px">全部 46 筆都會存進全校課表。這裡預設只列有統計對象的班級；其他班科目簡稱不符的存成「待確認」，之後在「課表」頁確認。</p><button class="btn sm" aria-pressed="false">顯示其他班（40 筆）</button></div>
+      <div class="scroll"><table class="t">
+        <thead><tr><th>班級</th><th>科目</th><th>原訂</th><th>改訂</th><th>檢查</th></tr></thead>
+        <tbody>
+          <tr><td>高一甲班</td><td class="b">數學</td><td>12/8（一）第 2 節</td><td>12/9（二）第 3 節</td><td class="small"><span class="pill ok">✓ 無問題</span></td></tr>
+          <tr><td>高一甲班</td><td class="b">英文</td><td>12/9（二）第 4 節</td><td>12/11（四）第 1 節</td><td class="small"><span class="pill ok">✓ 無問題</span></td></tr>
+          <tr><td>高一乙班</td><td class="b">國文</td><td>12/10（三）第 1 節</td><td>12/10（三）第 6 節</td><td class="small"><span class="pill ok">✓ 無問題</span><span class="muted">（挑 2 人的班）</span></td></tr>
+          <tr style="background: var(--danger-soft)"><td>高一甲班</td><td class="b">化學</td><td>12/8（一）第 6 節</td><td>12/10（三）第 2 節</td><td class="small"><span style="color: var(--danger-text)">✕ 原訂節次課表上沒有化學，不會套用</span></td></tr>
+          <tr><td colspan="5" class="small muted" style="text-align: center">⋯ 另外 1 筆無問題</td></tr>
+          <tr><td colspan="5" class="lbl" style="background: var(--surface-sunk)">其他班・只列待確認（3 筆）</td></tr>
+          <tr style="background: var(--warn-soft)"><td>高一丙班</td><td class="b">生科</td><td>12/3（三）第 5 節</td><td>12/5（五）第 2 節</td><td class="small"><span style="color: var(--warn-text)">! 課表上是「生物」→ 存成待確認</span></td></tr>
+          <tr style="background: var(--warn-soft)"><td>高二丁班</td><td class="b">公民</td><td>12/8（一）第 3 節</td><td>12/9（二）第 6 節</td><td class="small"><span style="color: var(--warn-text)">! 課表上是「公民與社會」→ 存成待確認</span></td></tr>
+          <tr style="background: var(--warn-soft)"><td>高三甲班</td><td class="b">體</td><td>12/10（三）第 1 節</td><td>12/11（四）第 7 節</td><td class="small"><span style="color: var(--warn-text)">! 課表上是「體育」→ 存成待確認</span></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div style="padding: 16px 24px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <span class="small muted" style="flex: 1 1 280px">按「套用」前不會改動任何資料。</span>
+      <button class="btn">取消</button>
+      <button class="btn primary">套用 45 筆（3 筆待確認）</button>
+    </div>
+  </section>
+</div>
+</section>
+</body>
+</html>

@@ -2,6 +2,7 @@
 
 import { buildDocx, para, table, run } from './docx-writer.js';
 import { MODES, MODE_LABELS } from '../constants.js';
+import { COUNTED_LEAVE_TEXT } from './model.js';
 
 const W = 9866; // A4 寬 11906 − 左右邊界 1020×2
 const C = {
@@ -65,20 +66,20 @@ export function renderDocx(model) {
   // ---------- 一、結論與算式 ----------
   if (S.conclusion) {
     body.push(heading('結論與算式', num()));
-    body.push(note('判定式：（曠課＋事假）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。三種計算模式並列。'));
+    body.push(note('判定式：（曠課＋事假＋缺）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。三種計算模式並列。'));
     for (const block of model.conclusion) {
       if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
       body.push(sub(block.label));
-      const rows = [[th('模式'), th('總修習節數'), th('曠課'), th('事假'), th('合計'), th('比例'), th('1/3 門檻'), th('判定'), th('還能再缺')]];
+      const rows = [[th('模式'), th('總修習節數'), th('曠課'), th('事假'), th('缺'), th('合計'), th('比例'), th('1/3 門檻'), th('判定'), th('還能再缺')]];
       for (const r of block.rows) {
         const tone = r.reached ? [C.red, C.redBg] : r.level === 'near' ? [C.amber, C.amberBg] : [C.green, C.greenBg];
         rows.push([
-          td(r.modeLabel, { b: true, fill: C.head, align: 'center' }), tc(r.total), tc(r.absent), tc(r.personal), tc(r.numerator, { b: true }),
+          td(r.modeLabel, { b: true, fill: C.head, align: 'center' }), tc(r.total), tc(r.absent), tc(r.personal), tc(r.missing), tc(r.numerator, { b: true }),
           tc(r.percentText), tc(`${r.threshold} 節`), tc(r.reached ? '已達 1/3' : '未達', { b: true, color: tone[0], fill: tone[1] }),
           tc(r.reached ? '—' : `${r.remaining} 節`, { color: r.level === 'near' ? C.amber : undefined }),
         ]);
       }
-      body.push(table(rows, [1000, 1250, 900, 900, 900, 1000, 1166, 1450, 1300], { headerRows: 1 }));
+      body.push(table(rows, [1000, 1150, 760, 760, 760, 860, 960, 1106, 1450, 1060], { headerRows: 1 })); // 寬度總和與原本相同（9866）
       body.push(para(block.rows.map((r) => ({ text: `${r.modeLabel}：${r.formula}　` })), { after: 40, sz: 17, color: C.mute }));
     }
     if (!model.hasMajor) body.push(note('本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。'));
@@ -247,11 +248,11 @@ export function renderDocx(model) {
     body.push(para([{ text: '說明：', b: true, color: C.navy }, model.regulationNote], { after: 160, sz: 19 }));
     const okCount = model.checks.filter((c) => c.ok).length;
     body.push(table([
-      [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有曠課、事假計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],
+      [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有${COUNTED_LEAVE_TEXT}計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],
       [td('產生時間', { fill: C.head, b: true }), td(h.generatedAtText)],
       [td('版本', { fill: C.head, b: true }), td(`計算引擎 ${h.engineVersion}　報表 ${model.reportVersion}`)],
       [td('資料指紋', { fill: C.head, b: true }), td(h.fingerprint ? `SHA-256　${h.fingerprint}` : '（未提供原始資料）', { sz: 15 })],
-      [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝總修習節數、週次表與缺席明細的計入數＝曠課＋事假）`, { color: model.checksOk ? C.green : C.red, b: true })],
+      [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝總修習節數、週次表與缺席明細的計入數＝曠課＋事假＋缺）`, { color: model.checksOk ? C.green : C.red, b: true })],
     ], [1700, 8166]));
     body.push(note('資料指紋由本報告使用的全部輸入資料（課表、調課、行事曆、請假記錄與設定）計算而得；資料有任何更動，指紋就會不同。', { before: 60 }));
   }

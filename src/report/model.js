@@ -2,7 +2,12 @@
 // 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
 
 import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
-import { MODES, MODE_LABELS, LEAVE_TYPES } from '../constants.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
+
+/** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
+export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
+/** 列出但不計入的假別名稱 */
+export const OTHER_LEAVE_TEXT = Object.keys(LEAVE_TYPES).filter((t) => !COUNTED_LEAVE_TYPES.includes(t) && t !== 'other').map((t) => LEAVE_TYPES[t]).join('、');
 import { weekdayOf, addDays } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
 import { sha256Hex, stableStringify } from './sha256.js';
@@ -161,7 +166,7 @@ export function buildSubjectReport(result, opts) {
       if (r.crossing && absById.has(r.crossing.absenceId) && variant === 'noExclusion') absById.get(r.crossing.absenceId).crossingIn.push(mode);
       return {
         mode, modeLabel: MODE_LABELS[mode],
-        total: r.total, absent: r.absent, personal: r.personal, numerator: r.numerator, excludedMajor: r.excludedMajor,
+        total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator, excludedMajor: r.excludedMajor,
         threshold, reached: r.reached, remaining: r.remaining, level: r.level, levelLabel: LEVEL_LABELS[r.level] ?? r.level,
         percentText: r.total > 0 ? `${((r.numerator * 100) / r.total).toFixed(1)}%` : '—',
         fractionText: `${r.numerator}／${r.total}`,
@@ -337,8 +342,8 @@ export function buildSubjectReport(result, opts) {
   for (const m of MODES) {
     const r = sr.modes[m].noExclusion;
     checks.push({ name: `${MODE_LABELS[m]}：週次表上課節數合計＝總修習節數`, expected: r.total, actual: weekTotals.sessions[m] });
-    checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假`, expected: r.numerator, actual: weekTotals.counted[m] });
-    checks.push({ name: `${MODE_LABELS[m]}：缺席明細計入筆數＝曠課＋事假`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
+    checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假＋缺`, expected: r.numerator, actual: weekTotals.counted[m] });
+    checks.push({ name: `${MODE_LABELS[m]}：缺席明細計入筆數＝曠課＋事假＋缺`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
   }
   for (const c of checks) c.ok = c.expected === c.actual;
 

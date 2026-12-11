@@ -431,3 +431,40 @@ test('可追溯：各模式總節數＝節次清單計數；週彙整小計累�
   assert.equal(wb.rows[5].cumulativeCounted, 3);
   assert.equal(wb.rows[3].monday, '2026-09-28');
 });
+
+// ───────────── 「缺」計入（2026-12-11 使用者裁決）─────────────
+test('缺計入 1/3：數學 24 節，曠3＋事2＋缺3＝8 → 達標；病、遲、早、自不計入', () => {
+  const slots = mathSlots();
+  const types = ['曠課', '缺', '事假', '病假', '曠課', '缺', '遲到', '事假', '早退', '曠課', '自', '缺'];
+  const r = computeClass(baseInput({ absences: absencesAt(slots, types) }));
+  const m = allModes(studentSubject(r, '數學'), 'loose');
+  assert.deepEqual([m.absent, m.personal, m.missing, m.numerator, m.total], [3, 2, 3, 8, 24]);
+  assert.equal(m.reached, true);
+  assert.equal(m.formula, '(3 + 2 + 3) × 3 = 24 ≥ 24');
+  assert.equal(m.crossing.cumulative, 8);
+  assert.equal(m.crossing.absenceId, 'a12'); // 第 12 筆（第 3 個「缺」）跨過 1/3
+  const st = r.students[0];
+  assert.deepEqual(['a4', 'a7', 'a9', 'a11'].map((id) => st.absences.find((a) => a.id === id).status), ['not_counted_type', 'not_counted_type', 'not_counted_type', 'not_counted_type']);
+});
+
+test('分子不寫死假別：每個模式、兩種排除方式，分子＝計入筆數＝各假別加總＝算式各項加總', () => {
+  const slots = mathSlots();
+  const types = ['缺', '缺', '事假', '曠課', '缺', '事假', '病假', '曠課', '缺'];
+  const absences = absencesAt(slots, types).map((a, i) => (a.type === '事假' && i === 2 ? { ...a, majorEvent: true } : a));
+  const r = computeClass(baseInput({ absences }));
+  const sub = studentSubject(r, '數學');
+  for (const mode of ['narrow', 'broad', 'loose']) {
+    for (const v of ['noExclusion', 'majorExcluded']) {
+      const x = sub.modes[mode][v];
+      assert.equal(x.numerator, x.absenceIds.length, `${mode}/${v} 分子＝計入筆數`);
+      assert.equal(x.numerator, Object.values(x.byType).reduce((a, b) => a + b, 0), `${mode}/${v} 分子＝各假別加總`);
+      assert.equal(x.numerator, x.absent + x.personal + x.missing, `${mode}/${v} 分子＝曠＋事＋缺`);
+      const terms = x.formula.match(/^\(([^)]*)\)/)[1].split(' + ').map(Number);
+      assert.equal(terms.reduce((a, b) => a + b, 0), x.numerator, `${mode}/${v} 算式各項加總＝分子`);
+    }
+  }
+  const all = sub.modes.loose.noExclusion;
+  assert.deepEqual([all.absent, all.personal, all.missing, all.numerator], [2, 2, 4, 8]);
+  const ex = sub.modes.loose.majorExcluded;
+  assert.deepEqual([ex.personal, ex.numerator, ex.excludedMajor], [1, 7, 1]); // 只排除勾了重大變故的事假，缺不受影響
+});

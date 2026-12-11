@@ -11,9 +11,6 @@ export { parseIcs, parseIcsDateTime } from './ics.js';
 export { importCalendar, classifyCalendar, classifyEvent, marksForClass, scopeOf, classesOf, periodsFromTitle, periodsFromTime, DEFAULT_PERIOD_TIMES } from './calendar.js';
 export { readDocx, parseDocumentXml, tableGrid } from './docx.js';
 export { openZip } from './zip.js';
-export { openCfb, isCfb } from './cfb.js';
-export { readXls, excelSerialToIso } from './xls.js';
-export { parseAttendanceXls, parseAttendanceRows, analyzeAttendance, parseAttendanceDate, periodFromHeader } from './attendance.js';
 export { classKey, gradeOfClass } from './common.js';
 
 /**

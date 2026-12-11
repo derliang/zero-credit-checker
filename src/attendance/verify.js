@@ -4,7 +4,7 @@
 //
 // 與路徑 A 共用的只有「設定」：計入節次、計入假別（rules）與假別代碼表（classifyCode，另有測試逐一鎖定）。
 // 欄位定位、去重、節次判讀、計數都是這裡獨立寫的。
-import { classifyCode } from './attendance.js';
+import { classifyCode } from './engine.js';
 
 const PERIOD_HEADERS = new Map([
   ['o', 0], ['O', 0], ['0', 0], ['〇', 0], ['零', 0], ['早自習', 0], ['早修', 0],

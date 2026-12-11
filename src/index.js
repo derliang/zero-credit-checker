@@ -3,9 +3,4 @@ export { computeClass, judge, isCredited, resolveCredits, weeklyBreakdown, combi
 export { buildActualSchedule, daySlots, abbreviationMatches, periodKey } from './schedule.js';
 export * from './constants.js';
 export * as dates from './date.js';
-export {
-  DEFAULT_ATTENDANCE_RULES, ATTENDANCE_CODES, ATTENDANCE_TYPE_LABELS, classifyCode, typeKeyOf, countReason,
-  buildAttendance, attendanceDetails, toEngineStudents, toEngineAbsences, reconcileWithEngine,
-} from './attendance.js';
-export { verifyAttendance, recountFromRows } from './attendance-verify.js';
 export * as importers from './import/index.js';

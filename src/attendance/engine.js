@@ -5,7 +5,7 @@
 //   全部：第 0～9 節、所有假別，完整記錄、完整呈現。
 //   計入 1/3：只算 rules.countedPeriods（預設第 1～7 節）且假別 ∈ rules.countedTypes（預設 曠、事、缺）。
 // 規則集中在 DEFAULT_ATTENDANCE_RULES，可由呼叫端覆寫。
-import { LEAVE_TYPES, normalizeLeaveType } from './constants.js';
+import { LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType } from '../constants.js';
 
 /** 可設定的規則（預設＝2026-12-11 使用者裁決） */
 export const DEFAULT_ATTENDANCE_RULES = Object.freeze({
@@ -169,15 +169,33 @@ export function toEngineStudents(attendance) {
  * @param {{ studentIdOf?: (student) => string|null, include?: 'counted'|'all' }} [opts]
  *   include 'all'：連不計入的也帶入（引擎自己判斷，會產生不計入節次的提示），預設只帶計入的。
  */
+/**
+ * 既有每科計算（computeClass）能不能照缺曠規則計入。
+ * 「缺」要等既有判定改版（施工A PR 1 併入後）才會被每科計算認得並計入分子；在那之前 unsupported 不為空。
+ * @returns {{ ok: boolean, unsupported: string[] }} unsupported：缺曠規則要計入、但每科計算不會計入的假別
+ */
+export function engineSupport(rules = {}) {
+  const R = normalizeRules(rules);
+  const unsupported = R.countedTypes.filter((t) => !LEAVE_TYPES[t] || !COUNTED_LEAVE_TYPES.includes(t));
+  return { ok: unsupported.length === 0, unsupported };
+}
+
 export function toEngineAbsences(analysis, opts = {}) {
   if (!analysis.verification?.ok) throw new Error('缺曠驗算未通過，不能把結果交給每科計算');
+  // 計入 1/3 的記錄若有每科計算還不會計入的假別，整批拒絕（寧可不給結果，也不給少算的結果）
+  const { unsupported } = engineSupport(analysis.attendance.rules);
+  const blocked = analysis.attendance.students.flatMap((s) => s.records.filter((r) => r.counted && unsupported.includes(r.type)));
+  if (blocked.length) {
+    const labels = [...new Set(blocked.map((r) => r.typeLabel))].join('、');
+    throw new Error(`有 ${blocked.length} 節「${labels}」要計入 1/3，但每科計算還不會計入這個假別，暫不能轉交（待既有判定加入後放行）`);
+  }
   const idOf = opts.studentIdOf ?? ((st) => st.key);
   const out = [];
   for (const s of analysis.attendance.students) {
     const sid = idOf(s.student);
     for (const r of s.records) {
       if (opts.include !== 'all' && !r.counted) continue;
-      if (!r.type || !LEAVE_TYPES[r.type]) continue; // 引擎不認得的假別（自、未知）不送
+      if (!r.type || !LEAVE_TYPES[r.type]) continue; // 引擎不認得的假別（自、遲、未知等）不送
       out.push({
         id: `att-${s.student.key}-${r.date}-${r.period}`, studentId: sid, date: r.date, period: r.period, type: r.type,
         source: '缺曠匯入', note: `原始假別「${r.code}」，匯入檔第 ${r.row} 列`,

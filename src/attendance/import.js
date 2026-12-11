@@ -2,10 +2,10 @@
 // 欄位：班級、班級名稱、座號、學號、姓名、導師姓名、日期（Excel 序號）、週別、星期、o（第0節）、一～九、登錄日期。
 // 結果是「待確認預覽」：每筆記錄附來源列號，所有異常列在 anomalies，不會靜默丟掉任何一格。
 import { readXls, excelSerialToIso } from './xls.js';
-import { toHalfWidth, parseWeekday } from './common.js';
+import { toHalfWidth, parseWeekday } from '../import/common.js';
 import { isValidDate, toDayNumber } from '../date.js';
-import { classifyCode, buildAttendance, normalizeRules } from '../attendance.js';
-import { verifyAttendance } from '../attendance-verify.js';
+import { classifyCode, buildAttendance, normalizeRules } from './engine.js';
+import { verifyAttendance } from './verify.js';
 
 const COLUMN_ALIASES = {
   classCode: ['班級', '班級代碼', '班級代號'],

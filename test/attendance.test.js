@@ -5,11 +5,10 @@ import { buildXls, attendanceRow, ATTENDANCE_HEADER, isoToSerial } from './helpe
 import { baseInput } from './fixtures.js';
 import {
   readXls, excelSerialToIso, openCfb, parseAttendanceXls, parseAttendanceRows, analyzeAttendance, parseAttendanceDate, periodFromHeader,
-} from '../src/import/index.js';
-import {
-  computeClass, classifyCode, attendanceDetails, toEngineAbsences, toEngineStudents, reconcileWithEngine,
-  DEFAULT_ATTENDANCE_RULES, COUNTED_LEAVE_TYPES, normalizeLeaveType, verifyAttendance, buildAttendance,
-} from '../src/index.js';
+  classifyCode, attendanceDetails, toEngineAbsences, toEngineStudents, reconcileWithEngine, engineSupport,
+  DEFAULT_ATTENDANCE_RULES, verifyAttendance, buildAttendance,
+} from '../src/attendance/index.js';
+import { computeClass } from '../src/index.js';
 
 // ───────────── 虛構樣本 ─────────────
 // 甲生（座號1）：涵蓋所有假別、第 0／8／9 節、同日多節
@@ -91,10 +90,9 @@ test('假別代碼表：每個代碼的對應與預設計入規則（鎖定，�
   assert.deepEqual([...DEFAULT_ATTENDANCE_RULES.countedPeriods], [1, 2, 3, 4, 5, 6, 7]);
   assert.deepEqual([...DEFAULT_ATTENDANCE_RULES.countedTypes], ['absent', 'personal', 'missing']);
   assert.deepEqual([...DEFAULT_ATTENDANCE_RULES.periods], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  // 每科計算（computeClass）的計入假別與缺曠規則一致
-  assert.deepEqual([...COUNTED_LEAVE_TYPES].sort(), [...DEFAULT_ATTENDANCE_RULES.countedTypes].sort());
-  assert.equal(normalizeLeaveType('缺'), 'missing');
-  assert.equal(normalizeLeaveType('遲到'), 'late');
+  // 每科計算目前還不會計入「缺」（既有判定待施工A 改版後放行），engineSupport 必須如實回報
+  assert.deepEqual(engineSupport(), { ok: false, unsupported: ['missing'] });
+  assert.deepEqual(engineSupport({ countedTypes: ['absent', 'personal'] }), { ok: true, unsupported: [] });
 });
 
 // ───────────── 解析與異常 ─────────────
@@ -226,32 +224,38 @@ test('驗算：解析漏掉一格（模擬匯入 Bug）也會不一致', () => {
 
 // ───────────── 銜接每科計算 ─────────────
 
-test('銜接：計入的缺席交給 computeClass，逐筆核對一致；「缺」計入分子', () => {
+test('銜接：計入的缺席交給 computeClass，逐筆核對一致', () => {
   // 虛構學期 2026-09-07～10-30；週一 第1、2節數學、第3節國文；週二 第1、2節英文、第3節自主學習
   const rows = [
     ATTENDANCE_HEADER,
-    attendanceRow({ ...A, date: '2026-09-07', cells: { 0: '曠', 1: '曠', 2: '缺', 3: '事', 8: '曠' } }),
+    attendanceRow({ ...A, date: '2026-09-07', cells: { 0: '缺', 1: '曠', 2: '曠', 3: '事', 8: '曠' } }),
     attendanceRow({ ...A, date: '2026-09-08', cells: { 1: '病', 2: '曠', 3: '事' } }),
-    attendanceRow({ ...A, date: '2026-09-14', cells: { 1: '缺', 2: '遲' } }),
+    attendanceRow({ ...A, date: '2026-09-14', cells: { 1: '事', 2: '遲' } }),
   ];
   const a = analyzeAttendance(parseAttendanceXls(buildXls([{ name: '缺曠', rows }])));
   assert.equal(a.verification.ok, true);
-  assert.equal(stu(a, '900001').counted, 6); // 9/7 1,2,3；9/8 2,3；9/14 1
+  assert.equal(stu(a, '900001').counted, 6); // 9/7 1,2,3；9/8 2,3；9/14 1（第0節「缺」不計入，可轉交）
   const absences = toEngineAbsences(a);
   assert.equal(absences.length, 6);
-  const input = baseInput({ students: toEngineStudents(a), absences });
-  const result = computeClass(input);
+  const result = computeClass(baseInput({ students: toEngineStudents(a), absences }));
   const rec = reconcileWithEngine(absences, result);
   assert.equal(rec.ok, true, JSON.stringify(rec.issues));
   assert.deepEqual(rec.statusCount, { counted: 5, non_credit: 1 }); // 9/8 第3節是自主學習（無學分）
   const math = result.students[0].subjects.find((s) => s.subject === '數學').modes.loose.noExclusion;
-  assert.deepEqual([math.absent, math.personal, math.missing, math.numerator], [1, 0, 2, 3]);
-  assert.match(math.formula, /^\(1 \+ 0 \+ 2\) × 3 = 9/);
-  // include 'all'：不計入的也帶入（引擎認得的假別），引擎判為不計入節次／假別
+  assert.deepEqual([math.absent, math.personal, math.numerator], [2, 1, 3]);
+  // include 'all'：引擎認得的假別都帶入（缺、遲、自不送），引擎判為不計入節次／假別，分子不變
   const all = toEngineAbsences(a, { include: 'all' });
-  assert.equal(all.length, 10); // 全部 10 格（遲到也是引擎認得的假別）
+  assert.equal(all.length, 8);
   const r2 = computeClass(baseInput({ students: toEngineStudents(a), absences: all }));
   assert.equal(r2.students[0].subjects.find((s) => s.subject === '數學').modes.loose.noExclusion.numerator, 3);
+});
+
+test('銜接：計入的「缺」每科計算還不會算，整批拒絕轉交（不給少算的結果）', () => {
+  const rows = [ATTENDANCE_HEADER, attendanceRow({ ...A, date: '2026-09-07', cells: { 1: '曠', 2: '缺' } })];
+  const a = analyze(rows);
+  assert.equal(a.verification.ok, true);
+  assert.equal(stu(a, '900001').counted, 2);
+  assert.throws(() => toEngineAbsences(a), /1 節「缺」要計入 1\/3/);
 });
 
 test('銜接：引擎判為假別不計入時，核對會標出不一致', () => {

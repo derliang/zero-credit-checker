@@ -2,6 +2,7 @@
 
 import { buildDocx, para, table, run } from './docx-writer.js';
 import { MODES, MODE_LABELS } from '../constants.js';
+import { COUNTED_LEAVE_TEXT } from './model.js';
 
 const W = 9866; // A4 寬 11906 − 左右邊界 1020×2
 const C = {
@@ -247,7 +248,7 @@ export function renderDocx(model) {
     body.push(para([{ text: '說明：', b: true, color: C.navy }, model.regulationNote], { after: 160, sz: 19 }));
     const okCount = model.checks.filter((c) => c.ok).length;
     body.push(table([
-      [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有曠課、事假計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],
+      [td('計算設定', { fill: C.head, b: true }), td(`計入節次：第 ${model.settings.countedPeriods.join('、')} 節；只有${COUNTED_LEAVE_TEXT}計入。${MODES.map((m) => `${MODE_LABELS[m]}扣除：${model.settings.modeRules[m].join('、') || '不扣除'}`).join('；')}。`)],
       [td('產生時間', { fill: C.head, b: true }), td(h.generatedAtText)],
       [td('版本', { fill: C.head, b: true }), td(`計算引擎 ${h.engineVersion}　報表 ${model.reportVersion}`)],
       [td('資料指紋', { fill: C.head, b: true }), td(h.fingerprint ? `SHA-256　${h.fingerprint}` : '（未提供原始資料）', { sz: 15 })],

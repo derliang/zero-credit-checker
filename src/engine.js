@@ -422,7 +422,8 @@ function variantResult(records, total, excludeMajor, near) {
   }
   const absent = used.filter((r) => r.type === 'absent').length;
   const personal = used.filter((r) => r.type === 'personal').length;
-  const numerator = absent + personal;
+  const missing = used.filter((r) => r.type === 'missing').length; // 「缺」（2026-12-11 使用者裁決計入）
+  const numerator = absent + personal + missing;
   const j = judge(numerator, total, near);
   let crossing = null;
   if (j.reached) {
@@ -434,9 +435,9 @@ function variantResult(records, total, excludeMajor, near) {
     }
   }
   return {
-    total, absent, personal, numerator,
+    total, absent, personal, missing, numerator,
     excludedMajor: excluded.length,
-    formula: `(${absent} + ${personal}) × 3 = ${numerator * 3} ${j.reached ? '≥' : '<'} ${total}`,
+    formula: `(${absent} + ${personal}${missing ? ` + ${missing}` : ''}) × 3 = ${numerator * 3} ${j.reached ? '≥' : '<'} ${total}`,
     ...j, crossing,
     absenceIds: used.map((r) => r.id),
     excludedAbsenceIds: excluded.map((r) => r.id),

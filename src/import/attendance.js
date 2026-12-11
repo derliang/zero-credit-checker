@@ -1,0 +1,210 @@
+// 缺曠記錄匯入：學校系統匯出的 .xls（一列＝某生某天，第 0～9 節各一格放假別字）。
+// 欄位：班級、班級名稱、座號、學號、姓名、導師姓名、日期（Excel 序號）、週別、星期、o（第0節）、一～九、登錄日期。
+// 結果是「待確認預覽」：每筆記錄附來源列號，所有異常列在 anomalies，不會靜默丟掉任何一格。
+import { readXls, excelSerialToIso } from './xls.js';
+import { toHalfWidth, parseWeekday } from './common.js';
+import { isValidDate, toDayNumber } from '../date.js';
+import { classifyCode, buildAttendance, normalizeRules } from '../attendance.js';
+import { verifyAttendance } from '../attendance-verify.js';
+
+const COLUMN_ALIASES = {
+  classCode: ['班級', '班級代碼', '班級代號'],
+  className: ['班級名稱'],
+  seat: ['座號'],
+  studentNo: ['學號'],
+  name: ['姓名', '學生姓名'],
+  teacher: ['導師姓名', '導師'],
+  date: ['日期', '缺曠日期', '請假日期'],
+  week: ['週別', '週次'],
+  weekday: ['星期'],
+  registered: ['登錄日期', '登錄時間'],
+};
+
+const CN = '一二三四五六七八九';
+
+/** 欄名 → 節次 0～9；不是節次欄回傳 null */
+export function periodFromHeader(h) {
+  const t = toHalfWidth(h).trim().replace(/^第/, '').replace(/節$/, '').trim();
+  if (/^[oO0〇零]$/.test(t) || t === '早自習' || t === '早修') return 0;
+  if (/^[1-9]$/.test(t)) return Number(t);
+  if (t.length === 1 && CN.includes(t)) return CN.indexOf(t) + 1;
+  return null;
+}
+
+/** 儲存格 → 文字（數字去掉 .0） */
+export function cellText(v) {
+  if (v == null) return '';
+  if (typeof v === 'number') return String(v);
+  return String(v).trim();
+}
+
+/** 日期儲存格 → 'YYYY-MM-DD'；支援 Excel 序號、西元、民國（115/8/31、1150831） */
+export function parseAttendanceDate(v, date1904 = false) {
+  if (typeof v === 'number') return excelSerialToIso(v, date1904);
+  const t = toHalfWidth(v).trim().replace(/[年月.\-]/g, '/').replace(/日$/, '');
+  let m = t.match(/^(\d{2,4})\/(\d{1,2})\/(\d{1,2})$/);
+  if (!m) {
+    const r = t.match(/^(\d{3})(\d{2})(\d{2})$/) ?? t.match(/^(\d{4})(\d{2})(\d{2})$/);
+    if (r) m = r;
+  }
+  if (!m) return null;
+  let y = Number(m[1]);
+  if (y < 1000) y += 1911;
+  const iso = `${y}-${String(m[2]).padStart(2, '0')}-${String(m[3]).padStart(2, '0')}`;
+  return isValidDate(iso) ? iso : null;
+}
+
+/** ISO 日期 → 1（週一）～7（週日） */
+export function weekdayOf(iso) {
+  return ((toDayNumber(iso) + 3) % 7 + 7) % 7 + 1; // 1970-01-01 是週四
+}
+
+/** 找標頭列：含「日期」且至少一個節次欄、且有學號或座號 */
+export function findHeader(rows) {
+  for (let i = 0; i < Math.min(rows.length, 30); i++) {
+    const cells = (rows[i] ?? []).map(cellText);
+    const cols = {};
+    for (const [field, names] of Object.entries(COLUMN_ALIASES)) {
+      const idx = cells.findIndex((c) => names.includes(c));
+      if (idx >= 0) cols[field] = idx;
+    }
+    const periodCols = {};
+    cells.forEach((c, idx) => {
+      const p = periodFromHeader(c);
+      if (p != null && !(p in periodCols) && !Object.values(cols).includes(idx)) periodCols[p] = idx;
+    });
+    if (cols.date != null && Object.keys(periodCols).length && (cols.studentNo != null || cols.seat != null)) {
+      return { headerRow: i, cols, periodCols };
+    }
+  }
+  return null;
+}
+
+/**
+ * 解析缺曠工作表的列。
+ * @param {Array<Array<any>>} rows 工作表儲存格（第一維為列）
+ * @param {{ date1904?: boolean, fileName?: string, sheetName?: string }} [opts]
+ */
+export function parseAttendanceRows(rows, opts = {}) {
+  const h = findHeader(rows);
+  if (!h) throw new Error('看不出缺曠記錄的欄位：需要「日期」「學號或座號」與節次欄（o、一～九）');
+  const { headerRow, cols, periodCols } = h;
+  const anomalies = [];
+  const add = (a) => anomalies.push(a);
+  const missingPeriods = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].filter((p) => !(p in periodCols));
+  if (missingPeriods.length) add({ code: 'missing_period_columns', severity: 'warning', message: `檔案沒有第 ${missingPeriods.join('、')} 節欄位` });
+
+  const students = new Map();
+  const records = [];
+  const firstCell = new Map(); // 學生|日期|節次 → 第一筆
+  const firstRowOfDay = new Map(); // 學生|日期 → 第一列
+  const invalidRows = [];
+  let blankRows = 0, droppedCells = 0, dataRows = 0, rawCells = 0;
+  const get = (row, f) => (cols[f] == null ? '' : cellText(row[cols[f]]));
+
+  for (let i = headerRow + 1; i < rows.length; i++) {
+    const row = rows[i] ?? [];
+    const excelRow = i + 1;
+    const leaveCells = Object.entries(periodCols)
+      .map(([p, c]) => ({ period: Number(p), text: cellText(row[c]) }))
+      .filter((x) => x.text !== '');
+    if (row.every((v) => cellText(v) === '')) { blankRows++; continue; }
+    dataRows++;
+    rawCells += leaveCells.length;
+    const studentNo = get(row, 'studentNo');
+    const seat = get(row, 'seat');
+    const classCode = get(row, 'classCode');
+    const className = get(row, 'className');
+    const key = studentNo || (seat ? `${classCode || className}#${seat}` : '');
+    const rawDate = cols.date == null ? null : row[cols.date];
+    const date = rawDate == null || rawDate === '' ? null : parseAttendanceDate(rawDate, opts.date1904);
+    const problems = [];
+    if (!key) problems.push('沒有學號也沒有座號');
+    if (!date) problems.push(`日期「${cellText(rawDate)}」看不懂`);
+    if (problems.length) {
+      invalidRows.push(excelRow);
+      droppedCells += leaveCells.length;
+      add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用` });
+      continue;
+    }
+    const info = { key, classCode, className, seat, studentNo, name: get(row, 'name'), homeroomTeacher: get(row, 'teacher') };
+    const known = students.get(key);
+    if (!known) students.set(key, { ...info, rows: 1 });
+    else {
+      known.rows++;
+      const diff = ['name', 'seat', 'classCode', 'className'].filter((f) => info[f] && known[f] && info[f] !== known[f]);
+      if (diff.length) add({ code: 'student_info_conflict', severity: 'warning', row: excelRow, studentKey: key, message: `第 ${excelRow} 列：學號 ${key} 的${diff.map((f) => ({ name: '姓名', seat: '座號', classCode: '班級', className: '班級名稱' })[f]).join('、')}與前面的列不同` });
+    }
+
+    const wdText = get(row, 'weekday');
+    const wd = weekdayOf(date);
+    if (wdText && parseWeekday(wdText) !== wd) add({ code: 'weekday_mismatch', severity: 'warning', row: excelRow, studentKey: key, date, message: `第 ${excelRow} 列：${date} 是星期${'一二三四五六日'[wd - 1]}，檔案寫「${wdText}」` });
+    if (wd >= 6) add({ code: 'weekend_date', severity: 'warning', row: excelRow, studentKey: key, date, message: `第 ${excelRow} 列：${date} 是週末` });
+    const dayKey = `${key}|${date}`;
+    if (firstRowOfDay.has(dayKey)) add({ code: 'duplicate_row', severity: 'info', row: excelRow, studentKey: key, date, message: `第 ${excelRow} 列：同一位學生 ${date} 已在第 ${firstRowOfDay.get(dayKey)} 列出現` });
+    else firstRowOfDay.set(dayKey, excelRow);
+    if (!leaveCells.length) add({ code: 'empty_row', severity: 'info', row: excelRow, studentKey: key, date, message: `第 ${excelRow} 列：${date} 沒有任何假別` });
+
+    for (const { period, text } of leaveCells) {
+      const { type, label } = classifyCode(text);
+      const rec = {
+        id: `${excelRow}-${period}`, row: excelRow, studentKey: key, date, weekday: wd, week: get(row, 'week'),
+        period, code: text, type, typeLabel: label, registered: cols.registered == null ? null : (parseAttendanceDate(row[cols.registered], opts.date1904) ?? cellText(row[cols.registered])),
+        duplicate: false, duplicateOfRow: null,
+      };
+      if (!type) add({ code: 'unknown_code', severity: 'error', row: excelRow, studentKey: key, date, period, message: `第 ${excelRow} 列 ${date} 第${period}節：假別「${text}」無法辨識（已完整記錄，不計入）` });
+      const ck = `${key}|${date}|${period}`;
+      const first = firstCell.get(ck);
+      if (first) {
+        rec.duplicate = true;
+        rec.duplicateOfRow = first.row;
+        const same = first.code === text;
+        add({ code: same ? 'duplicate_cell' : 'conflicting_cell', severity: same ? 'warning' : 'error', row: excelRow, studentKey: key, date, period,
+          message: `第 ${excelRow} 列 ${date} 第${period}節：與第 ${first.row} 列重複（${first.code}／${text}），以第 ${first.row} 列為準` });
+      } else firstCell.set(ck, rec);
+      records.push(rec);
+    }
+  }
+  if (blankRows) add({ code: 'blank_rows', severity: 'info', message: `略過 ${blankRows} 列空白列` });
+  const classes = [...new Set([...students.values()].map((s) => s.className || s.classCode).filter(Boolean))];
+  if (classes.length > 1) add({ code: 'multiple_classes', severity: 'info', message: `檔案含 ${classes.length} 個班級：${classes.join('、')}` });
+  const dates = records.map((r) => r.date).sort();
+  return {
+    format: 'attendance-xls',
+    fileName: opts.fileName ?? null,
+    sheetName: opts.sheetName ?? null,
+    headerRow: headerRow + 1,
+    columns: cols,
+    periodColumns: periodCols,
+    classes,
+    students: [...students.values()],
+    records,
+    dateRange: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
+    stats: { dataRows, blankRows, invalidRows: invalidRows.length, rawCells, droppedCells, records: records.length, duplicates: records.filter((r) => r.duplicate).length },
+    invalidRows,
+    anomalies,
+  };
+}
+
+/** 讀 .xls 檔並解析第一個看得出缺曠欄位的工作表 */
+export function parseAttendanceXls(data, opts = {}) {
+  const wb = readXls(data, opts);
+  for (const sh of wb.sheets) {
+    if (!findHeader(sh.rows)) continue;
+    return { workbook: { biff: wb.biff, codepage: wb.codepage, date1904: wb.date1904 }, rows: sh.rows, preview: parseAttendanceRows(sh.rows, { ...opts, date1904: wb.date1904, sheetName: sh.name }) };
+  }
+  throw new Error('檔案裡沒有缺曠記錄格式的工作表（需要「日期」「學號或座號」與節次欄）');
+}
+
+/**
+ * 一次完成：解析 → 彙總（路徑 A）→ 從原始格子獨立重算核對（路徑 B）。
+ * verification.ok 為 false 時，畫面與報表不得顯示計入數字，也不能交給每科計算。
+ * @param {{ rows, preview, workbook? }} parsed parseAttendanceXls 的結果，或 { rows, preview: parseAttendanceRows(rows) }
+ */
+export function analyzeAttendance(parsed, rules = {}) {
+  const R = normalizeRules(rules);
+  const attendance = buildAttendance(parsed.preview, R);
+  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R);
+  for (const s of attendance.students) s.verified = verification.studentOk[s.student.key] === true;
+  return { preview: parsed.preview, attendance, verification, rules: R };
+}

@@ -33,3 +33,15 @@
 
 - 2026-12-11：派設計員重新設計全站 UI／UX，設計稿發布到成品頁（Claude Artifact）給使用者檢視；只出稿、不改 `app/`。詳見 `docs/dispatch/2026-12-11-設計員派工.md`。
 - 2026-12-11：派算法包（三種節數算法＋Issue #9 全校每日課表＋SPEC 過期修正＋本機 pre-push），分支見對話回報。
+
+## 施工B：學生缺曠引擎（2026-12-11 由另一調度員交接）
+
+- 使用者原話：研讀上傳的缺曠記錄，建立學生請假缺曠引擎，讀取各種假別與日期節數對應；點學生列出假別與節數統計，點假別出現明細；需要 UI 請設計員補稿。「請假紀錄要統計0~9……學生的記錄要完整，呈現也要完整，但計算1/3時要正確……這計算絕對不能有錯誤，還要建立驗算機制！」
+- 對話：施工B（session `local_f15302be-015c-4603-907e-eff066bd0905`），分支 `absence-engine`（app 會加前綴），A 軌，完工回報本調度員。
+- 現在的範圍：只做新模組（缺曠 .xls 匯入、學生×假別×節次統計、驗算）、本機驗算腳本與測試；不改 `src/constants.js`、`src/engine.js`、`src/schedule.js`、`src/report/*`、`src/import/`、`app/model.js`、`app/storage.js`。
+- 延後到施工A PR #14 併入 main 之後（由調度員放行）：
+  - 「缺」併入既有判定：`src/engine.js` 的 `variantResult` 分子目前寫死 `absent + personal`（PR #14 沒改），要新增「缺」的計數，只改 `COUNTED_LEAVE_TYPES` 會算錯。
+  - `constants.js` 增加假別與別名、報表加「缺」欄、SPEC／ENGINE 判定段落。
+- 介面：施工B 的需求已轉設計員，補在 1d「學生與請假」頁；稿件核對通過前不實作。
+- 樣本：使用者本機的真實缺曠 .xls（含個資，不得進 repo）。
+- 裁決：`docs/dispatch/使用者裁決-2026-12-11.md` 第六節；施工B 另寫 `docs/dispatch/使用者裁決-2026-12-11-缺曠.md`。

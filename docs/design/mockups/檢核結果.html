@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>檢核結果（方案 1d・每週例行）・0 學分檢核模擬頁</title>
+<title>檢核結果（每週例行）・0 學分檢核模擬頁</title>
 <!-- 定案 2026-12-11（方案 1d），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
 <style>
 body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
@@ -27,6 +27,20 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
   font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
   font-size:15px; line-height:24px; color:var(--ink); background:var(--ground);
   font-variant-numeric:tabular-nums; box-sizing:border-box;
+}
+.zc.dark {
+  --ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
+  --ground:#13171D; --surface:#1B2028; --surface-sunk:#222833; --tab-back:#262C36;
+  --line:#2E3540; --line-strong:#454D5A; --control-border:#737B88;
+  --accent:#E08A66; --accent-soft:#3A2620; --accent-text:#F2AE91; --on-accent:#1E120C;
+  --select:#C9D3E2; --select-soft:#2A3340; --on-select:#13171D;
+  --ok:#62B68C; --ok-soft:#173022; --ok-text:#93D3B1;
+  --warn:#D9A543; --warn-soft:#362A12; --warn-text:#EDCB86;
+  --danger:#E57A6E; --danger-soft:#3C1F1C; --danger-text:#F4ABA3; --on-danger:#1C0B09;
+  --info:#9AA7B9; --info-soft:#242B36; --info-text:#C3CDDA;
+  --exam-soft:#29283F; --exam-text:#C9C6F2; --event-soft:#1C2B3B; --event-text:#AACAEA;
+  --holiday-soft:#2A2F37; --holiday:#A9B0BC;
+  --shadow-card:0 1px 2px rgba(0,0,0,.4); --shadow-pop:0 8px 24px rgba(0,0,0,.5);
 }
 .zc *, .zc *::before, .zc *::after { box-sizing:border-box; }
 .zc h1 { margin:0; font-size:24px; line-height:32px; }
@@ -67,6 +81,24 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
 .zc .scroll { overflow-x:auto; }
 .zc .tag { font-size:12px; line-height:16px; font-weight:700; padding:1px 6px; border-radius:4px; }
 .zc .lbl { font-size:12px; line-height:16px; font-weight:700; letter-spacing:.04em; color:var(--muted); }
+/* 方案 1d 外框 */
+.zc .top { display:flex; align-items:center; gap:16px; padding:0 24px; min-height:56px; flex-wrap:wrap; }
+.zc .flow { display:flex; flex-wrap:wrap; gap:8px 20px; padding:2px 24px 8px; align-items:center; }
+.zc .st { display:flex; align-items:center; gap:8px; min-height:48px; padding:4px 12px; border-radius:8px; text-decoration:none; color:var(--ink-2); white-space:nowrap; }
+.zc .st small { display:block; font-size:12px; line-height:16px; color:var(--muted); }
+.zc .st.on { background:var(--accent-soft); color:var(--accent-text); font-weight:700; }
+.zc .st.on small { color:var(--accent-text); }
+.zc .vr { width:1px; height:28px; background:var(--line-strong); }
+.zc .pg { flex:1; width:100%; max-width:1280px; margin:0 auto; padding:24px; display:flex; flex-direction:column; gap:20px; }
+.zc .ph { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; }
+.zc .acts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.zc .ctl { font:inherit; font-weight:500; min-height:40px; padding:0 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); }
+.zc .chip { font-size:13px; line-height:20px; padding:2px 8px; border-radius:6px; border:1px solid var(--line-strong); background:var(--surface-sunk); color:var(--muted); white-space:nowrap; }
+.zc .chip.ab { background:var(--danger-soft); color:var(--danger-text); border-color:var(--danger); }
+.zc .chip.pe { background:var(--warn-soft); color:var(--warn-text); border-color:var(--warn); }
+.zc .hd { background:var(--surface-sunk); font-weight:700; font-size:13px; padding:8px; text-align:center; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.zc .cl { padding:6px 8px; min-height:52px; font-size:13px; line-height:18px; display:flex; flex-direction:column; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.zc .cl b { font-size:15px; }
 @media (prefers-color-scheme: dark) {
   .zc {
 --ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
@@ -99,7 +131,7 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
   <header style="background: var(--surface); border-bottom: 1px solid var(--line)">
     <div style="display: flex; align-items: center; gap: 16px; padding: 0 24px; min-height: 56px; flex-wrap: wrap">
       <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>0 學分檢核</div>
-      <select aria-label="目前班級" style="margin-left: auto; font: inherit; font-weight: 500; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink)"><option>高一甲班</option></select>
+      <label style="margin-left: auto" class="small muted">統計對象 <select class="ctl" aria-label="統計對象"><option>高一甲班（12 人）</option></select></label>
       <span class="pill ok">✓ 已自動儲存 14:32</span>
       <a href="#" class="btn sm ghost">計算設定</a>
     </div>
@@ -127,12 +159,12 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     <section class="card" style="padding: 0; gap: 0">
       <div style="display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line)">
         <div class="seg"><button aria-pressed="true">全班矩陣</button><button>風險清單</button></div>
-        <div style="display: flex; align-items: center; gap: 8px"><span class="small muted">計算模式</span><div class="seg"><button aria-pressed="true">綜合判定</button><button>實際上課</button><button>扣除假日</button><button>全學期</button><button>三種並列</button></div></div>
+        <div style="display: flex; align-items: center; gap: 8px"><span class="small muted">計算模式</span><div class="seg"><button aria-pressed="true">綜合判定</button><button>實際上課節數</button><button>應上課節數</button><button>表定上課節數</button><button>三種並列</button></div></div>
         <div style="display: flex; align-items: center; gap: 8px"><span class="small muted">重大變故事假</span><div class="seg"><button aria-pressed="true">不排除</button><button>排除</button></div></div>
       </div>
       <div class="scroll">
         <table class="mx" style="border-collapse: collapse; width: 100%">
-          <thead><tr><th>座號</th><th style="text-align: left">姓名</th><th>曠課累計</th><th><b>國文</b><br>93/100/103</th><th><b>英文</b><br>93/100/103</th><th><b>數學</b><br>92/100/103</th><th><b>歷史</b><br>36/40/41</th><th><b>地理</b><br>37/38/41</th><th><b>化學</b><br>56/59/62</th><th><b>物理</b><br>55/61/62</th><th><b>公民</b><br>18/21/21</th></tr></thead>
+          <thead><tr><th>座號</th><th style="text-align: left">姓名</th><th>曠課累計</th><th><b>國文</b><br>93/100/105</th><th><b>英文</b><br>93/100/105</th><th><b>數學</b><br>92/100/105</th><th><b>歷史</b><br>36/40/42</th><th><b>地理</b><br>37/38/42</th><th><b>化學</b><br>56/59/63</th><th><b>物理</b><br>55/61/63</th><th><b>公民</b><br>18/20/21</th></tr></thead>
           <tbody>
             <tr><td>1</td><td class="n">林一帆</td><td><span class="badge danger">49 節</span></td><td><div class="c" style="color: var(--ink-2)"><b>9 節</b>剩 21</div></td><td><div class="c">0</div></td><td><div class="c" style="background: var(--danger-soft); color: var(--danger-text)"><b>✕ 已達</b>三種皆達</div></td><td><div class="c" style="border: 2px dashed var(--danger); color: var(--danger-text)"><b>◐ 有爭議</b>2／3 種</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td></tr>
             <tr><td>4</td><td class="n">李四方</td><td>15 節</td><td><div class="c" style="background: var(--warn-soft); color: var(--warn-text)"><b>! 28 節</b>剩 2</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td><td><div class="c">0</div></td></tr>
@@ -141,7 +173,7 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
           </tbody>
         </table>
       </div>
-      <p class="small muted" style="padding: 12px 16px; border-top: 1px solid var(--line)">表頭節數＝實際上課／扣除假日／全學期。「剩」＝還能再缺幾節。點格子看逐週明細與每一次缺席。</p>
+      <p class="small muted" style="padding: 12px 16px; border-top: 1px solid var(--line)">表頭節數＝實際上課／應上課／表定上課。「剩」＝還能再缺幾節。點格子看逐週明細與每一次缺席。</p>
     </section>
   </main>
 </div>
@@ -167,8 +199,8 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     <a href="#" class="sr" aria-current="page" style="background: var(--accent-soft)"><span class="num now">6</span><span style="display: flex; flex-direction: column"><span class="b" style="color: var(--accent-text)">檢核結果</span><span class="small" style="color: var(--accent-text)">已達 2 科・有爭議 1 科</span></span></a>
     <div style="height: 1px; background: var(--line); margin: 8px 0"></div>
     <div class="lbl" style="padding: 0 12px">一次準備（已完成）</div>
-    <a href="#" class="sr"><span class="num done">✓</span><span style="display: flex; flex-direction: column"><span>班級名單</span><span class="small muted">12 位學生</span></span></a>
-    <a href="#" class="sr"><span class="num done">✓</span><span style="display: flex; flex-direction: column"><span>課表</span><span class="small muted">2 個版本</span></span></a>
+    <a href="#" class="sr"><span class="num done">✓</span><span style="display: flex; flex-direction: column"><span>班級名單</span><span class="small muted">統計 12 位學生</span></span></a>
+    <a href="#" class="sr"><span class="num done">✓</span><span style="display: flex; flex-direction: column"><span>課表</span><span class="small muted">全校 30 班</span></span></a>
     <a href="#" class="sr"><span class="num done">✓</span><span style="display: flex; flex-direction: column"><span>學期與行事曆</span><span class="small muted">8/31～1/20</span></span></a>
     <div style="display: flex; gap: 8px; margin-top: 8px"><a href="#" class="btn" style="flex: 1">計算設定</a><a href="#" class="btn" style="flex: 1">備份與還原</a></div>
   </section>

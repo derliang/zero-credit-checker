@@ -1,0 +1,2 @@
+# git hook 一律 LF，否則 Windows checkout 成 CRLF 後 #!/bin/sh 會失效
+.githooks/* text eol=lf

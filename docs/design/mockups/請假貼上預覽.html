@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>請假紀錄：貼上即預覽（含錯誤狀態）・0 學分檢核模擬頁</title>
+<!-- 定案 2026-12-11（方案 1d），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
+<style>
+body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
+.frame { margin:24px auto; max-width:1280px; display:flex; flex-direction:column; gap:8px; }
+.frame-label { margin:0 16px; font-size:13px; color:#3A4250; }
+.frame > .zc { border:1px solid #C9CED5; }
+/* 0 學分檢核改版稿：tokens 取自 docs/design/DESIGN.md（淺色），深色為本輪新提案 */
+.zc {
+  --ink:#1E2430; --ink-2:#3A4250; --muted:#5A6372; --faint:#666E7B;
+  --ground:#F4F5F7; --surface:#FFFFFF; --surface-sunk:#F8F9FA; --tab-back:#ECEEF1;
+  --line:#E2E5E9; --line-strong:#C9CED5; --control-border:#878E99;
+  --accent:#B0502F; --accent-soft:#F7EAE5; --accent-text:#8E3E24; --on-accent:#FFFFFF;
+  --select:#2E3A4B; --select-soft:#E6E9EE; --on-select:#FFFFFF;
+  --ok:#2F7352; --ok-soft:#E5F1EA; --ok-text:#24583F;
+  --warn:#B07A1F; --warn-soft:#FBF1DC; --warn-text:#6E4A0C;
+  --danger:#A8382F; --danger-soft:#F9E5E2; --danger-text:#7D2A23; --on-danger:#FFFFFF;
+  --info:#4E5B6E; --info-soft:#EAEDF1; --info-text:#3A4556;
+  --exam-soft:#EDECF7; --exam-text:#45417F; --event-soft:#E5EEF6; --event-text:#2C5478;
+  --holiday-soft:#E6E8EC; --holiday:#4F5765;
+  --shadow-card:0 1px 2px rgba(30,36,48,.06); --shadow-pop:0 8px 24px rgba(30,36,48,.14);
+  font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+  font-size:15px; line-height:24px; color:var(--ink); background:var(--ground);
+  font-variant-numeric:tabular-nums; box-sizing:border-box;
+}
+.zc *, .zc *::before, .zc *::after { box-sizing:border-box; }
+.zc h1 { margin:0; font-size:24px; line-height:32px; }
+.zc h2 { margin:0; font-size:18px; line-height:26px; }
+.zc h3 { margin:0; font-size:16px; line-height:24px; }
+.zc p { margin:0; }
+.zc a { color:var(--ink); }
+.zc .muted { color:var(--muted); }
+.zc .small { font-size:13px; line-height:20px; }
+.zc .b { font-weight:700; }
+.zc .card { background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:var(--shadow-card); padding:20px; display:flex; flex-direction:column; gap:16px; min-width:0; }
+.zc .btn { font:inherit; font-weight:500; min-height:44px; padding:0 16px; border-radius:8px; border:1px solid var(--line-strong); background:var(--surface); color:var(--ink); display:inline-flex; align-items:center; justify-content:center; gap:8px; text-decoration:none; cursor:pointer; white-space:nowrap; }
+.zc .btn.primary { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.zc .btn.ghost { border-color:transparent; background:transparent; color:var(--ink-2); }
+.zc .btn.sm { min-height:36px; padding:0 12px; font-size:13px; }
+.zc .seg { display:inline-flex; border:1px solid var(--line-strong); border-radius:8px; overflow:hidden; }
+.zc .seg button { font:inherit; font-size:13px; font-weight:500; min-height:36px; padding:0 12px; border:0; border-right:1px solid var(--line-strong); background:var(--surface); color:var(--ink-2); }
+.zc .seg button:last-child { border-right:0; }
+.zc .seg button[aria-pressed="true"] { background:var(--select); color:var(--on-select); }
+.zc .pill { display:inline-flex; align-items:center; gap:6px; font-size:13px; line-height:20px; padding:2px 10px; border-radius:999px; white-space:nowrap; }
+.zc .ok { background:var(--ok-soft); color:var(--ok-text); }
+.zc .warn { background:var(--warn-soft); color:var(--warn-text); }
+.zc .danger { background:var(--danger-soft); color:var(--danger-text); }
+.zc .info { background:var(--info-soft); color:var(--info-text); }
+.zc .note { border-radius:8px; padding:10px 12px; font-size:13px; line-height:20px; }
+.zc .badge { font-size:12px; line-height:16px; font-weight:700; padding:2px 8px; border-radius:999px; white-space:nowrap; }
+.zc .v-all { background:var(--danger); color:var(--on-danger); }
+.zc .v-partial { border:2px dashed var(--danger); color:var(--danger-text); }
+.zc .v-near { background:var(--warn-soft); color:var(--warn-text); }
+/* 新元件：流程步驟 */
+.zc .num { width:28px; height:28px; flex:none; border-radius:999px; display:grid; place-items:center; font-size:13px; font-weight:700; border:2px solid var(--line-strong); color:var(--muted); background:var(--surface); }
+.zc .num.done { background:var(--ok); border-color:var(--ok); color:var(--surface); }
+.zc .num.now { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+.zc .num.attn { background:var(--warn-soft); border-color:var(--warn); color:var(--warn-text); }
+.zc table.t { border-collapse:collapse; width:100%; }
+.zc table.t th, .zc table.t td { border-bottom:1px solid var(--line); padding:8px 10px; text-align:left; vertical-align:top; }
+.zc table.t thead th { background:var(--surface-sunk); font-size:13px; font-weight:500; color:var(--ink-2); }
+.zc .scroll { overflow-x:auto; }
+.zc .tag { font-size:12px; line-height:16px; font-weight:700; padding:1px 6px; border-radius:4px; }
+.zc .lbl { font-size:12px; line-height:16px; font-weight:700; letter-spacing:.04em; color:var(--muted); }
+@media (prefers-color-scheme: dark) {
+  .zc {
+--ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
+  --ground:#13171D; --surface:#1B2028; --surface-sunk:#222833; --tab-back:#262C36;
+  --line:#2E3540; --line-strong:#454D5A; --control-border:#737B88;
+  --accent:#E08A66; --accent-soft:#3A2620; --accent-text:#F2AE91; --on-accent:#1E120C;
+  --select:#C9D3E2; --select-soft:#2A3340; --on-select:#13171D;
+  --ok:#62B68C; --ok-soft:#173022; --ok-text:#93D3B1;
+  --warn:#D9A543; --warn-soft:#362A12; --warn-text:#EDCB86;
+  --danger:#E57A6E; --danger-soft:#3C1F1C; --danger-text:#F4ABA3; --on-danger:#1C0B09;
+  --info:#9AA7B9; --info-soft:#242B36; --info-text:#C3CDDA;
+  --exam-soft:#29283F; --exam-text:#C9C6F2; --event-soft:#1C2B3B; --event-text:#AACAEA;
+  --holiday-soft:#2A2F37; --holiday:#A9B0BC;
+  --shadow-card:0 1px 2px rgba(0,0,0,.4); --shadow-pop:0 8px 24px rgba(0,0,0,.5);
+  }
+}
+
+
+</style>
+</head>
+<body>
+<section class="frame"><h2 class="frame-label">桌機 1280</h2>
+<div class="zc" style="min-height: 860px; padding: 28px 32px; display: flex; flex-direction: column; gap: 20px">
+  <div><span class="lbl">第 5 步・請假紀錄</span><h1>從 Excel 貼上請假紀錄</h1><p class="small muted">每列：學生（座號、學號或姓名）・日期・節次・假別・備註。貼上後立刻在右邊預覽，不用再按「預覽」。</p></div>
+  <div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+    <section class="card" style="flex: 1 1 320px">
+      <label class="small b" style="display: flex; flex-direction: column; gap: 6px">貼上區
+        <textarea rows="9" style="font: inherit; font-size: 14px; border: 1px solid var(--control-border); border-radius: 8px; padding: 8px; background: var(--surface); color: var(--ink); resize: vertical">3	12/1	2-4	事假	家中有事
+林一帆	12/2	全天	曠課
+8	12/3	5	事假
+王小明	12/4	3	曠課</textarea></label>
+      <button class="btn ghost sm" style="align-self: flex-start">清空</button>
+    </section>
+    <section class="card" style="flex: 999 1 560px; padding: 0; gap: 0">
+      <div style="padding: 14px 16px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-bottom: 1px solid var(--line)"><h2 style="margin-right: auto">預覽</h2><span class="pill ok">✓ 可套用 10 節</span><span class="pill warn">! 該節沒課 1 節（會記錄）</span><span class="pill danger">✕ 無法套用 1 列</span></div>
+      <div class="note danger" style="margin: 12px 16px 0">✕ 第 4 列「王小明」不在高一甲班名單，這一列不會套用。修正貼上區後預覽會自動更新。</div>
+      <div class="scroll" style="padding: 8px 0"><table class="t">
+        <thead><tr><th></th><th>學生</th><th>日期</th><th>節次</th><th>科目（當天實際課表）</th><th>假別</th></tr></thead>
+        <tbody>
+          <tr><td class="muted">●</td><td>3 張三和</td><td>12/1（一）</td><td>第 2 節</td><td>英文</td><td>事假</td></tr>
+          <tr><td class="muted">●</td><td>3 張三和</td><td>12/1（一）</td><td>第 3 節</td><td>數學</td><td>事假</td></tr>
+          <tr><td class="muted">●</td><td>3 張三和</td><td>12/1（一）</td><td>第 4 節</td><td>化學</td><td>事假</td></tr>
+          <tr><td class="muted">●</td><td>1 林一帆</td><td>12/2（二）</td><td>第 1～7 節</td><td>7 科</td><td>曠課</td></tr>
+          <tr style="background: var(--warn-soft); color: var(--warn-text)"><td class="b">!</td><td>8 周八德</td><td>12/3（三）</td><td>第 5 節</td><td>該節沒課，記錄但不計入</td><td>事假</td></tr>
+          <tr style="background: var(--danger-soft); color: var(--danger-text)"><td class="b">✕</td><td>王小明</td><td>12/4（四）</td><td>第 3 節</td><td>—</td><td>曠課</td></tr>
+        </tbody>
+      </table></div>
+      <div style="padding: 14px 16px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="small muted" style="flex: 1 1 240px">紅色列不會套用。</span><button class="btn">取消</button><button class="btn primary">套用 11 節</button></div>
+    </section>
+  </div>
+</div>
+</section>
+</body>
+</html>

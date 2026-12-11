@@ -6,6 +6,7 @@
 
 import { Sheet, buildXlsx, colName } from './xlsx-writer.js';
 import { MODES, MODE_LABELS } from '../constants.js';
+import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT } from './model.js';
 
 const q = (name) => `'${name}'`;
 
@@ -315,7 +316,7 @@ export function renderXlsx(model) {
   br++;
   const settingRows = [
     ['判定式', '（曠課＋事假＋缺）× 3 ≥ 總修習節數，即達 1/3（全程整數運算，剛好 1/3 算達標）'],
-    ['計入假別', '只有曠課、事假計入；病假、公假、喜喪假、生理假等列出但不計入'],
+    ['計入假別', `只有${COUNTED_LEAVE_TEXT}計入；${OTHER_LEAVE_TEXT}等列出但不計入`],
     ['計入節次', `第 ${model.settings.countedPeriods.join('、')} 節`],
     ...MODES.map((m) => [`${MODE_LABELS[m]}扣除項目`, model.settings.modeRules[m].join('、') || '不扣除']),
     ['總節數算法', model.basisText],

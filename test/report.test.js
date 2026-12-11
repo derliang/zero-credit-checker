@@ -276,3 +276,13 @@ test('報表含「缺」：結論列分欄、合計＝曠＋事＋缺，報表�
   const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
   assert.match(doc, /（曠課＋事假＋缺）× 3/);
 });
+
+test('報表說明文字的計入假別依設定產生，不寫死「曠課、事假」', () => {
+  const input = baseInput({ absences: absencesAt(mathSlots(), ['缺']) });
+  const model = buildSubjectReport(computeClass(input), { studentId: 's1', subject: '數學', input, generatedAt: GEN });
+  const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
+  assert.match(doc, /只有曠課、事假、缺計入/);
+  const xml = [...readZip(renderXlsx(model)).entries()].filter(([n]) => n.startsWith('xl/worksheets/')).map(([, d]) => dec.decode(d)).join('');
+  assert.match(xml, /只有曠課、事假、缺計入；病假、[^<]*遲到、早退、自等列出但不計入/);
+  assert.doesNotMatch(doc + xml, /只有曠課、事假計入/);
+});

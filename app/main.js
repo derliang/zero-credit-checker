@@ -1,7 +1,8 @@
 // 0 學分檢核：網頁介面入口（純前端，資料只存在使用者電腦）
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap } from './storage.js';
-import { emptyData, normalizeData, newClass, compute, canCompute, uid, addDays, allMarkTypes } from './model.js';
+import { emptyData, normalizeData, newClass, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
+import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked } from './school.js';
 import { demoData } from './demo.js';
 import { html, esc, icon, fmtDate, todayIso, verdictView } from './ui.js';
 import { overviewView } from './views/overview.js';
@@ -35,6 +36,8 @@ const app = {
 
 // ---------- 資料變更與儲存 ----------
 function cls() { return app.data?.classes.find((c) => c.id === app.data.currentClassId) ?? null; }
+/** 目前班級在全校資料裡的課表與調課（必要時建立） */
+function sch(c) { return ensureSchoolClass(app.data, c.classKey, c.name); }
 function change(fn, { rerender = true } = {}) {
   fn(app.data);
   app.rev++;
@@ -88,12 +91,29 @@ function nav(route) {
     <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> 0 學分檢核</div>
     <nav class="nav-links" aria-label="主選單">${links.map(([k, l]) => html`<a href="#/${k}" ${k === cur ? 'aria-current="page"' : ''}>${l}</a>`)}</nav>
     <div class="nav-right">
-      ${app.data.classes.length ? html`<label><span class="hidden">目前班級</span><select class="class-pick" data-action="class-switch" aria-label="目前班級">${app.data.classes.map((c) => html`<option value="${esc(c.id)}" ${c.id === app.data.currentClassId ? 'selected' : ''}>${c.name}</option>`)}</select></label>` : ''}
+      ${classSwitcher()}
       ${saveStatus()}
       ${app.mode === 'folder' ? html`<button class="btn sm" data-action="export-backup" title="另存一份備份檔">${icon('download', 16)} 匯出備份</button>` : ''}
     </div>
   </header>
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
+}
+
+/** 班級切換：統計中的班、跨班（所有統計對象）、不統計的班、全校課表裡其他班（只看課表） */
+function classSwitcher() {
+  const d = app.data;
+  const others = Object.entries(d.school?.classes ?? {}).filter(([k]) => !d.classes.some((c) => c.classKey === k));
+  if (!d.classes.length && !others.length) return '';
+  const on = d.classes.filter((c) => c.scope !== 'none');
+  const off = d.classes.filter((c) => c.scope === 'none');
+  const cross = app.ui.cross;
+  const opt = (c) => html`<option value="${esc(c.id)}" ${!cross && c.id === d.currentClassId ? 'selected' : ''}>${c.name}${c.scope === 'students' ? `（挑 ${trackedStudents(c).length} 位）` : ''}</option>`;
+  return html`<label><span class="hidden">目前班級</span><select class="class-pick" data-action="class-switch" aria-label="目前班級">
+    ${trackedClasses(d).length > 1 || cross ? html`<option value="__all__" ${cross ? 'selected' : ''}>所有統計對象（跨班）</option>` : ''}
+    ${on.length ? html`<optgroup label="統計中">${on.map(opt)}</optgroup>` : ''}
+    ${off.length ? html`<optgroup label="不統計">${off.map(opt)}</optgroup>` : ''}
+    ${others.length ? html`<optgroup label="其他班（只看課表）">${others.map(([k, sc]) => html`<option value="school:${esc(k)}">${sc.className}</option>`)}</optgroup>` : ''}
+  </select></label>`;
 }
 
 function setupView() {
@@ -130,8 +150,14 @@ function parseRoute() {
 function render() {
   const r = parseRoute();
   if (!app.data || r.name === 'setup') { root.innerHTML = String(setupView()); document.title = '0 學分檢核'; return; }
+  if (['student', 'subject'].includes(r.name) && r.query.get('class')) {
+    // 跨班總覽點進來：切到該生所在班級（返回總覽時仍是跨班）
+    const id = r.query.get('class');
+    if (app.data.classes.some((x) => x.id === id)) app.data.currentClassId = id;
+  }
   const c = cls();
   const result = c ? compute(app.data, c, app.rev) : null;
+  const view = classView(app.data, c);
   if (r.name === 'timetable' && r.query.get('date')) { app.ui.ttDate = r.query.get('date'); app.ui.ttTab = 'actual'; history.replaceState(null, '', '#/timetable'); }
   if (r.name === 'timetable' && r.query.get('tab')) { app.ui.ttTab = r.query.get('tab'); history.replaceState(null, '', '#/timetable'); }
   if (r.name === 'overview' && r.query.get('anomalies')) { app.ui.showAnomalies = true; }
@@ -141,13 +167,21 @@ function render() {
     ${!canCompute(app.data, c) ? html`<a class="btn" href="#/settings">設定學期起訖</a><a class="btn" href="#/import">匯入行事曆</a>` : ''}</div></div>`;
   const ready = c && result && !result.error;
   switch (r.name) {
-    case 'overview': body = ready ? overviewView(app, c, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能計算：需要班級與學期日期'); break;
-    case 'student': body = ready ? studentView(app, c, result, r.args[0]) : needs('還不能計算'); break;
-    case 'subject': body = ready ? subjectView(app, c, result, r.args[0], r.args[1]) : needs('還不能計算'); break;
-    case 'timetable': body = c ? timetableView(app, c, ready ? result : null) : needs('請先新增班級'); break;
-    case 'settings': body = settingsView(app, c, ready ? result : null); break;
+    case 'overview': {
+      if (app.ui.cross) {
+        const all = canCompute(app.data, c) ? computeAll(app.data, app.rev) : null;
+        const n = trackedClasses(app.data).length;
+        const pseudo = { id: '__all__', name: `所有統計對象（${n} 班）`, timetableVersions: trackedClasses(app.data).flatMap((x) => classView(app.data, x).timetableVersions) };
+        body = all ? overviewView(app, pseudo, all, { cross: true }) : needs('還不能計算：需要統計對象與學期日期');
+      } else body = ready ? overviewView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能計算：需要班級與學期日期');
+      break;
+    }
+    case 'student': body = ready ? studentView(app, view, result, r.args[0]) : needs('還不能計算'); break;
+    case 'subject': body = ready ? subjectView(app, view, result, r.args[0], r.args[1]) : needs('還不能計算'); break;
+    case 'timetable': body = c ? timetableView(app, view, ready ? result : null) : needs('請先新增班級'); break;
+    case 'settings': body = settingsView(app, view, ready ? result : null); break;
     case 'classes': body = classesView(app); break;
-    case 'import': body = importView(app, c, ready ? result : null); break;
+    case 'import': body = importView(app, view, ready ? result : null); break;
     default: body = needs('找不到這個頁面');
   }
   const y = window.scrollY;
@@ -210,7 +244,7 @@ root.addEventListener('click', async (e) => {
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
-      case 'demo': app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
+      case 'demo': app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui.cross = false; app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
       case 'goto-setup': app.recalled = await recallFolder().catch(() => null); location.hash = '#/setup'; render(); break;
       case 'pick-folder': { let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); return; }
         await useFolder(dir, { fresh: app.mode === 'demo' }); break; }
@@ -239,7 +273,8 @@ root.addEventListener('click', async (e) => {
       case 'tt-day': {
         const tool = app.ui.ttTool;
         if (!tool) { app.ui.ttDate = d.date; render(); break; }
-        change(() => {
+        change((data) => {
+          detachCalendar(data, c, (m) => m.date <= d.date && d.date <= (m.endDate ?? m.date) && m.type !== 'makeup', 'day');
           c.dayMarks = removeDate(c.dayMarks, d.date);
           if (tool !== 'clear') c.dayMarks = [...c.dayMarks, { date: d.date, type: tool, label: app.ui.ttLabel || allMarkTypes(app.data)[tool], source: '人工標示' }];
         }); break;
@@ -248,27 +283,33 @@ root.addEventListener('click', async (e) => {
         const tool = app.ui.ttTool;
         const p = Number(d.period);
         if (!tool) { app.ui.ttSel = app.ui.ttSel === `${d.date}#${p}` ? '' : `${d.date}#${p}`; render(); break; }
-        change(() => {
+        change((data) => {
+          detachCalendar(data, c, (m) => m.date === d.date && m.periods.map(Number).includes(p), 'period');
           const had = c.periodMarks.some((m) => m.date === d.date && m.periods.map(Number).includes(p) && m.kind === tool);
           c.periodMarks = removePeriod(c.periodMarks, d.date, p);
           if (tool !== 'clear' && !had) c.periodMarks = [...c.periodMarks, { date: d.date, periods: [p], kind: tool, label: app.ui.ttLabel || allMarkTypes(app.data)[tool], source: '人工標示' }];
         }); break;
       }
-      case 'tt-unmark': change(() => { c.periodMarks = removePeriod(c.periodMarks, d.date, Number(d.period)); }); break;
+      case 'tt-unmark': change((data) => {
+        detachCalendar(data, c, (m) => m.date === d.date && m.periods.map(Number).includes(Number(d.period)), 'period');
+        c.periodMarks = removePeriod(c.periodMarks, d.date, Number(d.period));
+      }); break;
       case 'tt-edit-base': {
-        const v = c.timetableVersions.find((x) => x.startDate <= d.date && d.date <= x.endDate);
+        const v = sch(c).timetableVersions.find((x) => x.startDate <= d.date && d.date <= x.endDate);
         app.ui.ttTab = 'versions'; app.ui.ttVersion = v?.id ?? ''; app.ui.ttVCell = `${d.wd}#${d.period}`; render(); break;
       }
       case 'ver-add': {
-        const cur = c.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? c.timetableVersions.at(-1);
+        const s = sch(c);
+        const cur = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions.at(-1);
         const id = uid('v');
-        change(() => { c.timetableVersions = [...c.timetableVersions, { id, label: cur ? `${cur.label}（新版本）` : '課表', startDate: cur ? cur.endDate : app.data.semester.startDate, endDate: app.data.semester.endDate, cells: cur ? structuredClone(cur.cells) : {} }]; });
+        change(() => { s.timetableVersions = [...s.timetableVersions, { id, label: cur ? `${cur.label}（新版本）` : '課表', startDate: cur ? cur.endDate : app.data.semester.startDate, endDate: app.data.semester.endDate, cells: cur ? structuredClone(cur.cells) : {} }]; });
         app.ui.ttVersion = id; render();
         if (cur) toast('已複製成新版本，請調整開始與結束日期，避免與舊版重疊'); break;
       }
-      case 'ver-del': change(() => { c.timetableVersions = c.timetableVersions.filter((x) => x.id !== d.id); }); app.ui.ttVersion = ''; render(); break;
+      case 'ver-del': change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.filter((x) => x.id !== d.id); }); app.ui.ttVersion = ''; render(); break;
       case 'ver-cell-save': case 'ver-cell-clear': {
-        const v = c.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? c.timetableVersions[0];
+        const s = sch(c);
+        const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
         const [wd, p] = app.ui.ttVCell.split('#');
         let cell = null;
         if (a === 'ver-cell-save') {
@@ -282,7 +323,7 @@ root.addEventListener('click', async (e) => {
           const cells = structuredClone(v.cells ?? {});
           cells[wd] = cells[wd] ?? {};
           if (cell) cells[wd][p] = cell; else delete cells[wd][p];
-          c.timetableVersions = c.timetableVersions.map((x) => (x.id === v.id ? { ...x, cells } : x));
+          s.timetableVersions = s.timetableVersions.map((x) => (x.id === v.id ? { ...x, cells } : x));
         });
         toast('已更新'); break;
       }
@@ -290,12 +331,15 @@ root.addEventListener('click', async (e) => {
         const from = { date: val('mv-from-d'), period: Number(val('mv-from-p')) };
         const to = { date: val('mv-to-d'), period: Number(val('mv-to-p')) };
         if (!from.date || !to.date) { toast('請填原訂與改訂日期'); return; }
-        change(() => { c.moves = [...c.moves, { id: uid('m'), sheetId: '人工', subject: val('mv-subj').trim() || undefined, from, to, source: '人工登記' }]; });
+        change(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: val('mv-subj').trim() || undefined, from, to, source: '人工登記' }]; });
         toast('已新增調課'); break;
       }
-      case 'move-cancel': change(() => { c.moves = c.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
-      case 'move-del': change(() => { c.moves = c.moves.filter((m) => m.id !== d.id); }); break;
-      case 'mark-del': change(() => {
+      case 'move-cancel': change(() => { const s = sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
+      case 'move-del': change(() => { const s = sch(c); s.moves = s.moves.filter((m) => m.id !== d.id); }); break;
+      case 'move-confirm': change((data) => { confirmPendingMove(data, c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
+      case 'mark-del': change((data) => {
+        if (d.kind === 'day') detachCalendar(data, c, (m) => m.date === d.date && m.label === d.label, 'day');
+        else detachCalendar(data, c, (m) => m.date === d.date && m.label === d.label, 'period');
         if (d.kind === 'day') c.dayMarks = c.dayMarks.filter((m) => !(m.date === d.date && m.label === d.label));
         else c.periodMarks = c.periodMarks.filter((m) => !(m.date === d.date && m.label === d.label));
       }); break;
@@ -317,19 +361,26 @@ root.addEventListener('click', async (e) => {
       // 班級與學生
       case 'class-add': {
         const name = val('new-class').trim() || `新班級 ${app.data.classes.length + 1}`;
-        change((data) => { const nc = newClass(name); data.classes = [...data.classes, nc]; data.currentClassId = nc.id; }); break;
+        const exist = app.data.classes.find((x) => x.classKey === classKeyOf(name));
+        if (exist) { app.data.currentClassId = exist.id; app.ui.cross = false; render(); toast(`已有「${exist.name}」，已切換過去`); break; }
+        // 同名班級自動帶入全校課表、調課、行事曆標記（依 classKey 對應）
+        change((data) => { const nc = newClass(name); const sc = data.school.classes[nc.classKey]; if (sc?.grade) nc.grade = sc.grade + 9; data.classes = [...data.classes, nc]; data.currentClassId = nc.id; });
+        app.ui.cross = false; render(); break;
       }
-      case 'class-pick': e.preventDefault(); app.data.currentClassId = d.id; app.rev++; render(); break;
+      case 'scope-set': change((data) => { setScope(data, d.key, d.value); }); break;
+      case 'class-pick': e.preventDefault(); app.data.currentClassId = d.id; app.ui.cross = false; app.rev++; render(); break;
       case 'class-del':
         if (app.ui.confirmDelClass !== c.id) { app.ui.confirmDelClass = c.id; render(); break; }
         change((data) => { data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; }); app.ui.confirmDelClass = ''; render(); break;
       case 'student-add': change(() => {
         const seat = app.data.settings.autoSeat ? Math.max(0, ...c.students.map((s) => Number(s.seat) || 0)) + 1 : null;
-        c.students = [...c.students, { id: uid('s'), seat, studentNo: '', name: '' }];
+        const id = uid('s');
+        c.students = [...c.students, { id, seat, studentNo: '', name: '' }];
+        if (c.scope === 'students') setTracked(c, id, true);   // 挑學生模式下新增的人預設統計
       }); break;
       case 'student-del':
         if (app.ui.confirmDelStudent !== d.id) { app.ui.confirmDelStudent = d.id; render(); break; }
-        change(() => { c.students = c.students.filter((s) => s.id !== d.id); c.absences = c.absences.filter((x) => x.studentId !== d.id); }); app.ui.confirmDelStudent = ''; render(); break;
+        change(() => { c.students = c.students.filter((s) => s.id !== d.id); c.absences = c.absences.filter((x) => x.studentId !== d.id); c.trackedStudentIds = (c.trackedStudentIds ?? []).filter((x) => x !== d.id); }); app.ui.confirmDelStudent = ''; render(); break;
       case 'seat-renumber': change(() => { c.students = [...c.students].sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999)).map((s, i) => ({ ...s, seat: i + 1 })); }); break;
       case 'paste-preview': {
         app.ui.pasteText = val('paste-roster');
@@ -339,7 +390,11 @@ root.addEventListener('click', async (e) => {
       }
       case 'paste-apply': {
         const rows = app.ui.pastePreview ?? [];
-        change(() => { c.students = [...c.students, ...rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }))]; });
+        change(() => {
+          const added = rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }));
+          c.students = [...c.students, ...added];
+          if (c.scope === 'students') for (const s of added) setTracked(c, s.id, true);   // 挑學生模式：貼上的名單預設統計
+        });
         app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位`); break;
       }
 
@@ -436,18 +491,30 @@ root.addEventListener('change', async (e) => {
         data.settings.reportSections = REPORT_SECTIONS.map((x) => x.key).filter((k) => on.has(k));
       }); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
-      case 'class-switch': app.data.currentClassId = t.value; app.rev++; app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';
+      case 'class-switch': {
+        app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';
+        if (t.value === '__all__') { app.ui.cross = true; app.rev++; location.hash = '#/overview'; render(); break; }
+        app.ui.cross = false;
+        if (t.value.startsWith('school:')) {
+          // 全校課表裡還沒有班級資料的班：建立一筆「不統計」的班級資料，用來看課表
+          change((data) => { data.currentClassId = ensureClassRecord(data, t.value.slice(7)).id; }, { rerender: false });
+          location.hash = '#/timetable'; render(); break;
+        }
+        app.data.currentClassId = t.value; app.rev++;
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render(); break;
-      case 'ver-field': change(() => { c.timetableVersions = c.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value } : v)); }); break;
+      }
+      case 'track-student': change(() => { setTracked(c, d.id, t.checked); }); break;
+      case 'ver-field': change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value } : v)); }); break;
       case 'ver-parity': {
-        const v = c.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? c.timetableVersions[0];
+        const s = sch(c);
+        const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
         const [wd, p] = app.ui.ttVCell.split('#');
         change(() => {
           const cells = structuredClone(v.cells ?? {}); cells[wd] = cells[wd] ?? {};
           const cur = cells[wd][p];
           if (t.checked) cells[wd][p] = { odd: cur?.subject ? { subject: cur.subject, teacher: cur.teacher } : cur?.odd, even: cur?.even ?? (cur?.subject ? { subject: cur.subject, teacher: cur.teacher } : undefined) };
           else { const x = cur?.odd ?? cur?.even; if (x) cells[wd][p] = x; else delete cells[wd][p]; }
-          c.timetableVersions = c.timetableVersions.map((x) => (x.id === v.id ? { ...x, cells } : x));
+          s.timetableVersions = s.timetableVersions.map((x) => (x.id === v.id ? { ...x, cells } : x));
         }); break;
       }
       case 'rule': change((data) => {
@@ -467,7 +534,14 @@ root.addEventListener('change', async (e) => {
         c.subjectSettings = { ...c.subjectSettings, [d.subject]: cur };
       }); break;
       case 'subj-credited': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
-      case 'class-field': change(() => { c[d.key] = d.key === 'grade' ? (t.value ? Number(t.value) : null) : t.value; }); break;
+      case 'class-field': change((data) => {
+        c[d.key] = d.key === 'grade' ? (t.value ? Number(t.value) : null) : t.value;
+        if (d.key === 'name') {
+          // 還沒對到全校課表的班級，改名後重新對應（例如「新班級 1」改成「高一甲班」就帶入該班課表）
+          const k = classKeyOf(t.value);
+          if (k && k !== c.classKey && !data.school.classes[c.classKey] && !data.classes.some((x) => x !== c && x.classKey === k)) c.classKey = k;
+        }
+      }); break;
       case 'student-field': change(() => {
         c.students = c.students.map((s) => (s.id === d.id ? { ...s, [d.key]: d.key === 'seat' ? (t.value ? Number(t.value) : null) : t.value.trim() } : s));
       }); break;
@@ -478,7 +552,7 @@ root.addEventListener('change', async (e) => {
       }
       case 'import-file': await readImport(d.kind, t.files?.[0]); break;
       case 'ics-accept': { const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s]; break; }
-      case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? tt.classes.map((x) => x.classKey)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
+      case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
       case 'mv-confirm': { const s = new Set(app.ui.impMvConfirm ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvConfirm = [...s]; render(); break; }
       default: break;
     }
@@ -513,7 +587,8 @@ async function readImport(kind, file) {
   app.ui.imp = { ...app.ui.imp, error: null };
   try {
     if (kind === 'ics') {
-      const cal = importers.importCalendar(await file.text(), { classNames: app.data.classes.map((c) => c.name) });
+      const names = [...new Set([...app.data.classes.map((c) => c.name), ...Object.values(app.data.school.classes).map((c) => c.className)])];
+      const cal = importers.importCalendar(await file.text(), { classNames: names });
       cal.fileName = file.name;
       app.ui.imp.ics = cal; app.ui.impIcsAccept = [];
     } else if (kind === 'tt') {
@@ -538,71 +613,57 @@ const semesterOrNull = () => (app.data.semester.startDate && app.data.semester.e
 
 function buildMovePreview(preview, fileName) {
   const sem = semesterOrNull();
-  const versionsByClass = {};
-  for (const c of app.data.classes) versionsByClass[importers.classKey(c.name)] = c.timetableVersions;
-  const check = sem ? importers.checkMovesAgainstTimetable(preview, versionsByClass, sem) : { results: [] };
+  // 調課核對使用全校課表：每一班都能核對，不只統計中的班
+  const check = sem ? importers.checkMovesAgainstTimetable(preview, versionsByClass(app.data), sem) : { results: [] };
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
-  const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, subject: m.subject, from: m.from, to: m.to })));
+  const tracked = trackedKeys(app.data);
+  const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), subject: m.subject, from: m.from, to: m.to })));
   return { fileName, preview, check, rows };
 }
 
 function applyIcs() {
   const cal = app.ui.imp.ics;
-  const start = val('ics-start') || cal.semester?.startDate;
-  const end = val('ics-end') || cal.semester?.endDate;
-  const accepted = app.ui.impIcsAccept ?? [];
-  change((data) => {
-    if (start && end) data.semester = { ...data.semester, startDate: start, endDate: end, label: data.semester.label || cal.semester?.label || '' };
-    data.classes = data.classes.map((c) => {
-      const m = importers.marksForClass(cal, { className: c.name, grade: c.grade, acceptedSources: accepted });
-      const keep = (x) => !String(x.source ?? '').startsWith('ics:');
-      return { ...c, dayMarks: [...c.dayMarks.filter(keep), ...m.dayMarks], periodMarks: [...c.periodMarks.filter(keep), ...m.periodMarks] };
-    });
-  });
+  const startDate = val('ics-start') || cal.semester?.startDate;
+  const endDate = val('ics-end') || cal.semester?.endDate;
+  change((data) => { applyCalendarImport(data, cal, { acceptedSources: app.ui.impIcsAccept ?? [], startDate, endDate, fileName: cal.fileName ?? '' }); });
   app.ui.imp = { ...app.ui.imp, ics: null };
-  toast(app.data.classes.length ? '已套用行事曆' : '已設定學期；新增班級後請再匯入一次行事曆以套用標記');
+  toast('已套用行事曆（全校一份，依年級、班級套到各班）');
   render();
 }
 
 function applyTimetable() {
   const tt = app.ui.imp.tt;
-  const chosen = new Set(app.ui.impTtClasses ?? tt.classes.map((c) => c.classKey));
-  let added = 0;
-  change((data) => {
-    for (const tc of tt.classes.filter((x) => chosen.has(x.classKey))) {
-      let c = data.classes.find((x) => importers.classKey(x.name) === tc.classKey);
-      if (!c) { c = newClass(tc.className); c.grade = tc.grade ?? null; c.homeroomTeacher = tc.homeroomTeacher ?? ''; data.classes = [...data.classes, c]; added++; }
-      const v = { ...tc.version, id: uid('v'), label: tc.version.label || (tc.version.startsFromRemark ? `${fmtDate(tc.version.startDate, false)} 起課表` : '課表'), source: tt.fileName };
-      const sem = semesterOrNull() ?? { startDate: v.startDate || '', endDate: v.endDate || '' };
-      const all = [...c.timetableVersions.map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
-      const { versions } = importers.assembleVersions(all, sem);
-      const updated = { ...c, timetableVersions: versions.map(({ id, label, startDate, endDate, cells, source }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}) })) };
-      data.classes = data.classes.map((x) => (x.id === c.id ? updated : x));
-    }
-    if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
-  });
+  const chosen = app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt);
+  const labelOf = (v) => v.label || (v.startsFromRemark ? `${fmtDate(v.startDate, false)} 起課表` : '課表');
+  let out;
+  change((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf }); });
   app.ui.imp = { ...app.ui.imp, tt: null };
-  toast(`已套用課表${added ? `，新增 ${added} 個班級` : ''}`);
+  toast(`已存入全校課表 ${out.stored} 班${out.added ? `，新增統計班級 ${out.added} 個` : ''}`);
   render();
 }
 
 function applyMoves() {
   const mv = app.ui.imp.mv;
-  const confirmed = app.ui.impMvConfirm ?? [];
-  let n = 0;
-  change((data) => {
-    data.classes = data.classes.map((c) => {
-      const ck = importers.classKey(c.name);
-      const add = importers.toEngineMoves(mv.preview, mv.check, { classKey: ck, confirmedIds: confirmed }).map((m) => ({ ...m, source: mv.fileName }));
-      if (!add.length) return c;
-      const ids = new Set(add.map((m) => m.id));
-      n += add.length;
-      return { ...c, moves: [...c.moves.filter((m) => !ids.has(m.id)), ...add] };
-    });
-  });
+  let n;
+  change((data) => { n = applyMovesImport(data, mv.preview, mv.check, { confirmedIds: app.ui.impMvConfirm ?? [], fileName: mv.fileName }); });
   app.ui.imp = { ...app.ui.imp, mv: null };
-  toast(`已套用 ${n} 筆調課`);
+  toast(`已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}`);
   render();
+}
+
+/**
+ * 這班要手動調整行事曆來源的標記時：這筆行事曆標記在本班改成手動標記（其他班不受影響），
+ * 並記在 calendarExcluded，之後重新匯入行事曆也不會再套回本班。
+ */
+function detachCalendar(data, c, pred, kind) {
+  const cal = marksOf(data, { ...c, dayMarks: [], periodMarks: [] });
+  const list = (kind === 'day' ? cal.dayMarks : cal.periodMarks).filter(pred);
+  if (!list.length) return;
+  const sources = new Set(list.map((m) => m.source));
+  const copy = (m) => ({ ...m, source: '行事曆（本班已調整）', detachedFrom: m.source });
+  c.calendarExcluded = [...new Set([...(c.calendarExcluded ?? []), ...sources])];
+  c.dayMarks = [...c.dayMarks, ...cal.dayMarks.filter((m) => sources.has(m.source)).map(copy)];
+  c.periodMarks = [...c.periodMarks, ...cal.periodMarks.filter((m) => sources.has(m.source)).map(copy)];
 }
 
 // ---------- 啟動 ----------

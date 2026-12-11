@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>第一次準備（方案 1d・第 3 步學期與行事曆，空白狀態）・0 學分檢核模擬頁</title>
+<title>第一次準備（空白狀態）・0 學分檢核模擬頁</title>
 <!-- 定案 2026-12-11（方案 1d），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
 <style>
 body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
@@ -27,6 +27,20 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
   font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
   font-size:15px; line-height:24px; color:var(--ink); background:var(--ground);
   font-variant-numeric:tabular-nums; box-sizing:border-box;
+}
+.zc.dark {
+  --ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
+  --ground:#13171D; --surface:#1B2028; --surface-sunk:#222833; --tab-back:#262C36;
+  --line:#2E3540; --line-strong:#454D5A; --control-border:#737B88;
+  --accent:#E08A66; --accent-soft:#3A2620; --accent-text:#F2AE91; --on-accent:#1E120C;
+  --select:#C9D3E2; --select-soft:#2A3340; --on-select:#13171D;
+  --ok:#62B68C; --ok-soft:#173022; --ok-text:#93D3B1;
+  --warn:#D9A543; --warn-soft:#362A12; --warn-text:#EDCB86;
+  --danger:#E57A6E; --danger-soft:#3C1F1C; --danger-text:#F4ABA3; --on-danger:#1C0B09;
+  --info:#9AA7B9; --info-soft:#242B36; --info-text:#C3CDDA;
+  --exam-soft:#29283F; --exam-text:#C9C6F2; --event-soft:#1C2B3B; --event-text:#AACAEA;
+  --holiday-soft:#2A2F37; --holiday:#A9B0BC;
+  --shadow-card:0 1px 2px rgba(0,0,0,.4); --shadow-pop:0 8px 24px rgba(0,0,0,.5);
 }
 .zc *, .zc *::before, .zc *::after { box-sizing:border-box; }
 .zc h1 { margin:0; font-size:24px; line-height:32px; }
@@ -67,6 +81,24 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
 .zc .scroll { overflow-x:auto; }
 .zc .tag { font-size:12px; line-height:16px; font-weight:700; padding:1px 6px; border-radius:4px; }
 .zc .lbl { font-size:12px; line-height:16px; font-weight:700; letter-spacing:.04em; color:var(--muted); }
+/* 方案 1d 外框 */
+.zc .top { display:flex; align-items:center; gap:16px; padding:0 24px; min-height:56px; flex-wrap:wrap; }
+.zc .flow { display:flex; flex-wrap:wrap; gap:8px 20px; padding:2px 24px 8px; align-items:center; }
+.zc .st { display:flex; align-items:center; gap:8px; min-height:48px; padding:4px 12px; border-radius:8px; text-decoration:none; color:var(--ink-2); white-space:nowrap; }
+.zc .st small { display:block; font-size:12px; line-height:16px; color:var(--muted); }
+.zc .st.on { background:var(--accent-soft); color:var(--accent-text); font-weight:700; }
+.zc .st.on small { color:var(--accent-text); }
+.zc .vr { width:1px; height:28px; background:var(--line-strong); }
+.zc .pg { flex:1; width:100%; max-width:1280px; margin:0 auto; padding:24px; display:flex; flex-direction:column; gap:20px; }
+.zc .ph { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:flex-end; gap:16px; }
+.zc .acts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.zc .ctl { font:inherit; font-weight:500; min-height:40px; padding:0 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface); color:var(--ink); }
+.zc .chip { font-size:13px; line-height:20px; padding:2px 8px; border-radius:6px; border:1px solid var(--line-strong); background:var(--surface-sunk); color:var(--muted); white-space:nowrap; }
+.zc .chip.ab { background:var(--danger-soft); color:var(--danger-text); border-color:var(--danger); }
+.zc .chip.pe { background:var(--warn-soft); color:var(--warn-text); border-color:var(--warn); }
+.zc .hd { background:var(--surface-sunk); font-weight:700; font-size:13px; padding:8px; text-align:center; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.zc .cl { padding:6px 8px; min-height:52px; font-size:13px; line-height:18px; display:flex; flex-direction:column; border-right:1px solid var(--line); border-bottom:1px solid var(--line); }
+.zc .cl b { font-size:15px; }
 @media (prefers-color-scheme: dark) {
   .zc {
 --ink:#E7E9ED; --ink-2:#C9CED6; --muted:#A4ABB6; --faint:#98A0AC;
@@ -91,19 +123,19 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
 </style>
 </head>
 <body>
-<section class="frame"><h2 class="frame-label">桌機 1280</h2>
+<section class="frame"><h2 class="frame-label">桌機 1280・第 3 步學期與行事曆</h2>
 <div class="zc" style="min-height: 880px; display: flex; flex-direction: column">
   <header style="background: var(--surface); border-bottom: 1px solid var(--line)">
     <div style="display: flex; align-items: center; gap: 16px; padding: 0 24px; min-height: 56px; flex-wrap: wrap">
       <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>0 學分檢核</div>
-      <select aria-label="目前班級" style="margin-left: auto; font: inherit; font-weight: 500; min-height: 40px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink)"><option>高一甲班</option></select>
+      <label style="margin-left: auto" class="small muted">統計對象 <select class="ctl" aria-label="統計對象"><option>高一甲班（12 人）</option></select></label>
       <span class="pill ok">✓ 已自動儲存 09:05</span>
       <a href="#" class="btn sm ghost">計算設定</a>
     </div>
     <nav aria-label="工作流程" style="display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 2px 24px 8px; align-items: center">
       <span class="lbl">一次準備</span>
       <a href="#" class="st"><span class="num done">✓</span><span>班級名單<small>12 位學生</small></span></a>
-      <a href="#" class="st"><span class="num done">✓</span><span>課表<small>1 個版本</small></span></a>
+      <a href="#" class="st"><span class="num done">✓</span><span>課表<small>全校 30 班</small></span></a>
       <a href="#" class="st" aria-current="step" style="background: var(--accent-soft); color: var(--accent-text); font-weight: 700"><span class="num now">3</span><span>學期與行事曆<small style="color: var(--accent-text)">進行中</small></span></a>
       <div style="width: 1px; height: 28px; background: var(--line-strong)"></div>
       <span class="lbl">每週例行</span>
@@ -113,7 +145,7 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     </nav>
   </header>
   <main style="flex: 1; width: 100%; max-width: 960px; margin: 0 auto; padding: 32px 24px; display: flex; flex-direction: column; gap: 20px">
-    <div><span class="lbl">第 3 步，共 6 步</span><h1>設定學期與行事曆</h1><p class="muted">系統要知道開學日到休業式，以及哪些天放假、考試，才能算出全學期總節數。</p></div>
+    <div><span class="lbl">第 3 步，共 6 步</span><h1>設定學期與行事曆</h1><p class="muted">系統要知道開學日到休業式，以及哪些天放假、考試，才能算出各科的總節數。</p></div>
     <section class="card">
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 16px">
         <div style="border: 2px solid var(--accent); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
@@ -135,6 +167,29 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     <span class="small muted" style="margin-left: auto">第一次準備時才會出現這一列，全部完成後自動收起</span>
     <button class="btn" disabled style="background: var(--line-strong); border-color: var(--line-strong); color: var(--ink-2); cursor: not-allowed">下一步：調課單 →</button>
   </footer>
+</div>
+</section>
+<section class="frame"><h2 class="frame-label">手機 390・第 1 步班級名單</h2>
+<div class="zc" style="width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column">
+  <header style="background: var(--surface); border-bottom: 1px solid var(--line); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; align-items: center; gap: 8px; min-height: 40px"><span class="b" style="font-size: 17px">班級名單</span><select class="ctl" aria-label="統計對象" style="margin-left: auto; font-size: 14px"><option>高一甲班</option></select></div>
+    <button class="btn sm" aria-expanded="false" style="justify-content: space-between">一次準備・第 1 步，共 6 步<span class="small" style="color: var(--muted)">0／3 ▾</span></button>
+  </header>
+  <div style="flex: 1; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <div><h1 style="font-size: 22px; line-height: 30px">先決定要統計誰</h1><p class="small muted">匯入學校的全校課表，再選要統計的班級；也可以先手動新增班級。</p></div>
+    <section class="card" style="gap: 10px; border: 2px solid var(--accent)">
+      <div style="display: flex; gap: 8px; align-items: center"><h3>匯入全校課表</h3><span class="pill ok">建議</span></div>
+      <p class="small muted">建立全校每天的正式課表，再勾選要統計的班級。第 2 步課表同時完成。</p>
+      <button class="btn primary">匯入課表檔…</button>
+    </section>
+    <section class="card" style="gap: 10px">
+      <h3>手動新增班級</h3>
+      <label class="small" style="display: flex; flex-direction: column; gap: 4px">班級名稱<input type="text" placeholder="例如：高一甲班" style="font: inherit; min-height: 44px; border: 1px solid var(--control-border); border-radius: 8px; padding: 0 10px; background: var(--surface); color: var(--ink)"></label>
+      <button class="btn">新增</button>
+    </section>
+    <button class="btn ghost" style="text-decoration: underline">先用範例資料試用</button>
+  </div>
+  <footer style="display: flex; gap: 8px; padding: 12px 16px; background: var(--surface); border-top: 1px solid var(--line)"><button class="btn" disabled style="flex: 1; background: var(--line-strong); border-color: var(--line-strong); color: var(--ink-2)">下一步：課表 →</button></footer>
 </div>
 </section>
 </body>

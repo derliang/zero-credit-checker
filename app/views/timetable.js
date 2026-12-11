@@ -19,7 +19,7 @@ export function timetableView(app, cls, result) {
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本 ${cls.timetableVersions.length}`], ['moves', `調課紀錄 ${cls.moves.length}`], ['marks', `行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length}`]];
   return html`<div class="page">
     <div class="page-head">
-      <div><h1>課表與調課</h1><p class="sub">${cls.name}。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、活動停課。</p></div>
+      <div><h1>課表與調課</h1><p class="sub">${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}。課表與調課全校共用一份。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、活動停課。</p></div>
       <div class="actions"><a class="btn" href="#/import">匯入課表、調課單或行事曆</a></div>
     </div>
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
@@ -205,17 +205,19 @@ function versions(app, cls) {
 function movesTab(app, cls, result) {
   const log = new Map((result?.moveLog ?? []).map((m) => [m.id, m]));
   const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'] };
-  const moves = [...cls.moves].sort((a, b) => (a.from?.date ?? '').localeCompare(b.from?.date ?? ''));
+  const moves = [...cls.moves].sort((a, b) => (b.pending ? 1 : 0) - (a.pending ? 1 : 0) || (a.from?.date ?? '').localeCompare(b.from?.date ?? ''));
+  const pendingN = moves.filter((m) => m.pending).length;
   const pOpts = (sel) => PERIODS.map((p) => html`<option value="${p}" ${p === sel ? 'selected' : ''}>${periodLabel(p)}</option>`);
   return html`<div class="cols">
     <section class="card main">
       <h2>調課紀錄</h2>
+      ${pendingN ? html`<div class="note warn">! ${pendingN} 筆調課的單據簡稱與課表不符，存成「待確認」，確認前不套用。核對課表後按「確認套用」。</div>` : ''}
       ${moves.length ? html`<div class="scroll"><table class="t">
         <thead><tr><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th></th></tr></thead>
-        <tbody>${moves.map((m) => { const l = log.get(m.id); const [c, t] = ST[l?.status] ?? ['info', l?.status ?? '—'];
-          return html`<tr><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
-            <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span></td>
-            <td><div class="actions"><button class="btn sm" data-action="move-cancel" data-id="${esc(m.id)}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${esc(m.id)}">刪除</button></div></td></tr>`; })}</tbody>
+        <tbody>${moves.map((m) => { const l = log.get(m.id); const [c, t] = m.pending ? ['warn', '! 待確認'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
+          return html`<tr style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
+            <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span>${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
+            <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${esc(m.id)}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${esc(m.id)}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${esc(m.id)}">刪除</button></div></td></tr>`; })}</tbody>
       </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
     </section>
     <aside class="card side">
@@ -237,7 +239,7 @@ function marksTab(app, cls) {
   const day = [...cls.dayMarks].sort((a, b) => a.date.localeCompare(b.date));
   const per = [...cls.periodMarks].sort((a, b) => a.date.localeCompare(b.date));
   return html`<section class="card">
-    <div class="card-head"><h2>行事曆標記</h2><span class="small muted">匯入行事曆或在實際課表上用標示工具新增</span></div>
+    <div class="card-head"><h2>行事曆標記</h2><span class="small muted">匯入的行事曆全校共用，依年級、班級套到各班；在這班刪除或修改，只影響這一班</span></div>
     <div class="scroll"><table class="t">
       <thead><tr><th>日期</th><th>範圍</th><th>類別</th><th>名稱</th><th>來源</th><th></th></tr></thead>
       <tbody>

@@ -1,6 +1,8 @@
 // 匯入：行事曆 ICS、Word 課表、Word 調課單、備份檔。全部先預覽，按「確認套用」才寫入。
 import { html, esc, fmtDate, periodLabel } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
+import { SCOPES } from '../model.js';
+import { defaultTimetableChoice } from '../school.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
@@ -55,7 +57,7 @@ function icsPreview(app, cal) {
       <tbody>${review.map((i, k) => { const src = srcOf(i); return html`<tr style="background:var(--warn-soft)"><td><input type="checkbox" data-action="ics-accept" data-src="${esc(src)}" ${accepted.has(src) ? 'checked' : ''} aria-label="採用"></td>
         <td>${fmtDate(i.startDate)}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`; })}</tbody></table></div>` : ''}
     <div class="actions" style="justify-content:flex-end">
-      <span class="small muted" style="margin-right:auto">套用後：設定學期起訖，並把採用的標記寫入每個班級（依年級、班級判斷適用）；之前從行事曆匯入的標記會被取代，手動標示的保留。</span>
+      <span class="small muted" style="margin-right:auto">套用後：設定學期起訖，採用的標記存成全校一份，依年級、班級套到各班；之前從行事曆匯入的標記會被取代，手動標示的保留。</span>
       <button class="btn" data-action="import-clear" data-kind="ics">放棄</button>
       <button class="btn primary" data-action="ics-apply">確認套用</button>
     </div>
@@ -65,41 +67,45 @@ const srcOf = (i) => `ics:${i.event.uid ?? ''}:${i.event.startDate}`;
 const scope = (i) => (i.classes?.length ? i.classes.join('、') : i.grades?.length ? i.grades.map((g) => ({ 10: '高一', 11: '高二', 12: '高三' })[g] ?? g).join('、') : '全部班級');
 
 function ttPreview(app, tt) {
-  const chosen = new Set(app.ui.impTtClasses ?? tt.classes.map((c) => c.classKey));
+  const chosen = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt));
   return html`<section class="card">
     <div class="card-head"><h2>課表預覽：${tt.fileName ?? ''}・${tt.classes.length} 班</h2><span class="small muted">${tt.academicYear ?? ''} 學年度第 ${tt.term ?? ''} 學期</span></div>
     ${warnList(tt.warnings)}
-    <div class="scroll"><table class="t"><thead><tr><th>匯入</th><th>班級</th><th>導師</th><th>版本生效</th><th>對應</th><th>提醒</th></tr></thead>
-      <tbody>${tt.classes.map((c) => { const exist = app.data.classes.find((x) => x.name === c.className); return html`<tr>
-        <td><input type="checkbox" data-action="tt-choose" data-key="${esc(c.classKey)}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="匯入 ${c.className}"></td>
+    <p class="small">檔案裡每一班的課表都會存進全校課表（調課核對、之後新增班級都會用到）。勾「統計」的班級會整班統計；只要挑個別學生的，到「班級與學生」設定。</p>
+    <div class="scroll"><table class="t"><thead><tr><th>統計（整班）</th><th>班級</th><th>導師</th><th>版本生效</th><th>對應</th><th>提醒</th></tr></thead>
+      <tbody>${tt.classes.map((c) => { const exist = app.data.classes.find((x) => x.classKey === c.classKey); const had = app.data.school?.classes?.[c.classKey]?.timetableVersions?.length; return html`<tr>
+        <td><input type="checkbox" data-action="tt-choose" data-key="${esc(c.classKey)}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="統計 ${c.className}"></td>
         <td class="strong">${c.className}</td><td>${c.homeroomTeacher ?? ''}</td>
         <td>${c.version.startsFromRemark ? `${fmtDate(c.version.startDate)} 起` : '整學期'}</td>
-        <td class="small">${exist ? `加入既有班級的課表版本` : '新增班級'}</td>
+        <td class="small">${had ? '加入全校課表既有版本' : '存入全校課表'}${exist ? `・目前${SCOPES[exist.scope] ?? ''}` : chosen.has(c.classKey) ? '・新增統計班級' : ''}</td>
         <td>${c.warnings?.length ? html`${c.warnings.map((w) => html`<div class="note ${SEV[w.severity] ?? 'info'}" style="margin-bottom:4px">${w.message}</div>`)}` : html`<span class="pill ok">✓</span>`}</td></tr>`; })}</tbody></table></div>
     <div class="actions" style="justify-content:flex-end">
       <span class="small muted" style="margin-right:auto">套用後可到「課表與調課」檢查每一格，並調整版本起訖日期。</span>
       <button class="btn" data-action="import-clear" data-kind="tt">放棄</button>
-      <button class="btn primary" data-action="tt-apply" ${chosen.size ? '' : 'disabled'}>確認套用 ${chosen.size} 班</button>
+      <button class="btn primary" data-action="tt-apply">存入全校課表 ${tt.classes.length} 班${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>
     </div>
   </section>`;
 }
 
 function mvPreview(app, mv) {
   const confirmed = new Set(app.ui.impMvConfirm ?? []);
-  const rows = mv.rows;
+  // 預設只列有統計對象的班級；可切換顯示其他班（全部都會存進全校調課）
+  const otherN = mv.rows.filter((r) => !r.tracked).length;
+  const rows = app.ui.mvShowOthers ? mv.rows : mv.rows.filter((r) => r.tracked);
   const st = (r) => r.status === 'ok' ? (r.targetWarning ? ['warn', '! 相符，但改訂節次原本有課'] : ['ok', '✓ 可套用']) : r.status === 'cancelled' ? ['info', '● 取消調課'] : ['danger', `✕ ${r.message}`];
   const pending = rows.filter((r) => ['mismatch'].includes(r.status) && !confirmed.has(r.moveId)).length;
   return html`<section class="card">
-    <div class="card-head"><h2>調課單預覽：${mv.fileName ?? ''}・${rows.length} 筆</h2>
+    <div class="card-head"><h2>調課單預覽：${mv.fileName ?? ''}・${mv.rows.length} 筆${rows.length !== mv.rows.length ? `（列出 ${rows.length} 筆）` : ''}</h2>
       <div class="actions"><span class="pill ok">✓ 可套用 ${rows.filter((r) => r.status === 'ok').length}</span><span class="pill danger">✕ 須確認 ${rows.filter((r) => !['ok', 'cancelled'].includes(r.status)).length}</span><span class="pill info">● 取消 ${rows.filter((r) => r.status === 'cancelled').length}</span></div></div>
     ${warnList(mv.preview.warnings)}
+    ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有統計對象；一樣會存進全校調課，簡稱不符的存成「待確認」）</label>` : ''}
     <div class="scroll"><table class="t" style="min-width:900px"><thead><tr><th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>
       <tbody>${rows.map((r) => { const [c, t] = st(r); return html`<tr style="${c === 'danger' ? 'background:var(--danger-soft)' : ''}">
         <td>${r.className}</td><td class="strong">${r.subject ?? ''}</td><td>${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td>${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
         <td>${r.timetableSubject ?? '—'}</td><td class="small"><span class="pill ${c}">${t}</span>${r.targetWarning ? html`<div class="small" style="color:var(--warn-text)">${r.targetWarning}</div>` : ''}</td>
         <td>${r.status === 'mismatch' ? html`<label class="check small"><input type="checkbox" data-action="mv-confirm" data-id="${esc(r.moveId)}" ${confirmed.has(r.moveId) ? 'checked' : ''}> 依日期節次套用</label>` : ''}</td></tr>`; })}</tbody></table></div>
     <div class="actions" style="justify-content:flex-end">
-      <span class="small muted" style="margin-right:auto">${pending ? `還有 ${pending} 筆簡稱不符未確認，未確認的不會套用。` : '紅色的「原訂節次沒課」等問題不會套用，請檢查課表版本。'}</span>
+      <span class="small muted" style="margin-right:auto">${pending ? `還有 ${pending} 筆簡稱不符未確認：會存成「待確認」不套用，之後可在「課表與調課」確認。` : '紅色的「原訂節次沒課」等問題不會套用，請檢查課表版本。'}</span>
       <button class="btn" data-action="import-clear" data-kind="mv">放棄</button>
       <button class="btn primary" data-action="mv-apply">確認套用</button>
     </div>

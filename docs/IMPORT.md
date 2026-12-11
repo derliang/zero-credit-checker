@@ -90,7 +90,17 @@ ICS 解析（`parseIcs`）：
 
 組合某一班的引擎輸入（`semester`、`timetableVersions`、`moves`、`dayMarks`、`periodMarks`），另回傳 `moveChecks`（每筆調課的核對結果）與版本缺口警示。學生名單與請假紀錄另外加入。
 
-## 5. 個資
+## 5. 網頁介面怎麼存匯入結果（Issue #9，資料結構第 3 版）
+
+函式在 `app/school.js`（純函式，`test/school.test.js` 測試）。資料結構見 [SPEC.md](SPEC.md) §2.11。
+
+- **課表**（`applyTimetableImport`）：檔案裡每一班的課表都存進 `data.school.classes`，不論有沒有勾選。預覽的「統計（整班）」欄：勾選的班若還沒有班級資料就建立並設為整班；原本「不統計」的改成整班；已是「挑學生」的不動。預設勾選＝已在統計的班；尚無任何班級時全不勾（調度員 2026-12-11 決定）。
+- **調課單**（`applyMovesImport`）：用全校課表核對（`checkMovesAgainstTimetable(preview, versionsByClass(data), semester)`），每一班都存。核對相符或使用者確認過的套用；簡稱不符且未確認的存成「待確認」（`pending: true`）不套用，之後在「課表與調課 → 調課紀錄」按「確認套用」（`confirmPendingMove`）。原訂節次沒課、沒有課表、資料有誤的不存（和以前相同）。預覽預設只列有統計對象的班，可勾「顯示其他班」。
+- **行事曆**（`applyCalendarImport`）：採用的標記存成全校一份（保留 `grades`／`classes`），之前匯入的行事曆標記整份取代，各班手動標記不動。某班要刪除或改標行事曆來源的標記時，只在該班改成手動標記並記進 `calendarExcluded`，其他班不受影響。
+- 之後新增同名班級（`classKey` 相同）時，自動帶入全校課表、調課、行事曆標記。
+- 年級：課表與行事曆用 1～3，班級頁用 10～12（高一～高三），比對時統一換算（`normGrade`）。
+
+## 6. 個資
 
 測試只用程式合成的虛構樣本（`test/helpers/docx-builder.js`）。真實課表、調課單、行事曆不得提交；`.gitignore` 已擋 `*.docx`、`*.ics` 等資料檔。
 

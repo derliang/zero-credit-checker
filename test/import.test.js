@@ -335,8 +335,10 @@ test('串接：三種匯入 → buildClassInput → computeClass 節數正確', 
     absences: [{ id: 'x1', studentId: 's1', date: '2026-09-03', period: 3, type: '曠課' }],
   });
   const math = res.subjects.find((s) => s.subject === '數學');
-  // 數學 2 學分 × 2 週＝4；扣除假日扣 9/7 颱風假（天災停課，扣除假日預設扣除）1 節＝3；實際上課再扣 9/10 期中考（英語文那天，數學已調到 9/3）＝3
-  assert.deepEqual(math.totals, { loose: 4, broad: 3, narrow: 3 });
+  // 數學 2 學分 × 2 週＝表定 4；應上扣 9/7 颱風假 1 節、8/31 開學日始業式第1節 1 節＝2；
+  // 實際上課再扣 9/10 期中考（英語文那天，數學已調到 9/3）不影響數學＝2。休業式 9/11（五）沒有數學、英語文
+  assert.deepEqual(math.totals, { loose: 4, broad: 2, narrow: 2 });
+  assert.deepEqual(math.deductedByType.broad, { typhoon: 1, opening: 1 });
   const eng = res.subjects.find((s) => s.subject === '英語文');
   assert.deepEqual(eng.totals, { loose: 2, broad: 2, narrow: 1 });
   // 9/3 第3節已調成數學 → 這筆曠課記在數學
@@ -363,4 +365,29 @@ test('課表：新舊兩份課表合併：內容相同只留一份；舊版到�
   // 兩份內容不同都沒日期 → 無法判斷先後
   r = assembleVersions([{ id: 'p', startDate: null, cells: A }, { id: 'q', startDate: null, cells: B }], SEM);
   assert.ok(r.warnings.some((w) => w.code === 'version_order_unknown'));
+});
+
+test('行事曆：始業式 → 始業式標記（預設第1～3節，標題寫明節次則依標題），引擎改用行事曆日期', () => {
+  const sem = { startDate: '2026-08-31', endDate: '2026-09-11' };
+  const ics = ['BEGIN:VCALENDAR',
+    'BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20260901', 'DTEND;VALUE=DATE:20260902', 'SUMMARY:高一二始業式', 'UID:o1', 'END:VEVENT',
+    'BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20260901', 'DTEND;VALUE=DATE:20260902', 'SUMMARY:高三始業式(第1、2節)', 'UID:o2', 'END:VEVENT',
+    'END:VCALENDAR'].join('\r\n');
+  const cal = importCalendar(ics, { semester: sem });
+  const o1 = cal.items.find((i) => i.event.uid === 'o1');
+  assert.equal(o1.decision, 'opening');
+  assert.equal(o1.accepted, true);
+  assert.deepEqual(o1.periods, [1, 2, 3]);
+  assert.deepEqual(cal.items.find((i) => i.event.uid === 'o2').periods, [1, 2]);
+  assert.equal(cal.stats.opening, 2);
+  const g1 = marksForClass(cal, { className: '高一甲班', grade: 1 });
+  assert.deepEqual(g1.periodMarks.map((m) => [m.date, m.kind, m.periods]), [['2026-09-01', 'opening', [1, 2, 3]]]);
+  // 引擎：有行事曆的始業式，就不再由開學日 8/31 自動產生
+  const res = computeClass({
+    semester: sem, ...g1,
+    timetableVersions: [{ id: 'v', startDate: sem.startDate, endDate: sem.endDate, cells: { 1: { 1: { subject: '數學' } }, 2: { 2: { subject: '英語文' } } } }],
+  });
+  assert.deepEqual(res.meta.ceremonies.find((c) => c.type === 'opening'), { type: 'opening', date: '2026-09-01', periods: ['1', '2', '3'], source: 'calendar' });
+  assert.deepEqual(res.subjects.find((s) => s.subject === '數學').totals, { loose: 2, broad: 2, narrow: 2 });
+  assert.deepEqual(res.subjects.find((s) => s.subject === '英語文').totals, { loose: 2, broad: 1, narrow: 1 });
 });

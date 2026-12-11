@@ -52,10 +52,25 @@ test('扣除項目寫了未定義的類別 → 錯誤', () => {
   assert.ok(r.anomalies.some((a) => a.code === 'mode_rule_unknown_type' && a.mode === 'narrow'));
 });
 
-test('開學在週三、休業式在週二：兩端零星週都依課表實際節數', () => {
+test('開學在週三、休業式在週二：預設兩端零星週都算整週', () => {
+  const r = computeClass(creditInput({
+    semester: { startDate: '2026-09-09', endDate: '2026-10-27', weekOneMonday: '2026-09-07' },
+  }));
+  const m = subjectOf(r, '數學');
+  assert.equal(m.totals.loose, 24); // 3×8
+  assert.equal(m.slotTotals.loose, 21);
+  assert.equal(m.creditFormula, '3學分×8週（含零星週2週，算整週）＝24');
+  assert.equal(subjectOf(r, '英文').totals.loose, 16);
+  assert.equal(subjectOf(r, '物理').totals.loose, 8);
+  // 學分與課表一致（完整週×學分＋零星週課表節數＝逐節計數），不列 total_basis_mismatch
+  assert.deepEqual(codes(r.anomalies), ['credits_unknown', 'credits_unknown']);
+});
+
+test('舊算法 partialActual：開學在週三、休業式在週二，兩端零星週都依課表實際節數', () => {
   // 09/09（三）開學、10/27（二）休業式；第1週 09/07 起算
   const r = computeClass(creditInput({
     semester: { startDate: '2026-09-09', endDate: '2026-10-27', weekOneMonday: '2026-09-07' },
+    weekRule: 'partialActual',
   }));
   const m = subjectOf(r, '數學');
   // 第1週只有週三第3節 1 節；第2～7週完整 3×6＝18；第8週只有週一 2 節 → 21

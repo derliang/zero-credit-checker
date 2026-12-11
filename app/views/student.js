@@ -31,7 +31,7 @@ export function studentView(app, cls, result, studentId) {
     <section class="card">
       <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${esc(studentId)}">選擇項目…</button><button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${esc(studentId)}">下載本生各科證據報告</button></span></div>
       <div class="scroll"><table class="t">
-        <thead><tr><th>科目</th><th>綜合判定</th><th class="num">實際上課</th><th class="num">扣除假日</th><th class="num">全學期</th><th class="num">實際上課還能缺</th><th></th></tr></thead>
+        <thead><tr><th>科目</th><th>綜合判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能缺（實際）</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
           return html`<tr><td class="strong">${sr.subject}</td><td><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
             ${['narrow', 'broad', 'loose'].map((k) => html`<td class="num" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}

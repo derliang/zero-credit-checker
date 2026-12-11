@@ -37,12 +37,12 @@ test('缺 5 節：都未達標', () => {
 
 test('缺 6 節：部分達標（實際上課），標示有爭議', () => {
   const v = studentSubject(mk(6), '數學').verdict.noExclusion;
-  assert.deepEqual(v, { status: 'partial', label: '部分達標（實際上課）', reachedModes: ['narrow'], disputed: true });
+  assert.deepEqual(v, { status: 'partial', label: '部分達標（實際上課節數）', reachedModes: ['narrow'], disputed: true });
 });
 
-test('缺 7 節：部分達標（實際上課、扣除假日）', () => {
+test('缺 7 節：部分達標（實際上課節數、應上課節數）', () => {
   const v = studentSubject(mk(7), '數學').verdict.noExclusion;
-  assert.equal(v.label, '部分達標（實際上課、扣除假日）');
+  assert.equal(v.label, '部分達標（實際上課節數、應上課節數）');
   assert.deepEqual(v.reachedModes, ['narrow', 'broad']);
 });
 
@@ -55,7 +55,7 @@ test('重大變故排除後，綜合判定分開計算', () => {
   const r = mk(8, (a, i) => (i === 7 ? { ...a, type: '事假', majorEvent: true } : a));
   const sr = studentSubject(r, '數學');
   assert.equal(sr.verdict.noExclusion.status, 'all');
-  assert.equal(sr.verdict.majorExcluded.label, '部分達標（實際上課、扣除假日）');
+  assert.equal(sr.verdict.majorExcluded.label, '部分達標（實際上課節數、應上課節數）');
 });
 
 test('學生總覽：各綜合判定的科目數', () => {

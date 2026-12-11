@@ -3,10 +3,11 @@ import { eachDay, isValidDate, weekIndex, addDays } from './date.js';
 import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
+  DEFAULT_OPENING_PERIODS,
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.5.0';
+export const ENGINE_VERSION = '0.6.0';
 
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {
@@ -60,6 +61,58 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
   if (counts.size === 1) return { credits: [...counts][0], source: 'timetable', reason: null };
   if (counts.size > 1) return { credits: null, source: null, reason: `各課表版本每週節數不同（${[...counts].join('、')}）` };
   return { credits: null, source: null, reason: '課表中找不到此科' };
+}
+
+/**
+ * 始業式、休業式（使用者 2026-12-11 定案：應上課節數、實際上課節數都扣始業式第 1～3 節、休業式全日）。
+ * 來源優先序：行事曆標記（dayMarks／periodMarks 已有 opening／closing 類型）＞ input.ceremonies 設定 ＞ 學期設定（開學日、休業式日期）。
+ * input.ceremonies = { opening?: false | { date?, periods? }, closing?: false | { date? } }；false＝不自動產生。
+ * @returns {{ dayMarks: object[], periodMarks: object[], list: object[] }}
+ */
+export function resolveCeremonies(input, schedule, anomalies) {
+  const semester = input.semester;
+  const cfg = input.ceremonies ?? {};
+  const out = { dayMarks: [], periodMarks: [], list: [] };
+  const fromCalendar = (type) => [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])]
+    .filter((m) => (m.type ?? m.kind) === type);
+  const checkSchoolDay = (type, date, label) => {
+    if (!schedule.info.get(date)?.schoolDay) {
+      anomalies.push({ code: 'ceremony_not_school_day', severity: 'warning', type, date, message: `${label}日期 ${date} 不是上課日（週一～週五），該日不扣任何節次，請確認${label}日期` });
+    }
+  };
+  // 始業式
+  const calOpen = fromCalendar('opening');
+  if (calOpen.length) {
+    for (const m of calOpen) out.list.push({ type: 'opening', date: m.date, periods: m.periods ? m.periods.map(periodKey) : null, source: 'calendar' });
+  } else if (cfg.opening !== false) {
+    const date = cfg.opening?.date ?? semester.startDate;
+    const periods = (cfg.opening?.periods ?? DEFAULT_OPENING_PERIODS).map(periodKey);
+    const source = cfg.opening?.date ? 'settings' : 'semester';
+    if (!isValidDate(date) || date < semester.startDate || date > semester.endDate) {
+      anomalies.push({ code: 'ceremony_invalid_date', severity: 'error', type: 'opening', date, message: `始業式日期 ${date} 不在學期內，未扣除` });
+    } else {
+      const label = `始業式（第${periods.join('、')}節）`;
+      out.periodMarks.push({ date, periods, kind: 'opening', label, source: source === 'semester' ? '學期設定：開學日' : '計算設定：始業式' });
+      out.list.push({ type: 'opening', date, periods, source });
+      checkSchoolDay('opening', date, '始業式');
+    }
+  }
+  // 休業式
+  const calClose = fromCalendar('closing');
+  if (calClose.length) {
+    for (const m of calClose) out.list.push({ type: 'closing', date: m.date, periods: m.periods ? m.periods.map(periodKey) : null, source: 'calendar' });
+  } else if (cfg.closing !== false) {
+    const date = cfg.closing?.date ?? semester.endDate;
+    const source = cfg.closing?.date ? 'settings' : 'semester';
+    if (!isValidDate(date) || date < semester.startDate || date > semester.endDate) {
+      anomalies.push({ code: 'ceremony_invalid_date', severity: 'error', type: 'closing', date, message: `休業式日期 ${date} 不在學期內，未扣除` });
+    } else {
+      out.dayMarks.push({ date, type: 'closing', label: '休業式（全日）', source: source === 'semester' ? '學期設定：休業式' : '計算設定：休業式' });
+      out.list.push({ type: 'closing', date, periods: null, source });
+      checkSchoolDay('closing', date, '休業式');
+    }
+  }
+  return out;
 }
 
 function buildMarkIndex(input, anomalies, MARK_TYPES) {
@@ -121,7 +174,20 @@ export function computeClass(input) {
       if (!markTypes[t]) anomalies.push({ code: 'mode_rule_unknown_type', severity: 'error', mode, message: `${mode} 模式的扣除項目「${t}」不是已定義的類別` });
     }
   }
-  const marksAt = buildMarkIndex(input, anomalies, markTypes);
+  // 扣除規則應有 表定 ⊆ 應上 ⊆ 實際 的包含關係，才能保證 實際 ≤ 應上 ≤ 表定
+  const notNested = [['loose', 'broad'], ['broad', 'narrow']]
+    .filter(([a, b]) => modeRules[a].some((t) => !modeRules[b].includes(t)));
+  if (notNested.length) {
+    anomalies.push({
+      code: 'mode_rules_not_nested', severity: 'warning', pairs: notNested,
+      message: `扣除設定不是逐層包含（${notNested.map(([a, b]) => `${MODE_LABELS[a]}扣的類別${MODE_LABELS[b]}沒扣`).join('；')}），總節數可能不再是 實際上課節數 ≤ 應上課節數 ≤ 表定上課節數`,
+    });
+  }
+  const ceremonies = resolveCeremonies(input, schedule, anomalies);
+  const marksAt = buildMarkIndex({
+    dayMarks: [...(input.dayMarks ?? []), ...ceremonies.dayMarks],
+    periodMarks: [...(input.periodMarks ?? []), ...ceremonies.periodMarks],
+  }, anomalies, markTypes);
 
   // 調課落在假日/考試日
   for (const mv of schedule.moveLog) {
@@ -170,8 +236,9 @@ export function computeClass(input) {
     const days = eachDay(monday, addDays(monday, 6)).filter((d) => d >= semester.startDate && d <= semester.endDate);
     weekPlan.push({ week: w, monday, full: monday >= semester.startDate && addDays(monday, 4) <= semester.endDate, days });
   }
-  // 週數算法：fixed＝使用者輸入行事曆週數；partialActual（預設）＝完整週×學分＋零星週依課表實際節數；whole＝零星週也算一整週
-  const weekRule = Number.isInteger(semester.weekCount) ? 'fixed' : (input.weekRule ?? 'partialActual');
+  // 週數算法：whole（預設，使用者 2026-12-11 定案）＝學期涵蓋的每一週都算整週，零星週也算；
+  // fixed＝使用者輸入行事曆週數；partialActual（舊預設，已被推翻，保留供相容）＝完整週×學分＋零星週依課表實際節數
+  const weekRule = Number.isInteger(semester.weekCount) ? 'fixed' : (input.weekRule ?? 'whole');
   if (!['fixed', 'partialActual', 'whole'].includes(weekRule)) throw new Error(`weekRule 只能是 partialActual 或 whole：${weekRule}`);
   const weeks = weekRule === 'fixed' ? semester.weekCount : weekPlan.length;
   const fullWeeks = weekPlan.filter((w) => w.full).length;
@@ -222,11 +289,18 @@ export function computeClass(input) {
         const partial = weekAllotment.filter((w) => !w.full);
         creditFormula = partial.length && weekRule === 'partialActual'
           ? `${cr.credits}學分×${fullWeeks}完整週＋零星週${partial.map((w) => `第${w.week}週${w.periods}節`).join('、')}＝${base}`
-          : `${cr.credits}學分×${weeks}週＝${base}`;
-        if (creditTotals.loose !== slotTotals.loose) {
+          : partial.length && weekRule === 'whole'
+            ? `${cr.credits}學分×${weeks}週（含零星週${partial.length}週，算整週）＝${base}`
+            : `${cr.credits}學分×${weeks}週＝${base}`;
+        // 核對學分與課表：完整週×學分＋零星週依原始課表的節數，應等於實際課表逐節計數。
+        // （整週算法本來就會讓零星週多算，不列為異常）
+        const checkBase = weekRule === 'fixed' ? base
+          : weekPlan.reduce((a, w) => a + (w.full ? cr.credits : baseCount(s.subject, w.days)), 0);
+        if (checkBase !== slotTotals.loose) {
+          const what = weekRule === 'fixed' ? creditFormula : `${cr.credits}學分×${fullWeeks}完整週＋零星週課表節數＝${checkBase}`;
           anomalies.push({
             code: 'total_basis_mismatch', severity: 'warning', subject: s.subject,
-            message: `${s.subject}：${creditFormula} 節，但實際課表逐節計數為 ${slotTotals.loose} 節，請核對學分、週數或課表`,
+            message: `${s.subject}：${what} 節，但實際課表逐節計數為 ${slotTotals.loose} 節，請核對學分、週數或課表`,
           });
         }
       }
@@ -270,7 +344,7 @@ export function computeClass(input) {
       engineVersion: ENGINE_VERSION,
       semester: { ...semester, weekOneMonday: schedule.weekOneMonday },
       weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan: weekPlan.map(({ week, monday, full }) => ({ week, monday, full })), totalBasis: basis,
-      modeRules, markTypes, near, countedPeriods: [...countedPeriods],
+      modeRules, markTypes, near, countedPeriods: [...countedPeriods], ceremonies: ceremonies.list,
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),
@@ -396,9 +470,9 @@ export const VERDICT_LABELS = Object.freeze({
 });
 
 /**
- * 綜合判定：三種模式（實際上課、扣除假日、全學期）是否達標。
- * all＝連分母最大、對學生最有利的全學期也達標；partial＝結果取決於採用的算法，應標示為有爭議；none＝都未達標。
- * 因為總節數 實際上課 ≤ 扣除假日 ≤ 全學期，正常情況下達標的一定是「實際上課」「實際上課＋扣除假日」或三種全部。
+ * 綜合判定：三種模式（實際上課節數、應上課節數、表定上課節數）是否達標。
+ * all＝連分母最大、對學生最有利的表定上課節數也達標；partial＝結果取決於採用的算法，應標示為有爭議；none＝都未達標。
+ * 因為總節數 實際上課節數 ≤ 應上課節數 ≤ 表定上課節數，正常情況下達標的一定是「實際」「實際＋應上」或三種全部。
  */
 export function combinedVerdict(modes, variant = 'noExclusion') {
   const rs = MODES.map((m) => [m, modes[m][variant]]);

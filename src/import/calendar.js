@@ -27,6 +27,7 @@ const STOP_WORDS = /停課/;
 const MAKEUP_WORDS = /補課|補班|補行上課/;
 const START_WORDS = /開學日/;
 const END_WORDS = /休業(典禮|式)/;
+const OPENING_WORDS = /始業(典禮|式)/;
 /** 教師／行政事務：學生照常上課 */
 const STAFF_WORDS = /會議|教研會|會報|研習|委員會|[招輔特實性課推考]委會|性平會|課發會|校務|行政|家長|座談|親職|遊學團|籌備|大掃除|清洗|高壓電|註冊|住宿登記|拍照|合照|抽查|教職員|老師|教師|導師會|工作會|說明會\(線上|線上講座/;
 /** 原本就在非計分時段（班會、社團、自主學習、早自習、掃地時間） */
@@ -116,6 +117,11 @@ export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNam
   if (START_WORDS.test(s) && ev.allDay) return r('semesterStart', 'high', '標題為「開學日」');
   if (END_WORDS.test(s)) return r('semesterEnd', 'high', '標題含「休業典禮／休業式」', { startDate: ev.startDate, endDate: ev.startDate });
   if (scope.junior && !scope.high && classes.length === 0) return r('ignore', 'high', '國中部專屬事件');
+  if (OPENING_WORDS.test(s)) {
+    // 使用者 2026-12-11 定案：始業式扣第 1～3 節；標題寫明節次時依標題
+    const tp = periodsFromTitle(s).filter((p) => p >= 1 && p <= 7);
+    return r('opening', 'high', tp.length ? `始業式，標題寫明第${tp.join('、')}節` : '始業式，依規定扣第1～3節', { periods: tp.length ? tp : [1, 2, 3] });
+  }
 
   const days = weekdaysIn(ev.startDate, ev.endDate);
   if (MAKEUP_WORDS.test(s)) {
@@ -227,7 +233,7 @@ export function classifyCalendar(events, options = {}) {
     it.accepted = it.confidence === 'high' && !['ignore', 'semesterStart', 'semesterEnd'].includes(it.decision);
     it.needsReview = it.confidence !== 'high' && it.decision !== 'ignore';
     if (it.needsReview) reviewItems.push(it);
-    if (!['holiday', 'typhoon', 'exam', 'mock', 'activity', 'makeup'].includes(it.decision)) continue;
+    if (!['holiday', 'typhoon', 'exam', 'mock', 'activity', 'makeup', 'opening'].includes(it.decision)) continue;
     const meta = {
       label: it.event.summary, source: `ics:${it.event.uid ?? ''}:${it.event.startDate}`,
       confidence: it.confidence, reason: it.reason, grades: it.grades, classes: it.classes,
@@ -262,6 +268,7 @@ export function classifyCalendar(events, options = {}) {
       mock: count((i) => i.decision === 'mock'),
       activity: count((i) => i.decision === 'activity'),
       makeup: count((i) => i.decision === 'makeup'),
+      opening: count((i) => i.decision === 'opening'),
       ignored: count((i) => i.decision === 'ignore'),
       accepted: inTerm.filter((i) => i.accepted).length,
       needsReview: reviewItems.length,

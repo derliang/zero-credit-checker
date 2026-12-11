@@ -127,7 +127,7 @@ export function subjectView(app, cls, result, studentId, subject) {
         <h2>規定依據與資料版本</h2>
         <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。</div>
         <div>課表：${cls.timetableVersions.map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`).join('、') || '無'}</div>
-        <div>調課 ${cls.moves.length} 筆・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・請假紀錄 ${cls.absences.filter((a) => a.studentId === studentId).length} 筆</div>
+        <div>調課 ${cls.moves.filter((m) => !m.pending).length} 筆${cls.moves.some((m) => m.pending) ? `（另有 ${cls.moves.filter((m) => m.pending).length} 筆待確認，未套用）` : ''}・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・請假紀錄 ${cls.absences.filter((a) => a.studentId === studentId).length} 筆</div>
         <div>扣除規則：實際上課節數 ${app.data.settings.modeRules.narrow.map((k) => markNames[k] ?? k).join('、') || '不扣'}；應上課節數 ${app.data.settings.modeRules.broad.map((k) => markNames[k] ?? k).join('、') || '不扣'}；表定上課節數 ${app.data.settings.modeRules.loose.map((k) => markNames[k] ?? k).join('、') || '不扣'}</div>
         <div>計算引擎 ${result.meta.engineVersion}・產生於 ${new Date().toLocaleString('zh-TW', { hour12: false })}</div>
       </div>

@@ -48,21 +48,28 @@ export const MARK_TYPES = Object.freeze({
   exam: '考試',
   mock: '模擬考',
   activity: '活動停課',
+  opening: '始業式',
+  closing: '休業式',
 });
 
-/** 計算模式 */
+/** 始業式預設扣除的節次（第 1～3 節）。休業式扣全日。 */
+export const DEFAULT_OPENING_PERIODS = Object.freeze([1, 2, 3]);
+
+/** 計算模式（程式代號沿用 narrow／broad／loose，以免舊存檔失效） */
 export const MODES = Object.freeze(['narrow', 'broad', 'loose']);
-export const MODE_LABELS = Object.freeze({ narrow: '實際上課', broad: '扣除假日', loose: '全學期' });
+export const MODE_LABELS = Object.freeze({ narrow: '實際上課節數', broad: '應上課節數', loose: '表定上課節數' });
 
 /**
- * 各模式要扣除的標記類型（預設）。使用者可用 input.modeRules 逐模式改勾，
+ * 各模式要扣除的標記類型（預設，使用者 2026-12-11 定案）。使用者可用 input.modeRules 逐模式改勾，
  * 也可用 input.markTypes 新增自訂類別（例：{ fieldtrip: '校外教學' }）。
- * 實際上課＝教師真正上課的節數 → 假日、考試、模擬考、活動停課都扣。
- * 扣除假日＝只扣假日。全學期＝開學日至休業式，不扣任何假日。
+ * 表定上課節數＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
+ * 應上課節數＝表定 − 假期、颱風假、始業式第 1～3 節、休業式全日。
+ * 實際上課節數＝應上 − 考試、模擬考、學校活動。
+ * 預設下 實際 ≤ 應上 ≤ 表定。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
-  narrow: Object.freeze(['holiday', 'typhoon', 'exam', 'mock', 'activity']),
-  broad: Object.freeze(['holiday', 'typhoon']),
+  narrow: Object.freeze(['holiday', 'typhoon', 'opening', 'closing', 'exam', 'mock', 'activity']),
+  broad: Object.freeze(['holiday', 'typhoon', 'opening', 'closing']),
   loose: Object.freeze([]),
 });
 

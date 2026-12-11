@@ -106,7 +106,7 @@ export function renderDocx(model) {
     body.push(heading('週次對照表', num()));
     const byCredits = model.basis === 'credits';
     body.push(note(byCredits
-      ? `每週上課節數＝該週應上節數（${h.credits} 學分＝每週 ${h.credits} 節；開學週、休業式週等零星週依原始課表）－該週被扣除的節數。缺課只計曠課與事假；其他假別列出但不計入。`
+      ? `每週上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週被扣除的節數。缺課只計曠課與事假；其他假別列出但不計入。`
       : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課與事假；其他假別列出但不計入。'));
     const mw = 640; // 每個模式欄寬
     const widths = byCredits ? [560, 1290, 620, mw, mw, mw, mw, mw, mw, mw, mw, mw] : [560, 1910, mw, mw, mw, mw, mw, mw, mw, mw, mw];

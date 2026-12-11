@@ -59,11 +59,24 @@ test('2 學分科目：16 節，缺 5 節未達標（還能缺 0 節），缺 6 
   assert.deepEqual(b.crossing, { absenceId: 'e6', date: '2026-09-22', period: '2', cumulative: 6 });
 });
 
-test('休業式那週不滿一週：完整週×學分＋零星週依課表實際節數（使用者 2026-12-05 決定）', () => {
+test('休業式那週不滿一週：預設零星週算整週（使用者 2026-12-11 定案）；舊算法 partialActual 仍可指定', () => {
   // 學期改為 09/07（一）～ 11/03（二）：第1～8週完整，第9週只有 11/02（一）、11/03（二）
   const sem = { startDate: '2026-09-07', endDate: '2026-11-03' };
   const v = [{ id: 'v1', startDate: '2026-09-07', endDate: '2026-11-03', cells: baseInput().timetableVersions[0].cells }];
-  const r = computeClass(creditInput({ semester: sem, timetableVersions: v }));
+  const d = computeClass(creditInput({ semester: sem, timetableVersions: v }));
+  assert.equal(d.meta.weekRule, 'whole');
+  assert.equal(d.meta.weeks, 9);
+  // 數學 3×9＝27；物理 1×9＝9；英文 2×9＝18；國文 1×9＝9
+  assert.equal(subjectOf(d, '數學').totals.loose, 27);
+  assert.equal(subjectOf(d, '數學').creditFormula, '3學分×9週（含零星週1週，算整週）＝27');
+  assert.equal(subjectOf(d, '物理').totals.loose, 9);
+  assert.equal(subjectOf(d, '英文').totals.loose, 18);
+  assert.equal(subjectOf(d, '國文').totals.loose, 9);
+  // 整週算法本來就讓零星週多算，學分與課表一致時不列異常
+  assert.ok(!d.anomalies.some((a) => a.code === 'total_basis_mismatch'));
+
+  // 舊算法（2026-12-05 決定，已被推翻，保留供相容）：完整週×學分＋零星週依課表實際節數
+  const r = computeClass(creditInput({ semester: sem, timetableVersions: v, weekRule: 'partialActual' }));
   assert.equal(r.meta.weeks, 9);
   assert.equal(r.meta.fullWeeks, 8);
   assert.equal(r.meta.weekRule, 'partialActual');
@@ -76,15 +89,14 @@ test('休業式那週不滿一週：完整週×學分＋零星週依課表實際
   assert.equal(subjectOf(r, '國文').totals.loose, 9);
   assert.ok(!r.anomalies.some((a) => a.code === 'total_basis_mismatch'));
 
-  // 開學週不滿一週：09/09（三）開學 → 第1週只有週三～五，數學 1 節 ＋ 3×7 ＝ 22
-  const r2 = computeClass(creditInput({ semester: { startDate: '2026-09-09', endDate: '2026-10-30', weekOneMonday: '2026-09-07' } }));
+  // 開學週不滿一週：09/09（三）開學 → 舊算法第1週只有週三～五，數學 1 節 ＋ 3×7 ＝ 22；預設整週 3×8＝24
+  const sem2 = { startDate: '2026-09-09', endDate: '2026-10-30', weekOneMonday: '2026-09-07' };
+  const r2 = computeClass(creditInput({ semester: sem2, weekRule: 'partialActual' }));
   assert.equal(subjectOf(r2, '數學').totals.loose, 22);
   assert.equal(subjectOf(r2, '英文').totals.loose, 14);
-
-  // 可選：零星週也算一整週 → 數學 3×9＝27，與課表 26 不符 → 提示
-  const rw = computeClass(creditInput({ semester: sem, timetableVersions: v, weekRule: 'whole' }));
-  assert.equal(subjectOf(rw, '數學').totals.loose, 27);
-  assert.deepEqual(rw.anomalies.filter((a) => a.code === 'total_basis_mismatch').map((a) => a.subject).sort(), ['數學', '物理']);
+  const d2 = computeClass(creditInput({ semester: sem2 }));
+  assert.equal(subjectOf(d2, '數學').totals.loose, 24);
+  assert.equal(subjectOf(d2, '英文').totals.loose, 16);
 
   // 可選：指定行事曆週數 8 週
   const r8 = computeClass(creditInput({ semester: { ...sem, weekCount: 8 }, timetableVersions: v }));
@@ -130,9 +142,10 @@ test('週報表（學分制）：每週應上＝學分−該週扣除，合計�
   }));
   const wb = weeklyBreakdown(r, 's1', '物理', 'broad');
   assert.equal(wb.basis, 'credits');
-  assert.deepEqual(wb.rows.map((x) => x.sessions), [1, 1, 1, 1, 0, 1, 1, 1, 0]);
-  assert.deepEqual(wb.rows.map((x) => x.allotted), [1, 1, 1, 1, 1, 1, 1, 1, 0]);
+  // 第9週（11/02～03）沒有週四，但零星週算整週 → 應上 1 節
+  assert.deepEqual(wb.rows.map((x) => x.sessions), [1, 1, 1, 1, 0, 1, 1, 1, 1]);
+  assert.deepEqual(wb.rows.map((x) => x.allotted), [1, 1, 1, 1, 1, 1, 1, 1, 1]);
   assert.deepEqual(wb.rows.map((x) => x.slotSessions), [1, 1, 1, 1, 0, 1, 1, 1, 0]);
-  assert.equal(wb.totalSessions, 7); // 1×8 ＋ 第9週0節 − 10/08假日1節
-  assert.equal(subjectOf(r, '物理').totals.broad, 7);
+  assert.equal(wb.totalSessions, 8); // 1×9 − 10/08假日1節
+  assert.equal(subjectOf(r, '物理').totals.broad, 8);
 });

@@ -2,7 +2,12 @@
 // 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
 
 import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
-import { MODES, MODE_LABELS, LEAVE_TYPES } from '../constants.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
+
+/** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
+export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
+/** 列出但不計入的假別名稱 */
+export const OTHER_LEAVE_TEXT = Object.keys(LEAVE_TYPES).filter((t) => !COUNTED_LEAVE_TYPES.includes(t) && t !== 'other').map((t) => LEAVE_TYPES[t]).join('、');
 import { weekdayOf, addDays } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
 import { sha256Hex, stableStringify } from './sha256.js';
@@ -88,7 +93,7 @@ function reportVerdict(v) {
   const unreached = MODES.filter((m) => !v.reachedModes.includes(m));
   const explain = v.status === 'partial'
     ? `${v.reachedModes.map((m) => MODE_LABELS[m]).join('、')}達 1/3；${unreached.map((m) => MODE_LABELS[m]).join('、')}未達，結果取決於採用的算法`
-    : v.status === 'all' ? '連分母最大的全學期算法也達 1/3' : v.status === 'none' ? '連分母最小的實際上課算法也未達 1/3' : '';
+    : v.status === 'all' ? '連分母最大的表定上課節數也達 1/3' : v.status === 'none' ? '連分母最小的實際上課節數也未達 1/3' : '';
   return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
 }
 
@@ -161,7 +166,7 @@ export function buildSubjectReport(result, opts) {
       if (r.crossing && absById.has(r.crossing.absenceId) && variant === 'noExclusion') absById.get(r.crossing.absenceId).crossingIn.push(mode);
       return {
         mode, modeLabel: MODE_LABELS[mode],
-        total: r.total, absent: r.absent, personal: r.personal, numerator: r.numerator, excludedMajor: r.excludedMajor,
+        total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator, excludedMajor: r.excludedMajor,
         threshold, reached: r.reached, remaining: r.remaining, level: r.level, levelLabel: LEVEL_LABELS[r.level] ?? r.level,
         percentText: r.total > 0 ? `${((r.numerator * 100) / r.total).toFixed(1)}%` : '—',
         fractionText: `${r.numerator}／${r.total}`,
@@ -307,6 +312,18 @@ export function buildSubjectReport(result, opts) {
       calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: m.source ?? '', confidence: m.confidence ?? '' });
     }
   }
+  // 由學期設定（開學日、休業式日期）或計算設定自動產生的始業式、休業式（行事曆來源的已在上面列出）
+  {
+    const touched = new Set(deductedSessions.map((d) => d.date));
+    for (const c of meta.ceremonies ?? []) {
+      if (c.source === 'calendar' || !touched.has(c.date)) continue;
+      calendar.push({
+        dateText: fd(c.date), type: typeLabel(c.type), label: c.type === 'opening' ? '始業式' : '休業式',
+        scope: c.periods ? `第${c.periods.join('、')}節` : '整天',
+        source: c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '',
+      });
+    }
+  }
 
   // ---- 異常（與本科、本生有關者） ----
   const relatedMoveIds = new Set(moves.map((m) => m.id));
@@ -325,8 +342,8 @@ export function buildSubjectReport(result, opts) {
   for (const m of MODES) {
     const r = sr.modes[m].noExclusion;
     checks.push({ name: `${MODE_LABELS[m]}：週次表上課節數合計＝總修習節數`, expected: r.total, actual: weekTotals.sessions[m] });
-    checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假`, expected: r.numerator, actual: weekTotals.counted[m] });
-    checks.push({ name: `${MODE_LABELS[m]}：缺席明細計入筆數＝曠課＋事假`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
+    checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假＋缺`, expected: r.numerator, actual: weekTotals.counted[m] });
+    checks.push({ name: `${MODE_LABELS[m]}：缺席明細計入筆數＝曠課＋事假＋缺`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
   }
   for (const c of checks) c.ok = c.expected === c.actual;
 
@@ -357,7 +374,7 @@ export function buildSubjectReport(result, opts) {
     creditFormula: subj.creditFormula,
     slotTotals: subj.slotTotals,
     weekRule: meta.weekRule,
-    weekRuleText: { partialActual: '完整週以學分計；開學週、休業式週等零星週只算原始課表實際節數', whole: '零星週也以一整週計', fixed: `依行事曆週數 ${meta.weeks} 週` }[meta.weekRule] ?? meta.weekRule,
+    weekRuleText: { partialActual: '完整週以學分計；開學週、休業式週等零星週只算原始課表實際節數（舊算法）', whole: '學分 × 學期涵蓋週數，開學週、休業式週等零星週也算整週', fixed: `依行事曆週數 ${meta.weeks} 週` }[meta.weekRule] ?? meta.weekRule,
     conclusion, majorCount,
     hasMajor: majorCount > 0,
     totalsDetail, sessions, deductedSessions, calendar,
@@ -370,7 +387,7 @@ export function buildSubjectReport(result, opts) {
     absentTotal: st.absentTotal, absentAlert: st.absentAlert,
     regulations: REGULATIONS,
     regulationNote: subj.basis === 'credits'
-      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數；扣除假日、實際上課再扣除依設定不列入的節數。'
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數（即表定上課節數）；應上課節數、實際上課節數再扣除依設定不列入的節數（扣除類別見計算設定）。'
       : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。',
     settings: {
       modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),

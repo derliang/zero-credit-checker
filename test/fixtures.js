@@ -27,9 +27,12 @@ export function baseCells() {
 
 // 既有測試驗證的是「課表逐節計數」機制，因此明確指定 totalBasis: 'slots'；
 // 學分×週數（預設算法）另見 credits.test.js
+// 既有標準答案不含始業式、休業式的扣除（2026-12-11 新增的預設），因此在此關閉自動扣除，
+// 讓這些答案只驗證各自的規則；始業式、休業式與三種節數的定案算法另見 modes.test.js
 export function baseInput(overrides = {}) {
   return {
     totalBasis: 'slots',
+    ceremonies: { opening: false, closing: false },
     semester: { startDate: '2026-09-07', endDate: '2026-10-30' },
     timetableVersions: [{ id: 'v1', label: '第一版', startDate: '2026-09-07', endDate: '2026-10-30', cells: baseCells() }],
     moves: [],

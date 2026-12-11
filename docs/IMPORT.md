@@ -92,3 +92,69 @@ ICS 解析（`parseIcs`）：
 ## 5. 個資
 
 測試只用程式合成的虛構樣本（`test/helpers/docx-builder.js`）。真實課表、調課單、行事曆不得提交；`.gitignore` 已擋 `*.docx`、`*.ics` 等資料檔。
+
+## 6. 缺曠記錄 .xls（學校系統匯出）：`src/attendance/`
+
+> 2026-12-11 新增。獨立目錄，不經過 `src/import/index.js`；用 `import { ... } from './src/attendance/index.js'`。
+> 使用者裁決見 [dispatch/使用者裁決-2026-12-11-缺曠.md](dispatch/使用者裁決-2026-12-11-缺曠.md)。
+
+```js
+import { parseAttendanceXls, analyzeAttendance, attendanceDetails, toEngineAbsences, toEngineStudents, reconcileWithEngine } from './src/attendance/index.js';
+
+const a = analyzeAttendance(parseAttendanceXls(arrayBuffer));   // 解析 → 彙總（路徑 A）→ 逐格重算核對（路徑 B）
+if (!a.verification.ok) { /* 畫面與報表不得顯示計入數字 */ }
+const s = a.attendance.students[0];          // s.types：假別 × 第0～9節；s.total 全部；s.counted 計入 1/3
+attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明細（日期、星期、節次、計入原因）
+```
+
+### 6.1 檔案格式
+
+- .xls（OLE 複合文件）：BIFF5／BIFF7（Excel 95，文字依 CODEPAGE 解碼，學校檔為 950＝Big5）與 BIFF8（Excel 97～2003，共用字串表）都支援。讀取器 `cfb.js`＋`xls.js` 零相依，以內建 `TextDecoder` 解碼。
+- 一列＝某生某天。欄位：班級、班級名稱、座號、學號、姓名、導師姓名、日期（Excel 日期序號；也接受 115/8/31、1150831、2026-08-31）、週別、星期、`o`（第 0 節）、`一`～`九`（第 1～9 節）、登錄日期。
+- 節次欄名也接受 `0`～`9`、`第3節`、`早自習`。每格放一個假別字，空字串＝沒請假。
+- 學生鍵：學號；沒有學號時用「班級#座號」。
+
+### 6.2 假別代碼（`ATTENDANCE_CODES`）
+
+| 格內字 | 假別 | 預設計入 1/3 |
+|---|---|---|
+| 曠 | 曠課 absent | ✔ |
+| 事 | 事假 personal | ✔ |
+| 缺 | 缺 missing（意義待學校確認） | ✔（2026-12-11 使用者裁決） |
+| 病／公／理 | 病假／公假／生理假 | — |
+| 喪、婚 | 喜喪假 | — |
+| 遲／早 | 遲到／早退（不折算） | — |
+| 自 | 自（意義待學校確認；樣本全在第九節） | — |
+
+完整寫法（曠課、事假…）也認得。其他字一律列為 `unknown_code`（紅），**照原字完整記錄、呈現，不計入**，不會丟掉。
+
+### 6.3 兩套數字
+
+- **全部**：第 0～9 節、所有假別，完整記錄、完整呈現。
+- **計入 1/3**：`DEFAULT_ATTENDANCE_RULES.countedPeriods`（第 1～7 節）且假別 ∈ `countedTypes`（曠、事、缺）。規則只在這一處設定，可傳入 `analyzeAttendance(parsed, rules)` 覆寫。
+- 每筆記錄附 `counted`、`reason`（counted／period_not_counted／type_not_counted／unknown_code／duplicate）與 `reasonText`（例「第9節不計入 1/3」「病假不計入 1/3」）。
+
+### 6.4 異常（`preview.anomalies`）
+
+| 代碼 | 等級 | 說明 |
+|---|---|---|
+| unknown_code | error | 假別字無法辨識（記錄、不計入） |
+| conflicting_cell | error | 同生同日同節出現兩次且假別不同，以先出現的列為準 |
+| invalid_date / missing_student | error | 日期看不懂／沒有學號也沒有座號，該列各格無法採用（格數另計 `droppedCells`） |
+| duplicate_cell | warning | 同生同日同節重複且假別相同，不重算 |
+| weekday_mismatch / weekend_date | warning | 星期欄與日期不符／日期是週末 |
+| student_info_conflict | warning | 同一學號的姓名、座號、班級前後不同 |
+| missing_period_columns | warning | 檔案缺少某些節次欄 |
+| duplicate_row / empty_row / blank_rows / multiple_classes | info | 同生同日多列／整列沒有假別／空白列／多個班級 |
+
+### 6.5 驗算機制（使用者要求「絕不能錯」）
+
+- **路徑 A**：`import.js` 解析 → `engine.js` 彙總。
+- **路徑 B**（`verify.js`）：不使用 A 的任何中間結果，直接從工作表原始格子自己找欄位、去重、逐格計數，與 A 的每一個「假別×節次」數字、每生總數、計入數比對；並檢查 A 自身的加總恆等式（各假別合計＝總數、各節合計＝總數、明細筆數＝總數、原始非空格數＝採用＋重複＋無效列的格）。兩條路徑共用的只有規則與代碼表（測試逐一鎖定）。
+- 任何一項不一致 → `verification.ok = false`、該生 `verified = false`；`toEngineAbsences` 拒絕轉交。畫面與報表要明顯標示並且不給計入數字。
+- **路徑 C**（本機）：`node scripts/verify-attendance.mjs <缺曠.xls>` 另以 Python xlrd 獨立讀檔重算，只印人數與總數，不印姓名學號；真實檔與輸出不得提交。
+
+### 6.6 銜接每科計算
+
+- `toEngineStudents(a)`、`toEngineAbsences(a)` → `computeClass` 的 `students`、`absences`（預設只送計入的；`{ include: 'all' }` 連不計入的也送）；`reconcileWithEngine(absences, result)` 逐筆核對每科計算有收到且沒有判為「假別不計入」。
+- ⚠ 目前既有判定（`src/constants.js`、`src/engine.js`）只計入曠課＋事假，「缺」還不會進分子（分子在 `variantResult` 寫死 `absent + personal`，只改 `COUNTED_LEAVE_TYPES` 會算錯）。`engineSupport()` 會回報 `unsupported: ['missing']`；只要有計入的「缺」，`toEngineAbsences` 就**整批拒絕**，不給少算的結果。待施工A PR 1 併入 main 後再改既有判定並放行。

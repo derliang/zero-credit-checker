@@ -9,11 +9,15 @@ export const LEAVE_TYPES = Object.freeze({
   bereavement: '喜喪假',
   menstrual: '生理假',
   disaster: '天災假',
+  missing: '缺',
+  late: '遲到',
+  early: '早退',
+  self: '自',
   other: '其他',
 });
 
 /** 計入 1/3 的假別 */
-export const COUNTED_LEAVE_TYPES = Object.freeze(['absent', 'personal']);
+export const COUNTED_LEAVE_TYPES = Object.freeze(['absent', 'personal', 'missing']);
 
 /** 中文名稱（含常見寫法）→ 代碼 */
 const LEAVE_ALIASES = {
@@ -24,6 +28,10 @@ const LEAVE_ALIASES = {
   喜喪假: 'bereavement', 喪假: 'bereavement', 婚假: 'bereavement', 喜喪: 'bereavement', 喪: 'bereavement',
   生理假: 'menstrual', 生理: 'menstrual',
   天災假: 'disaster', 天災: 'disaster', 颱風假: 'disaster',
+  缺: 'missing', 缺席: 'missing',
+  遲到: 'late', 遲: 'late',
+  早退: 'early', 早: 'early',
+  自: 'self',
   其他: 'other',
 };
 
@@ -73,7 +81,7 @@ export const DEFAULT_MODE_RULES = Object.freeze({
   loose: Object.freeze([]),
 });
 
-/** 「接近 1/3」黃燈門檻：(曠課+事假) / 總節數 ≥ 1/4（整數比較） */
+/** 「接近 1/3」黃燈門檻：(曠課+事假+缺) / 總節數 ≥ 1/4（整數比較） */
 export const DEFAULT_NEAR = Object.freeze({ numerator: 1, denominator: 4 });
 
 /** 曠課累計提示門檻 */

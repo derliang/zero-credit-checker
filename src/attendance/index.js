@@ -1,0 +1,10 @@
+// 學生缺曠模組公開介面：學校系統匯出的缺曠 .xls → 學生×假別×節次統計、明細、驗算、轉交每科計算。
+// 獨立目錄，不改既有引擎與匯入（2026-12-11 調度員協調：既有判定由施工A 修改中）。
+export { openCfb, isCfb } from './cfb.js';
+export { readXls, excelSerialToIso } from './xls.js';
+export { parseAttendanceXls, parseAttendanceRows, analyzeAttendance, parseAttendanceDate, periodFromHeader, findHeader, weekdayOf } from './import.js';
+export {
+  DEFAULT_ATTENDANCE_RULES, ATTENDANCE_CODES, ATTENDANCE_TYPE_LABELS, classifyCode, typeKeyOf, countReason, normalizeRules,
+  buildAttendance, attendanceDetails, toEngineStudents, toEngineAbsences, engineSupport, reconcileWithEngine,
+} from './engine.js';
+export { verifyAttendance, recountFromRows } from './verify.js';

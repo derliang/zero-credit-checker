@@ -1,13 +1,15 @@
 // 單科證據明細：判定、三模式算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
 import { weeklyBreakdown, LEAVE_TYPES } from '../../src/index.js';
 import { html, esc, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
-import { allMarkTypes, addDays } from '../model.js';
+import { allMarkTypes, addDays, classView } from '../model.js';
 import { variantSeg } from './overview.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 const MODE_DESC = { narrow: '應上再扣考試、模擬考、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
 
 export function subjectView(app, cls, result, studentId, subject) {
+  // 課表、調課、行事曆標記在全校資料裡：傳進來的是班級資料本身時，先組成檢視用物件
+  if (!cls.isView) cls = classView(app.data, cls);
   const st = result.students.find((s) => s.student.id === studentId);
   const s = result.subjects.find((x) => x.subject === subject);
   const sr = st?.subjects.find((x) => x.subject === subject);
@@ -51,7 +53,7 @@ export function subjectView(app, cls, result, studentId, subject) {
     const counted = w.absences.filter((a) => a.countsTowardThird);
     return {
       week: w.week, monday: w.monday, allotted: w.allotted, n: w.sessions, b: b?.sessions ?? 0, l: l?.sessions ?? 0,
-      a: counted.filter((a) => a.type === 'absent').length, p: counted.filter((a) => a.type === 'personal').length,
+      a: counted.filter((a) => a.type === 'absent').length, p: counted.filter((a) => a.type === 'personal').length, m: counted.filter((a) => a.type === 'missing').length,
       cum: w.cumulativeCounted, ded: Object.entries(dedNotes).map(([k, n]) => `${k} ${n}`).join('、'), absences: w.absences,
     };
   });
@@ -94,25 +96,25 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div class="cols">
         <div class="main scroll">
           <table class="t" style="min-width:900px">
-            <thead><tr><th>週次</th><th>日期</th>${s.basis === 'credits' ? html`<th class="num">表定</th>` : ''}<th>扣除節數與原因</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">曠課</th><th class="num">事假</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
+            <thead><tr><th>週次</th><th>日期</th>${s.basis === 'credits' ? html`<th class="num">表定</th>` : ''}<th>扣除節數與原因</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">曠課</th><th class="num">事假</th><th class="num">缺</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
             <tbody>
               ${groups.map((g) => html`${g.rows.map((w) => html`<tr class="${w.monday > today ? 'future' : ''}">
                 <td>${w.week}</td><td style="white-space:nowrap">${fmtDate(w.monday, false)}～${fmtDate(addDays(w.monday, 4), false)}</td>
                 ${s.basis === 'credits' ? html`<td class="num">${w.allotted}</td>` : ''}
                 <td class="small">${w.ded || '—'}</td>
                 <td class="num">${w.n}</td><td class="num">${w.b}</td><td class="num">${w.l}</td>
-                <td class="num">${w.a || ''}</td><td class="num">${w.p || ''}</td>
+                <td class="num">${w.a || ''}</td><td class="num">${w.p || ''}</td><td class="num">${w.m || ''}</td>
                 <td class="num">${w.cum}</td>
                 <td><div class="chips">${w.absences.map((a) => html`<button class="chip ${a.countsTowardThird ? a.type : 'other'}" aria-pressed="${app.ui.selAbs === a.id}" data-action="sel-abs" data-id="${esc(a.id)}">${fmtDate(a.date)} ${a.period} ${a.typeLabel}${a.countsTowardThird ? '' : '（不計）'}${a.majorEvent ? '・重大變故' : ''}</button>`)}</div></td>
               </tr>`)}
               <tr class="sub"><td></td><td>${g.label}小計</td>${s.basis === 'credits' ? html`<td class="num">${sum(g.rows, 'allotted')}</td>` : ''}<td></td>
-                <td class="num">${sum(g.rows, 'n')}</td><td class="num">${sum(g.rows, 'b')}</td><td class="num">${sum(g.rows, 'l')}</td><td class="num">${sum(g.rows, 'a')}</td><td class="num">${sum(g.rows, 'p')}</td><td class="num">${g.rows.at(-1).cum}</td><td></td></tr>`)}
+                <td class="num">${sum(g.rows, 'n')}</td><td class="num">${sum(g.rows, 'b')}</td><td class="num">${sum(g.rows, 'l')}</td><td class="num">${sum(g.rows, 'a')}</td><td class="num">${sum(g.rows, 'p')}</td><td class="num">${sum(g.rows, 'm')}</td><td class="num">${g.rows.at(-1).cum}</td><td></td></tr>`)}
               <tr class="tot"><td></td><td>全學期總計</td>${s.basis === 'credits' ? html`<td class="num">${sum(weeks, 'allotted')}</td>` : ''}<td class="small">實際上課節數扣 ${s.deducted.narrow}、應上課節數扣 ${s.deducted.broad}、表定上課節數扣 ${s.deducted.loose}</td>
                 <td class="num">${sr.modes.narrow[variant].total}</td><td class="num">${sr.modes.broad[variant].total}</td><td class="num">${sr.modes.loose[variant].total}</td>
-                <td class="num">${sum(weeks, 'a')}</td><td class="num">${sum(weeks, 'p')}</td><td class="num">${weeks.at(-1)?.cum ?? 0}</td><td class="small">計入實際上課節數的缺課</td></tr>
+                <td class="num">${sum(weeks, 'a')}</td><td class="num">${sum(weeks, 'p')}</td><td class="num">${sum(weeks, 'm')}</td><td class="num">${weeks.at(-1)?.cum ?? 0}</td><td class="small">計入實際上課節數的缺課</td></tr>
             </tbody>
           </table>
-          <p class="small muted" style="margin-top:8px">每週「實際上課節數／應上課節數／表定上課節數」為該週計入該模式總節數的節數${s.basis === 'credits' ? '（學分×週數制：該週表定節數減去該週被扣除的節數）' : ''}。曠課、事假、累計以實際上課節數計；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
+          <p class="small muted" style="margin-top:8px">每週「實際上課節數／應上課節數／表定上課節數」為該週計入該模式總節數的節數${s.basis === 'credits' ? '（學分×週數制：該週表定節數減去該週被扣除的節數）' : ''}。曠課、事假、缺、累計以實際上課節數計（累計＝曠課＋事假＋缺）；某節若只在部分模式被扣除，該節缺席只計入其餘模式。灰字週次尚未發生。</p>
         </div>
         ${sel ? html`<aside class="side pop" aria-label="缺席追溯">${trace(app, cls, result, s, sel, markNames)}</aside>` : ''}
       </div>

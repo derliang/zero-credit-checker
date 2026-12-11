@@ -74,7 +74,7 @@ test('請假貼上：逐節展開、標出錯誤與重複、全天依課表展�
     `${st.seat}\t11/3\t1-7\t事假\t重大變故`,
     `${st.name}\t11/4\t全天\t曠課`,
     '不存在的人\t11/3\t2\t事假',
-    `${st.seat}\t11/3\t2\t遲到`,
+    `${st.seat}\t11/3\t2\t不明假`, // 遲到 2026-12-11 起為合法假別（記錄不計入），改用無法辨識的字
     `${st.seat}\t2026-07-01\t2\t事假`,
   ].join('\n');
   const pv = parseLeavePaste(text, { students: cls.students, absences: cls.absences, semester: d.semester, slotsOf: (x) => daySlots(r.schedule, x) });

@@ -21,10 +21,10 @@ const CAL = '行事曆 ICS（虛構）';
 const A = (id, date, period, type, extra = {}) => ({ id, studentId: 'st01', date, period, type, source: '請假統計表（虛構）', ...extra });
 
 export const demoInput = {
-  semester: { startDate: '2026-09-01', endDate: '2027-01-20' },
+  semester: { startDate: '2026-09-01', endDate: '2027-01-21' },
   timetableVersions: [
     { id: 'v1', label: '第一版課表', startDate: '2026-09-01', endDate: '2026-11-22', cells: v1 },
-    { id: 'v2', label: '第二版課表（11/23 起）', startDate: '2026-11-23', endDate: '2027-01-20', cells: v2 },
+    { id: 'v2', label: '第二版課表（11/23 起）', startDate: '2026-11-23', endDate: '2027-01-21', cells: v2 },
   ],
   moves: [
     { id: 'M01', sheetId: '調課單 A-03', subject: '數', from: { date: '2026-10-05', period: 1 }, to: { date: '2026-10-06', period: 5 }, note: '教師公假' },

@@ -3,7 +3,7 @@ import { MARK_TYPES } from '../../src/index.js';
 import { html, esc, modeLabel } from '../ui.js';
 import { allMarkTypes, subjectOrder } from '../model.js';
 
-const DESC = { holiday: '國定假日、補假、放假', typhoon: '颱風、地震等停課', exam: '期中考、期末考', mock: '學測模擬考等', activity: '校慶、運動會等學生活動（可逐節標）' };
+const DESC = { holiday: '國定假日、補假、放假', typhoon: '颱風、地震等停課', exam: '期中考、期末考', mock: '學測模擬考等', activity: '校慶、運動會等學生活動（可逐節標）', opening: '開學日第1～3節（行事曆有「始業式」時依行事曆）', closing: '休業式當天全日' };
 
 export function settingsView(app, cls, result) {
   const s = app.data.settings;
@@ -19,13 +19,13 @@ export function settingsView(app, cls, result) {
     <div class="cols">
       <section class="card main">
         <h2>總節數要扣除的節次</h2>
-        <p class="small">總節數 ＝ 學分 × 完整週數 ＋ 零星週（開學週、休業式週）該科實際節數 − 勾選的扣除節數</p>
+        <p class="small">總節數 ＝ 學分 × 學期涵蓋週數（開學週、休業式週不滿一週也算整週）− 勾選的扣除節數。預設：表定上課節數不扣；應上課節數扣假期、颱風假、始業式第1～3節、休業式全日；實際上課節數再扣考試、模擬考、學校活動。</p>
         <table class="t"><thead><tr><th>扣除類別</th>${['narrow', 'broad', 'loose'].map((m) => html`<th style="text-align:center">${modeLabel(m)}</th>`)}<th></th></tr></thead>
           <tbody>${Object.entries(types).map(([k, l]) => html`<tr><td><div class="strong">${l}</div><div class="small muted">${DESC[k] ?? '自訂類別'}</div></td>
             ${['narrow', 'broad', 'loose'].map((m) => html`<td style="text-align:center"><label class="check" style="justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}扣除" data-action="rule" data-mode="${m}" data-type="${k}" ${s.modeRules[m].includes(k) ? 'checked' : ''}></label></td>`)}
             <td>${k in MARK_TYPES ? '' : html`<button class="btn sm danger" data-action="marktype-del" data-type="${esc(k)}">刪除</button>`}</td></tr>`)}</tbody></table>
         <div class="actions"><input type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學" style="width:220px"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
-        <p class="small muted">新增的類別會出現在課表的標示工具裡。全學期模式依規定以開學日至休業式計，預設不扣任何節次。</p>
+        <p class="small muted">新增的類別會出現在課表的標示工具裡。表定上課節數依學期週數計，預設不扣任何節次。三種模式的扣除應逐層包含，才能保證 實際 ≤ 應上 ≤ 表定。</p>
       </section>
       <div class="side" style="display:flex;flex-direction:column;gap:24px">
         <section class="card">
@@ -41,7 +41,7 @@ export function settingsView(app, cls, result) {
         </section>
         <section class="card">
           <h2>零星週與週數</h2>
-          ${[['partialActual', '零星週只算實際節數（預設）', '開學、休業式不在週一或週五時，那一週只算該科在那幾天課表上的節數'], ['whole', '零星週也算一整週', ''], ['count', '使用正式週數', '學分 × 指定週數']].map(([k, l, d]) => html`<label class="check" style="align-items:flex-start"><input type="radio" name="weekRule" data-action="set" data-key="weekRule" value="${k}" ${s.weekRule === k ? 'checked' : ''} style="margin-top:3px"><span>${l}${d ? html`<br><span class="small muted">${d}</span>` : ''}</span></label>`)}
+          ${[['whole', '零星週算整週（預設）', '開學週、休業式週不滿一週也以整週計，例：3 學分、學期跨 21 週＝63 節'], ['count', '使用正式週數', '學分 × 指定週數']].map(([k, l, d]) => html`<label class="check" style="align-items:flex-start"><input type="radio" name="weekRule" data-action="set" data-key="weekRule" value="${k}" ${(s.weekRule === 'count' ? 'count' : 'whole') === k ? 'checked' : ''} style="margin-top:3px"><span>${l}${d ? html`<br><span class="small muted">${d}</span>` : ''}</span></label>`)}
           ${s.weekRule === 'count' ? html`<label class="check">週數<input type="number" min="1" max="30" value="${s.weekCount ?? ''}" data-action="set-num" data-key="weekCount" style="width:80px"></label>` : ''}
         </section>
         <section class="card">

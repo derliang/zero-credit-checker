@@ -3,7 +3,7 @@ import { html, esc, fmtDate, periodLabel } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
-const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式' };
+const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
 
 export function importView(app, cls, result) {
   const p = app.ui.imp ?? {};

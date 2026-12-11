@@ -90,7 +90,7 @@ export function renderXlsx(model) {
   const WG = { deducted: 5, sessions: 8, counted: 11, cumulative: 14 };
   for (const [label, c] of [['扣除節數', WG.deducted], ['上課節數', WG.sessions], ['計入缺課', WG.counted], ['累計缺課', WG.cumulative]]) {
     wk.merge(4, c, 4, c + 2, { v: label, s: 'th' });
-    MODES.forEach((m, i) => wk.set(5, c + i, { v: MODE_LABELS[m].replace(/^(..)(..)$/, '$1\n$2'), s: 'th2' }));
+    MODES.forEach((m, i) => wk.set(5, c + i, { v: MODE_LABELS[m].replace(/節數$/, '\n節數'), s: 'th2' }));
   }
   wk.merge(4, WN, 5, WN, { v: '本週缺席與扣除', s: 'th' });
   wk.freeze = { row: 6, col: 2 };

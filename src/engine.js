@@ -487,6 +487,11 @@ export function combinedVerdict(modes, variant = 'noExclusion') {
   return { status, label, reachedModes, disputed: status === 'partial' };
 }
 
+function formulaTerms(byType) {
+  const keys = ['absent', 'personal', ...Object.keys(byType).filter((t) => t !== 'absent' && t !== 'personal').sort((a, b) => COUNTED_LEAVE_TYPES.indexOf(a) - COUNTED_LEAVE_TYPES.indexOf(b))];
+  return keys.map((t) => byType[t] ?? 0);
+}
+
 function variantResult(records, total, excludeMajor, near) {
   const used = [];
   const excluded = [];
@@ -494,9 +499,13 @@ function variantResult(records, total, excludeMajor, near) {
     if (excludeMajor && r.type === 'personal' && r.majorEvent) excluded.push(r);
     else used.push(r);
   }
-  const absent = used.filter((r) => r.type === 'absent').length;
-  const personal = used.filter((r) => r.type === 'personal').length;
-  const numerator = absent + personal;
+  // 分子＝所有計入的記錄（假別 ∈ COUNTED_LEAVE_TYPES），不寫死假別；各假別另計供顯示
+  const byType = {};
+  for (const r of used) byType[r.type] = (byType[r.type] ?? 0) + 1;
+  const absent = byType.absent ?? 0;
+  const personal = byType.personal ?? 0;
+  const missing = byType.missing ?? 0;
+  const numerator = used.length;
   const j = judge(numerator, total, near);
   let crossing = null;
   if (j.reached) {
@@ -508,9 +517,10 @@ function variantResult(records, total, excludeMajor, near) {
     }
   }
   return {
-    total, absent, personal, numerator,
+    total, absent, personal, missing, byType, numerator,
     excludedMajor: excluded.length,
-    formula: `(${absent} + ${personal}) × 3 = ${numerator * 3} ${j.reached ? '≥' : '<'} ${total}`,
+    // 算式：曠課＋事假一定列出，其他計入假別（如「缺」）有數字才列，各項加總必為 numerator
+    formula: `(${formulaTerms(byType).join(' + ')}) × 3 = ${numerator * 3} ${j.reached ? '≥' : '<'} ${total}`,
     ...j, crossing,
     absenceIds: used.map((r) => r.id),
     excludedAbsenceIds: excluded.map((r) => r.id),

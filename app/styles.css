@@ -139,7 +139,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 /* 缺席標籤 */
 .chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .chip { font: inherit; font-size: 13px; line-height: 20px; min-height: 32px; padding: 2px 8px; border-radius: var(--radius-sm); cursor: pointer; border: 1px solid var(--line-strong); background: var(--surface-sunk); color: var(--muted); }
-.chip.absent { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger); }
+.chip.absent, .chip.missing { background: var(--danger-soft); color: var(--danger-text); border-color: var(--danger); } /* 缺＝曠（使用者 2026-12-11） */
 .chip.personal { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn); }
 .chip.other { border-style: dashed; }
 .chip[aria-pressed="true"] { outline: 3px solid var(--select); outline-offset: 1px; }

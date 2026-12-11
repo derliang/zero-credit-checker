@@ -6,6 +6,7 @@
 
 import { Sheet, buildXlsx, colName } from './xlsx-writer.js';
 import { MODES, MODE_LABELS } from '../constants.js';
+import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT } from './model.js';
 
 const q = (name) => `'${name}'`;
 
@@ -140,7 +141,7 @@ export function renderXlsx(model) {
 
   // ---------------- 結論 ----------------
   const sum = new Sheet(S.sum);
-  const NC = 10;
+  const NC = 11;
   sum.merge(1, 1, 1, NC, { v: h.title, s: 'title' });
   sum.merge(2, 1, 2, NC, { v: [h.schoolName, h.termLabel, h.className].filter(Boolean).join('　'), s: 'sub' });
   const info = [
@@ -166,7 +167,7 @@ export function renderXlsx(model) {
       sum.merge(r, 1, r, NC, { v: block.label, s: 'section' });
       r++;
       const hr = r;
-      sum.row(r, ['模式', '總修習\n節數', '曠課', '事假', '曠課＋\n事假', '比例', '1/3 門檻\n（節）', '判定', '還能\n再缺', '達標時間點'], 'th');
+      sum.row(r, ['模式', '總修習\n節數', '曠課', '事假', '缺', '曠課＋事\n假＋缺', '比例', '1/3 門檻\n（節）', '判定', '還能\n再缺', '達標時間點'], 'th');
       r++;
       const first = r;
       for (const row of block.rows) {
@@ -177,11 +178,12 @@ export function renderXlsx(model) {
           { v: row.total, f: wkTotal(WG.sessions, m), s: 'tdn' },
           { v: row.absent, f: `COUNTIFS(${absRange(absCol.type)},"曠課",${absRange(colAbs)},"計入")`, s: 'tdn' },
           { v: row.personal, f: `COUNTIFS(${absRange(absCol.type)},"事假",${absRange(colAbs)},"計入")`, s: 'tdn' },
-          { v: row.numerator, f: `C${r}+D${r}`, s: 'tdn' },
-          { v: row.total > 0 ? row.numerator / row.total : 0, f: `IF(B${r}>0,E${r}/B${r},0)`, s: 'pct' },
+          { v: row.missing, f: `COUNTIFS(${absRange(absCol.type)},"缺",${absRange(colAbs)},"計入")`, s: 'tdn' },
+          { v: row.numerator, f: `C${r}+D${r}+E${r}`, s: 'tdn' },
+          { v: row.total > 0 ? row.numerator / row.total : 0, f: `IF(B${r}>0,F${r}/B${r},0)`, s: 'pct' },
           { v: row.threshold, f: `ROUNDUP(B${r}/3,0)`, s: 'tdn' },
-          { v: row.reached ? '已達 1/3' : '未達', f: `IF(E${r}*3>=B${r},"已達 1/3","未達")`, s: row.reached ? 'bad' : 'ok' },
-          { v: row.remaining ?? 0, f: `IF(E${r}*3>=B${r},0,INT((B${r}-1)/3)-E${r})`, s: row.reached ? 'bad' : row.level === 'near' ? 'warn' : 'tdn' },
+          { v: row.reached ? '已達 1/3' : '未達', f: `IF(F${r}*3>=B${r},"已達 1/3","未達")`, s: row.reached ? 'bad' : 'ok' },
+          { v: row.remaining ?? 0, f: `IF(F${r}*3>=B${r},0,INT((B${r}-1)/3)-F${r})`, s: row.reached ? 'bad' : row.level === 'near' ? 'warn' : 'tdn' },
           { v: !SEC.crossing ? '（未選）' : row.crossing ? `${row.crossing.dateText} 第${row.crossing.period}節\n（累計第 ${row.crossing.cumulative} 節）` : '—', s: row.crossing ? 'badL' : 'tdc' },
         ]);
         r++;
@@ -191,7 +193,7 @@ export function renderXlsx(model) {
       sum.set(r, 1, { v: '綜合判定', s: 'label' });
       sum.merge(r, 2, r, 4, {
         v: verdictText,
-        f: `IF(COUNTIF(H${first}:H${r - 1},"已達 1/3")=3,"三種都達標",IF(COUNTIF(H${first}:H${r - 1},"已達 1/3")=0,"都未達標","部分達標（有爭議）"))`,
+        f: `IF(COUNTIF(I${first}:I${r - 1},"已達 1/3")=3,"三種都達標",IF(COUNTIF(I${first}:I${r - 1},"已達 1/3")=0,"都未達標","部分達標（有爭議）"))`,
         s: tone[v.tone],
       });
       sum.merge(r, 5, r, NC, { v: v.explain, s: v.tone === 'bad' ? 'badL' : v.tone === 'warn' ? 'warnL' : 'okL' });
@@ -211,7 +213,7 @@ export function renderXlsx(model) {
     sum.keep(r, r + model.totalsDetail.length + 2);
     sum.merge(r, 1, r, NC, { v: '全學期總修習節數算式', s: 'section' });
     r++;
-    sum.row(r, ['模式', '基準\n節數', '扣除\n節數', undefined, undefined, undefined, undefined, undefined, undefined, undefined], 'th');
+    sum.row(r, ['模式', '基準\n節數', '扣除\n節數', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined], 'th');
     sum.merge(r, 4, r, 5, { v: '總修習\n節數', s: 'th' });
     sum.merge(r, 6, r, 8, { v: '扣除明細', s: 'th' });
     sum.merge(r, 9, r, NC, { v: '扣除項目設定', s: 'th' });
@@ -313,8 +315,8 @@ export function renderXlsx(model) {
   kv([...model.regulations.map((reg) => [reg.title, reg.text]), ['說明', model.regulationNote]]);
   br++;
   const settingRows = [
-    ['判定式', '（曠課＋事假）× 3 ≥ 總修習節數，即達 1/3（全程整數運算，剛好 1/3 算達標）'],
-    ['計入假別', '只有曠課、事假計入；病假、公假、喜喪假、生理假等列出但不計入'],
+    ['判定式', '（曠課＋事假＋缺）× 3 ≥ 總修習節數，即達 1/3（全程整數運算，剛好 1/3 算達標）'],
+    ['計入假別', `只有${COUNTED_LEAVE_TEXT}計入；${OTHER_LEAVE_TEXT}等列出但不計入`],
     ['計入節次', `第 ${model.settings.countedPeriods.join('、')} 節`],
     ...MODES.map((m) => [`${MODE_LABELS[m]}扣除項目`, model.settings.modeRules[m].join('、') || '不扣除']),
     ['總節數算法', model.basisText],

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>課表・全校每日正式課表・0 學分檢核模擬頁</title>
+<title>課表・任何一班任何一天＋待確認調課・0 學分檢核模擬頁</title>
 <!-- 設計稿（方案 1d，未定案），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
 <style>
 body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
@@ -125,17 +125,17 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
   <header style="background: var(--surface); border-bottom: 1px solid var(--line)">
     <div class="top">
       <div style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 18px"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"></rect><path d="M3 10h18M8 3v4M16 3v4"></path></svg>0 學分檢核</div>
-      <button class="btn sm" aria-haspopup="dialog" aria-label="統計對象：高一甲班整班 12 人，另加 3 位學生，共 15 人" style="margin-left: auto"><span class="muted">統計對象</span>&nbsp;高一甲班＋3 位學生（15 人）▾</button>
+      <button class="btn sm" aria-haspopup="dialog" aria-label="統計對象：高一甲班整班 12 人，另加 3 位學生，共 15 人" style="margin-left: auto"><span class="muted">統計對象</span>&nbsp;高一甲班整班＋3 位個別學生（15 人）▾</button>
       <span class="pill ok">✓ 已自動儲存 14:32</span>
       <a href="#" class="btn sm ghost">計算設定</a>
     </div>
-    <nav aria-label="工作流程" class="flow"><span class="lbl">一次準備</span><a href="#" class="st"><span class="num done">✓</span><span>班級名單<small>統計 15 位學生</small></span></a><a href="#" class="st on" aria-current="page"><span class="num now">2</span><span>課表<small>全校 30 班</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>學期與行事曆<small>8/31～1/20</small></span></a><span class="vr"></span><span class="lbl">每週例行</span><a href="#" class="st"><span class="num attn">!</span><span>調課單<small style="color: var(--warn-text)">1 筆待確認</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>請假紀錄<small>最後登記 12/9</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>檢核結果<small>已達 2 科</small></span></a></nav>
+    <nav aria-label="工作流程" class="flow"><span class="lbl">一次準備</span><a href="#" class="st"><span class="num done">✓</span><span>班級與學生<small>統計 15 位學生</small></span></a><a href="#" class="st on" aria-current="page"><span class="num now">2</span><span>課表<small>全校 30 班</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>學期與行事曆<small>8/31～1/20</small></span></a><span class="vr"></span><span class="lbl">每週例行</span><a href="#" class="st"><span class="num attn">!</span><span>調課單<small style="color: var(--warn-text)">1 筆待確認</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>請假紀錄<small>最後登記 12/9</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>檢核結果<small>已達 2 科</small></span></a></nav>
   </header>
   <main class="pg">
     <div class="ph"><div><span class="lbl">第 2 步・課表</span><h1>全校每日正式課表</h1><p class="small muted">已從「115-1 全校課表.docx」建立 30 班、2 個版本，調課單也套用在這份全校課表上。統計只算「統計對象」的學生。</p></div><div class="acts"><button class="btn">新增課表版本</button><button class="btn">重新匯入課表檔…</button></div></div>
     <section class="card">
       <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center">
-        <label class="small muted" style="display: flex; gap: 8px; align-items: center">班級<select class="ctl"><option>高一甲班（統計中）</option></select></label>
+        <label class="small muted" style="display: flex; gap: 8px; align-items: center">班級<select class="ctl"><option>高一甲班（整班統計）</option><option>高一乙班（挑 2 人）</option><option>高一丙班（不統計）</option></select></label>
         <div style="display: flex; gap: 4px; align-items: center"><button class="btn sm" aria-label="上一週">‹</button><span class="b">第 13 週 11/23（一）～11/27（五）</span><button class="btn sm" aria-label="下一週">›</button></div>
         <span class="small muted" style="margin-left: auto">課表版本：11/23 起新版</span>
       </div>
@@ -144,6 +144,17 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
         <div class="hd"></div><div class="hd">週一 11/23</div><div class="hd">週二 11/24</div><div class="hd">週三 11/25</div><div class="hd" style="background: var(--holiday-soft); color: var(--holiday)">週四 11/26・放假</div><div class="hd">週五 11/27</div>
         <div class="hd" style="text-align: left">第 1 節</div><div class="cl"><b>國文</b><span class="muted">丙老師</span></div><div class="cl"><b>數學</b><span class="muted">甲老師</span></div><div class="cl"><b>英文</b><span class="muted">丁老師</span></div><div class="cl" style="background: var(--holiday-soft)"><span class="tag" style="background: var(--holiday); color: var(--surface); align-self: flex-start">放假</span></div><div class="cl" style="background: var(--ok-soft); box-shadow: inset 0 0 0 2px var(--ok)"><b>音樂</b><span class="small" style="color: var(--ok-text)">⇄ 調來・原本 11/24 第 1 節</span></div><div class="hd" style="text-align: left">第 2 節</div><div class="cl"><b>英文</b><span class="muted">丁老師</span></div><div class="cl"><b>國文</b><span class="muted">丙老師</span></div><div class="cl"><b>數學</b><span class="muted">甲老師</span></div><div class="cl" style="background: var(--holiday-soft)"><span class="tag" style="background: var(--holiday); color: var(--surface); align-self: flex-start">放假</span></div><div class="cl"><b>英文</b><span class="muted">丁老師</span></div><div class="hd" style="text-align: left">第 3 節</div><div class="cl"><b>數學</b><span class="muted">甲老師</span></div><div class="cl"><b>歷史</b><span class="muted">己老師</span></div><div class="cl"><b>物理</b><span class="muted">庚老師</span></div><div class="cl" style="background: var(--holiday-soft)"><span class="tag" style="background: var(--holiday); color: var(--surface); align-self: flex-start">放假</span></div><div class="cl"><b>國文</b><span class="muted">丙老師</span></div><div class="hd" style="text-align: left">第 4 節</div><div class="cl"><b>化學</b><span class="muted">戊老師</span></div><div class="cl"><b>英文</b><span class="muted">丁老師</span></div><div class="cl"><b>地理</b><span class="muted">辛老師</span></div><div class="cl" style="background: var(--holiday-soft)"><span class="tag" style="background: var(--holiday); color: var(--surface); align-self: flex-start">放假</span></div><div class="cl"><b>數學</b><span class="muted">甲老師</span></div>
       </div></div>
+    </section>
+    <section class="card" style="padding: 0; gap: 0">
+      <div style="padding: 14px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><h2>待確認的調課</h2><span class="pill warn">! 3 筆</span><span class="small muted">其他班的調課單，科目簡稱跟課表不同；確認後才算進該班課表</span><label class="small muted" style="margin-left: auto; display: flex; gap: 6px; align-items: center">跳到日期<input type="date" value="2026-12-03" class="ctl"></label></div>
+      <div class="scroll"><table class="t">
+        <thead><tr><th>班級</th><th>調課單寫</th><th>課表上</th><th>原訂</th><th>改訂</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>高一丙班</td><td class="b">生科</td><td>生物</td><td>12/3（三）第 5 節</td><td>12/5（五）第 2 節</td><td><div class="acts"><button class="btn sm">看當天課表</button><button class="btn sm primary">是同一科</button><button class="btn sm">不是</button></div></td></tr>
+          <tr><td>高二丁班</td><td class="b">公民</td><td>公民與社會</td><td>12/8（一）第 3 節</td><td>12/9（二）第 6 節</td><td><div class="acts"><button class="btn sm">看當天課表</button><button class="btn sm primary">是同一科</button><button class="btn sm">不是</button></div></td></tr>
+          <tr><td>高三甲班</td><td class="b">體</td><td>體育</td><td>12/10（三）第 1 節</td><td>12/11（四）第 7 節</td><td><div class="acts"><button class="btn sm">看當天課表</button><button class="btn sm primary">是同一科</button><button class="btn sm">不是</button></div></td></tr>
+        </tbody>
+      </table></div>
     </section>
   </main>
 </div>

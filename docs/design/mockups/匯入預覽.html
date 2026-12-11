@@ -135,12 +135,12 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     </div>
     <div style="padding: 16px 24px; overflow: auto; display: flex; flex-direction: column; gap: 12px">
       <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。判定與報表只統計「統計對象」的學生。</p>
-      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: var(--surface-sunk); border-radius: 8px"><span class="small b">統計對象</span><span class="pill info">高一甲班＋3 位學生・15 人</span><button class="btn sm">變更…</button><span class="small muted">之後可在「班級名單」加減班級或個別學生</span></div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; background: var(--surface-sunk); border-radius: 8px"><span class="small b">統計對象</span><span class="pill info">高一甲班＋3 位學生・15 人</span><button class="btn sm">變更…</button><span class="small muted">勾「統計整班」＝整班統計；只挑幾位學生請到「班級與學生」</span></div>
       <div class="scroll"><table class="t">
-        <thead><tr><th>班級</th><th>導師</th><th>生效</th><th>統計</th><th>檢查</th></tr></thead>
+        <thead><tr><th>班級</th><th>導師</th><th>生效</th><th>統計整班</th><th>檢查</th></tr></thead>
         <tbody>
-          <tr><td class="b">高一甲班</td><td>甲老師</td><td>整學期</td><td>✓ 整班</td><td><span class="pill ok">✓ 無問題</span></td></tr>
-          <tr style="background: var(--warn-soft)"><td class="b">高一乙班</td><td>乙老師</td><td>11/23 起</td><td>2 人</td><td class="small" style="color: var(--warn-text)">! 週三第 5 節同節兩科，套用後請確認</td></tr>
+          <tr><td class="b">高一甲班</td><td>甲老師</td><td>整學期</td><td><input type="checkbox" checked aria-label="高一甲班整班統計"></td><td><span class="pill ok">✓ 無問題</span></td></tr>
+          <tr style="background: var(--warn-soft)"><td class="b">高一乙班</td><td>乙老師</td><td>11/23 起</td><td><input type="checkbox" aria-label="高一乙班整班統計"> <span class="small muted">已挑 2 人</span></td><td class="small" style="color: var(--warn-text)">! 週三第 5 節同節兩科，套用後請確認</td></tr>
           <tr style="background: var(--danger-soft)"><td class="b">高三丁班</td><td>—</td><td>—</td><td class="muted">—</td><td class="small" style="color: var(--danger-text)">✕ 表格欄位不完整，這班不會建立；請檢查原始檔</td></tr>
           <tr><td colspan="5" class="small muted" style="text-align: center">⋯ 另外 27 班無問題　<a href="#">全部顯示</a></td></tr>
         </tbody>
@@ -191,6 +191,44 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
       <span class="small muted" style="flex: 1 1 280px">按「確定匯入」前不會改動任何資料。匯入後自動驗算。</span>
       <button class="btn">取消</button>
       <button class="btn primary">確定匯入 1,202 列</button>
+    </div>
+  </section>
+</div>
+</section>
+<section class="frame"><h2 class="frame-label">桌機 1280・調課單（統計對象的班＋其他班待確認）</h2>
+<div class="zc" style="min-height: 900px; position: relative; overflow: hidden">
+  <div aria-hidden="true" style="padding: 24px; display: flex; flex-direction: column; gap: 16px; opacity: .5">
+    <div style="height: 60px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 120px; background: var(--surface); border-radius: 12px"></div>
+    <div style="height: 480px; background: var(--surface); border-radius: 12px"></div>
+  </div>
+  <div style="position: absolute; inset: 0; background: rgba(19,23,29,.45)"></div>
+  <section role="dialog" aria-label="調課單匯入預覽" style="position: absolute; top: 40px; left: 50%; transform: translateX(-50%); width: min(880px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; max-height: 820px">
+    <div style="padding: 20px 24px 16px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap"><h2>匯入調課單：先確認再套用</h2><span class="small muted">12月第2週調課單.docx・全校 46 筆</span><button class="btn ghost sm" aria-label="關閉" style="margin-left: auto">✕</button></div>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap"><span class="pill ok">✓ 統計對象的班級 5 筆可套用</span><span class="pill warn">! 3 筆待確認（其他班）</span><span class="pill danger">✕ 1 筆無法套用</span></div>
+    </div>
+    <div style="padding: 16px 24px; overflow: auto; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><p class="small muted" style="flex: 1 1 360px">全部 46 筆都會存進全校課表。這裡預設只列有統計對象的班級；其他班科目簡稱不符的存成「待確認」，之後在「課表」頁確認。</p><button class="btn sm" aria-pressed="false">顯示其他班（40 筆）</button></div>
+      <div class="scroll"><table class="t">
+        <thead><tr><th>班級</th><th>科目</th><th>原訂</th><th>改訂</th><th>檢查</th></tr></thead>
+        <tbody>
+          <tr><td>高一甲班</td><td class="b">數學</td><td>12/8（一）第 2 節</td><td>12/9（二）第 3 節</td><td class="small"><span class="pill ok">✓ 無問題</span></td></tr>
+          <tr><td>高一甲班</td><td class="b">英文</td><td>12/9（二）第 4 節</td><td>12/11（四）第 1 節</td><td class="small"><span class="pill ok">✓ 無問題</span></td></tr>
+          <tr><td>高一乙班</td><td class="b">國文</td><td>12/10（三）第 1 節</td><td>12/10（三）第 6 節</td><td class="small"><span class="pill ok">✓ 無問題</span><span class="muted">（挑 2 人的班）</span></td></tr>
+          <tr style="background: var(--danger-soft)"><td>高一甲班</td><td class="b">化學</td><td>12/8（一）第 6 節</td><td>12/10（三）第 2 節</td><td class="small"><span style="color: var(--danger-text)">✕ 原訂節次課表上沒有化學，不會套用</span></td></tr>
+          <tr><td colspan="5" class="small muted" style="text-align: center">⋯ 另外 1 筆無問題</td></tr>
+          <tr><td colspan="5" class="lbl" style="background: var(--surface-sunk)">其他班・只列待確認（3 筆）</td></tr>
+          <tr style="background: var(--warn-soft)"><td>高一丙班</td><td class="b">生科</td><td>12/3（三）第 5 節</td><td>12/5（五）第 2 節</td><td class="small"><span style="color: var(--warn-text)">! 課表上是「生物」→ 存成待確認</span></td></tr>
+          <tr style="background: var(--warn-soft)"><td>高二丁班</td><td class="b">公民</td><td>12/8（一）第 3 節</td><td>12/9（二）第 6 節</td><td class="small"><span style="color: var(--warn-text)">! 課表上是「公民與社會」→ 存成待確認</span></td></tr>
+          <tr style="background: var(--warn-soft)"><td>高三甲班</td><td class="b">體</td><td>12/10（三）第 1 節</td><td>12/11（四）第 7 節</td><td class="small"><span style="color: var(--warn-text)">! 課表上是「體育」→ 存成待確認</span></td></tr>
+        </tbody>
+      </table></div>
+    </div>
+    <div style="padding: 16px 24px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap">
+      <span class="small muted" style="flex: 1 1 280px">按「套用」前不會改動任何資料。</span>
+      <button class="btn">取消</button>
+      <button class="btn primary">套用 45 筆（3 筆待確認）</button>
     </div>
   </section>
 </div>

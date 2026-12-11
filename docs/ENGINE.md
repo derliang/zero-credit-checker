@@ -1,6 +1,6 @@
 # 計算引擎說明
 
-高中單科「(曠課＋事假) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
+高中單科「(曠課＋事假＋缺) ÷ 該科全學期總節數 ≥ 1/3」檢核的計算核心。純 JavaScript ES module，瀏覽器與 Node 皆可執行，無任何相依套件。
 
 ```bash
 npm test   # node --test，全部測試（引擎、匯入、報表、介面；三種節數定案算法見 test/modes.test.js）
@@ -49,8 +49,10 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 - 綜合判定 `verdict`：三種模式都達標＝`all`「三種都達標」；部分模式達標＝`partial`「部分達標（實際上課節數、應上課節數）」且 `disputed: true`；都未達標＝`none`。預設下總節數必為 實際上課節數 ≤ 應上課節數 ≤ 表定上課節數（表定分母最大、對學生最有利）。
 
-- 全程整數：達標 ⇔ `(曠課+事假) × 3 ≥ 總節數`（剛好 1/3 算達標）。
-- 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假)`。
+- 全程整數：達標 ⇔ `(曠課+事假+缺) × 3 ≥ 總節數`（剛好 1/3 算達標）。
+- 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假+缺)`。
+- 計入假別＝`COUNTED_LEAVE_TYPES`（`src/constants.js`，預設 曠課 absent、事假 personal、缺 missing；「缺」為 2026-12-11 使用者裁決新增）。分子＝該模式所有計入記錄的筆數（`variantResult` 不寫死假別），另附 `absent`、`personal`、`missing` 與 `byType`；算式 `formula` 一定列出曠課＋事假，其他計入假別有數字才列，各項加總必為分子（`test/engine.test.js` 鎖定）。
+- 遲到 late、早退 early、自 self 等假別記錄但不計入（遲到早退不折算；「自」使用者裁示只記錄）。
 - 警示：`reached` 已達標／`near` 接近（預設 ≥ 1/4，可設定）／`safe` 低風險／`no_sessions` 無課。
 - 只計第 1～7 節；科目名含「自主學習、彈性、社團、自治、(輔)、課後」預設無學分（課後輔導的科目被調進第1～7節時不當成正課），可逐科覆寫。
 - 三模式扣除項目由使用者勾選（`modeRules`），預設：
@@ -108,7 +110,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
   modeRules?: { narrow: [...], broad: [...], loose: [...] },
   near?: { numerator: 1, denominator: 4 },
   students: [{ id, studentNo, seat, name }],
-  absences: [{ id, studentId, date, period, type: '曠課'|'事假'|'病假'|'公假'|'喜喪'|'生理假'|'天災'|'其他', majorEvent?, note?, source? }],
+  absences: [{ id, studentId, date, period, type: '曠課'|'事假'|'缺'|'病假'|'公假'|'喜喪'|'生理假'|'天災'|'遲到'|'早退'|'自'|'其他', majorEvent?, note?, source? }],
 }
 ```
 
@@ -135,7 +137,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
     subjects: [{ subject, countedAbsenceIds, otherLeaveIds,
                  verdict: { noExclusion|majorExcluded: { status: 'all'|'partial'|'none'|'no_sessions', label, reachedModes, disputed } },
                  modes: { narrow|broad|loose: { noExclusion|majorExcluded: {
-                   total, absent, personal, numerator, excludedMajor, formula,
+                   total, absent, personal, missing, byType, numerator, excludedMajor, formula,
                    reached, remaining, level, crossing: { absenceId, date, period, cumulative } | null,
                    absenceIds, excludedAbsenceIds } } } }],
     anomalies: [...],                                                     // 該生的異常
@@ -173,3 +175,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | ceremony_invalid_date | error | 始業式／休業式日期不在學期內，未扣除 |
 
 所有測試資料皆為虛構。
+
+## 學生缺曠模組（`src/attendance/`）
+
+學校系統匯出的缺曠 .xls → 學生 × 假別 × 節次（第 0～9 節完整）統計與明細、計入 1/3 篩選（規則集中在 `DEFAULT_ATTENDANCE_RULES`）、兩條路徑驗算，再以 `toEngineAbsences` 把計入的缺席交給 `computeClass`。格式、異常與驗算見 [IMPORT.md §6](IMPORT.md)。

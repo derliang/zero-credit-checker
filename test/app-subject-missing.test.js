@@ -5,6 +5,7 @@ import { demoData } from '../app/demo.js';
 import { compute } from '../app/model.js';
 import { subjectView } from '../app/views/subject.js';
 import { daySlots } from '../src/index.js';
+import { readFileSync } from 'node:fs';
 
 test('科目頁逐週表：有「缺」時每週、小計、總計都分欄，且曠＋事＋缺＝累計', () => {
   const d = demoData();
@@ -33,6 +34,10 @@ test('科目頁逐週表：有「缺」時每週、小計、總計都分欄，�
 
   assert.match(out, /<th class="num">事假<\/th><th class="num">缺<\/th><th class="num">累計<\/th>/);
   assert.match(out, /曠課、事假、缺、累計以實際上課節數計/);
+  // 計入的「缺」標籤用 missing 樣式，與曠課同色（缺就是曠）
+  assert.match(out, /class="chip missing"/);
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf-8');
+  assert.match(css, /\.chip\.absent, \.chip\.missing \{ background: var\(--danger-soft\)/);
   // 全學期總計列：三個總節數之後依序是 曠課、事假、缺、累計
   const tot = out.match(/全學期總計<\/td>[\s\S]*?<\/tr>/)[0];
   const nums = [...tot.matchAll(/<td class="num">(\d+)<\/td>/g)].map((m) => Number(m[1]));

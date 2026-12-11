@@ -19,7 +19,7 @@ export const DEFAULT_ATTENDANCE_RULES = Object.freeze({
 
 /**
  * 學校系統的假別代碼（格內的字）→ 假別。
- * 「自」「缺」的確切意義待學校確認，標籤照原字顯示。
+ * 使用者 2026-12-11：「缺就是曠，自就是沒有參加第8,9節……所以自不計。」標籤照原字顯示。
  */
 export const ATTENDANCE_CODES = Object.freeze({
   曠: 'absent', 事: 'personal', 缺: 'missing', 病: 'sick', 公: 'official', 理: 'menstrual',

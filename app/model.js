@@ -1,8 +1,13 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
-import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates } from '../src/index.js';
+import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
-export const DATA_VERSION = 2;
+// 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
+//    每班多「統計對象」scope（class 整班／students 挑學生／none 不統計）與 trackedStudentIds。
+export const DATA_VERSION = 3;
+
+export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不統計' });
+export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
 
 let seq = 0;
 export function uid(prefix = 'id') {
@@ -27,15 +32,30 @@ export function emptyData() {
       signers: '',
       reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
     },
+    school: emptySchool(),
     classes: [],
     currentClassId: null,
   };
 }
 
-export function newClass(name = '新班級') {
+/** 全校資料：每班課表與調課（key＝classKey）、全校行事曆標記、匯入來源 */
+export function emptySchool() {
+  return { classes: {}, calendar: { dayMarks: [], periodMarks: [] }, sources: [], notes: [] };
+}
+
+export function newSchoolClass(className, extra = {}) {
+  return { className, grade: null, homeroomTeacher: '', timetableVersions: [], moves: [], ...extra };
+}
+
+/**
+ * 有班級資料的班級（統計對象設定、名單、請假、學分設定、手動標記）。
+ * 課表與調課不在這裡，依 classKey 到 data.school.classes 取。
+ */
+export function newClass(name = '新班級', scope = 'class') {
   return {
-    id: uid('c'), name, grade: null, homeroomTeacher: '',
-    timetableVersions: [], moves: [], dayMarks: [], periodMarks: [],
+    id: uid('c'), classKey: classKeyOf(name), name, grade: null, homeroomTeacher: '',
+    scope, trackedStudentIds: [],
+    dayMarks: [], periodMarks: [], calendarExcluded: [],
     subjectSettings: {}, students: [], absences: [],
   };
 }
@@ -62,6 +82,59 @@ export function migrateSettings(settings, fromVersion) {
   return s;
 }
 
+const isIcsMark = (m) => String(m?.source ?? '').startsWith('ics:');
+const dayMarkKey = (m) => JSON.stringify([m.date, m.endDate ?? null, m.type, m.label, m.source, m.followWeekday ?? null]);
+const periodMarkKey = (m) => JSON.stringify([m.date, (m.periods ?? []).map(String), m.kind, m.label, m.source]);
+
+/**
+ * 第 2 版 → 第 3 版（Issue #9）：課表、調課、行事曆標記搬到 data.school。
+ * - 每班的 timetableVersions、moves 搬到 school.classes[classKey]；同 classKey 有兩班時課表版本合併、調課依 id 去重，並記在 school.notes。
+ * - 行事曆來源的標記（source 以 ics: 開頭）搬到 school.calendar 並去重；只出現在部分班級的標記，加上 classes 適用範圍，讓每班套到的標記和遷移前相同。
+ * - 手動標記、名單、請假、學分設定留在班級；舊班級一律設為整班統計 → 遷移前後計算結果相同。
+ */
+export function migrateToV3(d) {
+  const school = emptySchool();
+  const old = d.classes ?? [];
+  const keys = old.map((c) => classKeyOf(c.name));
+  const day = new Map();
+  const per = new Map();
+  const collect = (map, key, m, ck) => {
+    const hit = map.get(key) ?? { mark: m, keys: new Set() };
+    hit.keys.add(ck);
+    map.set(key, hit);
+  };
+  const classes = old.map((c, i) => {
+    const ck = keys[i];
+    let sc = school.classes[ck];
+    if (!sc) sc = school.classes[ck] = newSchoolClass(c.name, { grade: c.grade ?? null, homeroomTeacher: c.homeroomTeacher ?? '' });
+    else school.notes.push(`舊存檔有兩個班級都對應「${c.name}」：課表版本已合併、調課依單號去重，請到「課表與調課」檢查。`);
+    const vIds = new Set(sc.timetableVersions.map((v) => v.id));
+    for (const v of c.timetableVersions ?? []) if (!vIds.has(v.id)) { sc.timetableVersions.push(v); vIds.add(v.id); }
+    const mIds = new Set(sc.moves.map((m) => m.id));
+    for (const m of c.moves ?? []) if (!mIds.has(m.id)) { sc.moves.push(m); mIds.add(m.id); }
+    for (const m of c.dayMarks ?? []) if (isIcsMark(m)) collect(day, dayMarkKey(m), m, ck);
+    for (const m of c.periodMarks ?? []) if (isIcsMark(m)) collect(per, periodMarkKey(m), m, ck);
+    const { timetableVersions, moves, ...rest } = c;
+    return {
+      ...rest, classKey: ck, scope: 'class', trackedStudentIds: [], calendarExcluded: [],
+      dayMarks: (c.dayMarks ?? []).filter((m) => !isIcsMark(m)),
+      periodMarks: (c.periodMarks ?? []).filter((m) => !isIcsMark(m)),
+    };
+  });
+  const allKeys = new Set(keys);
+  const finish = (map) => [...map.values()].map(({ mark, keys: ks }) => (ks.size === allKeys.size ? mark : { ...mark, classes: [...ks] }));
+  school.calendar = { dayMarks: finish(day), periodMarks: finish(per) };
+  return { school, classes };
+}
+
+function normalizeSchool(s) {
+  const base = emptySchool();
+  const out = { ...base, ...(s ?? {}) };
+  out.calendar = { dayMarks: [], periodMarks: [], ...(s?.calendar ?? {}) };
+  out.classes = Object.fromEntries(Object.entries(s?.classes ?? {}).map(([k, c]) => [k, newSchoolClass(c.className ?? k, c)]));
+  return out;
+}
+
 /** 舊資料補齊欄位，並依 dataVersion 遷移 */
 export function normalizeData(d) {
   const base = emptyData();
@@ -69,7 +142,14 @@ export function normalizeData(d) {
   const settings = migrateSettings(d.settings ?? {}, from);
   const out = { ...base, ...d, dataVersion: DATA_VERSION, settings: { ...base.settings, ...settings }, semester: { ...base.semester, ...(d.semester ?? {}) } };
   out.settings.modeRules = { ...base.settings.modeRules, ...(settings.modeRules ?? {}) };
-  out.classes = (d.classes ?? []).map((c) => ({ ...newClass(c.name), ...c }));
+  const v3 = from < 3 ? migrateToV3(d) : { school: d.school, classes: d.classes ?? [] };
+  out.school = normalizeSchool(v3.school);
+  out.classes = v3.classes.map((c) => {
+    const x = { ...newClass(c.name), ...c };
+    if (!x.classKey) x.classKey = classKeyOf(x.name);
+    if (!SCOPES[x.scope]) x.scope = 'class';
+    return x;
+  });
   if (!out.classes.some((c) => c.id === out.currentClassId)) out.currentClassId = out.classes[0]?.id ?? null;
   return out;
 }
@@ -78,24 +158,99 @@ export function allMarkTypes(data) {
   return { ...MARK_TYPES, ...(data.settings.markTypes ?? {}) };
 }
 
-/** 某班的計算引擎輸入 */
-export function engineInput(data, cls) {
+// ---------- 全校資料存取 ----------
+const keyOf = (cls) => cls?.classKey ?? classKeyOf(cls?.name);
+
+/** 這班在全校資料裡的那一班（沒有就回傳 null） */
+export function schoolClassOf(data, cls) {
+  return data.school?.classes?.[keyOf(cls)] ?? null;
+}
+
+/** 取得（必要時建立）全校資料裡的某班 */
+export function ensureSchoolClass(data, ck, className) {
+  if (!data.school) data.school = emptySchool();
+  if (!data.school.classes[ck]) data.school.classes = { ...data.school.classes, [ck]: newSchoolClass(className ?? ck) };
+  return data.school.classes[ck];
+}
+
+export function timetableOf(data, cls) {
+  return schoolClassOf(data, cls)?.timetableVersions ?? [];
+}
+
+/** 調課：預設排除「待確認」的（pending），引擎不套用；withPending 給檢視用 */
+export function movesOf(data, cls, { withPending = false } = {}) {
+  const list = schoolClassOf(data, cls)?.moves ?? [];
+  return withPending ? list : list.filter((m) => !m.pending);
+}
+
+/** 年級統一成 1～3（行事曆與課表用 1～3，班級頁用 10～12） */
+export const normGrade = (g) => (g == null || g === '' ? null : Number(g) >= 10 ? Number(g) - 9 : Number(g));
+
+/** 行事曆標記：全校一份依年級／班級過濾（扣掉這班排除的），再加上這班的手動標記 */
+export function marksOf(data, cls) {
+  const ck = keyOf(cls);
+  const grade = normGrade(cls.grade ?? schoolClassOf(data, cls)?.grade);
+  const excluded = new Set(cls.calendarExcluded ?? []);
+  const applies = (m) => {
+    if (excluded.has(m.source)) return false;
+    if (m.classes?.length) return m.classes.some((c) => classKeyOf(c) === ck);
+    if (m.grades?.length) return grade != null && m.grades.map(Number).includes(grade);
+    return true;
+  };
+  const strip = ({ grades, classes, ...rest }) => rest;
+  const cal = data.school?.calendar ?? { dayMarks: [], periodMarks: [] };
+  return {
+    dayMarks: [...(cls.dayMarks ?? []), ...cal.dayMarks.filter(applies).map(strip)],
+    periodMarks: [...(cls.periodMarks ?? []), ...cal.periodMarks.filter(applies).map(strip)],
+  };
+}
+
+/** 被統計的學生：整班＝名單上全部（含之後新增的）；挑學生＝trackedStudentIds；不統計＝無 */
+export function trackedStudents(cls) {
+  const scope = cls?.scope ?? 'class';
+  if (scope === 'none') return [];
+  if (scope === 'students') {
+    const ids = new Set(cls.trackedStudentIds ?? []);
+    return (cls.students ?? []).filter((s) => ids.has(s.id));
+  }
+  return cls?.students ?? [];
+}
+
+/** 有統計對象的班級（跨班總覽用） */
+export function trackedClasses(data) {
+  return data.classes.filter((c) => trackedStudents(c).length > 0);
+}
+
+/** 給各頁檢視用：班級資料＋全校課表、調課（含待確認）、行事曆標記 */
+export function classView(data, cls) {
+  if (!cls) return null;
+  const marks = marksOf(data, cls);
+  return { ...cls, isView: true, timetableVersions: timetableOf(data, cls), moves: movesOf(data, cls, { withPending: true }), dayMarks: marks.dayMarks, periodMarks: marks.periodMarks };
+}
+
+/** 某班的計算引擎輸入（只帶被統計的學生與他們的請假紀錄） */
+export function engineInput(data, clsOrView) {
+  // 檢視用物件的標記已合併過，改用原始班級資料，避免重複
+  const cls = clsOrView?.isView ? data.classes.find((c) => c.id === clsOrView.id) ?? clsOrView : clsOrView;
   const s = data.settings;
   const semester = { startDate: data.semester.startDate, endDate: data.semester.endDate };
   if (s.weekRule === 'count' && Number.isInteger(s.weekCount) && s.weekCount > 0) semester.weekCount = s.weekCount;
+  const marks = marksOf(data, cls);
+  const students = trackedStudents(cls);
+  const ids = new Set(students.map((x) => x.id));
   return {
     semester,
     weekRule: 'whole',   // 表定上課節數：零星週算整週（2026-12-11 定案）；指定週數時由 semester.weekCount 決定
-    timetableVersions: cls.timetableVersions,
-    moves: cls.moves,
-    dayMarks: cls.dayMarks,
-    periodMarks: cls.periodMarks,
+    timetableVersions: timetableOf(data, cls),
+    moves: movesOf(data, cls),
+    dayMarks: marks.dayMarks,
+    periodMarks: marks.periodMarks,
     markTypes: s.markTypes,
     modeRules: s.modeRules,
-    subjectSettings: cls.subjectSettings,
+    subjectSettings: cls.subjectSettings ?? {},
     near: s.near,
-    students: cls.students,
-    absences: cls.absences,
+    students,
+    absences: (cls.absences ?? []).filter((a) => ids.has(a.studentId)),
   };
 }
 
@@ -115,11 +270,40 @@ export function compute(data, cls, rev) {
   return result;
 }
 
-/** 依課表出現順序排科目（國英數…） */
-export function subjectOrder(cls) {
+/**
+ * 跨班總覽：每個有統計對象的班各算一次，再把學生合併成一張清單（每位附 classId、className）。
+ * 回傳形狀與 computeClass 相同（subjects 為各班科目聯集），另有 classes：[{ cls, result }]。
+ */
+export function computeAll(data, rev) {
+  const parts = [];
+  for (const c of trackedClasses(data)) {
+    const r = compute(data, c, rev);
+    if (r && !r.error) parts.push({ cls: c, result: r });
+  }
+  if (!parts.length) return null;
+  const subjects = new Map();
+  for (const { result } of parts) for (const s of result.subjects) {
+    const hit = subjects.get(s.subject);
+    if (!hit) subjects.set(s.subject, { ...s });
+    else if (hit.credits !== s.credits) hit.credits = null;   // 各班學分不同 → 表頭不寫學分
+  }
+  const prefix = (cls, list) => list.map((a) => ({ ...a, message: `${cls.name}：${a.message}` }));
+  return {
+    meta: parts[0].result.meta,
+    classes: parts,
+    subjects: [...subjects.values()],
+    students: parts.flatMap(({ cls, result }) => result.students.map((st) => ({ ...st, classId: cls.id, className: cls.name }))),
+    anomalies: parts.flatMap(({ cls, result }) => prefix(cls, result.anomalies)),
+    nonCreditSubjects: [...new Set(parts.flatMap(({ result }) => (result.nonCreditSubjects ?? []).map((s) => s.subject ?? s)))],
+  };
+}
+
+/** 依課表出現順序排科目（國英數…）；versions 可給一個班的 cls（含 timetableVersions）或版本陣列 */
+export function subjectOrder(clsOrVersions) {
   const order = new Map();
   let k = 0;
-  for (const v of cls.timetableVersions) {
+  const versions = Array.isArray(clsOrVersions) ? clsOrVersions : clsOrVersions.timetableVersions ?? [];
+  for (const v of versions) {
     for (const wd of [1, 2, 3, 4, 5]) {
       const row = v.cells?.[wd] ?? {};
       for (const p of Object.keys(row).sort((a, b) => Number(a) - Number(b))) {

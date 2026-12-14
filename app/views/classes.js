@@ -1,5 +1,6 @@
 // 班級與學生：自訂班級、學生名單增刪改、整批貼上、座號自動編號
 import { html, esc } from '../ui.js';
+import { SCOPES, trackedStudents } from '../model.js';
 
 const GRADE_COLOR = { 10: 'var(--grade-10)', 11: 'var(--grade-11)', 12: 'var(--grade-12)' };
 
@@ -29,16 +30,52 @@ export function fillSeats(existing, rows) {
   return rows.map((r) => (r.seat == null ? { ...r, seat: ++max, autoSeat: true } : r));
 }
 
+/** 統計對象摘要：一班時「高一甲班＋3 位學生（15 人）」，多班時「3 班＋5 位學生（112 人）」 */
+export function scopeSummary(data) {
+  const whole = data.classes.filter((c) => c.scope === 'class');
+  const picked = data.classes.filter((c) => c.scope === 'students');
+  const pickedN = picked.reduce((n, c) => n + trackedStudents(c).length, 0);
+  const total = data.classes.reduce((n, c) => n + trackedStudents(c).length, 0);
+  if (!whole.length && !pickedN) return '尚未設定統計對象';
+  const head = whole.length === 1 ? whole[0].name : whole.length ? `${whole.length} 班` : '';
+  return `${head}${head && pickedN ? '＋' : ''}${pickedN ? `${pickedN} 位學生` : ''}（${total} 人）`;
+}
+
+/** 統計對象設定：全校課表裡的每一班＋已有班級資料的班，三種狀態「不統計／整班／挑學生」 */
+function scopeCard(app) {
+  const d = app.data;
+  const keys = [...new Set([...Object.keys(d.school?.classes ?? {}), ...d.classes.map((c) => c.classKey)])];
+  if (!keys.length) return '';
+  // 依全校課表的匯入順序（課表檔的班級順序），沒有課表的班接在後面
+  const rows = keys.map((k) => ({ k, rec: d.classes.find((c) => c.classKey === k), sc: d.school?.classes?.[k] }));
+  return html`<section class="card">
+    <div class="card-head"><h2>統計對象</h2><span class="pill info">${scopeSummary(d)}</span></div>
+    <p class="small">全校課表裡的每一班都列在這裡。可以整班統計，也可以只挑個別學生（跨班挑：在不同班各挑幾位）。不統計的班仍保留課表、調課，可在「課表與調課」查看；名單與請假紀錄也會保留，只是不計算。</p>
+    <div class="scroll"><table class="t">
+      <thead><tr><th>班級</th><th>統計對象</th><th>被統計</th><th>課表</th></tr></thead>
+      <tbody>${rows.map(({ k, rec, sc }) => { const scope = rec?.scope ?? 'none'; return html`<tr>
+        <td>${rec ? html`<a href="#/classes" data-action="class-pick" data-id="${esc(rec.id)}">${rec.name}</a>` : sc?.className ?? k}</td>
+        <td><div class="seg" role="group" aria-label="${esc(sc?.className ?? rec?.name ?? k)} 統計對象">${['none', 'class', 'students'].map((v) => [v, SCOPES[v]]).map(([v, l]) => html`<button aria-pressed="${scope === v}" data-action="scope-set" data-key="${esc(k)}" data-value="${v}">${l}</button>`)}</div></td>
+        <td class="small">${rec ? `${trackedStudents(rec).length} 人${rec.scope === 'students' ? `／名單 ${rec.students.length} 人` : ''}` : '—'}</td>
+        <td class="small">${sc?.timetableVersions?.length ? `${sc.timetableVersions.length} 個版本・調課 ${sc.moves.length} 筆${sc.moves.some((m) => m.pending) ? `（${sc.moves.filter((m) => m.pending).length} 待確認）` : ''}` : html`<span class="muted">沒有課表</span>`}</td>
+      </tr>`; })}</tbody></table></div>
+  </section>`;
+}
+
 export function classesView(app) {
   const cls = app.data.classes.find((c) => c.id === app.data.currentClassId);
   const pasteRows = app.ui.pastePreview;
+  const picking = cls?.scope === 'students';
+  const tracked = new Set(cls ? trackedStudents(cls).map((s) => s.id) : []);
   return html`<div class="page">
-    <div class="page-head"><div><h1>班級與學生</h1><p class="sub">每個班級有自己的課表、調課、行事曆標記、學生與請假紀錄。學期與計算設定全部班級共用。</p></div>
+    <div class="page-head"><div><h1>班級與學生</h1><p class="sub">課表、調課、行事曆全校共用一份；每班有自己的統計對象、學生名單、請假紀錄與學分設定。學期與計算設定全部班級共用。</p></div>
       <div class="actions"><input type="text" id="new-class" placeholder="班級名稱，例如：高一甲班" style="width:200px"><button class="btn primary" data-action="class-add">＋ 新增班級</button></div></div>
+    ${(app.data.school?.notes ?? []).map((n) => html`<div class="note warn">! ${n}</div>`)}
+    ${scopeCard(app)}
     <div class="cols">
       <nav class="card side list-nav" aria-label="班級" style="gap:4px;padding:12px;flex:1 1 240px">
         ${app.data.classes.length ? app.data.classes.map((c) => html`<a href="#/classes" data-action="class-pick" data-id="${esc(c.id)}" aria-current="${c.id === cls?.id}">
-          <span class="avatar" style="background:${GRADE_COLOR[c.grade] ?? 'var(--info)'}">${c.name.replace(/^高[一二三]/, '').slice(0, 1) || '班'}</span><span style="flex:1">${c.name}</span><span class="small muted">${c.students.length} 人</span></a>`) : html`<p class="muted" style="padding:8px">還沒有班級。</p>`}
+          <span class="avatar" style="background:${GRADE_COLOR[c.grade] ?? 'var(--info)'}">${c.name.replace(/^高[一二三]/, '').slice(0, 1) || '班'}</span><span style="flex:1">${c.name}</span><span class="small muted">${c.scope === 'none' ? '不統計' : c.scope === 'students' ? `挑 ${trackedStudents(c).length} 位` : `${c.students.length} 人`}</span></a>`) : html`<p class="muted" style="padding:8px">還沒有班級。</p>`}
       </nav>
       ${cls ? html`<section class="card main">
         <div class="toolbar">
@@ -47,7 +84,9 @@ export function classesView(app) {
           <label class="field">導師<input type="text" value="${esc(cls.homeroomTeacher ?? '')}" data-action="class-field" data-key="homeroomTeacher"></label>
           <button class="btn sm danger" data-action="class-del" style="align-self:flex-end">${app.ui.confirmDelClass === cls.id ? '再按一次確定刪除（含課表與請假紀錄）' : '刪除班級'}</button>
         </div>
-        <div class="card-head"><h2>學生名單・${cls.students.length} 人</h2>
+        ${picking ? html`<div class="note info">● 這班「挑學生」：只統計下表勾選的學生。名單可以只放要統計的幾位，不必輸入全班；新增或貼上的學生預設勾選。</div>`
+          : cls.scope === 'none' ? html`<div class="note warn">! 這班不統計。名單與請假紀錄保留，但不計算。到上方「統計對象」改成整班或挑學生。</div>` : ''}
+        <div class="card-head"><h2>學生名單・${cls.students.length} 人${picking ? `（統計 ${tracked.size} 位）` : ''}</h2>
           <div class="actions">
             <label class="check"><input type="checkbox" data-action="set-check" data-key="autoSeat" ${app.data.settings.autoSeat ? 'checked' : ''}> 座號自動編號</label>
             <button class="btn" data-action="student-add">＋ 新增一位</button>
@@ -61,8 +100,9 @@ export function classesView(app) {
           <div class="actions"><button class="btn" data-action="paste-preview">預覽</button><button class="btn primary" data-action="paste-apply" ${pasteRows?.length ? '' : 'disabled'}>加入名單${pasteRows?.length ? `（${pasteRows.length} 位）` : ''}</button></div>
         </div>
         ${cls.students.length ? html`<div class="scroll"><table class="t" style="min-width:560px">
-          <thead><tr><th style="width:100px">座號</th><th>學號</th><th>姓名</th><th></th></tr></thead>
+          <thead><tr>${picking ? html`<th style="width:64px">統計</th>` : ''}<th style="width:100px">座號</th><th>學號</th><th>姓名</th><th></th></tr></thead>
           <tbody>${[...cls.students].sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999)).map((s) => html`<tr>
+            ${picking ? html`<td><input type="checkbox" data-action="track-student" data-id="${esc(s.id)}" ${tracked.has(s.id) ? 'checked' : ''} aria-label="統計 ${esc(s.name)}"></td>` : ''}
             <td><input type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${esc(s.id)}" data-key="seat" style="width:80px"></td>
             <td><input type="text" value="${esc(s.studentNo ?? '')}" aria-label="學號" data-action="student-field" data-id="${esc(s.id)}" data-key="studentNo"></td>
             <td><input type="text" value="${esc(s.name ?? '')}" aria-label="姓名" data-action="student-field" data-id="${esc(s.id)}" data-key="name"></td>

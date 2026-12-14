@@ -1,0 +1,95 @@
+// 外框（DESIGN.md §3、§4）：頂部第一列、流程導覽列、手機步驟選單、步驟頁首、空白狀態選擇卡、上一步／下一步列
+import { html, icon } from '../ui.js';
+import { STEPS, canGoNext } from '../flow.js';
+
+const numOf = (s, current) => {
+  if (s.key === current) return html`<span class="num now" aria-hidden="true">${s.num}</span>`;
+  if (s.state === 'done') return html`<span class="num done" aria-hidden="true">✓</span>`;
+  if (s.state === 'attn') return html`<span class="num attn" aria-hidden="true">!</span>`;
+  if (s.state === 'blocked') return html`<span class="num blocked" aria-hidden="true">${s.num}</span>`;
+  return html`<span class="num" aria-hidden="true">${s.num}</span>`;
+};
+const STATE_WORD = { done: '已完成', attn: '待確認', todo: '未開始', blocked: '資料不足' };
+/** 目前步驟沒完成時摘要寫「進行中」（模擬頁 第一次準備.html） */
+const summaryOf = (s, current) => (s.key === current && s.state === 'todo' ? '進行中' : s.summary);
+
+function stepLink(s, current) {
+  const cur = s.key === current;
+  return html`<a href="${s.route}" class="st${cur ? ' on' : ''}" ${cur ? 'aria-current="page"' : ''} aria-label="第 ${s.num} 步 ${s.label}：${STATE_WORD[s.state]}，${summaryOf(s, current)}">${numOf(s, current)}<span>${s.label}<small>${summaryOf(s, current)}</small></span></a>`;
+}
+
+/** 桌機流程導覽列：一次準備（完成後收成一顆按鈕）｜每週例行 */
+export function flowNav(flow, current, { prepOpen = false } = {}) {
+  const prep = flow.steps.filter((s) => s.phase === 'prep');
+  const weekly = flow.steps.filter((s) => s.phase === 'weekly');
+  const inPrep = prep.some((s) => s.key === current);
+  const showPrep = !flow.prepDone || prepOpen || inPrep;
+  return html`<nav class="flow" aria-label="工作流程">
+    ${flow.prepDone ? html`<button class="btn sm prep-toggle" data-action="ui-toggle" data-key="prepOpen" aria-expanded="${showPrep}"><span class="num done" aria-hidden="true">✓</span>一次準備　3／3 完成 ${showPrep ? '▴' : '▾'}</button>` : html`<span class="lbl">一次準備</span>`}
+    ${showPrep ? prep.map((s) => stepLink(s, current)) : ''}
+    <span class="vr" aria-hidden="true"></span>
+    <span class="lbl">每週例行</span>
+    ${weekly.map((s) => stepLink(s, current))}
+  </nav>`;
+}
+
+/** 手機（< 720px）：第二列改成一顆按鈕，點開為底部步驟選單 */
+export function flowMobileButton(flow, current, open) {
+  const s = flow.steps.find((x) => x.key === current);
+  const phase = s ? (s.phase === 'prep' ? '一次準備' : '每週例行') : '設定';
+  const right = flow.attention ? `! ${flow.attention} 項待處理` : !flow.prepDone ? `${flow.prepCount}／3` : '';
+  return html`<button class="btn sm flow-m" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog">${phase}・${s ? (s.phase === 'prep' ? `第 ${s.num} 步，共 6 步` : s.label) : '計算設定與備份'}<span class="small">${right} ${open ? '▴' : '▾'}</span></button>`;
+}
+
+export function stepMenu(flow, current) {
+  const row = (s) => html`<a href="${s.route}" class="sr" ${s.key === current ? 'aria-current="page"' : ''} data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="small muted" style="display:block">${summaryOf(s, current)}</span></span></a>`;
+  const weekly = flow.steps.filter((s) => s.phase === 'weekly');
+  const prep = flow.steps.filter((s) => s.phase === 'prep');
+  return html`<div class="sheet-back" data-action="close-menu"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-label="工作流程">
+    <div class="grip" aria-hidden="true"></div>
+    <div class="lbl">每週例行</div>${weekly.map(row)}
+    <div class="lbl">一次準備${flow.prepDone ? '（已完成）' : ''}</div>${prep.map(row)}
+    <div class="actions"><a class="btn" href="#/settings" data-action="close-menu">計算設定</a><a class="btn" href="#/settings?backup=1" data-action="close-menu">備份與還原</a></div>
+  </section>`;
+}
+
+/** 步驟頁首：「第 N 步，共 6 步」→ h1 → 一句說明；右邊放頁首按鈕 */
+export function stepHead(key, title, desc, actions = '') {
+  const s = STEPS.find((x) => x.key === key);
+  return html`<div class="page-head">
+    <div><span class="lbl">${s ? `第 ${s.num} 步，共 6 步` : '設定'}</span><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
+    ${actions ? html`<div class="actions no-print">${actions}</div>` : ''}
+  </div>`;
+}
+
+/** 空白狀態兩張選擇卡：建議做法（accent 框＋建議標籤）與替代做法 */
+export function choiceCards(recommended, alternative) {
+  return html`<div class="choices">
+    <section class="card choice rec"><div class="card-head"><h3>${recommended.title}</h3><span class="pill ok">建議</span></div>
+      <p class="small muted">${recommended.desc}</p>${recommended.body ?? ''}<div class="actions">${recommended.action}</div></section>
+    <section class="card choice"><h3>${alternative.title}</h3>
+      <p class="small muted">${alternative.desc}</p>${alternative.body ?? ''}<div class="actions">${alternative.action}</div></section>
+  </div>`;
+}
+
+/** 選檔按鈕：選好檔案就開預覽對話框（DESIGN.md §1 第 5 條） */
+export function fileButton(kind, label, accept, primary = false) {
+  return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${accept}" data-action="import-file" data-kind="${kind}"></label>`;
+}
+
+/** 上一步／下一步列：只在第一次準備模式出現 */
+export function prevNextBar(flow, current) {
+  if (flow.prepDone) return '';
+  const i = flow.steps.findIndex((s) => s.key === current);
+  if (i < 0) return '';
+  const prev = flow.steps[i - 1];
+  const next = flow.steps[i + 1];
+  const cur = flow.steps[i];
+  const ok = canGoNext(cur);
+  return html`<footer class="stepbar no-print">
+    ${prev ? html`<a href="${prev.route}" class="btn ghost">${icon('left', 18)} 上一步：${prev.label}</a>` : html`<span></span>`}
+    <span class="small muted">${ok ? '' : `完成「${cur.label}」後可以繼續`}</span>
+    ${next ? (ok ? html`<a href="${next.route}" class="btn primary">下一步：${next.label} ${icon('right', 18)}</a>` : html`<button class="btn" disabled>下一步：${next.label} ${icon('right', 18)}</button>`) : html`<span></span>`}
+  </footer>`;
+}

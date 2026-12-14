@@ -30,11 +30,11 @@ export function demoData() {
   d.semester = { startDate: '2026-08-31', endDate: '2027-01-20', label: '115 學年度第一學期（範例）' };
   // 全校課表與調課（範例只放三班；高一丙班不統計，只能看課表）
   const moves = [
-    { id: 'm1', sheetId: '1', subject: '數', from: { date: '2026-10-13', period: 1 }, to: { date: '2026-10-15', period: 5 }, note: '範例' },
-    { id: 'm2', sheetId: '1', subject: '生', from: { date: '2026-10-15', period: 5 }, to: { date: '2026-10-13', period: 1 } },
-    { id: 'm3', sheetId: '2', subject: '數', from: { date: '2026-11-27', period: 1 }, to: { date: '2026-11-26', period: 3 } },
-    { id: 'm4', sheetId: '2', subject: '音', from: { date: '2026-11-26', period: 3 }, to: { date: '2026-11-27', period: 1 } },
-    { id: 'm5', sheetId: '3', subject: '英', from: { date: '2026-12-02', period: 1 }, to: { date: '2026-12-03', period: 6 }, cancelled: true, note: '取消調課' },
+    { id: 'm1', sheetId: '1', subject: '數', issuedDate: '2026-10-08', from: { date: '2026-10-13', period: 1 }, to: { date: '2026-10-15', period: 5 }, note: '範例' },
+    { id: 'm2', sheetId: '1', subject: '生', issuedDate: '2026-10-08', from: { date: '2026-10-15', period: 5 }, to: { date: '2026-10-13', period: 1 } },
+    { id: 'm3', sheetId: '2', subject: '數', issuedDate: '2026-11-20', from: { date: '2026-11-27', period: 1 }, to: { date: '2026-11-26', period: 3 } },
+    { id: 'm4', sheetId: '2', subject: '音', issuedDate: '2026-11-20', from: { date: '2026-11-26', period: 3 }, to: { date: '2026-11-27', period: 1 } },
+    { id: 'm5', sheetId: '3', subject: '英', issuedDate: '2026-11-30', from: { date: '2026-12-02', period: 1 }, to: { date: '2026-12-03', period: 6 }, cancelled: true, note: '取消調課' },
   ];
   d.school.classes = {
     高一甲: newSchoolClass('高一甲班', {
@@ -49,11 +49,11 @@ export function demoData() {
       timetableVersions: [{ id: 'v3', label: '開學課表', startDate: '2026-08-31', endDate: '2027-01-20', cells: cellsC() }],
       moves: [
         // 11/3（二）第 2 節國文與第 4 節英文互換
-        { id: 'm6', sheetId: '4', subject: '國', from: { date: '2026-11-03', period: 2 }, to: { date: '2026-11-03', period: 4 } },
-        { id: 'm7', sheetId: '4', subject: '英', from: { date: '2026-11-03', period: 4 }, to: { date: '2026-11-03', period: 2 } },
+        { id: 'm6', sheetId: '4', subject: '國', issuedDate: '2026-10-30', from: { date: '2026-11-03', period: 2 }, to: { date: '2026-11-03', period: 4 } },
+        { id: 'm7', sheetId: '4', subject: '英', issuedDate: '2026-10-30', from: { date: '2026-11-03', period: 4 }, to: { date: '2026-11-03', period: 2 } },
         // 12/9（三）第 6 節化學與 12/10（四）第 6 節英文互換；化學那筆單據寫「理」，與課表不符 → 存成「待確認」，確認前不套用
-        { id: 'm8', sheetId: '5', subject: '理', from: { date: '2026-12-09', period: 6 }, to: { date: '2026-12-10', period: 6 }, pending: true, pendingReason: '單據「理」與課表「化學」不符，請確認後才套用' },
-        { id: 'm9', sheetId: '5', subject: '英', from: { date: '2026-12-10', period: 6 }, to: { date: '2026-12-09', period: 6 } },
+        { id: 'm8', sheetId: '5', subject: '理', issuedDate: '2026-12-04', from: { date: '2026-12-09', period: 6 }, to: { date: '2026-12-10', period: 6 }, pending: true, pendingReason: '單據「理」與課表「化學」不符，請確認後才套用' },
+        { id: 'm9', sheetId: '5', subject: '英', issuedDate: '2026-12-04', from: { date: '2026-12-10', period: 6 }, to: { date: '2026-12-09', period: 6 } },
       ],
     }),
     高一丙: newSchoolClass('高一丙班', {

@@ -243,6 +243,29 @@ export function trackedStudents(cls) {
   return cls?.students ?? [];
 }
 
+/**
+ * 同一學號在兩個以上的班級都被統計（多半是轉班：新班加了、舊班沒取消勾選）。
+ * 轉班處理（調度員 2026-12-14 同意施工C 提案）：不做自動轉班，只列提醒；學期中轉班的節數合併計算不支援。
+ * 回傳 [{ studentNo, entries: [{ classId, className, studentId, name }] }]；沒有學號的學生不比對。
+ */
+export function duplicateTracked(data) {
+  const byNo = new Map();
+  for (const c of data.classes) for (const s of trackedStudents(c)) {
+    const no = String(s.studentNo ?? '').trim();
+    if (!no) continue;
+    if (!byNo.has(no)) byNo.set(no, []);
+    byNo.get(no).push({ classId: c.id, className: c.name, studentId: s.id, name: s.name });
+  }
+  return [...byNo.entries()]
+    .filter(([, list]) => new Set(list.map((x) => x.classId)).size > 1)
+    .map(([studentNo, entries]) => ({ studentNo, entries }));
+}
+
+/** 提醒文字（班級頁、跨班總覽共用） */
+export function duplicateMessages(data) {
+  return duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被統計。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
+}
+
 /** 有統計對象的班級（跨班總覽用） */
 export function trackedClasses(data) {
   return data.classes.filter((c) => trackedStudents(c).length > 0);

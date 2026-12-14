@@ -1,6 +1,6 @@
 // 工作流程導覽（DESIGN.md §1 第 6 條、§3、§4）：六個步驟的完成狀態與一行摘要。純函式，不碰畫面。
 import { trackedStudents, schoolClassOf } from './model.js';
-import { analysisOf } from './attendance.js';
+import { mergedAttendance } from './attendance.js';
 
 export const STEPS = Object.freeze([
   { key: 'classes', num: 1, label: '班級與學生', route: '#/classes', phase: 'prep' },
@@ -56,7 +56,8 @@ export function flowStatus(data, verdicts = null) {
     : noMoves ? { state: 'done', summary: '本學期沒有調課' }
     : { state: 'todo', summary: '尚未開始' };
   const imports = data.attendance?.imports ?? [];
-  const attBad = imports.filter((imp) => !analysisOf(imp).verification.ok).length;
+  const { sources, check } = mergedAttendance(data);
+  const attBad = !check.ok || sources.some((s) => !s.analysis.verification.ok);
   const lastImp = imports.reduce((m, x) => (String(x.importedAt ?? '') > m ? String(x.importedAt) : m), '').slice(0, 10);
   st.leave = attBad ? { state: 'attn', summary: '缺曠驗算不一致' }
     : imports.length ? { state: 'done', summary: `缺曠匯入 ${md(lastImp)}` }

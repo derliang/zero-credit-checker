@@ -57,13 +57,13 @@ test('匯入後：計入缺席交給每科計算；同一節手動登記以匯�
   assert.ok(r.students.every((s) => !s.pendingVerify));
 });
 
-test('同班再匯入一次：取代舊的那份，不重複計算', () => {
+test('同班再匯入累計檔：舊的那份整份被蓋掉就移除，不重複計算', () => {
   const rows = [attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠' } })];
   const { d, cls, imp, analysis } = setup(rows);
   applyAttendanceImport(d, imp, analysis, { id: 'att1' });
   const again = readAttendanceFile(file([...rows, attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-08', cells: { 2: '曠' } })]), '缺曠2.xls');
   assert.equal(importSummary(d, again.analysis).replaces.length, 1);
-  assert.deepEqual(applyAttendanceImport(d, again.imp, again.analysis, { id: 'att2' }), { replaced: 1 });
+  assert.equal(applyAttendanceImport(d, again.imp, again.analysis, { id: 'att2' }).replaced, 1);
   assert.deepEqual(d.attendance.imports.map((x) => x.id), ['att2']);
   assert.equal(attendanceState(d, cls).absences.length, 2);
 });

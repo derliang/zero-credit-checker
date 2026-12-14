@@ -765,7 +765,7 @@ async function readImport(kind, file) {
       app.ui.imp.mv = buildMovePreview(preview, file.name); app.ui.impMvConfirm = [];
     } else if (kind === 'att') {
       const { imp, analysis } = readAttendanceFile(await file.arrayBuffer(), file.name);
-      app.ui.imp.att = { imp, analysis, summary: importSummary(app.data, analysis) }; app.ui.impAttConflict = false;
+      app.ui.imp.att = { imp, analysis, summary: importSummary(app.data, analysis, imp) }; app.ui.impAttConflict = false;
     } else if (kind === 'backup') {
       const obj = unwrap(await file.text());
       app.ui.imp.backup = { fileName: file.name, savedAt: obj.savedAt, data: obj.data };
@@ -824,7 +824,8 @@ function applyAttendance() {
   let out;
   change((data) => { out = applyAttendanceImport(data, imp, analysis); });
   app.ui.imp = {}; app.ui.attSel = null;
-  toast(`已匯入缺曠：對到名單 ${summary.matched} 人${out.replaced ? `，取代之前匯入的 ${out.replaced} 份` : ''}${analysis.verification.ok ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
+  const { replaced, removed, kept } = out.records;
+  toast(`已匯入缺曠：對到名單 ${summary.matched} 人${replaced || kept ? `；日期範圍內舊紀錄 ${replaced} 筆改用新檔（移除 ${removed} 筆），範圍外保留 ${kept} 筆` : ''}${analysis.verification.ok ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
   if (parseRoute().name !== 'leave') location.hash = '#/leave';
   render();
 }

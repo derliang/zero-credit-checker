@@ -1,6 +1,6 @@
 // 班級總覽：矩陣（預設）／風險清單
 import { html, esc, modeLabel, verdictView, fmtDate } from '../ui.js';
-import { subjectOrder } from '../model.js';
+import { subjectOrder, duplicateMessages } from '../model.js';
 import { moveNote } from './movenote.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
@@ -55,6 +55,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       </div>
     </div>
 
+    ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${moveNote(app, cls)}
 
     <section class="grid-auto" aria-label="摘要">

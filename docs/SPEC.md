@@ -120,4 +120,4 @@
 | 匯入解析 `src/import/` | 完成（課表、調課單、行事曆）；學校缺曠 .xls 匯入在 `src/attendance/`（畫面待設計稿） |
 | 網頁介面 `app/` | 完成第一版；全站改版設計中（Issue #10） |
 | 報表輸出 | Word／Excel 單科證據報告完成（見 [REPORT.md](REPORT.md)） |
-| 測試 | `npm test` 151 個全過（2026-12-14，施工C 轉班提醒）；push 前由 `.githooks/pre-push` 自動執行 |
+| 測試 | `npm test` 157 個全過（2026-12-14，施工C 轉班提醒併入最新 main 後）；push 前由 `.githooks/pre-push` 自動執行 |

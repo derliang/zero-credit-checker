@@ -4,7 +4,7 @@ import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder,
 import { emptyData, normalizeData, newClass, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
 import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
 import { demoData } from './demo.js';
-import { html, esc, icon, fmtDate, todayIso, verdictView } from './ui.js';
+import { html, icon, fmtDate, todayIso, verdictView } from './ui.js';
 import { overviewView } from './views/overview.js';
 import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
@@ -87,7 +87,7 @@ function saveStatus() {
   const name = app.store?.name ?? '';
   if (s.state === 'saving' || s.state === 'pending') return html`<span id="save-status" class="pill info">● 儲存中…</span>`;
   if (s.state === 'needs-permission') return html`<button id="save-status" class="pill warn" data-action="regrant">! 需要重新允許存取資料夾（按這裡）</button>`;
-  if (s.state === 'error') return html`<button id="save-status" class="pill danger" data-action="manual-download" title="${esc(s.error?.message ?? '')}">✕ 未儲存：資料夾無法寫入，按這裡下載存檔</button>`;
+  if (s.state === 'error') return html`<button id="save-status" class="pill danger" data-action="manual-download" title="${s.error?.message ?? ''}">✕ 未儲存：資料夾無法寫入，按這裡下載存檔</button>`;
   const t = s.savedAt ? new Date(s.savedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
   return html`<span id="save-status" class="pill ok">${icon('check', 14)} ${t ? `已自動儲存 ${t}` : '已開啟'}・資料夾「${name}」</span>`;
 }
@@ -829,4 +829,4 @@ function detachCalendar(data, c, pred, kind) {
   render();
 })();
 
-export { app, normalizeLeaveType, esc };
+export { app, normalizeLeaveType };

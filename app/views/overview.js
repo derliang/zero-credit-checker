@@ -1,5 +1,5 @@
 // 班級總覽：矩陣（預設）／風險清單
-import { html, esc, modeLabel, verdictView, fmtDate } from '../ui.js';
+import { html, modeLabel, verdictView, fmtDate } from '../ui.js';
 import { subjectOrder, duplicateMessages } from '../model.js';
 import { moveNote } from './movenote.js';
 import { stepHead, classBar } from './shell.js';

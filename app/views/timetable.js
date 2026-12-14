@@ -1,7 +1,7 @@
 // 第 2 步 課表：全校每日正式課表（含調課、行事曆標記，可直接標示）、課表版本（可修改）。
 // 調課紀錄在第 4 步（moves.js），行事曆標記清單在第 3 步（calendar.js）。
 import { daySlots } from '../../src/index.js';
-import { html, esc, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
+import { html, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, mondayOf } from '../model.js';
 import { moveNote } from './movenote.js';
 import { stepHead, choiceCards, fileButton, classBar } from './shell.js';
@@ -47,7 +47,7 @@ function toolBar(app) {
     <span class="small">標示工具：選一種，再點格子（點星期＝整天）</span>
     ${Object.entries(types).map(([k, l]) => html`<button class="btn sm" aria-pressed="${t === k}" data-action="ui" data-key="ttTool" data-value="${t === k ? '' : k}">${t === k ? '✓ ' : ''}${l}</button>`)}
     <button class="btn sm" aria-pressed="${t === 'clear'}" data-action="ui" data-key="ttTool" data-value="${t === 'clear' ? '' : 'clear'}">${t === 'clear' ? '✓ ' : ''}清除標示</button>
-    ${t && t !== 'clear' ? html`<label class="check small">名稱<input type="text" value="${esc(app.ui.ttLabel)}" placeholder="${esc(types[t])}" data-action="ui-input" data-key="ttLabel" style="min-height:36px;width:160px"></label>` : ''}
+    ${t && t !== 'clear' ? html`<label class="check small">名稱<input type="text" value="${app.ui.ttLabel}" placeholder="${types[t]}" data-action="ui-input" data-key="ttLabel" style="min-height:36px;width:160px"></label>` : ''}
   </div>`;
 }
 
@@ -114,7 +114,7 @@ function actual(app, cls, result) {
         <button class="btn" aria-label="上一週" data-action="tt-week" data-step="-7">${icon('left')}</button>
         <h2>${week ? `第 ${week} 週　` : ''}${fmtDate(days[0])}～${fmtDate(days[4])}</h2>
         <button class="btn" aria-label="下一週" data-action="tt-week" data-step="7">${icon('right')}</button>
-        <label class="check">跳到日期<input type="date" value="${esc(date)}" data-action="ui-input" data-key="ttDate"></label>
+        <label class="check">跳到日期<input type="date" value="${date}" data-action="ui-input" data-key="ttDate"></label>
         ${vLabels.length ? html`<span class="pill info">課表版本：${vLabels.join('、')}</span>` : ''}
       </div>
       ${toolBar(app)}
@@ -179,15 +179,15 @@ function versions(app, cls) {
   return html`<div class="cols">
     <section class="card main">
       <div class="toolbar">
-        <div class="seg" role="group" aria-label="課表版本">${vs.map((x) => html`<button aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${esc(x.id)}">${x.label}</button>`)}</div>
+        <div class="seg" role="group" aria-label="課表版本">${vs.map((x) => html`<button aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${x.id}">${x.label}</button>`)}</div>
         <button class="btn sm" data-action="ver-add">＋ 新增版本（複製目前這版）</button>
       </div>
       ${v ? html`
       <div class="toolbar">
-        <label class="field">名稱<input type="text" value="${esc(v.label)}" data-action="ver-field" data-id="${esc(v.id)}" data-key="label"></label>
-        <label class="field">開始<input type="date" value="${esc(v.startDate)}" data-action="ver-field" data-id="${esc(v.id)}" data-key="startDate"></label>
-        <label class="field">結束<input type="date" value="${esc(v.endDate)}" data-action="ver-field" data-id="${esc(v.id)}" data-key="endDate"></label>
-        <button class="btn sm danger" data-action="ver-del" data-id="${esc(v.id)}">刪除這個版本</button>
+        <label class="field">名稱<input type="text" value="${v.label}" data-action="ver-field" data-id="${v.id}" data-key="label"></label>
+        <label class="field">開始<input type="date" value="${v.startDate}" data-action="ver-field" data-id="${v.id}" data-key="startDate"></label>
+        <label class="field">結束<input type="date" value="${v.endDate}" data-action="ver-field" data-id="${v.id}" data-key="endDate"></label>
+        <button class="btn sm danger" data-action="ver-del" data-id="${v.id}">刪除這個版本</button>
       </div>
       <div class="scroll"><div class="tt" style="grid-template-columns:110px repeat(5, minmax(120px, 1fr))">
         <div class="ph"></div>${[1, 2, 3, 4, 5].map((wd) => html`<div class="ph" style="align-items:center">${wdName(wd)}</div>`)}
@@ -200,13 +200,13 @@ function versions(app, cls) {
         <label class="check"><input type="checkbox" data-action="ver-parity" ${parity ? 'checked' : ''}> 單雙週不同</label>
         ${parity ? html`
           <div class="small strong">單週</div>
-          <label class="field">科目<input type="text" id="vc-odd-s" value="${esc(sc?.odd?.subject ?? '')}"></label>
-          <label class="field">教師<input type="text" id="vc-odd-t" value="${esc(sc?.odd?.teacher ?? '')}"></label>
+          <label class="field">科目<input type="text" id="vc-odd-s" value="${sc?.odd?.subject ?? ''}"></label>
+          <label class="field">教師<input type="text" id="vc-odd-t" value="${sc?.odd?.teacher ?? ''}"></label>
           <div class="small strong">雙週</div>
-          <label class="field">科目<input type="text" id="vc-even-s" value="${esc(sc?.even?.subject ?? '')}"></label>
-          <label class="field">教師<input type="text" id="vc-even-t" value="${esc(sc?.even?.teacher ?? '')}"></label>`
-        : html`<label class="field">科目<input type="text" id="vc-s" value="${esc(sc?.subject ?? '')}"></label>
-          <label class="field">教師<input type="text" id="vc-t" value="${esc(sc?.teacher ?? '')}"></label>`}
+          <label class="field">科目<input type="text" id="vc-even-s" value="${sc?.even?.subject ?? ''}"></label>
+          <label class="field">教師<input type="text" id="vc-even-t" value="${sc?.even?.teacher ?? ''}"></label>`
+        : html`<label class="field">科目<input type="text" id="vc-s" value="${sc?.subject ?? ''}"></label>
+          <label class="field">教師<input type="text" id="vc-t" value="${sc?.teacher ?? ''}"></label>`}
         <div class="actions"><button class="btn primary" data-action="ver-cell-save" data-parity="${parity}">儲存這一格</button><button class="btn danger" data-action="ver-cell-clear">清空</button></div>
         <p class="small muted">修改只影響「${v.label}」（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）。</p>`
       : html`<h2>修改課表</h2><p class="muted">點左邊的格子修改科目與教師。學期中換課表時，新增一個版本並設定起訖日期。</p>`}

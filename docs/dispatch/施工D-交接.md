@@ -17,7 +17,7 @@
 - [x] 「本學期沒有調課」略過鈕存在 `settings.noMoves`（舊檔由 `normalizeData` 補預設值）。
 - [x] 匯入改預覽對話框（寬 ≤ 880px，按套用前不改資料）；名單、請假貼上即預覽（Issue #10）。
 - [x] 先匯課表、後設學期（第 2 步在第 3 步前）時課表沒有起訖、整份算不出來：學期日期設定或行事曆匯入後由 `fillVersionDates`（`app/school.js`）補上，測試在 `test/school.test.js`。
-- [x] 順手修：新頁面裡 `html` 範本內多包一層 `esc()` 造成雙重跳脫（名稱有 `&`、引號時刪除標記會對不上）。其他舊頁面（classes、settings、student、subject、timetable）還有同樣寫法，未改。
+- [x] 順手修：新頁面裡 `html` 範本內多包一層 `esc()` 造成雙重跳脫（名稱有 `&`、引號時刪除標記會對不上）。其他舊頁面（classes、settings、student、subject、timetable、reportpick）也已改掉（分支 `claude/ui-1d-polish`；網址裡的 id 改用 `encodeURIComponent`），測試在 `test/ui.test.js`。
 - [ ] **瀏覽器驗證**：雲端環境沒有瀏覽器，只用 jsdom 跑過各頁與完整第一次準備流程（空白→名單→匯入課表→學期→行事曆→調課單→請假→檢核結果、錯誤檔），沒有例外。**版面、深色、手機寬度都還沒看過**，開 PR 前要在真的瀏覽器看一次。
 
 ## 包 B（統計對象）進度

@@ -228,6 +228,14 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 /* 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html） */
 .scope-btn .muted { font-weight: 500; }
 .scope-btn .short { display: none; }
+.class-pick { max-width: 16em; }
+.scope-wrap { position: relative; display: inline-flex; }
+.scope-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; width: 340px; max-width: calc(100vw - 32px); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; font-weight: 400; }
+.scope-pop ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.scope-pop li { display: flex; align-items: center; gap: 8px; }
+.scope-pop li .name { flex: 1; min-width: 0; }
+.scope-tag { font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; background: var(--surface-sunk); border: 1px solid var(--line-strong); color: var(--ink-2); white-space: nowrap; }
+.scope-tag.whole { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
 .dialog.sp { width: min(1040px, 100%); }
 .sp-body { flex-direction: row !important; align-items: flex-start; gap: 16px !important; }
 .sp-left { flex: 999 1 520px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -251,6 +259,11 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 @media (max-width: 719px) {
   .scope-btn .long { display: none; }
   .scope-btn .short { display: inline; }
+  .top { position: relative; }
+  .scope-wrap { position: static; }
+  .scope-pop { left: 0; right: 0; width: auto; max-width: none; top: 100%; }
+  .top .class-pick { flex: 1 1 140px; min-width: 0; max-width: none; }
+  .top .top-settings { display: none; }
   .sp-tabs { display: inline-flex; }
   .sp-mob { display: inline; }
   .sp-desk { display: none; }

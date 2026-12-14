@@ -1,6 +1,7 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
 import { attendanceFor, reconcileAttendance } from './attendance.js';
+import { issuedDateOf } from '../src/schedule.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
@@ -186,8 +187,7 @@ export function movesOf(data, cls, { withPending = false } = {}) {
   return withPending ? list : list.filter((m) => !m.pending);
 }
 
-/** 調課單發單日：匯入時存在 issuedDate；舊存檔沒有這欄時，從單號尾端的「@YYYY-MM-DD」取；手動登記的沒有 */
-export const issuedDateOf = (m) => m.issuedDate ?? /@(\d{4}-\d{2}-\d{2})$/.exec(m.sheetId ?? '')?.[1] ?? null;
+export { issuedDateOf };
 
 const later = (a, b) => (b && (!a || b > a) ? b : a);
 

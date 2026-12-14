@@ -775,7 +775,7 @@ async function readImport(kind, file) {
       app.ui.imp.tt = tt; app.ui.impTtClasses = null;
       if (!tt.classes.length) app.ui.imp.error = '這個檔案裡找不到高中部的課表。';
     } else if (kind === 'mv') {
-      const preview = await importers.parseMovesDocx(await file.arrayBuffer(), { semester: semesterOrNull() });
+      const preview = await importers.parseMovesDocx(await file.arrayBuffer(), { semester: semesterOrNull(), classNames: Object.values(app.data.school?.classes ?? {}).map((c) => c.className) });
       app.ui.imp.mv = buildMovePreview(preview, file.name); app.ui.impMvConfirm = [];
     } else if (kind === 'att') {
       const { imp, analysis } = readAttendanceFile(await file.arrayBuffer(), file.name);
@@ -800,7 +800,13 @@ function buildMovePreview(preview, fileName) {
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const tracked = trackedKeys(app.data);
   const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), subject: m.subject, from: m.from, to: m.to })));
-  return { fileName, preview, check, rows };
+  // 對不到正式課表的單不會套用，一定要列出來
+  const hasTimetable = (k) => !!app.data.school?.classes?.[k]?.timetableVersions?.length;
+  const unmatched = [
+    ...preview.sheets.filter((s) => s.moves.length && !hasTimetable(s.classKey)).map((s) => ({ tableIndex: s.source.tableIndex, text: s.classText, count: s.moves.length })),
+    ...preview.skipped.filter((s) => s.reason !== '國中部班級').map((s) => ({ tableIndex: s.tableIndex, text: null, count: null, reason: s.reason })),
+  ];
+  return { fileName, preview, check, rows: rows.map((r) => ({ ...r, unmatched: !hasTimetable(r.classKey) })), unmatched };
 }
 
 function applyIcs() {
@@ -829,7 +835,7 @@ function applyMoves() {
   let n;
   change((data) => { n = applyMovesImport(data, mv.preview, mv.check, { confirmedIds: app.ui.impMvConfirm ?? [], fileName: mv.fileName }); });
   app.ui.imp = {};
-  toast(`已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}`);
+  toast(`${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}`);
   render();
 }
 

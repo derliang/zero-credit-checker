@@ -1,0 +1,62 @@
+// 第 4 步 調課單：匯入調課單（預覽對話框）、調課紀錄、待確認的調課、手動新增、「本學期沒有調課」
+import { html, fmtDate, periodLabel } from '../ui.js';
+import { moveNote } from './movenote.js';
+import { stepHead, choiceCards, fileButton } from './shell.js';
+
+const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+export function movesView(app, cls, result) {
+  const head = () => stepHead('moves', '調課單', '調課單套用在全校每日課表；這裡列出目前班級的調課。學校每週發的調課單匯入後，系統依日期節次核對課表。', fileButton('mv', '匯入調課單…', '.docx', true));
+  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級，或匯入全校課表。</div></div>`;
+  const noMoves = app.data.settings.noMoves;
+  if (!cls.moves.length) {
+    return html`<div class="page">${stepHead('moves', noMoves ? '調課單' : '還沒有調課單', '選學校的 Word 調課單，系統會依日期節次核對全校課表，有問題的標紅黃讓你確認。')}
+      ${noMoves ? html`<div class="note ok">✓ 已標記「本學期沒有調課」，這一步算完成。之後有調課單隨時可以匯入。</div>` : ''}
+      ${choiceCards(
+        { title: '匯入調課單', desc: 'Word 調課單（.docx）。可以一次選整份，系統會整份讀入全校調課，統計對象的班先列出來。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
+        noMoves
+          ? { title: '取消「沒有調課」標記', desc: '這一步會回到未完成。', action: html`<button class="btn" data-action="no-moves" data-value="0">取消標記</button>` }
+          : { title: '本學期沒有調課', desc: '按了會把這一步標為完成；之後有調課單隨時可以再匯入。', action: html`<button class="btn" data-action="no-moves" data-value="1">本學期沒有調課</button>` },
+      )}
+      <details class="card"><summary class="strong" style="cursor:pointer;min-height:40px">手動新增一筆調課</summary>${manualForm()}</details>
+    </div>`;
+  }
+  return html`<div class="page">${head()}${moveNote(app, cls)}${movesTab(app, cls, result)}</div>`;
+}
+
+function manualForm() {
+  const pOpts = (sel) => PERIODS.map((p) => html`<option value="${p}" ${p === sel ? 'selected' : ''}>${periodLabel(p)}</option>`);
+  return html`<p class="small muted">兩節互換請新增兩筆。系統依原訂日期＋節次在課表上找科目。</p>
+      <label class="field">原訂日期<input type="date" id="mv-from-d"></label>
+      <label class="field">原訂節次<select id="mv-from-p">${pOpts(1)}</select></label>
+      <label class="field">改訂日期<input type="date" id="mv-to-d"></label>
+      <label class="field">改訂節次<select id="mv-to-p">${pOpts(1)}</select></label>
+      <label class="field">單據科目（可空白）<input type="text" id="mv-subj" placeholder="例如：數"></label>
+      <div class="actions"><button class="btn" data-action="move-add">新增調課</button></div>`;
+}
+
+// ---- 調課 ----
+function movesTab(app, cls, result) {
+  const log = new Map((result?.moveLog ?? []).map((m) => [m.id, m]));
+  const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'] };
+  const moves = [...cls.moves].sort((a, b) => (b.pending ? 1 : 0) - (a.pending ? 1 : 0) || (a.from?.date ?? '').localeCompare(b.from?.date ?? ''));
+  const pendingN = moves.filter((m) => m.pending).length;
+  return html`<div class="cols">
+    <section class="card main">
+      <h2>調課紀錄</h2>
+      ${pendingN ? html`<div class="note warn">! ${pendingN} 筆調課的單據簡稱與課表不符，存成「待確認」，確認前不套用。核對課表後按「確認套用」。</div>` : ''}
+      ${moves.length ? html`<div class="scroll"><table class="t">
+        <thead><tr><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th></th></tr></thead>
+        <tbody>${moves.map((m) => { const l = log.get(m.id); const [c, t] = m.pending ? ['warn', '! 待確認'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
+          return html`<tr style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
+            <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span>${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
+            <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${m.id}">刪除</button></div></td></tr>`; })}</tbody>
+      </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
+    </section>
+    <aside class="card side">
+      <h2>手動新增調課</h2>
+      ${manualForm()}
+    </aside>
+  </div>`;
+}
+

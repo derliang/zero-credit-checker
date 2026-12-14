@@ -1,5 +1,6 @@
 // 班級與學生：自訂班級、學生名單增刪改、整批貼上、座號自動編號
 import { html, esc } from '../ui.js';
+import { stepHead, choiceCards, fileButton } from './shell.js';
 import { SCOPES, trackedStudents, duplicateMessages } from '../model.js';
 
 const GRADE_COLOR = { 10: 'var(--grade-10)', 11: 'var(--grade-11)', 12: 'var(--grade-12)' };
@@ -72,13 +73,20 @@ function scopeCard(app) {
 }
 
 export function classesView(app) {
+  if (!app.data.classes.length && !Object.keys(app.data.school?.classes ?? {}).length) {
+    return html`<div class="page">${stepHead('classes', '先決定要統計誰', '匯入學校的全校課表，再選要統計的班級；也可以先手動新增班級。')}
+      ${choiceCards(
+        { title: '匯入全校課表', desc: '建立全校每天的正式課表，再勾選要統計的班級。第 2 步課表同時完成。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
+        { title: '手動新增班級', desc: '課表之後再匯入或逐格填寫。', body: html`<label class="field">班級名稱<input type="text" id="new-class" placeholder="例如：高一甲班"></label>`, action: html`<button class="btn" data-action="class-add">新增</button>` },
+      )}
+    </div>`;
+  }
   const cls = app.data.classes.find((c) => c.id === app.data.currentClassId);
   const pasteRows = app.ui.pastePreview;
   const picking = cls?.scope === 'students';
   const tracked = new Set(cls ? trackedStudents(cls).map((s) => s.id) : []);
   return html`<div class="page">
-    <div class="page-head"><div><h1>班級與學生</h1><p class="sub">課表、調課、行事曆全校共用一份；每班有自己的統計對象、學生名單、請假紀錄與學分設定。學期與計算設定全部班級共用。</p></div>
-      <div class="actions"><input type="text" id="new-class" placeholder="班級名稱，例如：高一甲班" style="width:200px"><button class="btn primary" data-action="class-add">＋ 新增班級</button></div></div>
+    ${stepHead('classes', '班級與學生', '先決定要統計誰：整班或只挑幾位學生。課表、調課、行事曆全校共用一份；每班有自己的名單、請假紀錄與學分設定。', html`<input type="text" id="new-class" aria-label="新班級名稱" placeholder="班級名稱，例如：高一甲班" style="width:200px"><button class="btn" data-action="class-add">＋ 新增班級</button>${fileButton('tt', '匯入全校課表…', '.docx', true)}`)}
     ${(app.data.school?.notes ?? []).map((n) => html`<div class="note warn">! ${n}</div>`)}
     ${scopeCard(app)}
     <div class="cols">
@@ -103,10 +111,14 @@ export function classesView(app) {
           </div></div>
         <div style="border:2px dashed var(--line-strong);border-radius:var(--radius-md);padding:12px;background:var(--surface-sunk);display:flex;flex-direction:column;gap:8px">
           <h3>整批貼上</h3>
-          <p class="small">從 Excel 或校務系統複製「學號、座號、姓名」貼在下面，一行一位，欄位順序不拘；缺的欄位留空。</p>
-          <textarea id="paste-roster" aria-label="貼上學生名單" placeholder="9150101	1	王小明">${app.ui.pasteText ?? ''}</textarea>
-          ${pasteRows ? html`<div class="note ${pasteRows.some((r) => !r.name || r.autoSeat || r.seat == null || !r.studentNo) ? 'warn' : 'ok'}">預覽 ${pasteRows.length} 位：${pasteRows.slice(0, 8).map((r) => `${r.seat ?? '（無座號）'}${r.autoSeat ? '＊' : ''} ${r.studentNo || '（無學號）'} ${r.name || '（無姓名）'}`).join('；')}${pasteRows.length > 8 ? ' …' : ''}${pasteRows.some((r) => r.autoSeat) ? '。＊為自動編的座號' : ''}</div>` : ''}
-          <div class="actions"><button class="btn" data-action="paste-preview">預覽</button><button class="btn primary" data-action="paste-apply" ${pasteRows?.length ? '' : 'disabled'}>加入名單${pasteRows?.length ? `（${pasteRows.length} 位）` : ''}</button></div>
+          <div class="paste-pair">
+            <div>
+              <label for="paste-roster" class="small">從 Excel 或校務系統複製「學號、座號、姓名」貼在這裡，一行一位，欄位順序不拘；缺的欄位留空。</label>
+              <textarea id="paste-roster" data-action="paste-roster" placeholder="9150101	1	王小明">${app.ui.pasteText ?? ''}</textarea>
+            </div>
+            <div aria-live="polite">${rosterPreview(pasteRows)}</div>
+          </div>
+          <div class="actions" style="justify-content:flex-end"><span class="small muted" style="margin-right:auto">按加入前不會改動名單。</span><button class="btn" data-action="paste-clear" ${app.ui.pasteText ? '' : 'disabled'}>取消</button><button class="btn primary" data-action="paste-apply" ${pasteRows?.length ? '' : 'disabled'}>加入名單${pasteRows?.length ? `（${pasteRows.length} 位）` : ''}</button></div>
         </div>
         ${cls.students.length ? html`<div class="scroll"><table class="t" style="min-width:560px">
           <thead><tr>${picking ? html`<th style="width:64px">統計</th>` : ''}<th style="width:100px">座號</th><th>學號</th><th>姓名</th><th></th></tr></thead>
@@ -117,7 +129,18 @@ export function classesView(app) {
             <td><input type="text" value="${esc(s.name ?? '')}" aria-label="姓名" data-action="student-field" data-id="${esc(s.id)}" data-key="name"></td>
             <td><button class="btn sm danger" data-action="student-del" data-id="${esc(s.id)}">${app.ui.confirmDelStudent === s.id ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
         </table></div>` : html`<div class="empty-state">還沒有學生，可以整批貼上或逐一新增。</div>`}
-      </section>` : html`<section class="card main empty-state">先在右上角新增班級，或到「匯入資料」匯入課表時自動建立班級。</section>`}
+      </section>` : html`<section class="card main empty-state">在上方統計對象選「整班」或「挑學生」，或新增班級。</section>`}
     </div>
   </div>`;
+}
+
+/** 名單貼上的預覽表（貼上即預覽） */
+function rosterPreview(rows) {
+  if (!rows) return html`<div class="empty-state small">貼上後這裡會立刻顯示讀到的學生。</div>`;
+  if (!rows.length) return html`<div class="empty-state small">沒有讀到學生。</div>`;
+  const warnOf = (r) => (!r.name ? '沒有姓名' : !r.studentNo ? '沒有學號' : r.autoSeat ? '座號自動編' : '');
+  const warnN = rows.filter((r) => warnOf(r) && !r.autoSeat).length;
+  return html`<div class="actions"><span class="pill ok">✓ 讀到 ${rows.length} 位</span>${warnN ? html`<span class="pill warn">! ${warnN} 位缺資料</span>` : ''}${rows.some((r) => r.autoSeat) ? html`<span class="pill info">● ＊為自動編的座號</span>` : ''}</div>
+    <div class="scroll" style="max-height:320px"><table class="t"><thead><tr><th>座號</th><th>學號</th><th>姓名</th><th>說明</th></tr></thead>
+      <tbody>${rows.map((r) => html`<tr class="${warnOf(r) && !r.autoSeat ? 'row-warn' : ''}"><td>${r.seat ?? '—'}${r.autoSeat ? '＊' : ''}</td><td>${r.studentNo || '—'}</td><td>${r.name || '—'}</td><td class="small">${warnOf(r)}</td></tr>`)}</tbody></table></div>`;
 }

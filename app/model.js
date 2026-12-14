@@ -31,6 +31,7 @@ export function emptyData() {
       schoolName: '',
       signers: '',
       reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
+      noMoves: false,              // 使用者按了「本學期沒有調課」：調課單這一步算完成
     },
     school: emptySchool(),
     classes: [],

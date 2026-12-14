@@ -2,6 +2,7 @@
 import { html, esc, modeLabel, verdictView, fmtDate } from '../ui.js';
 import { subjectOrder, duplicateMessages } from '../model.js';
 import { moveNote } from './movenote.js';
+import { stepHead } from './shell.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 
@@ -41,19 +42,13 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
   return html`
   <div class="page">
-    <div class="page-head">
-      <div>
-        <h1>班級總覽</h1>
-        <p class="sub">${cls.name}${!cross && cls.scope === 'students' ? '（只統計挑選的學生）' : ''}・${sem.label || ''}（${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}）・${students.length} 位學生・${result.meta.engineVersion ? `計算引擎 ${result.meta.engineVersion}` : ''}</p>
-      </div>
-      <div class="actions no-print">
-        <button class="btn" data-action="print">列印</button>
-        ${cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`
-        <button class="btn" data-action="pick-open" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'}>選擇項目…</button>
-        <button class="btn" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>`}
-        ${students[0] ? html`<a class="btn primary" href="${stuHref(students[0])}">登記請假</a>` : ''}
-      </div>
-    </div>
+    ${stepHead('overview', '檢核結果', html`${cls.name}${!cross && cls.scope === 'students' ? '（只統計挑選的學生）' : ''}・${sem.label || ''}（${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}）・${students.length} 位學生・${result.meta.engineVersion ? `計算引擎 ${result.meta.engineVersion}` : ''}`, html`
+        <a class="btn" href="#/leave">登記請假</a>
+        <details class="more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">
+          <button class="btn sm ghost" data-action="print">列印</button>
+          ${cross ? '' : html`<button class="btn sm ghost" data-action="pick-open" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'}>證據報告：選擇項目…</button>`}
+        </div></details>
+        ${cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>`}`)}
 
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${moveNote(app, cls)}

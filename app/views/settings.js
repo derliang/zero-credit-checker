@@ -1,7 +1,8 @@
-// 計算設定：學期、各模式扣除項目、零星週、警示門檻、科目學分
+// 計算設定與備份：各模式扣除項目、零星週、警示門檻、科目學分、備份與還原（學期日期在第 3 步）
 import { MARK_TYPES } from '../../src/index.js';
 import { html, esc, modeLabel } from '../ui.js';
 import { allMarkTypes, subjectOrder } from '../model.js';
+import { stepHead, fileButton } from './shell.js';
 
 const DESC = { holiday: '國定假日、補假、放假', typhoon: '颱風、地震等停課', exam: '期中考、期末考', mock: '學測模擬考等', activity: '校慶、運動會等學生活動（可逐節標）', opening: '開學日第1～3節（行事曆有「始業式」時依行事曆）', closing: '休業式當天全日' };
 
@@ -14,8 +15,7 @@ export function settingsView(app, cls, result) {
   const credAnom = new Set((result?.anomalies ?? []).filter((a) => a.code === 'credits_unknown').map((a) => a.subject));
   const mism = new Map((result?.anomalies ?? []).filter((a) => a.code === 'total_basis_mismatch').map((a) => [a.subject, a.message]));
   return html`<div class="page">
-    <div class="page-head"><div><h1>計算設定</h1><p class="sub">決定三種模式的總節數各扣除哪些節次。修改後全班結果立即重算，報表會記下使用的規則。</p></div>
-      <div class="actions"><button class="btn" data-action="settings-reset">扣除規則還原預設</button></div></div>
+    ${stepHead(null, '計算設定與備份', '決定三種模式的總節數各扣除哪些節次。修改後所有判定立即重算，報表會記下使用的規則。', html`<button class="btn" data-action="settings-reset">扣除規則還原預設</button>`)}
     <div class="cols">
       <section class="card main">
         <h2>總節數要扣除的節次</h2>
@@ -28,11 +28,11 @@ export function settingsView(app, cls, result) {
         <p class="small muted">新增的類別會出現在課表的標示工具裡。表定上課節數依學期週數計，預設不扣任何節次。三種模式的扣除應逐層包含，才能保證 實際 ≤ 應上 ≤ 表定。</p>
       </section>
       <div class="side" style="display:flex;flex-direction:column;gap:24px">
-        <section class="card">
-          <h2>學期</h2>
-          <label class="field">名稱<input type="text" value="${esc(app.data.semester.label)}" data-action="sem" data-key="label" placeholder="例如：115 學年度第一學期"></label>
-          <label class="field">開學日<input type="date" value="${esc(app.data.semester.startDate)}" data-action="sem" data-key="startDate"></label>
-          <label class="field">休業式<input type="date" value="${esc(app.data.semester.endDate)}" data-action="sem" data-key="endDate"></label>
+        <section class="card" id="backup" tabindex="-1">
+          <h2>備份與還原</h2>
+          <p class="small muted">${app.mode === 'folder' ? `資料自動存在資料夾「${app.store?.name ?? ''}」，並在「備份」子資料夾保留最近 10 份。` : app.mode === 'demo' ? '範例資料不會存檔。' : '手動存檔模式：修改後請下載存檔。'}</p>
+          <div class="actions"><button class="btn" data-action="export-backup" ${app.mode === 'demo' ? 'disabled' : ''}>匯出備份</button>${fileButton('backup', '從備份還原…', '.json,application/json')}</div>
+          <p class="small muted">學期日期在「第 3 步 學期與行事曆」設定。還原時先出預覽，確認後才取代目前資料。</p>
         </section>
         <section class="card">
           <h2>證據報告</h2>

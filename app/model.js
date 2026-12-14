@@ -183,6 +183,33 @@ export function movesOf(data, cls, { withPending = false } = {}) {
   return withPending ? list : list.filter((m) => !m.pending);
 }
 
+/** 調課單發單日：匯入時存在 issuedDate；舊存檔沒有這欄時，從單號尾端的「@YYYY-MM-DD」取；手動登記的沒有 */
+export const issuedDateOf = (m) => m.issuedDate ?? /@(\d{4}-\d{2}-\d{2})$/.exec(m.sheetId ?? '')?.[1] ?? null;
+
+const later = (a, b) => (b && (!a || b > a) ? b : a);
+
+/**
+ * 這幾班的課表變動到什麼時候。
+ * - appliedThrough：已套用的調課影響到的最後日期（調出、調入取較晚者；取消、待確認、未能套用的不算）
+ * - latestIssued：已匯入調課單中最晚的發單日
+ * - unknown：有調課但算不出實際課表（學期日期未設定或計算錯誤），這時 appliedThrough 不可信
+ */
+export function moveSummary(data, classes, rev) {
+  const out = { count: 0, appliedThrough: null, latestIssued: null, unknown: false };
+  for (const cls of classes) {
+    const saved = movesOf(data, cls, { withPending: true });
+    if (!saved.length) continue;
+    out.count += saved.length;
+    for (const m of saved) out.latestIssued = later(out.latestIssued, issuedDateOf(m));
+    const result = compute(data, cls, rev);
+    if (!result || result.error) { out.unknown = true; continue; }
+    for (const m of result.moveLog) {
+      if (m.status === 'applied') out.appliedThrough = later(out.appliedThrough, later(m.from.date, m.to.date));
+    }
+  }
+  return out;
+}
+
 /** 年級統一成 1～3（行事曆與課表用 1～3，班級頁用 10～12） */
 export const normGrade = (g) => (g == null || g === '' ? null : Number(g) >= 10 ? Number(g) - 9 : Number(g));
 

@@ -10,7 +10,7 @@ import {
 } from '../app/model.js';
 import {
   applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice,
-  versionsByClass, ensureClassRecord, setScope, setTracked,
+  versionsByClass, ensureClassRecord, setScope, setTracked, fillVersionDates,
 } from '../app/school.js';
 import { demoData } from '../app/demo.js';
 import { scopeSummary } from '../app/views/classes.js';
@@ -216,6 +216,29 @@ test('全校課表匯入：未勾選的班也存進全校；勾選的建立整�
   setScope(d, '高一乙', 'students');
   applyTimetableImport(d, tt, ['高一甲', '高一乙'], { semester: SEM });
   assert.equal(d.classes.find((x) => x.classKey === '高一乙').scope, 'students');
+});
+
+test('先匯入課表、後設定學期（第 2 步在第 3 步前）：設定學期後補上課表起訖，才算得出來', async () => {
+  const body = ['高一甲班', '高一乙班'].map((c) => TITLE(c) + timetableTable(grid('數學|林一中'))).join('');
+  const tt = await parseTimetableDocx(docx(body));   // 匯入時還沒有學期
+  const d = emptyData();
+  const c = newClass('高一甲班');
+  c.students = [{ id: 's1', seat: 1, name: '甲' }];
+  d.classes = [c]; d.currentClassId = c.id;
+  applyTimetableImport(d, tt, ['高一甲']);
+  assert.ok(timetableOf(d, c).every((v) => !v.startDate), '匯入時沒有起訖');
+  assert.equal(fillVersionDates(d), 0, '還沒有學期就不動');
+  d.semester = { ...d.semester, ...SEM };
+  assert.equal(fillVersionDates(d), 2);
+  assert.deepEqual(timetableOf(d, c).map((v) => [v.startDate, v.endDate]), [[SEM.startDate, SEM.endDate]]);
+  assert.equal(d.school.classes['高一乙'].timetableVersions[0].startDate, SEM.startDate, '沒統計的班也補');
+  assert.ok(!compute(d, c).error, '補完就能計算');
+  assert.equal(fillVersionDates(d), 0, '已有日期就不再動');
+  // 行事曆匯入帶學期日期時也會補
+  const d2 = emptyData();
+  applyTimetableImport(d2, tt, []);
+  applyCalendarImport(d2, { dayMarks: [], periodMarks: [] }, { startDate: SEM.startDate, endDate: SEM.endDate });
+  assert.equal(d2.school.classes['高一甲'].timetableVersions[0].endDate, SEM.endDate);
 });
 
 test('調課：用全校課表核對；不在統計的班簡稱不符存成待確認、不套用；確認後才套用', async () => {

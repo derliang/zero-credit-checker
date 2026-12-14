@@ -1,5 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
+import { attendanceFor, reconcileAttendance } from './attendance.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
@@ -31,10 +32,12 @@ export function emptyData() {
       schoolName: '',
       signers: '',
       reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
+      noMoves: false,              // 使用者按了「本學期沒有調課」：調課單這一步算完成
     },
     school: emptySchool(),
     classes: [],
     currentClassId: null,
+    attendance: { imports: [] },   // 學生缺曠 .xls 匯入（存原始格子，每次重新解析驗算；見 app/attendance.js）
   };
 }
 
@@ -288,6 +291,7 @@ export function engineInput(data, clsOrView) {
   const marks = marksOf(data, cls);
   const students = trackedStudents(cls);
   const ids = new Set(students.map((x) => x.id));
+  const { att, manual } = absencesOf(data, cls, ids);
   return {
     semester,
     weekRule: 'whole',   // 表定上課節數：零星週算整週（2026-12-11 定案）；指定週數時由 semester.weekCount 決定
@@ -300,8 +304,23 @@ export function engineInput(data, clsOrView) {
     subjectSettings: cls.subjectSettings ?? {},
     near: s.near,
     students,
-    absences: (cls.absences ?? []).filter((a) => ids.has(a.studentId)),
+    absences: [...manual, ...att.absences],
   };
+}
+
+/** engineInput 用的請假：手動登記＋缺曠匯入。同一節兩邊都有時以匯入檔為準 */
+function absencesOf(data, cls, ids) {
+  const att = attendanceFor(data, cls, ids);
+  const all = (cls.absences ?? []).filter((a) => ids.has(a.studentId));
+  const manual = all.filter((a) => !att.covered.has(`${a.studentId}|${a.date}|${a.period}`));
+  att.skippedManual = all.length - manual.length;
+  return { att, manual };
+}
+
+/** 某班的缺曠匯入狀態（待驗算的學生、被匯入檔取代的手動登記筆數） */
+export function attendanceState(data, cls) {
+  const real = data.classes.find((c) => c.id === cls?.id) ?? cls;
+  return absencesOf(data, real, new Set(trackedStudents(real).map((x) => x.id))).att;
 }
 
 export function canCompute(data, cls) {
@@ -315,7 +334,15 @@ export function compute(data, cls, rev) {
   const hit = cache.get(cls.id);
   if (hit && hit.rev === rev) return hit.result;
   let result;
-  try { result = computeClass(engineInput(data, cls)); } catch (e) { result = { error: e }; }
+  try {
+    const input = engineInput(data, cls);
+    result = computeClass(input);
+    // 缺曠匯入：核對每科計算收到全部計入缺席；驗算不一致的學生標「待驗算」，畫面不顯示數字、不出報告
+    const att = attendanceState(data, cls);
+    att.reconcile = reconcileAttendance(att, result);
+    for (const st of result.students ?? []) if (att.pending.has(st.student.id)) st.pendingVerify = att.pending.get(st.student.id);
+    result.attendance = att;
+  } catch (e) { result = { error: e }; }
   cache.set(cls.id, { rev, result });
   return result;
 }

@@ -31,7 +31,7 @@ jobs:
       - name: 組出網站
         run: |
           mkdir -p _site
-          cp -r app src index.html .nojekyll _site/
+          cp -r app src index.html version.json .nojekyll _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

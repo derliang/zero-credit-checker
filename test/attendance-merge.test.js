@@ -1,0 +1,207 @@
+// 缺曠再匯入：依日期範圍合併（使用者 2026-12-14 裁示）。只用虛構資料。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { demoData } from '../app/demo.js';
+import { compute, attendanceState, normalizeData } from '../app/model.js';
+import { readAttendanceFile, importSummary, applyAttendanceImport, mergedAttendance } from '../app/attendance.js';
+import { flowStatus } from '../app/flow.js';
+import { verifyMerged, normalizeRules } from '../src/attendance/index.js';
+import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
+
+const A = { cls: '101', clsName: '高一甲班' };
+const B = { cls: '102', clsName: '高一乙班' };
+const WHO = {
+  林: { ...A, seat: 1, no: '915001', name: '林一帆' },
+  陳: { ...A, seat: 2, no: '915002', name: '陳二立' },
+  何: { ...B, seat: 5, no: '915205', name: '何小青' },
+};
+/** row('林', '2026-09-07', { 1: '曠' }) */
+const row = (who, date, cells = {}) => attendanceRow({ ...WHO[who], date, cells });
+const read = (rows, name) => readAttendanceFile(buildXls([{ name: '缺曠', rows: [ATTENDANCE_HEADER, ...rows] }]), name);
+
+let seq = 0;
+function load(d, rows, name = `檔${++seq}.xls`) {
+  const { imp, analysis } = read(rows, name);
+  const summary = importSummary(d, analysis, imp);
+  const out = applyAttendanceImport(d, imp, analysis, { id: name });
+  return { imp, analysis, summary, out };
+}
+/** 合併後交給計算的計入缺席：'學生|日期|節|假別' */
+const sent = (d, i = 0) => attendanceState(d, d.classes[i]).absences.map((a) => `${a.studentId}|${a.date}|${a.period}|${a.type}`).sort();
+const clean = (d, i = 0) => {
+  const att = attendanceState(d, d.classes[i]);
+  assert.equal(att.pending.size, 0, [...att.pending.values()].join());
+  assert.ok(mergedAttendance(d).check.ok, JSON.stringify(mergedAttendance(d).check.mismatches));
+  return att;
+};
+
+// 舊檔：9/1～9/30
+const OLD = [
+  row('林', '2026-09-01', { 1: '曠' }),
+  row('林', '2026-09-15', { 2: '曠', 3: '事' }),
+  row('陳', '2026-09-16', { 4: '曠' }),
+  row('林', '2026-09-30', { 5: '曠' }),
+];
+
+test('部分重疊：範圍內改用新檔，範圍外保留；預覽列出區間與筆數', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const { summary, out } = load(d, [
+    row('林', '2026-09-15', { 2: '事' }),                  // 第 2 節改假別、第 3 節取消
+    row('陳', '2026-09-16', { 4: '曠' }),
+    row('陳', '2026-10-05', { 1: '曠' }),
+  ], '新.xls');
+  assert.deepEqual(summary.plan.map((p) => [p.name, p.from, p.to, p.kept, p.replaced, p.removed, p.changed, p.added]),
+    [['高一甲班', '2026-09-15', '2026-10-05', 1, 4, 2, 1, 1]]);
+  assert.deepEqual(summary.plan[0].absent, []);
+  assert.ok(summary.mergedCheck.ok);
+  assert.deepEqual(out, { replaced: 0, records: { replaced: 4, removed: 2, kept: 1 } });
+  clean(d);
+  // 9/1 保留；9/15 只剩第 2 節事假；9/30 在新範圍內且新檔沒有 → 移除
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-15|2|personal', 's2|2026-09-16|4|absent', 's2|2026-10-05|1|absent']);
+  assert.equal(d.attendance.imports.length, 2, '舊檔還有範圍外的紀錄，要留著');
+});
+
+test('端點：新檔最早日與最晚日當天算範圍內', () => {
+  const d = demoData();
+  load(d, OLD);
+  load(d, [row('陳', '2026-09-15'), row('陳', '2026-09-30')]);   // 沒有任何假別的列也算範圍
+  clean(d);
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent']);
+});
+
+test('新檔完全在舊檔範圍內：前後兩段都保留', () => {
+  const d = demoData();
+  load(d, OLD);
+  const { summary } = load(d, [row('林', '2026-09-15', { 6: '曠' }), row('陳', '2026-09-16', { 4: '曠' })]);
+  assert.deepEqual([summary.plan[0].kept, summary.plan[0].replaced], [2, 3]);
+  clean(d);
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-15|6|absent', 's1|2026-09-30|5|absent', 's2|2026-09-16|4|absent']);
+});
+
+test('完全不重疊：舊紀錄全部保留', () => {
+  const d = demoData();
+  load(d, OLD);
+  const { summary } = load(d, [row('林', '2026-10-05', { 1: '曠' })]);
+  assert.deepEqual([summary.plan[0].kept, summary.plan[0].replaced, summary.plan[0].removed], [5, 0, 0]);
+  assert.deepEqual(summary.replaces, []);
+  clean(d);
+  assert.equal(sent(d).length, 6);
+  assert.equal(attendanceState(d, d.classes[0]).students.length, 2, '每位學生只列一次');
+  assert.equal(attendanceState(d, d.classes[0]).students.find((r) => r.student.id === 's1').att.counted, 5);
+});
+
+test('同一檔重匯：結果不變、不重複計算，只留一份', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const before = sent(d);
+  const { summary, out } = load(d, OLD, '舊again.xls');
+  assert.deepEqual([summary.plan[0].replaced, summary.plan[0].removed, summary.plan[0].changed, summary.plan[0].added], [5, 0, 0, 0]);
+  assert.equal(out.replaced, 1);
+  assert.deepEqual(d.attendance.imports.map((x) => x.id), ['舊again.xls']);
+  clean(d);
+  assert.deepEqual(sent(d), before);
+});
+
+test('新檔只有部分學生：沒出現的學生範圍內舊紀錄也移除，預覽列出人數', () => {
+  const d = demoData();
+  load(d, OLD);
+  const { summary } = load(d, [row('林', '2026-09-10', { 1: '曠' }), row('林', '2026-09-30', { 5: '曠' })]);
+  assert.deepEqual(summary.plan[0].absent.map((x) => [x.student.name, x.count]), [['陳二立', 1]]);
+  clean(d);
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-10|1|absent', 's1|2026-09-30|5|absent']);
+  const s2 = attendanceState(d, d.classes[0]).students.find((r) => r.student.id === 's2');
+  assert.equal(s2.att.total, 0);
+});
+
+test('多班：只取代新檔裡有的班，各班用自己的日期範圍', () => {
+  const d = demoData();
+  load(d, [...OLD, row('何', '2026-09-02', { 1: '曠' }), row('何', '2026-09-29', { 2: '曠' })]);
+  // 新檔：甲班只有 9/30、乙班 9/1～9/10
+  const { summary } = load(d, [row('林', '2026-09-30', { 7: '曠' }), row('何', '2026-09-01'), row('何', '2026-09-10', { 3: '曠' })]);
+  assert.deepEqual(summary.plan.map((p) => [p.name, p.from, p.to, p.kept, p.replaced]), [
+    ['高一甲班', '2026-09-30', '2026-09-30', 4, 1],
+    ['高一乙班', '2026-09-01', '2026-09-10', 1, 1],
+  ]);
+  clean(d); clean(d, 1);
+  assert.deepEqual(sent(d, 1), ['b1|2026-09-10|3|absent', 'b1|2026-09-29|2|absent']);
+  assert.ok(sent(d).includes('s1|2026-09-30|7|absent') && !sent(d).includes('s1|2026-09-30|5|absent'));
+  // 只含乙班的檔：甲班完全不動
+  const before = sent(d);
+  load(d, [row('何', '2026-09-29')]);
+  assert.deepEqual(sent(d), before);
+});
+
+test('三份並存：依匯入先後套用，較早的內容不會跑回來', () => {
+  const d = demoData();
+  load(d, [row('林', '2026-09-01', { 1: '曠' }), row('林', '2026-09-20', { 1: '曠' })], '一.xls');
+  load(d, [row('林', '2026-09-15', { 2: '曠' }), row('林', '2026-09-25', { 2: '曠' })], '二.xls');
+  load(d, [row('林', '2026-09-10', { 3: '曠' }), row('林', '2026-09-16', { 3: '曠' })], '三.xls');
+  clean(d);
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-10|3|absent', 's1|2026-09-16|3|absent', 's1|2026-09-25|2|absent']);
+  assert.equal(attendanceState(d, d.classes[0]).imports.length, 3);
+});
+
+test('轉班生混在舊班檔案裡，不會蓋掉新班的紀錄', () => {
+  const d = demoData();
+  load(d, [row('何', '2026-09-07', { 1: '曠' })]);
+  // 何小青在名單上是乙班，但這份檔案把他列在甲班
+  load(d, [attendanceRow({ ...A, seat: 9, no: '915205', name: '何小青', date: '2026-09-01', cells: { 2: '曠' } }), row('林', '2026-09-30', { 1: '曠' })]);
+  assert.ok(sent(d, 1).includes('b1|2026-09-07|1|absent'), sent(d, 1).join());
+  assert.ok(sent(d, 1).includes('b1|2026-09-01|2|absent'));
+  clean(d, 1);
+});
+
+test('舊存檔（只有原始格子、一班一份）照樣讀得到；存檔再開結果相同', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const old = JSON.parse(JSON.stringify(d));
+  const again = normalizeData(old);
+  clean(again);
+  assert.deepEqual(sent(again), sent(d));
+  load(again, [row('林', '2026-09-30', { 6: '事' })]);
+  const reopened = normalizeData(JSON.parse(JSON.stringify(again)));
+  assert.deepEqual(sent(reopened), sent(again));
+  assert.ok(reopened.attendance.imports.every((x) => Object.keys(x).sort().join() === 'date1904,fileName,id,importedAt,rows,sheetName'), '存檔格式沒有新欄位');
+});
+
+test('合併後驗算：兩條路徑逐格比對，路徑 A 少一筆就抓得到', () => {
+  const d = demoData();
+  load(d, OLD);
+  load(d, [row('林', '2026-09-15', { 2: '曠' }), row('陳', '2026-09-16', { 4: '事' })]);
+  const { sources, merged, check } = mergedAttendance(d);
+  assert.ok(check.ok);
+  assert.equal(check.countedB.get('s1'), 3);
+  const bad = new Map(merged.records);
+  bad.delete('s1|2026-09-01|1');
+  const r = verifyMerged(sources, { records: bad }, normalizeRules());
+  assert.equal(r.ok, false);
+  assert.equal(r.studentOk.get('s1'), false);
+  assert.equal(r.studentOk.get('s2'), true);
+});
+
+test('新檔驗算沒過：被它蓋掉紀錄的學生待驗算，不交給計算', () => {
+  const d = demoData();
+  load(d, OLD);
+  const { imp, analysis } = read([row('林', '2026-09-15', { 2: '曠' }), row('林', '2026-09-20')], '壞.xls');
+  analysis.verification.ok = false;
+  applyAttendanceImport(d, imp, analysis, { id: 'bad' });
+  const att = attendanceState(d, d.classes[0]);
+  assert.ok(att.pending.has('s1'));
+  assert.ok(att.pending.has('s2'), '陳二立的紀錄只被沒過驗算的檔案移除');
+  assert.deepEqual(att.absences, []);
+  assert.equal(flowStatus(d).steps.find((s) => s.key === 'leave').state, 'attn');
+  // 之後匯入正確的累計檔就恢復
+  load(d, [...OLD]);
+  clean(d);
+});
+
+test('範圍內移除後，同一節的手動登記恢復計算；每科計算核對通過', () => {
+  const d = demoData();
+  load(d, [row('林', '2026-08-31', { 3: '事' }), row('林', '2026-09-04', { 1: '曠' })]);
+  assert.equal(attendanceState(d, d.classes[0]).skippedManual, 2);
+  load(d, [row('林', '2026-08-31')]);
+  assert.equal(attendanceState(d, d.classes[0]).skippedManual, 1);
+  const r = compute(d, d.classes[0], 99);
+  assert.ok(r.attendance.reconcile.ok, JSON.stringify(r.attendance.reconcile.issues));
+});

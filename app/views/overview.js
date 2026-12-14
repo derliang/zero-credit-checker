@@ -27,7 +27,9 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
   // 摘要
   const all = [], partial = [], near = [];
+  const pending = students.filter((st) => st.pendingVerify);
   for (const st of students) for (const sr of st.subjects) {
+    if (st.pendingVerify) continue;   // 缺曠待驗算：不列入摘要（數字不可靠）
     const v = verdictView(sr, variant);
     const item = { st, sr };
     if (v.cls === 'all') all.push(item); else if (v.cls === 'partial') partial.push(item); else if (v.cls === 'near') near.push(item);
@@ -53,6 +55,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${classBar(app, { label: '範圍', allowCross: true })}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${moveNote(app, cls)}
+    ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到請假紀錄查看</a></div>` : ''}
 
     <section class="grid-auto" aria-label="摘要">
       <div class="tile all"><span class="t">✕ 已達 1/3（三種模式皆達）</span><span class="n">${ppl(all)} 人・${all.length} 科</span><span class="d">${brief(all) || '無'}</span></div>
@@ -134,6 +137,7 @@ function matrix(app, subjects, rows, variant, cross = false, cls = null) {
       ${subjects.map((s) => {
         const sr = st.subjects.find((x) => x.subject === s.subject);
         if (!sr) return html`<td></td>`;
+        if (st.pendingVerify) return html`<td><a class="c pend" href="${stuHref(st)}" aria-label="${st.student.name} ${s.subject} 缺曠待驗算"><b>待驗算</b><span></span></a></td>`;
         const c = cellFor(sr, mode, variant);
         return html`<td><a class="c ${c.cls}" href="${subjHref(st, s.subject)}" aria-label="${st.student.name} ${s.subject} ${c.main} ${c.sub}"><b>${c.main}</b><span>${c.sub}</span></a></td>`;
       })}
@@ -148,6 +152,7 @@ function riskList(app, students, subjects, variant, cross = false) {
   const rank = { all: 0, partial: 1, near: 2 };
   const items = [];
   for (const st of students) for (const sr of st.subjects) {
+    if (st.pendingVerify) continue;
     const v = verdictView(sr, variant);
     if (v.cls in rank) items.push({ st, sr, v });
   }
@@ -156,7 +161,7 @@ function riskList(app, students, subjects, variant, cross = false) {
     // 清單本來就只列有風險者
   }
   const credits = new Map(subjects.map((s) => [s.subject, s.credits]));
-  const rest = students.filter((st) => !items.some((i) => i.st === st)).length;
+  const rest = students.filter((st) => !st.pendingVerify && !items.some((i) => i.st === st)).length;
   return html`<div>
     <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>綜合判定</span><span>三種模式（缺課／總節數，刻度＝1/3）</span><span>還能缺（實際上課節數）</span></div>
     ${items.length ? items.map(({ st, sr, v }) => html`<a class="risk-row" href="${subjHref(st, sr.subject)}">

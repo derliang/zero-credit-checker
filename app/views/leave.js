@@ -1,24 +1,35 @@
-// 第 5 步 請假紀錄：從 Excel 貼上（貼上即預覽）、各生已登記的請假
-// 缺曠 .xls 匯入與學生缺曠清單屬於包 C（DESIGN.md §5〈缺曠統計〉）。
+// 第 5 步 請假紀錄（DESIGN.md §5「學生缺曠清單」、mockups/學生缺曠.html）
+// 主畫面＝學生缺曠清單（缺曠 .xls 匯入）；從 Excel 貼上（貼上即預覽）與手動登記的請假放在下面。
 import { html } from '../ui.js';
-import { trackedStudents } from '../model.js';
+import { trackedStudents, attendanceState } from '../model.js';
 import { stepHead, classBar } from './shell.js';
 import { leavePreviewView } from './importview.js';
-import { stuHref } from './overview.js';
+import { attendanceList, attendanceEmpty, attFileButton } from './attendance.js';
 
 export function leaveView(app, cls, result) {
-  const head = stepHead('leave', '請假紀錄', '從學校系統或 Excel 複製請假資料貼上，系統依當天實際課表對到科目。也可以在學生頁逐筆登記。');
-  if (!cls) return html`<div class="page">${head}<div class="card empty-state">請先到第 1 步建立班級。</div></div>`;
-  if (!result || result.error) return html`<div class="page">${head}<div class="card empty-state">還不能對到科目：需要學期日期與課表。<div class="actions"><a class="btn" href="#/calendar">設定學期與行事曆</a><a class="btn" href="#/timetable">匯入課表</a></div></div></div>`;
+  const pasteOpen = !!app.ui.leavePaste || !!app.ui.leaveText;
+  const acts = html`<button class="btn" data-action="ui-toggle" data-key="leavePaste" aria-expanded="${pasteOpen}">從 Excel 貼上…</button>${attFileButton(true)}`;
+  const head = stepHead('leave', '學生缺曠', '從學校系統匯出的缺曠 .xls 匯入，點學生看假別與節次統計。也可以從 Excel 貼上請假，或在學生頁逐筆登記。', cls ? acts : '');
+  if (!cls) return html`<div class="page">${head}<div class="card empty-state">請先到第 1 步建立班級、設定統計對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
+  const att = attendanceState(app.data, cls);
+  const tracked = trackedStudents(cls);
+  const main = att.imports.length ? attendanceList(app, cls, att, tracked) : pasteOpen ? '' : attendanceEmpty();
+  return html`<div class="page">${head}${classBar(app)}
+    ${main}
+    ${pasteOpen ? pasteCard(app, cls, result) : ''}
+    ${manualCard(cls, result, tracked)}
+  </div>`;
+}
+
+function pasteCard(app, cls, result) {
+  if (!result || result.error) {
+    return html`<section class="card"><div class="card-head"><h2>從 Excel 貼上</h2></div>
+      <div class="note warn">! 還不能對到科目：需要學期日期與課表。缺曠 .xls 可以先匯入。</div>
+      <div class="actions"><a class="btn" href="#/calendar">設定學期與行事曆</a><a class="btn" href="#/timetable">匯入課表</a></div></section>`;
+  }
   const pv = app.ui.leavePreview;
   const n = pv ? pv.ok + pv.warn : 0;
-  const tracked = trackedStudents(cls);
-  const ids = new Set(tracked.map((s) => s.id));
-  const count = new Map();
-  for (const a of cls.absences) if (ids.has(a.studentId)) count.set(a.studentId, (count.get(a.studentId) ?? 0) + 1);
-  const byStudent = new Map(result.students.map((s) => [s.student.id, s]));
-  return html`<div class="page">${head}${classBar(app)}
-    <section class="card">
+  return html`<section class="card">
       <div class="card-head"><h2>從 Excel 貼上</h2><span class="small muted">每列一筆：學生（座號、學號或姓名）・日期・節次・假別・備註</span></div>
       <p class="small muted">只寫座號時是指「${cls.name}」；其他班的學生寫學號、姓名，或在前面加班級，例如「高一乙班 7」。</p>
       <div class="paste-pair">
@@ -31,18 +42,24 @@ export function leaveView(app, cls, result) {
       </div>
       <div class="actions" style="justify-content:flex-end">
         <span class="small muted" style="margin-right:auto">按套用前不會改動任何資料。</span>
-        <button class="btn" data-action="leave-clear" ${app.ui.leaveText ? '' : 'disabled'}>取消</button>
+        <button class="btn" data-action="leave-clear">取消</button>
         <button class="btn primary" data-action="leave-apply" ${n ? '' : 'disabled'}>套用 ${n} 節</button>
       </div>
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>已登記的請假</h2><span class="small muted">點學生到學生頁查看、刪除或逐筆登記</span></div>
-      ${tracked.length ? html`<div class="scroll"><table class="t">
+    </section>`;
+}
+
+function manualCard(cls, result, tracked) {
+  const ids = new Set(tracked.map((s) => s.id));
+  const count = new Map();
+  for (const a of cls.absences ?? []) if (ids.has(a.studentId)) count.set(a.studentId, (count.get(a.studentId) ?? 0) + 1);
+  if (!count.size) return '';
+  const byStudent = new Map((result?.students ?? []).map((s) => [s.student.id, s]));
+  return html`<section class="card">
+      <div class="card-head"><h2>手動登記與貼上的請假</h2><span class="small muted">點學生到學生頁查看、刪除或逐筆登記</span></div>
+      <div class="scroll"><table class="t">
         <thead><tr><th>座號</th><th>姓名</th><th class="num">已登記節數</th><th></th></tr></thead>
-        <tbody>${[...tracked].sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999)).map((s) => { const st = byStudent.get(s.id); return html`<tr>
-          <td>${s.seat ?? ''}</td><td class="strong">${s.name}</td><td class="num">${count.get(s.id) ?? 0}</td>
-          <td>${st ? html`<a class="btn sm" href="${stuHref(st)}">查看與登記</a>` : ''}</td></tr>`; })}</tbody></table></div>`
-        : html`<div class="empty-state">這班目前沒有統計對象。</div>`}
-    </section>
-  </div>`;
+        <tbody>${[...tracked].filter((s) => count.has(s.id)).sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999)).map((s) => { const st = byStudent.get(s.id); return html`<tr>
+          <td>${s.seat ?? ''}</td><td class="strong">${s.name}</td><td class="num">${count.get(s.id)}</td>
+          <td>${st ? html`<a class="btn sm" href="#/student/${encodeURIComponent(st.student.id)}?tab=leave">查看與登記</a>` : ''}</td></tr>`; })}</tbody></table></div>
+    </section>`;
 }

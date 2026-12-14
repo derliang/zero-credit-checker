@@ -361,3 +361,24 @@ details.more > summary::-webkit-details-marker { display: none; }
 .more-menu .btn { justify-content: flex-start; }
 .brand-page { display: none; }
 @media (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 16px; } }
+
+/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉） */
+.c.pend { background: var(--danger-soft); color: var(--danger-text) !important; font-size: 12px; }
+.att-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+.att-list li.small { padding-left: 4px; }
+.tag { font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; background: var(--surface-sunk); border: 1px solid var(--line-strong); color: var(--ink-2); white-space: nowrap; }
+.row-warn .tag { background: var(--warn-soft); color: var(--warn-text); border-color: var(--warn); }
+.cellbtn { font: inherit; color: inherit; background: none; border: 0; padding: 0 4px; min-height: 32px; min-width: 32px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-strong); }
+.cellbtn:hover { text-decoration-color: currentColor; }
+.cellbtn.muted { color: var(--muted); }
+table.att-stat th.nc, table.att-stat td.nc { background: var(--surface-sunk); color: var(--muted); }
+table.att-stat th small { font-size: 11px; font-weight: 500; }
+table.att-stat .cnt { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
+table.att-stat td.on { outline: 2px solid var(--accent); outline-offset: -2px; }
+table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
+.att-bad { border: 2px solid var(--danger); }
+.att-empty .actions { justify-content: center; }
+@media (max-width: 600px) {
+  table.att-stat { font-size: 13px; }
+  table.att-stat th, table.att-stat td { padding-left: 4px; padding-right: 4px; }
+}

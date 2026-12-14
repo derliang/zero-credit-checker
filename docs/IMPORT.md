@@ -108,6 +108,7 @@ ICS 解析（`parseIcs`）：
 
 > 2026-12-11 新增。獨立目錄，不經過 `src/import/index.js`；用 `import { ... } from './src/attendance/index.js'`。
 > 使用者裁決見 [dispatch/使用者裁決-2026-12-11-缺曠.md](dispatch/使用者裁決-2026-12-11-缺曠.md)。
+> 網頁串接在 `app/attendance.js`（對名單、存原始格子、與手動登記合併、計算後核對），畫面在 `app/views/attendance.js`。
 
 ```js
 import { parseAttendanceXls, analyzeAttendance, attendanceDetails, toEngineAbsences, toEngineStudents, reconcileWithEngine } from './src/attendance/index.js';

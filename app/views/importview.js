@@ -1,9 +1,10 @@
-// 匯入預覽對話框（DESIGN.md §4，Issue #10）：行事曆 ICS、Word 課表、Word 調課單、備份檔。
+// 匯入預覽對話框（DESIGN.md §4，Issue #10）：行事曆 ICS、Word 課表、Word 調課單、缺曠 .xls、備份檔。
 // 選好檔案就開對話框；按「套用」前不改動任何資料，Esc 或取消＝放棄。
 import { html, fmtDate, periodLabel } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { SCOPES } from '../model.js';
 import { defaultTimetableChoice } from '../school.js';
+import { attPreview } from './attendance.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
@@ -15,6 +16,7 @@ export function importDialog(app) {
   if (p.tt) d = ttPreview(app, p.tt);
   else if (p.mv) d = mvPreview(app, p.mv);
   else if (p.ics) d = icsPreview(app, p.ics);
+  else if (p.att) d = attPreview(app, p.att);
   else if (p.backup) d = backupPreview(app, p.backup);
   else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: html`<div class="note danger">✕ ${p.error}</div>`, note: '沒有改動任何資料。', apply: '' };
   if (!d) return '';

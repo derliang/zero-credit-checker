@@ -6,7 +6,7 @@ import { abbreviationMatches, periodKey } from '../schedule.js';
 
 const SLOT_RE = /(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?\s*(?:\(?\s*(?:星期|週|周|禮拜)?\s*([一二三四五六日天1-7])\s*\)?)?\s*第?\s*([0-9一二三四五六七八九十]+)\s*節?/;
 const RANGE_RE = /自\s*(?:(\d{2,3})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:至|到|~|～)\s*(?:(\d{2,3})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/;
-const CLASS_RE = /^(高|初|國)\s*([一二三])\s*(\S{1,3}?)\s*班?\s*(?:[(（]\s*(\d+)\s*[)）])?$/;
+const CLASS_RE = /^(高|初|國)\s*([一二三])\s*([^\s\d(（\-－]{1,3}?)\s*班?\s*(?:\d+\s*[-－]\s*)?(?:[(（]\s*(\d+)\s*[)）])?$/;   // 班級欄可能寫「高三恭 2-(1)」
 
 function norm(s) {
   return toHalfWidth(s).replace(/\s+/g, '');

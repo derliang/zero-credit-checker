@@ -42,6 +42,26 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
   return { added, stored: tt.classes.length };
 }
 
+/**
+ * 先匯入課表、後設定學期時，課表版本還沒有起訖（第 2 步在第 3 步之前）。
+ * 學期日期設定後補上：沒有日期的版本照 assembleVersions 的規則排好，已有的日期不動。
+ * @returns {number} 補了幾班
+ */
+export function fillVersionDates(data) {
+  const sem = data.semester;
+  if (!sem?.startDate || !sem?.endDate) return 0;
+  let n = 0;
+  for (const sc of Object.values(data.school?.classes ?? {})) {
+    const list = sc.timetableVersions ?? [];
+    if (!list.some((v) => !v.startDate || !v.endDate)) continue;
+    const orig = new Map(list.map((v) => [v.id, v]));
+    const { versions } = importers.assembleVersions(list.map((v) => ({ ...v, startDate: v.startDate || null })), sem);
+    sc.timetableVersions = versions.map((v) => ({ ...orig.get(v.id), startDate: orig.get(v.id)?.startDate || v.startDate, endDate: orig.get(v.id)?.endDate || v.endDate }));
+    n++;
+  }
+  return n;
+}
+
 /** 調課核對用：全校每班的課表版本 */
 export function versionsByClass(data) {
   return Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, c.timetableVersions]));
@@ -104,6 +124,7 @@ export function confirmPendingMove(data, ck, moveId) {
  */
 export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '' } = {}) {
   if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
+  fillVersionDates(data);
   const ok = new Set(acceptedSources);
   const take = (m) => m.accepted || ok.has(m.source);
   const strip = ({ needsReview, accepted, reason, ...rest }) => rest;

@@ -99,6 +99,7 @@ export function parseAttendanceRows(rows, opts = {}) {
   const firstCell = new Map(); // 學生|日期|節次 → 第一筆
   const firstRowOfDay = new Map(); // 學生|日期 → 第一列
   const invalidRows = [];
+  const rowDates = []; // 每個可採用的資料列（含沒有任何假別的列）：多份匯入依日期範圍合併時用
   let blankRows = 0, droppedCells = 0, dataRows = 0, rawCells = 0;
   const get = (row, f) => (cols[f] == null ? '' : cellText(row[cols[f]]));
 
@@ -127,6 +128,7 @@ export function parseAttendanceRows(rows, opts = {}) {
       add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用` });
       continue;
     }
+    rowDates.push({ studentKey: key, date, row: excelRow });
     const info = { key, classCode, className, seat, studentNo, name: get(row, 'name'), homeroomTeacher: get(row, 'teacher') };
     const known = students.get(key);
     if (!known) students.set(key, { ...info, rows: 1 });
@@ -179,6 +181,7 @@ export function parseAttendanceRows(rows, opts = {}) {
     classes,
     students: [...students.values()],
     records,
+    rowDates,
     dateRange: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
     stats: { dataRows, blankRows, invalidRows: invalidRows.length, rawCells, droppedCells, records: records.length, duplicates: records.filter((r) => r.duplicate).length },
     invalidRows,

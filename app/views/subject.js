@@ -1,6 +1,6 @@
 // 單科證據明細：判定、三模式算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
 import { weeklyBreakdown, LEAVE_TYPES } from '../../src/index.js';
-import { html, esc, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
+import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, classView } from '../model.js';
 import { variantSeg } from './overview.js';
 
@@ -13,7 +13,7 @@ export function subjectView(app, cls, result, studentId, subject) {
   const st = result.students.find((s) => s.student.id === studentId);
   const s = result.subjects.find((x) => x.subject === subject);
   const sr = st?.subjects.find((x) => x.subject === subject);
-  if (!st || !s || !sr) return html`<div class="page"><div class="card empty-state">找不到這位學生或科目。<a class="btn" href="#/overview">回班級總覽</a></div></div>`;
+  if (!st || !s || !sr) return html`<div class="page"><div class="card empty-state">找不到這位學生或科目。<a class="btn" href="#/overview">回檢核結果</a></div></div>`;
   const variant = app.ui.variant;
   const other = variant === 'noExclusion' ? 'majorExcluded' : 'noExclusion';
   const v = verdictView(sr, variant);
@@ -70,15 +70,15 @@ export function subjectView(app, cls, result, studentId, subject) {
   const moves = (result.moveLog ?? []).filter((m) => m.resolvedSubject === subject);
 
   return html`<div class="page">
-    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">班級總覽</a><span>›</span><a href="#/student/${esc(studentId)}">${st.student.seat ?? ''} ${st.student.name}</a><span>›</span><span>${subject}</span></nav>
+    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">檢核結果</a><span>›</span><a href="#/student/${encodeURIComponent(studentId)}">${st.student.seat ?? ''} ${st.student.name}</a><span>›</span><span>${subject}</span></nav>
     <div class="page-head">
-      <div><h1>${subject}・${st.student.name}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
+      <div><h1><span class="muted">${cls.name}</span> ${st.student.name}・${subject}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
         <p class="sub">${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${cls.name}・${app.data.semester.label || ''}</p></div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
-        <button class="btn" data-action="pick-open" data-scope="subject" data-student="${esc(studentId)}" data-subject="${esc(subject)}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
-        <button class="btn" data-action="report" data-kind="xlsx" data-student="${esc(studentId)}" data-subject="${esc(subject)}">下載 Excel</button>
-        <button class="btn primary" data-action="report" data-kind="docx" data-student="${esc(studentId)}" data-subject="${esc(subject)}">下載 Word 證據報告</button>
+        <button class="btn" data-action="pick-open" data-scope="subject" data-student="${studentId}" data-subject="${subject}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
+        <button class="btn" data-action="report" data-kind="xlsx" data-student="${studentId}" data-subject="${subject}">下載 Excel</button>
+        <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}">下載 Word 證據報告</button>
       </div>
     </div>
 
@@ -105,7 +105,7 @@ export function subjectView(app, cls, result, studentId, subject) {
                 <td class="num">${w.n}</td><td class="num">${w.b}</td><td class="num">${w.l}</td>
                 <td class="num">${w.a || ''}</td><td class="num">${w.p || ''}</td><td class="num">${w.m || ''}</td>
                 <td class="num">${w.cum}</td>
-                <td><div class="chips">${w.absences.map((a) => html`<button class="chip ${a.countsTowardThird ? a.type : 'other'}" aria-pressed="${app.ui.selAbs === a.id}" data-action="sel-abs" data-id="${esc(a.id)}">${fmtDate(a.date)} ${a.period} ${a.typeLabel}${a.countsTowardThird ? '' : '（不計）'}${a.majorEvent ? '・重大變故' : ''}</button>`)}</div></td>
+                <td><div class="chips">${w.absences.map((a) => html`<button class="chip ${a.countsTowardThird ? a.type : 'other'}" aria-pressed="${app.ui.selAbs === a.id}" data-action="sel-abs" data-id="${a.id}">${fmtDate(a.date)} ${a.period} ${a.typeLabel}${a.countsTowardThird ? '' : '（不計）'}${a.majorEvent ? '・重大變故' : ''}</button>`)}</div></td>
               </tr>`)}
               <tr class="sub"><td></td><td>${g.label}小計</td>${s.basis === 'credits' ? html`<td class="num">${sum(g.rows, 'allotted')}</td>` : ''}<td></td>
                 <td class="num">${sum(g.rows, 'n')}</td><td class="num">${sum(g.rows, 'b')}</td><td class="num">${sum(g.rows, 'l')}</td><td class="num">${sum(g.rows, 'a')}</td><td class="num">${sum(g.rows, 'p')}</td><td class="num">${sum(g.rows, 'm')}</td><td class="num">${g.rows.at(-1).cum}</td><td></td></tr>`)}
@@ -149,6 +149,6 @@ function trace(app, cls, result, s, a, markNames) {
     <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}）`).join('、') : '一般上課日，無扣除'}</div>
     <div><b>請假資料：</b>${rawA.source || '人工登記'}${rawA.note ? `；備註：${rawA.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>
-    <a class="btn sm" href="#/timetable?date=${esc(a.date)}">看當天實際課表</a>`;
+    <a class="btn sm" href="#/timetable?date=${encodeURIComponent(a.date)}">看當天實際課表</a>`;
 }
 export { LEAVE_TYPES };

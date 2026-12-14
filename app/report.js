@@ -20,6 +20,8 @@ export function reportOptions(data, cls, studentId, subject, sections) {
 
 /** 單科報告 → { docx, xlsx, model } */
 export function subjectReport(data, cls, result, studentId, subject, sections) {
+  const st = (result.students ?? []).find((x) => x.student.id === studentId);
+  if (st?.pendingVerify) throw new Error(`${st.student.name ?? ''}的缺曠待驗算（${st.pendingVerify}），先不出報告`);
   return exportSubjectReport(result, reportOptions(data, cls, studentId, subject, sections));
 }
 

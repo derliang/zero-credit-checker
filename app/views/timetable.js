@@ -1,8 +1,10 @@
-// 課表與調課：實際課表（含調課、行事曆標記，可直接標示）、課表版本（可修改）、調課紀錄、行事曆標記
+// 第 2 步 課表：全校每日正式課表（含調課、行事曆標記，可直接標示）、課表版本（可修改）。
+// 調課紀錄在第 4 步（moves.js），行事曆標記清單在第 3 步（calendar.js）。
 import { daySlots } from '../../src/index.js';
-import { html, esc, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
+import { html, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, mondayOf } from '../model.js';
 import { moveNote } from './movenote.js';
+import { stepHead, choiceCards, fileButton } from './shell.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const counted = (p) => p >= 1 && p <= 7;
@@ -16,16 +18,24 @@ export function periodMarksOn(cls, date, period) {
 }
 
 export function timetableView(app, cls, result) {
-  const tab = app.ui.ttTab;
-  const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本 ${cls.timetableVersions.length}`], ['moves', `調課紀錄 ${cls.moves.length}`], ['marks', `行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length}`]];
+  const desc = '課表與調課全校共用一份。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、活動停課。';
+  const anySchool = Object.values(app.data.school?.classes ?? {}).some((x) => x.timetableVersions?.length);
+  if (!cls || (!cls.timetableVersions.length && !anySchool)) {
+    return html`<div class="page">${stepHead('timetable', '建立課表', '有了課表，系統才知道每一科一週上幾節、哪天上哪一節。')}
+      ${choiceCards(
+        { title: '匯入全校課表', desc: 'Word 課表（.docx），一班一張表。整份讀入，建立全校每天的正式課表，再勾選要統計的班級。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
+        { title: '手動建立空白課表', desc: cls ? `為「${cls.name}」建立一份空白課表，再逐格填科目與教師。` : '先到第 1 步新增班級，再回來手動建立課表。', action: cls ? html`<button class="btn" data-action="ver-add">建立空白課表</button>` : html`<a class="btn" href="#/classes">到第 1 步新增班級</a>` },
+      )}
+    </div>`;
+  }
+  const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
+  const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本 ${cls.timetableVersions.length}`]];
   return html`<div class="page">
-    <div class="page-head">
-      <div><h1>課表與調課</h1><p class="sub">${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}。課表與調課全校共用一份。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、活動停課。</p></div>
-      <div class="actions"><a class="btn" href="#/import">匯入課表、調課單或行事曆</a></div>
-    </div>
+    ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '重新匯入課表檔…' : '匯入課表檔…', '.docx'))}
+    ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
-    ${tab === 'actual' ? actual(app, cls, result) : tab === 'versions' ? versions(app, cls) : tab === 'moves' ? movesTab(app, cls, result) : marksTab(app, cls)}
+    ${tab === 'versions' ? versions(app, cls) : actual(app, cls, result)}
   </div>`;
 }
 
@@ -36,12 +46,12 @@ function toolBar(app) {
     <span class="small">標示工具：選一種，再點格子（點星期＝整天）</span>
     ${Object.entries(types).map(([k, l]) => html`<button class="btn sm" aria-pressed="${t === k}" data-action="ui" data-key="ttTool" data-value="${t === k ? '' : k}">${t === k ? '✓ ' : ''}${l}</button>`)}
     <button class="btn sm" aria-pressed="${t === 'clear'}" data-action="ui" data-key="ttTool" data-value="${t === 'clear' ? '' : 'clear'}">${t === 'clear' ? '✓ ' : ''}清除標示</button>
-    ${t && t !== 'clear' ? html`<label class="check small">名稱<input type="text" value="${esc(app.ui.ttLabel)}" placeholder="${esc(types[t])}" data-action="ui-input" data-key="ttLabel" style="min-height:36px;width:160px"></label>` : ''}
+    ${t && t !== 'clear' ? html`<label class="check small">名稱<input type="text" value="${app.ui.ttLabel}" placeholder="${types[t]}" data-action="ui-input" data-key="ttLabel" style="min-height:36px;width:160px"></label>` : ''}
   </div>`;
 }
 
 function actual(app, cls, result) {
-  if (!result?.schedule) return html`<div class="card empty-state">請先設定學期日期並匯入課表。</div>`;
+  if (!result?.schedule) return html`<div class="card empty-state">還不能排出實際課表：需要學期日期。<a class="btn" href="#/calendar">到第 3 步設定學期</a></div>`;
   const sch = result.schedule;
   const date = app.ui.ttDate || clampDate(app, todayIso());
   const monday = mondayOf(date);
@@ -103,7 +113,7 @@ function actual(app, cls, result) {
         <button class="btn" aria-label="上一週" data-action="tt-week" data-step="-7">${icon('left')}</button>
         <h2>${week ? `第 ${week} 週　` : ''}${fmtDate(days[0])}～${fmtDate(days[4])}</h2>
         <button class="btn" aria-label="下一週" data-action="tt-week" data-step="7">${icon('right')}</button>
-        <label class="check">跳到日期<input type="date" value="${esc(date)}" data-action="ui-input" data-key="ttDate"></label>
+        <label class="check">跳到日期<input type="date" value="${date}" data-action="ui-input" data-key="ttDate"></label>
         ${vLabels.length ? html`<span class="pill info">課表版本：${vLabels.join('、')}</span>` : ''}
       </div>
       ${toolBar(app)}
@@ -141,7 +151,7 @@ function cellPanel(app, cls, result, sel, absAt) {
     <div class="small">這節的缺席：${abs.length ? abs.map((x) => `${x.name} ${x.type}`).join('、') : '無'}</div>
     <hr style="border:0;border-top:1px solid var(--line);width:100%">
     <button class="btn sm" data-action="tt-edit-base" data-date="${date}" data-wd="${wd}" data-period="${p}">到課表版本修改這一格</button>
-    <button class="btn sm" data-action="ui" data-key="ttTab" data-value="moves">新增或修改調課</button>`;
+    <a class="btn sm" href="#/moves">新增或修改調課</a>`;
 }
 
 function clampDate(app, d) {
@@ -168,88 +178,37 @@ function versions(app, cls) {
   return html`<div class="cols">
     <section class="card main">
       <div class="toolbar">
-        <div class="seg" role="group" aria-label="課表版本">${vs.map((x) => html`<button aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${esc(x.id)}">${x.label}</button>`)}</div>
+        <div class="seg" role="group" aria-label="課表版本">${vs.map((x) => html`<button aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${x.id}">${x.label}</button>`)}</div>
         <button class="btn sm" data-action="ver-add">＋ 新增版本（複製目前這版）</button>
       </div>
       ${v ? html`
       <div class="toolbar">
-        <label class="field">名稱<input type="text" value="${esc(v.label)}" data-action="ver-field" data-id="${esc(v.id)}" data-key="label"></label>
-        <label class="field">開始<input type="date" value="${esc(v.startDate)}" data-action="ver-field" data-id="${esc(v.id)}" data-key="startDate"></label>
-        <label class="field">結束<input type="date" value="${esc(v.endDate)}" data-action="ver-field" data-id="${esc(v.id)}" data-key="endDate"></label>
-        <button class="btn sm danger" data-action="ver-del" data-id="${esc(v.id)}">刪除這個版本</button>
+        <label class="field">名稱<input type="text" value="${v.label}" data-action="ver-field" data-id="${v.id}" data-key="label"></label>
+        <label class="field">開始<input type="date" value="${v.startDate}" data-action="ver-field" data-id="${v.id}" data-key="startDate"></label>
+        <label class="field">結束<input type="date" value="${v.endDate}" data-action="ver-field" data-id="${v.id}" data-key="endDate"></label>
+        <button class="btn sm danger" data-action="ver-del" data-id="${v.id}">刪除這個版本</button>
       </div>
       <div class="scroll"><div class="tt" style="grid-template-columns:110px repeat(5, minmax(120px, 1fr))">
         <div class="ph"></div>${[1, 2, 3, 4, 5].map((wd) => html`<div class="ph" style="align-items:center">${wdName(wd)}</div>`)}
         ${PERIODS.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong">${periodLabel(p)}</span></div>
           ${[1, 2, 3, 4, 5].map((wd) => html`<button class="cell ${counted(p) ? '' : 'nc'} ${sel === `${wd}#${p}` ? 'sel' : ''}" data-action="ui" data-key="ttVCell" data-value="${wd}#${p}">${show(cellOf(wd, p))}</button>`)}`)}
-      </div></div>` : html`<div class="empty-state">還沒有課表。<a class="btn primary" href="#/import">匯入 Word 課表</a><button class="btn" data-action="ver-add">手動建立空白課表</button></div>`}
+      </div></div>` : html`<div class="empty-state">這班還沒有課表。${fileButton('tt', '匯入課表檔…', '.docx', true)}<button class="btn" data-action="ver-add">手動建立空白課表</button></div>`}
     </section>
     <aside class="card side">
       ${sel && v ? html`<h2>${wdName(swd)} ${periodLabel(sp)}</h2>
         <label class="check"><input type="checkbox" data-action="ver-parity" ${parity ? 'checked' : ''}> 單雙週不同</label>
         ${parity ? html`
           <div class="small strong">單週</div>
-          <label class="field">科目<input type="text" id="vc-odd-s" value="${esc(sc?.odd?.subject ?? '')}"></label>
-          <label class="field">教師<input type="text" id="vc-odd-t" value="${esc(sc?.odd?.teacher ?? '')}"></label>
+          <label class="field">科目<input type="text" id="vc-odd-s" value="${sc?.odd?.subject ?? ''}"></label>
+          <label class="field">教師<input type="text" id="vc-odd-t" value="${sc?.odd?.teacher ?? ''}"></label>
           <div class="small strong">雙週</div>
-          <label class="field">科目<input type="text" id="vc-even-s" value="${esc(sc?.even?.subject ?? '')}"></label>
-          <label class="field">教師<input type="text" id="vc-even-t" value="${esc(sc?.even?.teacher ?? '')}"></label>`
-        : html`<label class="field">科目<input type="text" id="vc-s" value="${esc(sc?.subject ?? '')}"></label>
-          <label class="field">教師<input type="text" id="vc-t" value="${esc(sc?.teacher ?? '')}"></label>`}
+          <label class="field">科目<input type="text" id="vc-even-s" value="${sc?.even?.subject ?? ''}"></label>
+          <label class="field">教師<input type="text" id="vc-even-t" value="${sc?.even?.teacher ?? ''}"></label>`
+        : html`<label class="field">科目<input type="text" id="vc-s" value="${sc?.subject ?? ''}"></label>
+          <label class="field">教師<input type="text" id="vc-t" value="${sc?.teacher ?? ''}"></label>`}
         <div class="actions"><button class="btn primary" data-action="ver-cell-save" data-parity="${parity}">儲存這一格</button><button class="btn danger" data-action="ver-cell-clear">清空</button></div>
         <p class="small muted">修改只影響「${v.label}」（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）。</p>`
       : html`<h2>修改課表</h2><p class="muted">點左邊的格子修改科目與教師。學期中換課表時，新增一個版本並設定起訖日期。</p>`}
     </aside>
   </div>`;
-}
-
-// ---- 調課 ----
-function movesTab(app, cls, result) {
-  const log = new Map((result?.moveLog ?? []).map((m) => [m.id, m]));
-  const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'] };
-  const moves = [...cls.moves].sort((a, b) => (b.pending ? 1 : 0) - (a.pending ? 1 : 0) || (a.from?.date ?? '').localeCompare(b.from?.date ?? ''));
-  const pendingN = moves.filter((m) => m.pending).length;
-  const pOpts = (sel) => PERIODS.map((p) => html`<option value="${p}" ${p === sel ? 'selected' : ''}>${periodLabel(p)}</option>`);
-  return html`<div class="cols">
-    <section class="card main">
-      <h2>調課紀錄</h2>
-      ${pendingN ? html`<div class="note warn">! ${pendingN} 筆調課的單據簡稱與課表不符，存成「待確認」，確認前不套用。核對課表後按「確認套用」。</div>` : ''}
-      ${moves.length ? html`<div class="scroll"><table class="t">
-        <thead><tr><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th></th></tr></thead>
-        <tbody>${moves.map((m) => { const l = log.get(m.id); const [c, t] = m.pending ? ['warn', '! 待確認'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
-          return html`<tr style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
-            <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span>${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
-            <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${esc(m.id)}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${esc(m.id)}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${esc(m.id)}">刪除</button></div></td></tr>`; })}</tbody>
-      </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
-    </section>
-    <aside class="card side">
-      <h2>手動新增調課</h2>
-      <p class="small muted">兩節互換請新增兩筆。系統依原訂日期＋節次在課表上找科目。</p>
-      <label class="field">原訂日期<input type="date" id="mv-from-d"></label>
-      <label class="field">原訂節次<select id="mv-from-p">${pOpts(1)}</select></label>
-      <label class="field">改訂日期<input type="date" id="mv-to-d"></label>
-      <label class="field">改訂節次<select id="mv-to-p">${pOpts(1)}</select></label>
-      <label class="field">單據科目（可空白）<input type="text" id="mv-subj" placeholder="例如：數"></label>
-      <button class="btn primary" data-action="move-add">新增調課</button>
-    </aside>
-  </div>`;
-}
-
-// ---- 行事曆標記 ----
-function marksTab(app, cls) {
-  const types = allMarkTypes(app.data);
-  const day = [...cls.dayMarks].sort((a, b) => a.date.localeCompare(b.date));
-  const per = [...cls.periodMarks].sort((a, b) => a.date.localeCompare(b.date));
-  return html`<section class="card">
-    <div class="card-head"><h2>行事曆標記</h2><span class="small muted">匯入的行事曆全校共用，依年級、班級套到各班；在這班刪除或修改，只影響這一班</span></div>
-    <div class="scroll"><table class="t">
-      <thead><tr><th>日期</th><th>範圍</th><th>類別</th><th>名稱</th><th>來源</th><th></th></tr></thead>
-      <tbody>
-        ${day.map((m, i) => html`<tr><td>${fmtDate(m.date)}${m.endDate ? `～${fmtDate(m.endDate)}` : ''}</td><td>整天</td><td>${m.type === 'makeup' ? `補課（上${wdName(m.followWeekday)}的課）` : types[m.type] ?? m.type}</td><td>${m.label}</td><td class="small muted">${m.source ?? ''}${m.confidence && m.confidence !== 'high' ? '（已人工確認）' : ''}</td>
-          <td><button class="btn sm danger" data-action="mark-del" data-kind="day" data-date="${esc(m.date)}" data-label="${esc(m.label)}">刪除</button></td></tr>`)}
-        ${per.map((m) => html`<tr><td>${fmtDate(m.date)}</td><td>第 ${m.periods.join('、')} 節</td><td>${types[m.kind] ?? m.kind}</td><td>${m.label}</td><td class="small muted">${m.source ?? ''}</td>
-          <td><button class="btn sm danger" data-action="mark-del" data-kind="period" data-date="${esc(m.date)}" data-label="${esc(m.label)}">刪除</button></td></tr>`)}
-      </tbody></table></div>
-    ${day.length + per.length ? '' : html`<div class="empty-state">還沒有任何標記。</div>`}
-  </section>`;
 }

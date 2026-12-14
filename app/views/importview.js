@@ -100,8 +100,8 @@ function ttPreview(app, tt) {
 function mvPreview(app, mv) {
   const confirmed = new Set(app.ui.impMvConfirm ?? []);
   // 預設只列有統計對象的班級；可切換顯示其他班（全部都會存進全校調課）
-  const otherN = mv.rows.filter((r) => !r.tracked).length;
-  const rows = app.ui.mvShowOthers ? mv.rows : mv.rows.filter((r) => r.tracked);
+  const otherN = mv.rows.filter((r) => !r.tracked && !r.unmatched).length;
+  const rows = app.ui.mvShowOthers ? mv.rows : mv.rows.filter((r) => r.tracked || r.unmatched);
   const st = (r) => r.status === 'ok' ? (r.targetWarning ? ['warn', '! 相符，但改訂節次原本有課'] : ['ok', '✓ 可套用']) : r.status === 'cancelled' ? ['info', '● 取消調課'] : r.status === 'mismatch' ? ['warn', `! ${r.message}`] : ['danger', `✕ ${r.message}`];
   const okN = mv.rows.filter((r) => r.status === 'ok').length;
   const badN = mv.rows.filter((r) => !['ok', 'cancelled', 'mismatch'].includes(r.status)).length;
@@ -112,6 +112,7 @@ function mvPreview(app, mv) {
     pills: html`<span class="pill ok">✓ 可套用 ${okN}</span>${misN ? html`<span class="pill warn">! 簡稱不符 ${misN}</span>` : ''}${badN ? html`<span class="pill danger">✕ 無法套用 ${badN}</span>` : ''}`,
     body: html`
       <p class="small muted">依日期＋節次對照全校課表。簡稱不符的可勾「依日期節次套用」；沒勾的存成「待確認」，之後在「調課單」確認。</p>
+      ${mv.unmatched.length ? html`<div class="note warn">✕ ${mv.unmatched.length} 張調課單對不到課表，裡面的調課不會套用：<ul>${mv.unmatched.map((u) => html`<li>第 ${u.tableIndex} 張表：${u.reason ?? `班級欄「${u.text ?? '讀不到'}」・${u.count} 筆`}</li>`)}</ul>請確認課表已匯入、班名開頭和課表一致。</div>` : ''}
       ${warnList(mv.preview.warnings)}
       ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有統計對象；一樣會存進全校調課）</label>` : ''}
       <div class="scroll"><table class="t" style="min-width:760px"><thead><tr><th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>

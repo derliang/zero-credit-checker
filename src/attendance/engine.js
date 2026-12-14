@@ -198,7 +198,7 @@ export function toEngineAbsences(analysis, opts = {}) {
       if (!r.type || !LEAVE_TYPES[r.type]) continue; // 引擎不認得的假別（自、遲、未知等）不送
       out.push({
         id: `att-${s.student.key}-${r.date}-${r.period}`, studentId: sid, date: r.date, period: r.period, type: r.type,
-        source: '缺曠匯入', note: `原始假別「${r.code}」，匯入檔第 ${r.row} 列`,
+        source: '缺曠匯入', note: `原始假別「${r.code}」，匯入檔${r.file ? `「${r.file}」` : ''}第 ${r.row} 列`,
       });
     }
   }

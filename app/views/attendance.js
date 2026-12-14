@@ -33,6 +33,17 @@ function typeTag(t) {
 
 // ---------------------------------------------------------------- 匯入預覽
 
+const names = (list) => `${list.slice(0, 12).map((x) => `${x.student?.seat ?? ''} ${x.student?.name ?? ''}（${x.count} 筆）`.trim()).join('、')}${list.length > 12 ? '⋯' : ''}`;
+
+/** 依日期範圍合併的說明：每班取代哪一段、移除與保留幾筆、新檔沒有的學生 */
+function mergePlan(plan) {
+  const touched = plan.filter((p) => p.replaced || p.kept);
+  if (!touched.length) return '';
+  return html`<div><h3>和之前匯入的合併</h3>
+    <p class="small muted">每班只取代新檔最早日到最晚日（含當天）的舊紀錄，範圍外保留。範圍內新檔沒有的紀錄會移除。</p>
+    <ul class="att-list">${touched.map((p) => html`<li class="note ${p.removed ? 'warn' : 'info'}">${p.removed ? '!' : '●'} ${p.name}：取代 ${md(p.from)}～${md(p.to)}。範圍內舊紀錄 ${p.replaced} 筆改用新檔（其中 ${p.removed} 筆新檔沒有、會移除${p.changed ? `，${p.changed} 筆假別改變` : ''}），新增 ${p.added} 筆；範圍外保留 ${p.kept} 筆。${p.absent.length ? html`<br><span class="strong">新檔裡沒有出現的學生 ${p.absent.length} 人，他們範圍內的紀錄也會移除：${names(p.absent)}</span>` : ''}</li>`)}</ul></div>`;
+}
+
 /** 匯入預覽對話框的內容（importDialog 用） */
 export function attPreview(app, p) {
   const { analysis, summary } = p;
@@ -42,6 +53,7 @@ export function attPreview(app, p) {
   const errors = pv.anomalies.filter((a) => a.severity === 'error' && a.code !== 'conflicting_cell');
   const others = pv.anomalies.filter((a) => a.severity !== 'error');
   const ok = analysis.verification.ok;
+  const mergedOk = summary.mergedCheck?.ok !== false;
   const accept = !!app.ui.impAttConflict;
   const blocked = (conflicts.length && !accept) || !summary.matched;
   const rows = pv.stats.dataRows - pv.stats.invalidRows;
@@ -50,6 +62,7 @@ export function attPreview(app, p) {
     title: '匯入缺曠：先確認再匯入',
     sub: `${pv.fileName ?? ''}${pv.sheetName ? `・工作表「${pv.sheetName}」` : ''}`,
     pills: html`${ok ? html`<span class="pill ok">✓ 驗算通過</span>` : html`<span class="pill danger">✕ 驗算不一致</span>`}
+      ${mergedOk ? '' : html`<span class="pill danger">✕ 合併後驗算不一致</span>`}
       <span class="pill ok">✓ 對到名單 ${summary.matched} 人</span>
       ${summary.unmatched.length ? html`<span class="pill warn">! 名單沒有 ${summary.unmatched.length} 人</span>` : ''}
       ${conflicts.length ? html`<span class="pill danger">✕ 衝突 ${conflicts.length} 格</span>` : ''}`,
@@ -64,6 +77,7 @@ export function attPreview(app, p) {
         <div class="chips">${att.totals.byType.map((t) => html`<span class="chip ${t.key === 'absent' || t.key === 'missing' ? 'absent' : t.key === 'personal' ? 'personal' : ''} ${t.countedType || !String(t.key).startsWith('?') ? '' : 'other'}" style="cursor:default">${t.label} ${t.total}${t.countedType ? `（計入 ${t.countedTotal}）` : ''}</span>`)}</div>
         <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節；其他假別與第 0、8、9 節完整記錄、不計入。</p></div>
       ${!ok ? html`<div class="note danger">✕ 匯入＋彙總與原始格子逐格重算兩條路徑不一致。可以匯入，但不一致的學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
+      ${!mergedOk ? html`<div class="note danger">✕ 和之前匯入的合併後，兩條路徑不一致。可以匯入，但相關學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
       ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。</div>
         <ul class="att-list">${conflicts.slice(0, 20).map((a) => html`<li class="small">${a.message}</li>`)}${conflicts.length > 20 ? html`<li class="small muted">⋯ 另外 ${conflicts.length - 20} 格</li>` : ''}</ul>
         <label class="check"><input type="checkbox" data-action="ui-check" data-key="impAttConflict" ${accept ? 'checked' : ''}> 以先出現的列為準匯入（後面那列的那一格不計）</label>` : ''}
@@ -72,8 +86,8 @@ export function attPreview(app, p) {
         <p class="small">對到 ${summary.matched} 人（${summary.classes.map((c) => c.name).join('、') || '沒有'}）。學號優先，其次班級＋座號。</p>
         ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，先到第 1 步加入名單。</div>` : ''}
         ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。</div>` : ''}
-        ${summary.replaces.length ? html`<div class="note">● 這些班之前匯入過缺曠（${summary.replaces.map((x) => x.fileName).join('、')}），會改用這份檔案，不重複計算。</div>` : ''}
-      </div>`,
+      </div>
+      ${mergePlan(summary.plan)}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
     apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列</button>`,
   };
@@ -108,7 +122,7 @@ export function attendanceList(app, cls, att, tracked) {
     ${bad.length ? html`<div class="note danger">✕ 統計對象驗算：${list.length} 人中 ${okN} 人通過、${bad.length} 人不一致（${bad.slice(0, 5).map((r) => r.student.name).join('、')}${bad.length > 5 ? '⋯' : ''}）。不一致的學生不顯示計入數字，也不出報告。</div>` : ''}
     ${att.skippedManual ? html`<div class="note">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算）。</div>` : ''}
     <section class="card">
-      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
+      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
       <div class="scroll"><table class="t att-students">
         <thead><tr>${head('seat')}<th>姓名</th>${head('total')}${head('counted')}<th>驗算</th><th></th></tr></thead>
@@ -151,12 +165,10 @@ export function attendanceTab(app, cls, st, att) {
   }
   const a = row.att;
   const pend = st.pendingVerify ?? att.pending.get(st.student.id);
-  const imp = att.imports.find((x) => x.imp.id === row.importId);
-  const ver = imp?.analysis.verification;
-  const mism = (ver?.mismatches ?? []).filter((m) => m.studentKey === a.student.key);
+  const mism = row.mismatches;
   const sel = app.ui.attSel?.sid === st.student.id ? app.ui.attSel : null;   // { sid, type, period } period＝null 為整列
   const cellOn = (t, p) => sel && sel.type === t && (sel.period === p || (p === 'all' && sel.period == null));
-  const countedPeriods = new Set(imp?.analysis.rules.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]);
+  const countedPeriods = new Set(att.imports[0]?.analysis.rules.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]);
   const totalByPeriod = Object.fromEntries(PERIODS.map((p) => [p, a.byPeriod[p] ?? 0]));
   const cell = (t, p, n) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${cellOn(t.key, p) ? 'on' : ''}">${n ? html`<button class="cellbtn" data-action="att-sel" data-type="${t.key}" data-period="${p}" aria-label="${typeName(t)} 第 ${p} 節 ${n} 筆">${n}</button>` : '·'}</td>`;
 
@@ -165,7 +177,7 @@ export function attendanceTab(app, cls, st, att) {
         <div class="card-head"><span class="pill danger">✕ 驗算不一致</span><h2>計入節數兩條路徑不同，先不顯示計入數字</h2></div>
         <div class="grid-auto">
           <div class="tile plain"><span class="t">路徑 A：匯入＋彙總</span><span class="n">${a.counted} 節</span><span class="d">匯入時逐筆判斷是否計入，依假別與節次彙總</span></div>
-          <div class="tile plain"><span class="t">路徑 B：原始格子逐格重算</span><span class="n">${mism.find((m) => m.item === '計入 1/3（逐格重算）')?.expected ?? a.counted} 節</span><span class="d">回到原始 .xls 的每一格重新判斷、重新計算</span></div>
+          <div class="tile plain"><span class="t">路徑 B：原始格子逐格重算</span><span class="n">${mism.find((m) => m.item === '計入 1/3（逐格重算）')?.expected ?? row.countedB} 節</span><span class="d">回到各份原始 .xls 的每一格，照匯入順序重新合併、判斷、計算</span></div>
         </div>
         <div class="note danger">✕ ${pend}${mism.length ? `：${mism.map((m) => `${m.item}（A ${m.actual}／B ${m.expected}）`).join('；')}` : ''}</div>
         <p class="small muted">修正來源檔後重新匯入。修好前，本生各科判定標「待驗算」，不出報告。</p>
@@ -180,7 +192,7 @@ export function attendanceTab(app, cls, st, att) {
     ${verifyHead}
     <section class="card">
       <div class="card-head"><h2>假別與節次統計${pend ? '（計入欄暫停顯示）' : ''}</h2>
-        ${pend ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">兩條路徑都是 ${a.counted} 節</span></span>`}</div>
+        ${pend ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">兩條路徑都是 ${row.countedB} 節</span></span>`}</div>
       <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節。第 0、8、9 節與其他假別完整列出，灰底標「不計入」；「自」只記錄。點假別或任一格看明細。</p>
       <div class="scroll"><table class="t att-stat">
         <thead><tr><th>假別</th>${PERIODS.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${p}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">全部合計</th><th class="num cnt">計入 1/3</th></tr></thead>

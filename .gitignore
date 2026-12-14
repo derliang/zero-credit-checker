@@ -23,3 +23,6 @@ dist/
 
 # npm install 只用來設定 git hook（無相依套件），不提交 lockfile
 package-lock.json
+
+# Teacher Hub 同步版號用
+!version.json

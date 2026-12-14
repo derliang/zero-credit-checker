@@ -2,7 +2,7 @@
 // 主畫面＝學生缺曠清單（缺曠 .xls 匯入）；從 Excel 貼上（貼上即預覽）與手動登記的請假放在下面。
 import { html } from '../ui.js';
 import { trackedStudents, attendanceState } from '../model.js';
-import { stepHead, classBar } from './shell.js';
+import { stepHead } from './shell.js';
 import { leavePreviewView } from './importview.js';
 import { attendanceList, attendanceEmpty, attFileButton } from './attendance.js';
 
@@ -14,7 +14,7 @@ export function leaveView(app, cls, result) {
   const att = attendanceState(app.data, cls);
   const tracked = trackedStudents(cls);
   const main = att.imports.length ? attendanceList(app, cls, att, tracked) : pasteOpen ? '' : attendanceEmpty();
-  return html`<div class="page">${head}${classBar(app)}
+  return html`<div class="page">${head}
     ${main}
     ${pasteOpen ? pasteCard(app, cls, result) : ''}
     ${manualCard(cls, result, tracked)}

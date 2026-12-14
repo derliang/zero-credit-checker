@@ -110,7 +110,7 @@ ICS 解析（`parseIcs`）：
 
 > 2026-12-11 新增。獨立目錄，不經過 `src/import/index.js`；用 `import { ... } from './src/attendance/index.js'`。
 > 使用者裁決見 [dispatch/使用者裁決-2026-12-11-缺曠.md](dispatch/使用者裁決-2026-12-11-缺曠.md)。
-> 網頁串接在 `app/attendance.js`（對名單、存原始格子、與手動登記合併、計算後核對），畫面在 `app/views/attendance.js`。
+> 網頁串接在 `app/attendance.js`（對名單、存原始格子、多份匯入合併、與手動登記合併、計算後核對），畫面在 `app/views/attendance.js`。多份匯入的合併規則見 §6.7。
 
 ```js
 import { parseAttendanceXls, analyzeAttendance, attendanceDetails, toEngineAbsences, toEngineStudents, reconcileWithEngine } from './src/attendance/index.js';
@@ -172,3 +172,16 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 
 - `toEngineStudents(a)`、`toEngineAbsences(a)` → `computeClass` 的 `students`、`absences`（預設只送計入的；`{ include: 'all' }` 連不計入的也送）；`reconcileWithEngine(absences, result)` 逐筆核對每科計算有收到且沒有判為「假別不計入」。
 - 既有判定（`COUNTED_LEAVE_TYPES`）與缺曠規則一致：曠、事、缺都計入分子（2026-12-11 放行後完成）。`engineSupport(rules)` 檢查缺曠規則要計入的假別每科計算是否都會計入；若有不一致（例如自訂規則把病假也算進去），`toEngineAbsences` **整批拒絕**，不給少算的結果。
+
+### 6.7 再匯入一次：依日期範圍合併（使用者 2026-12-14 裁示）
+
+原本是「班級重疊就整份取代舊的那份」，已改掉。程式：`merge.js`（合併）、`merge-verify.js`（合併後驗算）、`app/attendance.js`。
+
+- **規則**：新檔對它包含的每一班，只取代「該班在新檔最早日～最晚日（含端點）」內的舊紀錄；範圍外保留。
+- **範圍**：用該班在新檔的所有可採用資料列，**沒有任何假別的列也算**（代表那天有匯出、沒有缺曠）。各班各自算，新檔沒有的班完全不動。
+- **範圍內沒出現在新檔的學生**，他們範圍內的舊紀錄一樣移除。預覽列出人數、姓名與筆數。
+- **班級怎麼認**：舊紀錄歸「學生目前在名單上的班」（對不到名單時看檔案寫的班）；新檔蓋掉哪一班看**檔案寫的班級**（檔案班名對不到名單時才用學生所在班）。這樣轉班生混在舊班的檔案裡時，不會連新班的紀錄一起蓋掉。
+- **存檔格式沒變**：每份仍只存原始格子，合併結果每次重新推導；舊存檔直接可讀。整份（含它自己蓋掉的範圍）都落在新範圍內的舊匯入才移除，例如同一檔重匯或較新的累計檔。
+- **合併後驗算**：路徑 A 是「各份解析結果，去掉被後面匯入蓋到的紀錄」；路徑 B 不用 A 的紀錄，從各份原始格子照匯入順序逐份重放（先清範圍、再放入），兩邊逐「學生×日期×節次」比對假別與計入數。各份檔案自己的兩條路徑驗算照舊。任一層不一致，或某生的舊紀錄只被驗算沒過的檔案移除 → 該生「待驗算」，不交給各科、不出報告。
+- **邊界的測試**：`test/attendance-merge.test.js`（部分重疊、端點、新檔在舊檔內、不重疊、同一檔重匯、部分學生、多班、三份並存、轉班生、舊存檔、驗算失敗）。
+- **要注意**：新檔裡只要有一列日期打錯成很早或很晚，範圍就會跟著變大。匯入前看預覽的起訖日與移除筆數。

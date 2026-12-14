@@ -15,7 +15,7 @@ import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
 import { movesView } from './views/moves.js';
 import { leaveView } from './views/leave.js';
-import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton } from './views/shell.js';
+import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
@@ -99,10 +99,11 @@ function nav(route, flow) {
   return html`<header class="nav no-print">
     <div class="top">
       <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核</span><span class="brand-page">${title}</span></div>
-      ${scopeButton(app.data)}
+      ${classSelect(app.data, { label: route === 'overview' ? '範圍' : '班級', allowCross: route === 'overview', cross: app.ui.cross })}
+      ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
       <span class="save-wrap">${saveStatus()}</span>
-      <a href="#/settings" class="btn sm ${route === 'settings' ? '' : 'ghost'}" ${route === 'settings' ? 'aria-current="page"' : ''}>計算設定</a>
+      <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" ${route === 'settings' ? 'aria-current="page"' : ''}>計算設定</a>
     </div>
     ${flowNav(flow, cur, { prepOpen: app.ui.prepOpen })}
     ${flowMobileButton(flow, cur, app.ui.stepMenu)}
@@ -231,6 +232,7 @@ let lastRoute = '';
 window.addEventListener('hashchange', () => {
   const r = parseRoute();
   const key = `${r.name}/${r.args.join('/')}`;
+  app.ui.scopePop = false;
   if (key !== lastRoute) { app.ui.selAbs = ''; app.ui.stepMenu = false; window.scrollTo(0, 0); }
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
@@ -511,8 +513,11 @@ root.addEventListener('click', async (e) => {
       // 匯入
       case 'import-clear': closeImport(); break;
       case 'import-backdrop': if (e.target === t) closeImport(); break;
+      // 頂部統計對象：先開摘要浮層
+      case 'scope-pop': app.ui.scopePop = !app.ui.scopePop; render(); if (app.ui.scopePop) document.getElementById('scope-pop-title')?.focus(); break;
+      case 'scope-pop-close': app.ui.scopePop = false; if (t.getAttribute('href') === location.hash) render(); break;
       // 挑選統計對象（草稿，按套用才寫回）
-      case 'scope-open': app.ui.scopeDraft = draftFromData(app.data); app.ui.scopeQuery = ''; app.ui.scopeTab = 'classes'; app.ui.scopeOpenKeys = app.data.classes.filter((x) => x.scope === 'students').map((x) => x.classKey).slice(0, 3); render(); document.getElementById('sp-title')?.focus(); break;
+      case 'scope-open': app.ui.scopePop = false; app.ui.scopeDraft = draftFromData(app.data); app.ui.scopeQuery = ''; app.ui.scopeTab = 'classes'; app.ui.scopeOpenKeys = app.data.classes.filter((x) => x.scope === 'students').map((x) => x.classKey).slice(0, 3); render(); document.getElementById('sp-title')?.focus(); break;
       case 'scope-close': closeScope(); break;
       case 'scope-backdrop': if (e.target === t) closeScope(); break;
       case 'scope-seg': {
@@ -562,10 +567,19 @@ root.addEventListener('click', async (e) => {
   }
 });
 
+// 點浮層以外的地方就收起。只拿掉浮層、不重畫：重畫會把正要打開的選單換掉
+document.addEventListener('click', (e) => {
+  if (!app.ui.scopePop || !e.target.isConnected || e.target.closest('.scope-wrap')) return;
+  app.ui.scopePop = false;
+  document.querySelector('.scope-pop')?.remove();
+  document.getElementById('scope-btn')?.setAttribute('aria-expanded', 'false');
+});
+
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
   else if (app.ui.scopeDraft) closeScope();
+  else if (app.ui.scopePop) { app.ui.scopePop = false; render(); document.getElementById('scope-btn')?.focus(); }
   else if (app.ui.pick) { app.ui.pick = null; render(); }
   else if (app.ui.stepMenu) { app.ui.stepMenu = false; render(); }
 });

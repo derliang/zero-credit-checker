@@ -2,11 +2,13 @@
 
 純前端網頁工具，協助高中導師與教務人員檢核學生單一科目「曠課＋事假＋缺」是否達到全學期總修習節數的 1/3。達標者，該科學期學業成績依規定以 0 分計算。
 
-> 目前進度：規格已定案（見 [docs/SPEC.md](docs/SPEC.md)）；計算引擎、匯入解析（Word 課表、Word 調課單、ICS 行事曆）、**網頁介面**（`app/`）與 **Word／Excel 單科證據報告**皆已完成。匯入說明見 [docs/IMPORT.md](docs/IMPORT.md)，報表說明見 [docs/REPORT.md](docs/REPORT.md)。
+> 目前進度：規格已定案（見 [docs/SPEC.md](docs/SPEC.md)）；計算引擎、匯入解析（Word 課表、Word 調課單、ICS 行事曆）、**網頁介面**（`app/`）與 **Word／Excel 單科證據報告**皆已完成。新版介面已定稿、尚未實作，剩餘工作見 [docs/todo.md](docs/todo.md)。
+>
+> **已知問題**：課表一格左右分兩格時應判為左雙週、右單週，目前會當成分組同時上課，相關科目的節數可能不正確。
 
 ## 規定與公式
 
-- 分科計算：**（該科曠課節數 ＋ 事假節數）÷ 該科全學期總上課節數 ≥ 1/3** 即達標，各科分開統計。
+- 分科計算：**（該科曠課節數 ＋ 事假節數 ＋「缺」節數）÷ 該科全學期總上課節數 ≥ 1/3** 即達標，各科分開統計。
 - 例外：因學生本人或家庭重大變故請的事假，經學生事務相關會議通過，可不列入計算。系統同時列出「不排除」與「排除重大變故」兩種結果。
 - 另提示：學期內曠課累計達 42 節。
 - 引擎全程整數運算：達標 ⇔ `(曠課＋事假＋缺) × 3 ≥ 總節數`，剛好 1/3 也算達標，避免小數誤差。
@@ -48,7 +50,7 @@ python3 -m http.server 8000   # 在 repo 根目錄
 # 瀏覽器開 http://localhost:8000/app/
 ```
 
-也可以用 GitHub Pages 發佈本 repo（Settings → Pages → Deploy from a branch → `main` / root），網址根目錄會自動轉到 `/app/`。所有計算都在瀏覽器內完成，資料不會上傳。
+正式站 https://derliang.github.io/zero-credit-checker/ 由 `.github/workflows/pages.yml` 發佈（只含 `app/` 與 `src/`）：**推送或併入 `main` 會自動部署**。所有計算都在瀏覽器內完成，資料不會上傳。
 
 - 第一次開啟：選一個本機資料夾（電腦版 Chrome／Edge），之後自動存成 `0學分資料.json` 並保留備份；其他瀏覽器改用手動開啟／下載存檔。
 - 想先看看：按「試用範例資料」，使用虛構班級，不會存檔。
@@ -67,7 +69,10 @@ npm test
 
 - [docs/SPEC.md](docs/SPEC.md)：完整規格書（已定案事項與待辦）
 - [docs/ENGINE.md](docs/ENGINE.md)：計算引擎的規則、輸入輸出格式與異常代碼
+- [docs/IMPORT.md](docs/IMPORT.md)：各種匯入格式
 - [docs/REPORT.md](docs/REPORT.md)：單科證據報告（Word／Excel 匯出）
+- [docs/design/DESIGN.md](docs/design/DESIGN.md)：介面設計規範
+- [docs/todo.md](docs/todo.md)：待辦索引；[docs/交接事項.md](docs/交接事項.md)：剩餘工作細節
 
 ## 授權
 

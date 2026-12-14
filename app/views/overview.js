@@ -1,6 +1,6 @@
 // 班級總覽：矩陣（預設）／風險清單
 import { html, esc, modeLabel, verdictView, fmtDate } from '../ui.js';
-import { subjectOrder } from '../model.js';
+import { subjectOrder, duplicateMessages } from '../model.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 
@@ -54,6 +54,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       </div>
     </div>
 
+    ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     <section class="grid-auto" aria-label="摘要">
       <div class="tile all"><span class="t">✕ 已達 1/3（三種模式皆達）</span><span class="n">${ppl(all)} 人・${all.length} 科</span><span class="d">${brief(all) || '無'}</span></div>
       <div class="tile partial"><span class="t">◐ 有爭議（部分模式達標）</span><span class="n">${ppl(partial)} 人・${partial.length} 科</span><span class="d">${brief(partial, true) || '無'}</span></div>

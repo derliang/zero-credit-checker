@@ -403,22 +403,37 @@ root.addEventListener('click', async (e) => {
         change((data) => { const nc = newClass(name); const sc = data.school.classes[nc.classKey]; if (sc?.grade) nc.grade = sc.grade + 9; data.classes = [...data.classes, nc]; data.currentClassId = nc.id; });
         app.ui.cross = false; render(); break;
       }
-      case 'scope-set': change((data) => { setScope(data, d.key, d.value); }); break;
+      case 'scope-set':
+        change((data) => { setScope(data, d.key, d.value); });
+        if (d.value === 'students') { const rec = app.data.classes.find((x) => x.classKey === d.key); app.ui.clsOpen = [...new Set([...(app.ui.clsOpen ?? []), d.key])]; if (rec && !rec.students.length) { app.data.currentClassId = rec.id; app.ui.rosterOpen = true; render(); } }
+        break;
+      case 'cls-open': { const s = new Set(app.ui.clsOpen ?? app.data.classes.filter((x) => x.scope === 'students' && x.id === app.data.currentClassId).map((x) => x.classKey)); if (s.has(d.key)) s.delete(d.key); else s.add(d.key); app.ui.clsOpen = [...s]; render(); break; }
+      case 'roster-open':
+        if (!d.id) break;
+        if (app.data.currentClassId !== d.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; }
+        app.data.currentClassId = d.id; app.ui.cross = false; app.ui.rosterOpen = true; app.rev++; render();
+        document.getElementById('roster')?.scrollIntoView?.({ block: 'start' }); document.getElementById('paste-roster')?.focus();
+        break;
       case 'class-pick': e.preventDefault(); app.data.currentClassId = d.id; app.ui.cross = false; app.rev++; render(); break;
       case 'class-del':
         if (app.ui.confirmDelClass !== c.id) { app.ui.confirmDelClass = c.id; render(); break; }
         change((data) => { data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; }); app.ui.confirmDelClass = ''; render(); break;
-      case 'student-add': change(() => {
-        const seat = app.data.settings.autoSeat ? Math.max(0, ...c.students.map((s) => Number(s.seat) || 0)) + 1 : null;
-        const id = uid('s');
-        c.students = [...c.students, { id, seat, studentNo: '', name: '' }];
-        if (c.scope === 'students') setTracked(c, id, true);   // 挑學生模式下新增的人預設統計
-      }); break;
+      case 'student-add': {
+        const k = (d.cls && app.data.classes.find((x) => x.id === d.cls)) || c;
+        if (k !== c) { app.data.currentClassId = k.id; app.ui.cross = false; }   // 在全校清單裡新增：切到該班，下方名單接著填姓名
+        change(() => {
+          const seat = app.data.settings.autoSeat ? Math.max(0, ...k.students.map((s) => Number(s.seat) || 0)) + 1 : null;
+          const id = uid('s');
+          k.students = [...k.students, { id, seat, studentNo: '', name: '' }];
+          if (k.scope === 'students') setTracked(k, id, true);   // 挑學生模式下新增的人預設統計
+        });
+        break;
+      }
       case 'student-del':
         if (app.ui.confirmDelStudent !== d.id) { app.ui.confirmDelStudent = d.id; render(); break; }
         change(() => { c.students = c.students.filter((s) => s.id !== d.id); c.absences = c.absences.filter((x) => x.studentId !== d.id); c.trackedStudentIds = (c.trackedStudentIds ?? []).filter((x) => x !== d.id); }); app.ui.confirmDelStudent = ''; render(); break;
       case 'seat-renumber': change(() => { c.students = [...c.students].sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999)).map((s, i) => ({ ...s, seat: i + 1 })); }); break;
-      case 'paste-clear': app.ui.pastePreview = null; app.ui.pasteText = ''; render(); break;
+      case 'paste-clear': app.ui.pastePreview = null; app.ui.pasteText = ''; app.ui.rosterOpen = false; render(); break;
       case 'paste-apply': {
         const rows = app.ui.pastePreview ?? [];
         change(() => {
@@ -592,6 +607,12 @@ let previewTimer = null;
 root.addEventListener('input', (e) => {
   const t = e.target;
   const a = t.dataset?.action;
+  if (a === 'cls-search') {
+    app.ui.clsQuery = t.value;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(render, 200);
+    return;
+  }
   if (a === 'scope-search') {
     app.ui.scopeQuery = t.value;
     clearTimeout(previewTimer);
@@ -646,7 +667,7 @@ root.addEventListener('change', async (e) => {
         if (app.ui.leaveText?.trim()) refreshLeavePreview();
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render(); break;
       }
-      case 'track-student': change(() => { setTracked(c, d.id, t.checked); }); break;
+      case 'track-student': change(() => { setTracked(d.cls ? app.data.classes.find((x) => x.id === d.cls) ?? c : c, d.id, t.checked); }); break;
       case 'ver-field': change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value } : v)); }); break;
       case 'ver-parity': {
         const s = sch(c);

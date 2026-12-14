@@ -382,3 +382,36 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
   table.att-stat { font-size: 13px; }
   table.att-stat th, table.att-stat td { padding-left: 4px; padding-right: 4px; }
 }
+
+/* 第 1 步 統計對象設定（mockups/班級名單.html） */
+.warn-text { color: var(--warn-text); font-weight: 700; }
+.cls-sum { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.cls-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1 1 320px; }
+.cls-sum-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cls-sum-tools input[type="search"] { width: 200px; }
+.cls-list { gap: 0; padding-top: 8px; padding-bottom: 8px; }
+.cls-row { display: grid; grid-template-columns: minmax(160px, 1.4fr) 72px minmax(140px, 1fr) auto; gap: 12px; align-items: center; min-height: 52px; padding: 6px 0; }
+.cls-head { min-height: 32px; border-bottom: 1px solid var(--line); }
+.cls-item { border-bottom: 1px solid var(--line); margin: 0 -20px; padding: 0 20px; }
+.cls-item:last-of-type { border-bottom: 0; }
+.cls-item.row-warn { background: var(--warn-soft); }
+.cls-item.cur { box-shadow: inset 3px 0 0 var(--accent); }
+.cls-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.cls-pick { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 12px 16px; border-left: 2px solid var(--line); margin-left: 8px; }
+.cls-stu { display: grid; grid-template-columns: 24px 40px minmax(80px, 160px) minmax(80px, 120px) auto; gap: 8px; align-items: center; min-height: 40px; }
+.cls-stu.hit { background: var(--accent-soft); border-radius: var(--radius-sm); }
+.cls-pick .actions { margin-top: 4px; }
+.cls-fold { padding: 10px 0 2px; }
+.paste-box { border: 2px dashed var(--line-strong); border-radius: var(--radius-md); padding: 12px; background: var(--surface-sunk); display: flex; flex-direction: column; gap: 8px; }
+.cls-add summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; }
+@media (max-width: 720px) {
+  .cls-head { display: none; }
+  .cls-row { grid-template-columns: 1fr auto; grid-template-areas: "name seg" "count status"; row-gap: 4px; }
+  .cls-row > .cls-name { grid-area: name; }
+  .cls-row > .seg { grid-area: seg; }
+  .cls-row > .cls-status { grid-area: status; justify-content: flex-end; }
+  .cls-item { margin: 0 -16px; padding: 0 16px; }
+  .cls-stu { grid-template-columns: 24px 32px 1fr; }
+  .cls-stu > :nth-child(4), .cls-stu > a { grid-column: 3; }
+  .cls-sum-tools input[type="search"] { width: 100%; }
+}

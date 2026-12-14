@@ -1,6 +1,7 @@
 // 班級總覽：矩陣（預設）／風險清單
 import { html, esc, modeLabel, verdictView, fmtDate } from '../ui.js';
 import { subjectOrder } from '../model.js';
+import { moveNote } from './movenote.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 
@@ -53,6 +54,8 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         ${students[0] ? html`<a class="btn primary" href="${stuHref(students[0])}">登記請假</a>` : ''}
       </div>
     </div>
+
+    ${moveNote(app, cls)}
 
     <section class="grid-auto" aria-label="摘要">
       <div class="tile all"><span class="t">✕ 已達 1/3（三種模式皆達）</span><span class="n">${ppl(all)} 人・${all.length} 科</span><span class="d">${brief(all) || '無'}</span></div>

@@ -1,5 +1,6 @@
 // 工作流程導覽（DESIGN.md §1 第 6 條、§3、§4）：六個步驟的完成狀態與一行摘要。純函式，不碰畫面。
 import { trackedStudents, schoolClassOf } from './model.js';
+import { analysisOf } from './attendance.js';
 
 export const STEPS = Object.freeze([
   { key: 'classes', num: 1, label: '班級與學生', route: '#/classes', phase: 'prep' },
@@ -54,7 +55,12 @@ export function flowStatus(data, verdicts = null) {
     : moves.length ? { state: 'done', summary: `${moves.length} 筆調課` }
     : noMoves ? { state: 'done', summary: '本學期沒有調課' }
     : { state: 'todo', summary: '尚未開始' };
-  st.leave = absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` } : { state: 'todo', summary: '尚未開始' };
+  const imports = data.attendance?.imports ?? [];
+  const attBad = imports.filter((imp) => !analysisOf(imp).verification.ok).length;
+  const lastImp = imports.reduce((m, x) => (String(x.importedAt ?? '') > m ? String(x.importedAt) : m), '').slice(0, 10);
+  st.leave = attBad ? { state: 'attn', summary: '缺曠驗算不一致' }
+    : imports.length ? { state: 'done', summary: `缺曠匯入 ${md(lastImp)}` }
+    : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` } : { state: 'todo', summary: '尚未開始' };
   const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
   st.overview = missing ? { state: 'blocked', summary: missing }
     : { state: 'done', summary: verdicts ? (verdicts.all ? `已達 ${verdicts.all} 科` : verdicts.partial ? `有爭議 ${verdicts.partial} 科` : '沒有已達') : '可以檢核' };

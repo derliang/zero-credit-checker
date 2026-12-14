@@ -1,0 +1,124 @@
+// 介面包 C：缺曠 .xls 接到網頁（app/attendance.js、model.js 的請假合併、報告拒出）。只用虛構資料。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { demoData } from '../app/demo.js';
+import { compute, attendanceState, engineInput } from '../app/model.js';
+import { subjectReport } from '../app/report.js';
+import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents } from '../app/attendance.js';
+import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
+
+const A = { cls: '101', clsName: '高一甲班' };
+const file = (rows) => buildXls([{ name: '缺曠', rows: [ATTENDANCE_HEADER, ...rows] }]);
+
+function setup(rows) {
+  const d = demoData();
+  const cls = d.classes[0];
+  const { imp, analysis } = readAttendanceFile(file(rows), '缺曠.xls');
+  return { d, cls, imp, analysis };
+}
+
+test('對名單：學號優先，其次班級＋座號；名字不同只提醒', () => {
+  const { d, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠' } }),
+    attendanceRow({ ...A, seat: 2, no: '', name: '陳二立', date: '2026-09-07', cells: { 2: '事' } }),
+    attendanceRow({ ...A, seat: 3, no: '915003', name: '別名字', date: '2026-09-07', cells: { 3: '病' } }),
+    attendanceRow({ ...A, seat: 40, no: '999999', name: '名單沒有', date: '2026-09-07', cells: { 3: '曠' } }),
+  ]);
+  const m = matchStudents(d, analysis);
+  assert.equal(m.size, 3);
+  const sum = importSummary(d, analysis);
+  assert.equal(sum.matched, 3);
+  assert.deepEqual(sum.unmatched.map((s) => s.name), ['名單沒有']);
+  assert.deepEqual(sum.nameDiffers.map((x) => [x.roster, x.file]), [['張三和', '別名字']]);
+  assert.deepEqual(sum.classes.map((c) => c.name), ['高一甲班']);
+  assert.equal(sum.replaces.length, 0);
+});
+
+test('匯入後：計入缺席交給每科計算；同一節手動登記以匯入檔為準', () => {
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-08-31', cells: { 3: '事', 8: '曠' } }),
+    attendanceRow({ ...A, seat: 2, no: '915002', name: '陳二立', date: '2026-09-01', cells: { 1: '病', 2: '曠' } }),
+  ]);
+  const before = engineInput(d, cls).absences.length;
+  applyAttendanceImport(d, imp, analysis, { id: 'att1', now: '2026-12-14T00:00:00Z' });
+  const att = attendanceState(d, cls);
+  assert.equal(att.pending.size, 0);
+  // 計入：林一帆 8/31 第3節 事、陳二立 9/1 第2節 曠（第8節、病假不計入）
+  assert.deepEqual(att.absences.map((a) => [a.studentId, a.date, String(a.period), a.type]).sort(),
+    [['s1', '2026-08-31', '3', 'personal'], ['s2', '2026-09-01', '2', 'absent']]);
+  // 範例資料 s1 在 8/31 第3節有手動「曠課」：被匯入檔取代
+  assert.equal(att.skippedManual, 1);
+  const input = engineInput(d, cls);
+  assert.equal(input.absences.length, before - 1 + 2);
+  assert.equal(input.absences.filter((a) => a.studentId === 's1' && a.date === '2026-08-31' && String(a.period) === '3').length, 1);
+  const r = compute(d, cls, 7);
+  assert.ok(!r.error, r.error?.message);
+  assert.ok(r.attendance.reconcile.ok, JSON.stringify(r.attendance.reconcile.issues));
+  assert.ok(r.students.every((s) => !s.pendingVerify));
+});
+
+test('同班再匯入一次：取代舊的那份，不重複計算', () => {
+  const rows = [attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠' } })];
+  const { d, cls, imp, analysis } = setup(rows);
+  applyAttendanceImport(d, imp, analysis, { id: 'att1' });
+  const again = readAttendanceFile(file([...rows, attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-08', cells: { 2: '曠' } })]), '缺曠2.xls');
+  assert.equal(importSummary(d, again.analysis).replaces.length, 1);
+  assert.deepEqual(applyAttendanceImport(d, again.imp, again.analysis, { id: 'att2' }), { replaced: 1 });
+  assert.deepEqual(d.attendance.imports.map((x) => x.id), ['att2']);
+  assert.equal(attendanceState(d, cls).absences.length, 2);
+});
+
+test('只統計挑選的學生：沒被統計的學生不送進計算', () => {
+  const { d, imp, analysis } = setup([
+    attendanceRow({ cls: '102', clsName: '高一乙班', seat: 5, no: '915205', name: '何小青', date: '2026-09-07', cells: { 1: '曠' } }),
+    attendanceRow({ cls: '102', clsName: '高一乙班', seat: 30, no: '915230', name: '虛構生', date: '2026-09-07', cells: { 1: '曠' } }),
+  ]);
+  const b = d.classes[1];
+  b.students.push({ id: 'b9', seat: 30, studentNo: '915230', name: '虛構生' });
+  b.trackedStudentIds = ['b1'];
+  applyAttendanceImport(d, imp, analysis, { id: 'att1' });
+  const att = attendanceState(d, b);
+  assert.equal(att.students.length, 2, '缺曠清單列出全部對到的學生');
+  assert.deepEqual(att.absences.map((a) => a.studentId), ['b1']);
+});
+
+test('驗算不一致：學生標待驗算，不送計入缺席，也不出報告', () => {
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠' } }),
+  ]);
+  // 模擬兩條路徑不一致（真實情況是解析與獨立重算結果不同）
+  analysis.verification.ok = false;
+  applyAttendanceImport(d, imp, analysis, { id: 'attX' });
+  const att = attendanceState(d, cls);
+  assert.equal(att.pending.get('s1'), '缺曠驗算兩條路徑不一致');
+  assert.equal(att.absences.length, 0);
+  const r = compute(d, cls, 9);
+  const s1 = r.students.find((s) => s.student.id === 's1');
+  assert.equal(s1.pendingVerify, '缺曠驗算兩條路徑不一致');
+  assert.ok(r.students.filter((s) => s.student.id !== 's1').every((s) => !s.pendingVerify));
+  assert.throws(() => subjectReport(d, cls, r, 's1', s1.subjects[0].subject), /待驗算/);
+});
+
+test('存檔再開：重新解析原始格子，結果相同', () => {
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 2, no: '915002', name: '陳二立', date: '2026-09-07', cells: { 1: '曠', 2: '事', 0: '曠' } }),
+  ]);
+  applyAttendanceImport(d, imp, analysis, { id: 'attR' });
+  const reopened = JSON.parse(JSON.stringify(d));
+  const a1 = attendanceState(d, cls), a2 = attendanceState(reopened, reopened.classes[0]);
+  assert.deepEqual(a2.absences, a1.absences);
+  assert.equal(a2.absences.length, 2);
+});
+
+test('流程導覽：匯入缺曠後第 5 步顯示匯入日期；驗算不一致改為待處理', async () => {
+  const { flowStatus } = await import('../app/flow.js');
+  const { d, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠' } }),
+  ]);
+  applyAttendanceImport(d, imp, analysis, { id: 'attF', now: '2026-12-09T08:00:00Z' });
+  let leave = flowStatus(d).steps.find((s) => s.key === 'leave');
+  assert.deepEqual([leave.state, leave.summary], ['done', '缺曠匯入 12/9']);
+  analysis.verification.ok = false;
+  leave = flowStatus(d).steps.find((s) => s.key === 'leave');
+  assert.deepEqual([leave.state, leave.summary], ['attn', '缺曠驗算不一致']);
+});

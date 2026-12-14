@@ -1,8 +1,9 @@
-// 單一學生：各科判定 ＋ 請假紀錄登記
+// 單一學生（DESIGN.md §5「學生」、mockups/學生.html）：三個分頁——各科判定、缺曠統計、請假紀錄
 import { daySlots, LEAVE_TYPES } from '../../src/index.js';
 import { html, esc, fmtDate, periodLabel, verdictView, todayIso } from '../ui.js';
-import { subjectOrder } from '../model.js';
+import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg } from './overview.js';
+import { attendanceTab } from './attendance.js';
 
 const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -16,31 +17,41 @@ export function studentView(app, cls, result, studentId) {
   const slots = result.schedule ? daySlots(result.schedule, date) : [];
   const idx = result.students.findIndex((s) => s.student.id === studentId);
   const prev = result.students[idx - 1], next = result.students[idx + 1];
+  const att = attendanceState(app.data, cls);
+  const arow = att.students.find((r) => r.student.id === studentId)?.att;
+  const pend = st.pendingVerify;
+  const tab = app.ui.stuTab ?? 'subjects';
+  const TABS = [['subjects', '各科判定'], ['att', '缺曠統計'], ['leave', `請假紀錄（${st.absences.length}）`]];
   const absences = [...st.absences].sort((a, b) => (b.date + String(b.period).padStart(2, '0')).localeCompare(a.date + String(a.period).padStart(2, '0')));
 
   return html`<div class="page">
     <nav class="crumbs no-print"><a href="#/overview">檢核結果</a><span>›</span><span>${st.student.name}</span></nav>
     <div class="page-head">
       <div><h1><span class="muted">${cls.name}</span> ${st.student.seat ?? ''} ${st.student.name}</h1>
-        <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}</p></div>
+        <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・計入 1/3 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節 ✓ 驗算通過`}` : ''}</p></div>
       <div class="actions no-print">
         ${prev ? html`<a class="btn" href="#/student/${esc(prev.student.id)}">‹ ${prev.student.name}</a>` : ''}
         ${next ? html`<a class="btn" href="#/student/${esc(next.student.id)}">${next.student.name} ›</a>` : ''}
       </div>
     </div>
+    <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
+    ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
+    ${tab === 'subjects' ? html`
+    ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠統計</button></div>` : ''}
     <section class="card">
-      <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${esc(studentId)}">選擇項目…</button><button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${esc(studentId)}">下載本生各科證據報告</button></span></div>
+      <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>選擇項目…</button><button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>下載本生各科證據報告</button></span></div>
       <div class="scroll"><table class="t">
         <thead><tr><th>科目</th><th>綜合判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能缺（實際）</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
+          if (pend) return html`<tr><td class="strong">${sr.subject}</td><td><span class="pill danger">✕ 待驗算</span></td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td></td></tr>`;
           return html`<tr><td class="strong">${sr.subject}</td><td><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
             ${['narrow', 'broad', 'loose'].map((k) => html`<td class="num" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}
             <td class="num">${m('narrow').reached ? '已達' : m('narrow').remaining}</td>
             <td><a class="btn sm" href="#/subject/${esc(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`; })}</tbody>
       </table></div>
-    </section>
+    </section>` : ''}
 
-    <section class="cols">
+    ${tab === 'leave' ? html`<section class="cols">
       <div class="card side no-print">
         <h2>登記請假</h2>
         <label class="field">日期<input type="date" value="${esc(date)}" data-action="ui-input" data-key="absDate" min="${esc(app.data.semester.startDate)}" max="${esc(app.data.semester.endDate)}"></label>
@@ -62,11 +73,11 @@ export function studentView(app, cls, result, studentId) {
             <td>${fmtDate(a.date)}</td><td>${a.period}</td><td>${a.subject ?? '—'}</td>
             <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
             <td class="small ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.narrow ? '計入' : '計入（部分模式）') : STATUS[a.status] ?? a.status}</td>
-            <td class="no-print"><div class="actions">
+            <td class="no-print">${a.source === '缺曠匯入' ? html`<span class="small muted">來自缺曠檔</span>` : html`<div class="actions">
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major" data-id="${esc(a.id)}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}
-              <button class="btn sm danger" data-action="del-absence" data-id="${esc(a.id)}">刪除</button></div></td>
+              <button class="btn sm danger" data-action="del-absence" data-id="${esc(a.id)}">刪除</button></div>`}</td>
           </tr>`)}</tbody></table></div>` : html`<div class="empty-state">還沒有請假紀錄。</div>`}
       </div>
-    </section>
+    </section>` : ''}
   </div>`;
 }

@@ -20,6 +20,7 @@ import { scopePicker } from './views/scopepicker.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
+import { readAttendanceFile, importSummary, applyAttendanceImport } from './attendance.js';
 import { subjectReport, bundleReports } from './report.js';
 import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
@@ -155,6 +156,16 @@ function render() {
   if (r.name === 'timetable' && r.query.get('date')) { app.ui.ttDate = r.query.get('date'); app.ui.ttTab = 'actual'; history.replaceState(null, '', '#/timetable'); }
   if (r.name === 'timetable' && r.query.get('tab')) { app.ui.ttTab = r.query.get('tab'); history.replaceState(null, '', '#/timetable'); }
   if (r.name === 'overview' && r.query.get('anomalies')) { app.ui.showAnomalies = true; }
+  if (r.name === 'student') {
+    // 換了學生回到「各科判定」；?tab=att 等直接開指定分頁（學生缺曠清單的「看統計」）
+    if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; }
+    if (r.query.get('tab')) {
+      app.ui.stuTab = r.query.get('tab');
+      const q = new URLSearchParams(r.query); q.delete('tab');
+      const qs = String(q);
+      history.replaceState(null, '', `#/student/${r.args.map(encodeURIComponent).join('/')}${qs ? `?${qs}` : ''}`);
+    }
+  }
   let body;
   const needs = (what, head = '') => html`<div class="page">${head}<div class="card empty-state"><h2>${what}</h2>
     <div class="actions">${!trackedClasses(app.data).length ? html`<a class="btn primary" href="#/classes">到第 1 步設定統計對象</a>` : ''}
@@ -477,7 +488,10 @@ root.addEventListener('click', async (e) => {
         }, { rerender: false });
         refreshLeavePreview(); render(); toast('已加入統計對象'); break;
       }
-      case 'leave-clear': app.ui.leavePreview = null; app.ui.leaveText = ''; render(); break;
+      case 'leave-clear': app.ui.leavePreview = null; app.ui.leaveText = ''; app.ui.leavePaste = false; render(); break;
+      case 'att-sort': if (app.ui.attSort === d.value) app.ui.attDir = -(app.ui.attDir ?? 1); else { app.ui.attSort = d.value; app.ui.attDir = d.value === 'seat' ? 1 : -1; } render(); break;
+      case 'att-sel': app.ui.attSel = d.type ? { sid: parseRoute().args[0], type: d.type, period: d.period === '' || d.period == null ? null : Number(d.period) } : null; render(); break;
+      case 'att-apply': applyAttendance(); break;
 
       // 匯入
       case 'import-clear': closeImport(); break;
@@ -728,6 +742,9 @@ async function readImport(kind, file) {
     } else if (kind === 'mv') {
       const preview = await importers.parseMovesDocx(await file.arrayBuffer(), { semester: semesterOrNull() });
       app.ui.imp.mv = buildMovePreview(preview, file.name); app.ui.impMvConfirm = [];
+    } else if (kind === 'att') {
+      const { imp, analysis } = readAttendanceFile(await file.arrayBuffer(), file.name);
+      app.ui.imp.att = { imp, analysis, summary: importSummary(app.data, analysis) }; app.ui.impAttConflict = false;
     } else if (kind === 'backup') {
       const obj = unwrap(await file.text());
       app.ui.imp.backup = { fileName: file.name, savedAt: obj.savedAt, data: obj.data };
@@ -778,6 +795,16 @@ function applyMoves() {
   change((data) => { n = applyMovesImport(data, mv.preview, mv.check, { confirmedIds: app.ui.impMvConfirm ?? [], fileName: mv.fileName }); });
   app.ui.imp = {};
   toast(`已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}`);
+  render();
+}
+
+function applyAttendance() {
+  const { imp, analysis, summary } = app.ui.imp.att;
+  let out;
+  change((data) => { out = applyAttendanceImport(data, imp, analysis); });
+  app.ui.imp = {}; app.ui.attSel = null;
+  toast(`已匯入缺曠：對到名單 ${summary.matched} 人${out.replaced ? `，取代之前匯入的 ${out.replaced} 份` : ''}${analysis.verification.ok ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
+  if (parseRoute().name !== 'leave') location.hash = '#/leave';
   render();
 }
 

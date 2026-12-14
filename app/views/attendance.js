@@ -1,0 +1,213 @@
+// 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉、mockups/學生缺曠.html、學生.html「缺曠統計」分頁、匯入預覽.html）
+// - 匯入預覽對話框：摘要格、假別分布、異常清單、對名單結果；有衝突的格要勾選處理方式才能匯入。
+// - 學生缺曠清單（#/leave 主畫面）：全部缺曠、計入 1/3、驗算；欄頭可排序；不一致的學生列 danger、計入欄「✕ 不一致」。
+// - 學生頁「缺曠統計」分頁：假別 × 節次統計表、點格看明細、驗算結果、計入的缺席交給各科。
+import { html, fmtDate, verdictView } from '../ui.js';
+import { ATTENDANCE_TYPE_LABELS, attendanceDetails } from '../../src/attendance/index.js';
+import { subjectOrder } from '../model.js';
+import { fileButton } from './shell.js';
+
+const SEV = { error: 'danger', warning: 'warn', info: 'info' };
+const SEV_MARK = { error: '✕', warning: '!', info: '●' };
+const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+const dot = (n) => (n ? n : '·');
+const md = (iso) => (iso ? fmtDate(iso, false) : '');
+const WEEKDAY = '日一二三四五六';
+const weekdayOf = (iso) => WEEKDAY[new Date(`${iso}T00:00:00Z`).getUTCDay()];
+
+export const ATT_ACCEPT = '.xls,application/vnd.ms-excel';
+export const attFileButton = (primary = true, label = '匯入缺曠 .xls…') => fileButton('att', label, ATT_ACCEPT, primary);
+
+/** 假別名稱：「曠・曠課」；未知代碼「Ｑ・未知代碼「Ｑ」」 */
+function typeName(t) {
+  if (!t.type) return `${t.code}・未知代碼「${t.code}」`;
+  const label = ATTENDANCE_TYPE_LABELS[t.type] ?? t.label;
+  return t.code && t.code !== label ? `${t.code}・${label}` : label;
+}
+/** 不計入的假別標籤：病、公＝不計入；自＝只記錄；未知＝未知，未計入 */
+function typeTag(t) {
+  if (!t.type) return '未知，未計入';
+  if (t.type === 'self') return '只記錄';
+  return t.countedType ? '' : '不計入';
+}
+
+// ---------------------------------------------------------------- 匯入預覽
+
+/** 匯入預覽對話框的內容（importDialog 用） */
+export function attPreview(app, p) {
+  const { analysis, summary } = p;
+  const pv = analysis.preview;
+  const att = analysis.attendance;
+  const conflicts = pv.anomalies.filter((a) => a.code === 'conflicting_cell');
+  const errors = pv.anomalies.filter((a) => a.severity === 'error' && a.code !== 'conflicting_cell');
+  const others = pv.anomalies.filter((a) => a.severity !== 'error');
+  const ok = analysis.verification.ok;
+  const accept = !!app.ui.impAttConflict;
+  const blocked = (conflicts.length && !accept) || !summary.matched;
+  const rows = pv.stats.dataRows - pv.stats.invalidRows;
+  const tile = (t, n, d = '') => html`<div class="tile plain"><span class="t">${t}</span><span class="n">${n}</span>${d ? html`<span class="d">${d}</span>` : ''}</div>`;
+  return {
+    title: '匯入缺曠：先確認再匯入',
+    sub: `${pv.fileName ?? ''}${pv.sheetName ? `・工作表「${pv.sheetName}」` : ''}`,
+    pills: html`${ok ? html`<span class="pill ok">✓ 驗算通過</span>` : html`<span class="pill danger">✕ 驗算不一致</span>`}
+      <span class="pill ok">✓ 對到名單 ${summary.matched} 人</span>
+      ${summary.unmatched.length ? html`<span class="pill warn">! 名單沒有 ${summary.unmatched.length} 人</span>` : ''}
+      ${conflicts.length ? html`<span class="pill danger">✕ 衝突 ${conflicts.length} 格</span>` : ''}`,
+    body: html`
+      <section class="grid-auto" aria-label="摘要">
+        ${tile('班級', pv.classes.length, pv.classes.join('、'))}
+        ${tile('人數', att.students.length, `計入 1/3 共 ${att.totals.counted} 節`)}
+        ${tile('資料列', rows, pv.stats.blankRows ? `另略過空白列 ${pv.stats.blankRows}` : '')}
+        ${tile('日期範圍', pv.dateRange ? `${md(pv.dateRange.from)}～${md(pv.dateRange.to)}` : '—')}
+      </section>
+      <div><h3>假別分布</h3>
+        <div class="chips">${att.totals.byType.map((t) => html`<span class="chip ${t.key === 'absent' || t.key === 'missing' ? 'absent' : t.key === 'personal' ? 'personal' : ''} ${t.countedType || !String(t.key).startsWith('?') ? '' : 'other'}" style="cursor:default">${t.label} ${t.total}${t.countedType ? `（計入 ${t.countedTotal}）` : ''}</span>`)}</div>
+        <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節；其他假別與第 0、8、9 節完整記錄、不計入。</p></div>
+      ${!ok ? html`<div class="note danger">✕ 匯入＋彙總與原始格子逐格重算兩條路徑不一致。可以匯入，但不一致的學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
+      ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。</div>
+        <ul class="att-list">${conflicts.slice(0, 20).map((a) => html`<li class="small">${a.message}</li>`)}${conflicts.length > 20 ? html`<li class="small muted">⋯ 另外 ${conflicts.length - 20} 格</li>` : ''}</ul>
+        <label class="check"><input type="checkbox" data-action="ui-check" data-key="impAttConflict" ${accept ? 'checked' : ''}> 以先出現的列為準匯入（後面那列的那一格不計）</label>` : ''}
+      ${[...errors, ...others].length ? html`<ul class="att-list">${[...errors, ...others].map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${SEV_MARK[a.severity] ?? '●'} ${a.message}</li>`)}</ul>` : ''}
+      <div><h3>對名單</h3>
+        <p class="small">對到 ${summary.matched} 人（${summary.classes.map((c) => c.name).join('、') || '沒有'}）。學號優先，其次班級＋座號。</p>
+        ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，先到第 1 步加入名單。</div>` : ''}
+        ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。</div>` : ''}
+        ${summary.replaces.length ? html`<div class="note">● 這些班之前匯入過缺曠（${summary.replaces.map((x) => x.fileName).join('、')}），會改用這份檔案，不重複計算。</div>` : ''}
+      </div>`,
+    note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
+    apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列</button>`,
+  };
+}
+
+// ---------------------------------------------------------------- 學生缺曠清單
+
+const SORTS = { seat: '座號', total: '全部缺曠', counted: '計入 1/3' };
+
+/**
+ * #/leave 主畫面的學生缺曠清單。
+ * @param att attendanceState(data, cls) 的結果（含 students、pending、imports）
+ */
+export function attendanceList(app, cls, att, tracked) {
+  const trackedIds = new Set(tracked.map((s) => s.id));
+  const rows = att.students.filter((r) => trackedIds.has(r.student.id));
+  // 沒有缺曠記錄的統計對象也列出（全部 0）
+  const seen = new Set(rows.map((r) => r.student.id));
+  const zero = tracked.filter((s) => !seen.has(s.id)).map((student) => ({ student, att: null, verified: true }));
+  const list = [...rows, ...zero];
+  const bad = list.filter((r) => att.pending.has(r.student.id));
+  const okN = list.length - bad.length;
+  const sort = app.ui.attSort ?? 'seat';
+  const dir = app.ui.attDir ?? 1;
+  const key = (r) => (sort === 'total' ? r.att?.total ?? 0 : sort === 'counted' ? (att.pending.has(r.student.id) ? -1 : r.att?.counted ?? 0) : r.student.seat ?? 999);
+  list.sort((a, b) => (key(a) - key(b)) * dir || (a.student.seat ?? 999) - (b.student.seat ?? 999));
+  const showAll = app.ui.attAll || list.length <= 40;
+  const shown = showAll ? list : list.slice(0, 30);
+  const last = att.imports.at(-1);
+  const head = (k) => html`<th class="${k === 'seat' ? '' : 'num'}"><button class="btn ghost sm" data-action="att-sort" data-value="${k}" aria-sort="${sort === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${SORTS[k]} ${sort === k ? (dir > 0 ? '▲' : '▼') : '⇅'}</button></th>`;
+  return html`
+    ${bad.length ? html`<div class="note danger">✕ 統計對象驗算：${list.length} 人中 ${okN} 人通過、${bad.length} 人不一致（${bad.slice(0, 5).map((r) => r.student.name).join('、')}${bad.length > 5 ? '⋯' : ''}）。不一致的學生不顯示計入數字，也不出報告。</div>` : ''}
+    ${att.skippedManual ? html`<div class="note">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算）。</div>` : ''}
+    <section class="card">
+      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
+        <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
+      <div class="scroll"><table class="t att-students">
+        <thead><tr>${head('seat')}<th>姓名</th>${head('total')}${head('counted')}<th>驗算</th><th></th></tr></thead>
+        <tbody>${shown.map((r) => {
+          const pend = att.pending.has(r.student.id);
+          const href = `#/student/${encodeURIComponent(r.student.id)}?tab=att`;
+          return html`<tr class="${pend ? 'row-danger' : ''}"><td>${r.student.seat ?? ''}</td><td><a class="strong" href="${href}">${r.student.name}</a></td>
+            <td class="num">${r.att?.total ?? 0}</td>
+            <td class="num">${pend ? html`<span class="strong" style="color:var(--danger-text)">✕ 不一致</span>` : r.att?.counted ?? 0}</td>
+            <td>${pend ? html`<span class="pill danger" title="${att.pending.get(r.student.id)}">✕ 不一致</span>` : html`<span class="pill ok">✓ 通過</span>`}</td>
+            <td><a class="small" href="${href}">看統計 ›</a></td></tr>`;
+        })}
+        ${showAll ? '' : html`<tr><td colspan="6" class="small muted">⋯ 另外 ${list.length - shown.length} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
+      </table></div>
+    </section>`;
+}
+
+/** 還沒有缺曠紀錄：手機與桌機共用的空白狀態 */
+export function attendanceEmpty() {
+  return html`<section class="card empty-state att-empty">
+    <h2>還沒有缺曠紀錄</h2>
+    <p class="small muted">選學校系統匯出的缺曠 .xls。匯入前先出預覽，列出假別分布與異常，確認後才匯入。</p>
+    <div class="actions">${attFileButton(true)}<button class="btn" data-action="ui" data-key="leavePaste" data-value="1">從 Excel 貼上</button></div>
+    <p class="small muted">每位學生匯入後會自動用兩條路徑驗算計入節數，不一致會標紅並暫停顯示。</p>
+  </section>`;
+}
+
+// ---------------------------------------------------------------- 學生頁「缺曠統計」分頁
+
+/**
+ * @param st  計算結果裡的學生（含 subjects、pendingVerify）
+ * @param att attendanceState 的結果
+ */
+export function attendanceTab(app, cls, st, att) {
+  const row = att.students.find((r) => r.student.id === st.student.id);
+  if (!row?.att) {
+    return html`<section class="card empty-state"><h2>這位學生沒有匯入的缺曠紀錄</h2>
+      <p class="small muted">${att.imports.length ? '缺曠檔裡沒有這位學生的紀錄，或學號、座號對不到名單。' : '到「請假紀錄」匯入學校系統的缺曠 .xls 後，這裡會列出假別與節次統計。'}</p>
+      <div class="actions"><a class="btn" href="#/leave">到請假紀錄</a></div></section>`;
+  }
+  const a = row.att;
+  const pend = st.pendingVerify ?? att.pending.get(st.student.id);
+  const imp = att.imports.find((x) => x.imp.id === row.importId);
+  const ver = imp?.analysis.verification;
+  const mism = (ver?.mismatches ?? []).filter((m) => m.studentKey === a.student.key);
+  const sel = app.ui.attSel?.sid === st.student.id ? app.ui.attSel : null;   // { sid, type, period } period＝null 為整列
+  const cellOn = (t, p) => sel && sel.type === t && (sel.period === p || (p === 'all' && sel.period == null));
+  const countedPeriods = new Set(imp?.analysis.rules.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]);
+  const totalByPeriod = Object.fromEntries(PERIODS.map((p) => [p, a.byPeriod[p] ?? 0]));
+  const cell = (t, p, n) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${cellOn(t.key, p) ? 'on' : ''}">${n ? html`<button class="cellbtn" data-action="att-sel" data-type="${t.key}" data-period="${p}" aria-label="${typeName(t)} 第 ${p} 節 ${n} 筆">${n}</button>` : '·'}</td>`;
+
+  const verifyHead = pend
+    ? html`<section class="card att-bad">
+        <div class="card-head"><span class="pill danger">✕ 驗算不一致</span><h2>計入節數兩條路徑不同，先不顯示計入數字</h2></div>
+        <div class="grid-auto">
+          <div class="tile plain"><span class="t">路徑 A：匯入＋彙總</span><span class="n">${a.counted} 節</span><span class="d">匯入時逐筆判斷是否計入，依假別與節次彙總</span></div>
+          <div class="tile plain"><span class="t">路徑 B：原始格子逐格重算</span><span class="n">${mism.find((m) => m.item === '計入 1/3（逐格重算）')?.expected ?? a.counted} 節</span><span class="d">回到原始 .xls 的每一格重新判斷、重新計算</span></div>
+        </div>
+        <div class="note danger">✕ ${pend}${mism.length ? `：${mism.map((m) => `${m.item}（A ${m.actual}／B ${m.expected}）`).join('；')}` : ''}</div>
+        <p class="small muted">修正來源檔後重新匯入。修好前，本生各科判定標「待驗算」，不出報告。</p>
+      </section>` : '';
+
+  const details = sel ? attendanceDetails({ students: [a] }, a.student.key, sel.type, { period: sel.period }) : [];
+  const selType = sel ? a.types.find((t) => t.key === sel.type) : null;
+  const order = subjectOrder(cls);
+  const subs = [...(st.subjects ?? [])].sort((x, y) => order(x.subject) - order(y.subject));
+
+  return html`
+    ${verifyHead}
+    <section class="card">
+      <div class="card-head"><h2>假別與節次統計${pend ? '（計入欄暫停顯示）' : ''}</h2>
+        ${pend ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">兩條路徑都是 ${a.counted} 節</span></span>`}</div>
+      <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節。第 0、8、9 節與其他假別完整列出，灰底標「不計入」；「自」只記錄。點假別或任一格看明細。</p>
+      <div class="scroll"><table class="t att-stat">
+        <thead><tr><th>假別</th>${PERIODS.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${p}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">全部合計</th><th class="num cnt">計入 1/3</th></tr></thead>
+        <tbody>${a.types.map((t) => { const tag = typeTag(t); return html`<tr class="${t.type ? '' : 'row-warn'}">
+          <td class="${cellOn(t.key, 'all') ? 'on' : ''}"><button class="cellbtn ${t.countedType ? 'strong' : 'muted'}" data-action="att-sel" data-type="${t.key}" data-period="">${typeName(t)}</button>${tag ? html` <span class="tag">${tag}</span>` : ''}</td>
+          ${PERIODS.map((p) => cell(t, p, t.periods[p] ?? 0))}
+          <td class="num">${t.total}</td>
+          <td class="num cnt">${!t.countedType ? '—' : pend ? '✕' : t.countedTotal}</td></tr>`; })}
+          <tr class="sub"><td>合計</td>${PERIODS.map((p) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'}">${dot(totalByPeriod[p])}</td>`)}<td class="num">${a.total}</td><td class="num cnt">${pend ? '✕' : a.counted}</td></tr>
+        </tbody></table></div>
+    </section>
+    ${sel && selType ? html`<section class="card">
+      <div class="card-head"><h2>明細：${ATTENDANCE_TYPE_LABELS[selType.type] ?? typeName(selType)}${sel.period != null ? `・第 ${sel.period} 節` : ''}</h2>
+        <span class="actions"><span class="small muted">共 ${details.length} 筆・依日期排序</span>
+          ${sel.period != null ? html`<button class="btn ghost sm" data-action="att-sel" data-type="${selType.key}" data-period="">看${ATTENDANCE_TYPE_LABELS[selType.type] ?? selType.code}全部 ${selType.total} 筆</button>` : ''}
+          <button class="btn ghost sm" data-action="att-sel" data-type="" aria-label="關閉明細">✕</button></span></div>
+      <div class="scroll"><table class="t">
+        <thead><tr><th>日期</th><th>星期</th><th>週別</th><th>節次</th><th>假別</th><th>是否計入</th><th>原因</th></tr></thead>
+        <tbody>${details.map((r) => html`<tr><td>${md(r.date)}</td><td>${r.weekday ?? weekdayOf(r.date)}</td><td>${r.week ? `第 ${r.week} 週` : ''}</td><td>第 ${r.period} 節</td><td>${r.code}</td>
+          <td class="${r.counted ? 'strong' : 'muted'}">${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}</td><td class="small muted">${r.reasonText ?? ''}</td></tr>`)}</tbody>
+      </table></div>
+    </section>` : ''}
+    ${pend ? '' : html`<section class="card">
+      <h2>計入的缺席交給各科判定</h2>
+      <p class="small muted">${a.counted} 節依當天實際課表分到各科。</p>
+      <div class="chips">${subs.map((sr) => { const v = verdictView(sr, app.ui.variant); const n = sr.modes.narrow[app.ui.variant].numerator;
+        return html`<a class="chip ${v.cls === 'all' ? 'absent' : v.cls === 'near' ? 'personal' : ''}" href="#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(sr.subject)}">${sr.subject} ${n}${v.cls === 'all' || v.cls === 'partial' ? ` ${v.badge}` : ''}</a>`; })}
+        <button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="subjects">各科判定 ›</button></div>
+    </section>`}`;
+}

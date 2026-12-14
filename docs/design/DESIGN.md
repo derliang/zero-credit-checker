@@ -39,6 +39,7 @@
 | `--alt` / `-soft` / `-text` | #8E4468 / #F6E8EF / #7A3558 | 課表：單週／雙週 |
 | `--grade-10/11/12` | #8E6656 / #5F7445 / #8A5368 | 班級頭貼識別色（不代表狀態） |
 | `--on-accent` / `--on-select` / `--on-danger` | #FFFFFF / #FFFFFF / #FFFFFF | 實心 accent、select、danger 上的文字（2026-12-11 新增；深色時改深色字） |
+| `--on-grade` | #FFFFFF | 班級頭貼上的文字（`--grade-*` 深淺色同值，字也不換；2026-12-14 實作時補） |
 
 ### 深色模式（2026-12-11 新增）
 

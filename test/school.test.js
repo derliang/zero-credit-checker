@@ -276,3 +276,31 @@ test('行事曆：全校一份，依年級、班級套到各班；之後新增�
   assert.ok(!labels(a).includes('國慶日補假'));
   assert.ok(labels(b2).includes('國慶日補假'));
 });
+
+// ───────────── 轉班提醒（2026-12-14 調度員同意：不自動轉班，只提醒） ─────────────
+
+test('同一學號在兩班都被統計 → 列提醒；舊班取消勾選後提醒消失；沒有學號的不比對', async () => {
+  const { duplicateTracked, duplicateMessages } = await import('../app/model.js');
+  const d = demoData();
+  assert.deepEqual(duplicateTracked(d), []);
+  // 甲班的林一帆（學號 915001）轉到乙班：乙班加入並勾選，甲班還沒取消
+  const b = d.classes[1];
+  b.students = [...b.students, { id: 'b9', seat: 30, studentNo: '915001', name: '林一帆' }];
+  setTracked(b, 'b9', true);
+  const dup = duplicateTracked(d);
+  assert.equal(dup.length, 1);
+  assert.equal(dup[0].studentNo, '915001');
+  assert.deepEqual(dup[0].entries.map((e) => e.className), ['高一甲班', '高一乙班']);
+  assert.match(duplicateMessages(d)[0], /學號 915001 在 高一甲班（林一帆）、高一乙班（林一帆） 都被統計/);
+  // 甲班改成挑學生、不勾林一帆 → 提醒消失
+  const a = d.classes[0];
+  a.scope = 'students';
+  a.trackedStudentIds = a.students.filter((s) => s.id !== 's1').map((s) => s.id);
+  assert.deepEqual(duplicateTracked(d), []);
+  // 沒有學號的學生不比對
+  b.students = [...b.students, { id: 'b10', seat: 31, studentNo: '', name: '無學號' }];
+  a.students = [...a.students, { id: 'a10', seat: 31, studentNo: ' ', name: '無學號' }];
+  setTracked(b, 'b10', true);
+  a.trackedStudentIds = [...a.trackedStudentIds, 'a10'];
+  assert.deepEqual(duplicateTracked(d), []);
+});

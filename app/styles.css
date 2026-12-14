@@ -301,11 +301,13 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .st.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
 .st.on small { color: var(--accent-text); }
 .vr { width: 1px; height: 28px; background: var(--line-strong); }
-.num { width: 28px; height: 28px; flex: none; border-radius: 999px; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 2px solid var(--line-strong); color: var(--muted); background: var(--surface); }
-.num.done { background: var(--ok); border-color: var(--ok); color: var(--surface); }
-.num.now { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.num.attn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn-text); }
-.num.blocked { border-style: dashed; }
+/* 缺曠表格：窄螢幕不擠成一字一行，超出的部分由 .scroll 橫向捲動 */
+table.att-students :is(th, td), table.att-stat :is(th, td) { white-space: nowrap; }
+span.num { width: 28px; height: 28px; flex: none; border-radius: 999px; display: grid; place-items: center; font-size: 13px; font-weight: 700; border: 2px solid var(--line-strong); color: var(--muted); background: var(--surface); }
+span.num.done { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+span.num.now { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+span.num.attn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn-text); }
+span.num.blocked { border-style: dashed; }
 .flow-m { display: none; }
 .prep-toggle { gap: 8px; }
 

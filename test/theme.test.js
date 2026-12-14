@@ -16,3 +16,7 @@ test('深色跟隨系統（只限螢幕），覆寫 DESIGN.md 列出的 tokens',
     assert.ok(dark.includes(`--${t}:`), `深色缺 --${t}`);
   }
 });
+
+test('步驟圓圈只套在 span.num：表格的 td.num／th.num 是數字欄，不能被套成圓圈', () => {
+  assert.deepEqual(css.match(/^\.num(?![\w-])[^{]*\{/gm) ?? [], []);
+});

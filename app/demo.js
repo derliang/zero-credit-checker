@@ -1,6 +1,6 @@
 // 範例資料：班級、教師、學生全部虛構，只供試用與截圖。
 import { buildActualSchedule, daySlots } from '../src/index.js';
-import { emptyData, newClass, uid } from './model.js';
+import { emptyData, newClass, newSchoolClass, uid } from './model.js';
 
 const T = (subject, teacher) => ({ subject, teacher });
 const TEACH = { 國文: '丙老師', 英文: '丁老師', 數學: '甲老師', 歷史: '戊老師', 地理: '己老師', 公民: '庚老師', 物理: '乙老師', 化學: '辛老師', 生物: '壬老師', 體育: '癸老師', 音樂: '子老師', 美術: '午老師', 資訊: '丑老師', 彈性學習: '導師', 自主學習: '導師', 社團: '導師', 自治活動: '導師', 晨讀: '導師', 輔導課: '甲老師', 課後營隊: '寅老師' };
@@ -28,43 +28,93 @@ const NAMES = ['林一帆', '陳二立', '張三和', '李四方', '王五月', 
 export function demoData() {
   const d = emptyData();
   d.semester = { startDate: '2026-08-31', endDate: '2027-01-20', label: '115 學年度第一學期（範例）' };
-  const cls = newClass('高一甲班');
-  cls.grade = 10; cls.homeroomTeacher = '導師';
-  cls.timetableVersions = [
-    { id: 'v1', label: '開學課表', startDate: '2026-08-31', endDate: '2026-11-22', cells: cellsA() },
-    { id: 'v2', label: '11/23 起新課表', startDate: '2026-11-23', endDate: '2027-01-20', cells: cellsB() },
-  ];
-  cls.moves = [
+  // 全校課表與調課（範例只放三班；高一丙班不統計，只能看課表）
+  const moves = [
     { id: 'm1', sheetId: '1', subject: '數', from: { date: '2026-10-13', period: 1 }, to: { date: '2026-10-15', period: 5 }, note: '範例' },
     { id: 'm2', sheetId: '1', subject: '生', from: { date: '2026-10-15', period: 5 }, to: { date: '2026-10-13', period: 1 } },
     { id: 'm3', sheetId: '2', subject: '數', from: { date: '2026-11-27', period: 1 }, to: { date: '2026-11-26', period: 3 } },
     { id: 'm4', sheetId: '2', subject: '音', from: { date: '2026-11-26', period: 3 }, to: { date: '2026-11-27', period: 1 } },
     { id: 'm5', sheetId: '3', subject: '英', from: { date: '2026-12-02', period: 1 }, to: { date: '2026-12-03', period: 6 }, cancelled: true, note: '取消調課' },
   ];
-  cls.dayMarks = [
-    { date: '2026-09-28', type: 'holiday', label: '教師節', source: '範例' },
-    { date: '2026-10-09', type: 'holiday', label: '國慶日補假', source: '範例' },
-    { date: '2026-10-14', endDate: '2026-10-15', type: 'exam', label: '第一次期中考', source: '範例' },
-    { date: '2026-11-05', type: 'mock', label: '學測模擬考', source: '範例' },
-    { date: '2026-12-02', endDate: '2026-12-03', type: 'exam', label: '第二次期中考', source: '範例' },
-    { date: '2027-01-18', endDate: '2027-01-19', type: 'exam', label: '期末考', source: '範例' },
-    { date: '2027-01-01', type: 'holiday', label: '元旦', source: '範例' },
+  d.school.classes = {
+    高一甲: newSchoolClass('高一甲班', {
+      grade: 1, homeroomTeacher: '導師', moves,
+      timetableVersions: [
+        { id: 'v1', label: '開學課表', startDate: '2026-08-31', endDate: '2026-11-22', cells: cellsA() },
+        { id: 'v2', label: '11/23 起新課表', startDate: '2026-11-23', endDate: '2027-01-20', cells: cellsB() },
+      ],
+    }),
+    高一乙: newSchoolClass('高一乙班', {
+      grade: 1, homeroomTeacher: '乙班導師',
+      timetableVersions: [{ id: 'v3', label: '開學課表', startDate: '2026-08-31', endDate: '2027-01-20', cells: cellsC() }],
+      moves: [
+        // 11/3（二）第 2 節國文與第 4 節英文互換
+        { id: 'm6', sheetId: '4', subject: '國', from: { date: '2026-11-03', period: 2 }, to: { date: '2026-11-03', period: 4 } },
+        { id: 'm7', sheetId: '4', subject: '英', from: { date: '2026-11-03', period: 4 }, to: { date: '2026-11-03', period: 2 } },
+        // 12/9（三）第 6 節化學與 12/10（四）第 6 節英文互換；化學那筆單據寫「理」，與課表不符 → 存成「待確認」，確認前不套用
+        { id: 'm8', sheetId: '5', subject: '理', from: { date: '2026-12-09', period: 6 }, to: { date: '2026-12-10', period: 6 }, pending: true, pendingReason: '單據「理」與課表「化學」不符，請確認後才套用' },
+        { id: 'm9', sheetId: '5', subject: '英', from: { date: '2026-12-10', period: 6 }, to: { date: '2026-12-09', period: 6 } },
+      ],
+    }),
+    高一丙: newSchoolClass('高一丙班', {
+      grade: 1, homeroomTeacher: '丙班導師',
+      timetableVersions: [{ id: 'v4', label: '開學課表', startDate: '2026-08-31', endDate: '2027-01-20', cells: cellsC() }],
+    }),
+  };
+  // 行事曆標記全校一份（依年級／班級套到各班）
+  const src = (k) => `ics:範例-${k}`;
+  d.school.calendar = {
+    dayMarks: [
+      { date: '2026-09-28', type: 'holiday', label: '教師節', source: src(1) },
+      { date: '2026-10-09', type: 'holiday', label: '國慶日補假', source: src(2) },
+      { date: '2026-10-14', endDate: '2026-10-15', type: 'exam', label: '第一次期中考', source: src(3) },
+      { date: '2026-11-05', type: 'mock', label: '學測模擬考', source: src(4) },
+      { date: '2026-12-02', endDate: '2026-12-03', type: 'exam', label: '第二次期中考', source: src(5) },
+      { date: '2027-01-18', endDate: '2027-01-19', type: 'exam', label: '期末考', source: src(6) },
+      { date: '2027-01-01', type: 'holiday', label: '元旦', source: src(7) },
+    ],
+    periodMarks: [
+      { date: '2026-11-25', periods: [5, 6, 7], kind: 'activity', label: '校慶預演', source: src(8) },
+    ],
+  };
+
+  // 高一甲班：整班統計
+  const a = newClass('高一甲班', 'class');
+  a.grade = 10; a.homeroomTeacher = '導師';
+  a.students = NAMES.map((name, i) => ({ id: `s${i + 1}`, seat: i + 1, studentNo: `9150${String(i + 1).padStart(2, '0')}`, name }));
+  a.subjectSettings = { 地理: { credits: 2 }, 生物: { credits: 2 }, 美術: { credits: 1 } };
+  // 高一乙班：只挑兩位學生統計（名單只放被挑的人也可以）
+  const b = newClass('高一乙班', 'students');
+  b.grade = 10; b.homeroomTeacher = '乙班導師';
+  b.students = [
+    { id: 'b1', seat: 5, studentNo: '915205', name: '何小青' },
+    { id: 'b2', seat: 18, studentNo: '915218', name: '呂大同' },
+    { id: 'b3', seat: 22, studentNo: '915222', name: '施明遠' },
   ];
-  cls.periodMarks = [
-    { date: '2026-11-25', periods: [5, 6, 7], kind: 'activity', label: '校慶預演', source: '範例' },
-  ];
-  cls.students = NAMES.map((name, i) => ({ id: `s${i + 1}`, seat: i + 1, studentNo: `9150${String(i + 1).padStart(2, '0')}`, name }));
-  cls.subjectSettings = { 地理: { credits: 2 }, 生物: { credits: 2 }, 美術: { credits: 1 } };
-  cls.absences = demoAbsences(d, cls);
-  d.classes = [cls];
-  d.currentClassId = cls.id;
+  b.trackedStudentIds = ['b1', 'b2'];
+  b.subjectSettings = { 地理: { credits: 2 }, 生物: { credits: 2 } };
+  d.classes = [a, b];
+  a.absences = demoAbsences(d, a);
+  b.absences = demoAbsencesB(d, b);
+  d.currentClassId = a.id;
   return d;
 }
 
-/** 依實際課表挑節次產生缺席（到 12/4 為止） */
-function demoAbsences(d, cls) {
-  const sch = buildActualSchedule({ semester: d.semester, timetableVersions: cls.timetableVersions, moves: cls.moves, dayMarks: cls.dayMarks });
-  const slotsOf = (subject) => {
+function cellsC() {
+  const c = cellsA();
+  // 乙、丙班：週一第 1、2 節國英互換，週三第 6 節物理改化學
+  c[1][1] = C('英文'); c[1][2] = C('國文'); c[3][6] = C('化學');
+  return c;
+}
+
+function scheduleOf(d, cls) {
+  const sc = d.school.classes[cls.classKey];
+  const marks = d.school.calendar;
+  return buildActualSchedule({ semester: d.semester, timetableVersions: sc.timetableVersions, moves: sc.moves.filter((m) => !m.pending), dayMarks: marks.dayMarks });
+}
+
+function slotsFinder(sch) {
+  return (subject) => {
     const out = [];
     for (const [date] of sch.days) {
       if (date > '2026-12-04') break;
@@ -72,6 +122,25 @@ function demoAbsences(d, cls) {
     }
     return out;
   };
+}
+
+/** 乙班：兩位被挑的學生有缺席；未被挑的施明遠也有請假紀錄，但不計入統計 */
+function demoAbsencesB(d, cls) {
+  const slotsOf = slotsFinder(scheduleOf(d, cls));
+  const list = [];
+  const add = (sid, subject, n, type) => {
+    const slots = slotsOf(subject);
+    for (let i = 0; i < n; i++) list.push({ id: uid('a'), studentId: sid, date: slots[i].date, period: slots[i].period, type, source: '範例' });
+  };
+  add('b1', '化學', 20, '曠課');
+  add('b2', '英文', 12, '事假');
+  add('b3', '數學', 40, '曠課');
+  return list;
+}
+
+/** 依實際課表挑節次產生缺席（到 12/4 為止） */
+function demoAbsences(d, cls) {
+  const slotsOf = slotsFinder(scheduleOf(d, cls));
   const list = [];
   const add = (sid, subject, n, pattern, step = 2, offset = 0) => {
     const slots = slotsOf(subject);

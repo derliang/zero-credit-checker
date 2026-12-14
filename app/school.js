@@ -1,0 +1,145 @@
+// 全校資料的匯入與維護（Issue #9）：課表、調課單、行事曆一律存全校一份（data.school），
+// 只有「統計對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
+import { importers } from '../src/index.js';
+import { newClass, ensureSchoolClass, trackedStudents, uid as makeId } from './model.js';
+
+/** 課表匯入預覽的「統計」欄預設：已在統計的班級勾；尚無任何班級時全不勾（2026-12-11 調度員決定） */
+export function defaultTimetableChoice(data, tt) {
+  const tracked = new Set(data.classes.filter((c) => trackedStudents(c).length || c.scope === 'class').map((c) => c.classKey));
+  return tt.classes.map((c) => c.classKey).filter((k) => tracked.has(k));
+}
+
+/**
+ * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「統計」）；
+ * 勾選的班級若還沒有班級資料就建立（整班統計），原本「不統計」的改成整班，已是「挑學生」的不動。
+ * @returns {{ added: number, stored: number }}
+ */
+export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId } = {}) {
+  const chosen = new Set(chosenKeys);
+  let added = 0;
+  for (const tc of tt.classes) {
+    const sc = ensureSchoolClass(data, tc.classKey, tc.className);
+    sc.className = tc.className;
+    if (tc.grade != null) sc.grade = tc.grade;
+    if (tc.homeroomTeacher) sc.homeroomTeacher = tc.homeroomTeacher;
+    const v = { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
+    const sem = semester ?? { startDate: v.startDate || '', endDate: v.endDate || '' };
+    const all = [...sc.timetableVersions.map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
+    const { versions } = importers.assembleVersions(all, sem);
+    sc.timetableVersions = versions.map(({ id, label, startDate, endDate, cells, source }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}) }));
+    if (!chosen.has(tc.classKey)) continue;
+    const c = data.classes.find((x) => x.classKey === tc.classKey);
+    if (!c) {
+      const nc = newClass(tc.className, 'class');
+      nc.grade = tc.grade != null ? tc.grade + 9 : null;   // 班級頁年級用 10～12
+      nc.homeroomTeacher = tc.homeroomTeacher ?? '';
+      data.classes = [...data.classes, nc];
+      added++;
+    } else if (c.scope === 'none') c.scope = 'class';
+  }
+  data.school.sources = [...(data.school.sources ?? []), { kind: 'timetable', fileName: tt.fileName ?? '', importedAt: new Date().toISOString() }];
+  if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
+  return { added, stored: tt.classes.length };
+}
+
+/** 調課核對用：全校每班的課表版本 */
+export function versionsByClass(data) {
+  return Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, c.timetableVersions]));
+}
+
+/** 有統計對象的班級 classKey */
+export function trackedKeys(data) {
+  return new Set(data.classes.filter((c) => trackedStudents(c).length || c.scope === 'class').map((c) => c.classKey));
+}
+
+/**
+ * 套用調課單：每班（含沒在統計的班）都存進全校資料。
+ * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
+ * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
+ * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
+ * @returns {{ applied: number, pending: number, cancelled: number }}
+ */
+export function applyMovesImport(data, preview, check, { confirmedIds = [], fileName = '' } = {}) {
+  const byId = new Map(check.results.map((r) => [r.moveId, r]));
+  const ok = new Set([...check.results.filter((r) => r.accepted).map((r) => r.moveId), ...confirmedIds]);
+  const n = { applied: 0, pending: 0, cancelled: 0 };
+  for (const sheet of preview.sheets) {
+    const sc = data.school?.classes?.[sheet.classKey];
+    if (!sc) continue;
+    const add = [];
+    for (const mv of sheet.moves) {
+      if (!mv.from || !mv.to) continue;
+      const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), source: fileName };
+      if (mv.cancelled) { add.push({ ...base, cancelled: true }); n.cancelled++; }
+      else if (ok.has(mv.id)) { add.push(base); n.applied++; }
+      else if (byId.get(mv.id)?.status === 'mismatch') {
+        add.push({ ...base, pending: true, pendingReason: byId.get(mv.id).message }); n.pending++;
+      }
+    }
+    if (!add.length) continue;
+    const ids = new Set(add.map((m) => m.id));
+    sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add];
+  }
+  data.school.sources = [...(data.school.sources ?? []), { kind: 'moves', fileName, importedAt: new Date().toISOString() }];
+  return n;
+}
+
+/** 確認一筆「待確認」的調課（之後就會套用） */
+export function confirmPendingMove(data, ck, moveId) {
+  const sc = data.school?.classes?.[ck];
+  if (!sc) return false;
+  let hit = false;
+  sc.moves = sc.moves.map((m) => {
+    if (m.id !== moveId || !m.pending) return m;
+    hit = true;
+    const { pending, pendingReason, ...rest } = m;
+    return { ...rest, confirmed: true };
+  });
+  return hit;
+}
+
+/**
+ * 套用行事曆：學期起訖＋全校一份標記（保留 grades／classes 適用範圍，計算時依各班年級、班級過濾）。
+ * 之前從行事曆匯入的標記整份取代；各班的手動標記不動。
+ */
+export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '' } = {}) {
+  if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
+  const ok = new Set(acceptedSources);
+  const take = (m) => m.accepted || ok.has(m.source);
+  const strip = ({ needsReview, accepted, reason, ...rest }) => rest;
+  data.school.calendar = {
+    dayMarks: (cal.dayMarks ?? []).filter(take).map(strip),
+    periodMarks: (cal.periodMarks ?? []).filter(take).map(strip),
+  };
+  // 舊版留在班級裡的行事曆標記（理論上遷移時已搬走）一併清掉，避免重複
+  const keep = (x) => !String(x.source ?? '').startsWith('ics:');
+  data.classes = data.classes.map((c) => ({ ...c, dayMarks: c.dayMarks.filter(keep), periodMarks: c.periodMarks.filter(keep) }));
+  data.school.sources = [...(data.school.sources ?? []), { kind: 'calendar', fileName, importedAt: new Date().toISOString() }];
+}
+
+/** 取得（必要時建立）某個 classKey 的班級資料；新建的預設「不統計」，只用來看課表或掛手動標記 */
+export function ensureClassRecord(data, ck) {
+  let c = data.classes.find((x) => x.classKey === ck);
+  if (c) return c;
+  const sc = data.school?.classes?.[ck];
+  c = newClass(sc?.className ?? ck, 'none');
+  c.classKey = ck;
+  c.grade = sc?.grade != null ? sc.grade + 9 : null;
+  c.homeroomTeacher = sc?.homeroomTeacher ?? '';
+  data.classes = [...data.classes, c];
+  return c;
+}
+
+/** 設定某班的統計對象。scope：class 整班／students 挑學生／none 不統計 */
+export function setScope(data, ck, scope) {
+  const c = ensureClassRecord(data, ck);
+  c.scope = scope;
+  return c;
+}
+
+/** 挑學生模式下勾選／取消某位學生 */
+export function setTracked(cls, studentId, on) {
+  const s = new Set(cls.trackedStudentIds ?? []);
+  if (on) s.add(studentId); else s.delete(studentId);
+  cls.trackedStudentIds = (cls.students ?? []).map((x) => x.id).filter((id) => s.has(id));
+}

@@ -1,6 +1,9 @@
 // 外框（DESIGN.md §3、§4）：頂部第一列、流程導覽列、手機步驟選單、步驟頁首、空白狀態選擇卡、上一步／下一步列
 import { html, icon } from '../ui.js';
 import { STEPS, canGoNext } from '../flow.js';
+import { trackedStudents, trackedClasses } from '../model.js';
+import { scopeSummary, scopeDetail } from './classes.js';
+import { scopeShort } from '../scope.js';
 
 const numOf = (s, current) => {
   if (s.key === current) return html`<span class="num now" aria-hidden="true">${s.num}</span>`;
@@ -92,4 +95,37 @@ export function prevNextBar(flow, current) {
     <span class="small muted">${ok ? '' : `完成「${cur.label}」後可以繼續`}</span>
     ${next ? (ok ? html`<a href="${next.route}" class="btn primary">下一步：${next.label} ${icon('right', 18)}</a>` : html`<button class="btn" disabled>下一步：${next.label} ${icon('right', 18)}</button>`) : html`<span></span>`}
   </footer>`;
+}
+
+/** 頂部「統計對象」摘要按鈕：桌機短寫法、手機縮寫，按下開挑選對話框（DESIGN.md §5〈統計對象〉） */
+export function scopeButton(data) {
+  if (!data.classes.length && !Object.keys(data.school?.classes ?? {}).length) return '';
+  const total = data.classes.reduce((n, c) => n + trackedStudents(c).length, 0);
+  return html`<button class="btn sm scope-btn" data-action="scope-open" aria-haspopup="dialog" aria-label="${scopeDetail(data)}，共 ${total} 人。按下挑選統計對象" title="${scopeDetail(data)}">
+    <span class="long"><span class="muted">統計對象</span>&nbsp;${scopeSummary(data)} ▾</span><span class="short">${scopeShort(data)} ▾</span></button>`;
+}
+
+/**
+ * 頁內的班級選單（原本在頂部的班級切換）：統計中的班、跨班（只有檢核結果有）、不統計的班、全校課表裡其他班（只看課表）
+ * @param {{ label?: string, allowCross?: boolean, cross?: boolean }} opts
+ */
+export function classSelect(data, { label = '班級', allowCross = false, cross = false } = {}) {
+  const others = Object.entries(data.school?.classes ?? {}).filter(([k]) => !data.classes.some((c) => c.classKey === k));
+  if (!data.classes.length && !others.length) return '';
+  const on = data.classes.filter((c) => c.scope !== 'none');
+  const off = data.classes.filter((c) => c.scope === 'none');
+  const isCross = allowCross && cross;
+  const opt = (c) => html`<option value="${c.id}" ${!isCross && c.id === data.currentClassId ? 'selected' : ''}>${c.name}${c.scope === 'students' ? `（挑 ${trackedStudents(c).length} 位）` : c.scope === 'class' ? '（整班）' : ''}</option>`;
+  return html`<label class="field class-select">${label}<select data-action="class-switch" aria-label="${label}">
+    ${allowCross && (trackedClasses(data).length > 1 || cross) ? html`<option value="__all__" ${isCross ? 'selected' : ''}>所有統計對象（跨班）</option>` : ''}
+    ${on.length ? html`<optgroup label="統計中">${on.map(opt)}</optgroup>` : ''}
+    ${off.length ? html`<optgroup label="不統計">${off.map(opt)}</optgroup>` : ''}
+    ${others.length ? html`<optgroup label="其他班（只看課表）">${others.map(([k, sc]) => html`<option value="school:${k}">${sc.className}</option>`)}</optgroup>` : ''}
+  </select></label>`;
+}
+
+/** 頁首下方的一列班級選單 */
+export function classBar(app, opts = {}) {
+  const sel = classSelect(app.data, { ...opts, cross: app.ui.cross });
+  return sel ? html`<div class="toolbar no-print class-bar">${sel}</div>` : '';
 }

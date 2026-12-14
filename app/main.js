@@ -15,9 +15,11 @@ import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
 import { movesView } from './views/moves.js';
 import { leaveView } from './views/leave.js';
-import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead } from './views/shell.js';
+import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton } from './views/shell.js';
+import { scopePicker } from './views/scopepicker.js';
+import { draftFromData, draftSetScope, draftToggleStudent, applyDraft } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
-import { parseLeavePaste, toAbsences } from './leavepaste.js';
+import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
 import { subjectReport, bundleReports } from './report.js';
 import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
@@ -96,7 +98,7 @@ function nav(route, flow) {
   return html`<header class="nav no-print">
     <div class="top">
       <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核</span><span class="brand-page">${title}</span></div>
-      ${classSwitcher()}
+      ${scopeButton(app.data)}
       <span class="spacer"></span>
       <span class="save-wrap">${saveStatus()}</span>
       <a href="#/settings" class="btn sm ${route === 'settings' ? '' : 'ghost'}" ${route === 'settings' ? 'aria-current="page"' : ''}>計算設定</a>
@@ -105,23 +107,6 @@ function nav(route, flow) {
     ${flowMobileButton(flow, cur, app.ui.stepMenu)}
   </header>
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
-}
-
-/** 班級切換：統計中的班、跨班（所有統計對象）、不統計的班、全校課表裡其他班（只看課表） */
-function classSwitcher() {
-  const d = app.data;
-  const others = Object.entries(d.school?.classes ?? {}).filter(([k]) => !d.classes.some((c) => c.classKey === k));
-  if (!d.classes.length && !others.length) return '';
-  const on = d.classes.filter((c) => c.scope !== 'none');
-  const off = d.classes.filter((c) => c.scope === 'none');
-  const cross = app.ui.cross;
-  const opt = (c) => html`<option value="${esc(c.id)}" ${!cross && c.id === d.currentClassId ? 'selected' : ''}>${c.name}${c.scope === 'students' ? `（挑 ${trackedStudents(c).length} 位）` : ''}</option>`;
-  return html`<label><span class="hidden">目前班級</span><select class="class-pick" data-action="class-switch" aria-label="目前班級">
-    ${trackedClasses(d).length > 1 || cross ? html`<option value="__all__" ${cross ? 'selected' : ''}>所有統計對象（跨班）</option>` : ''}
-    ${on.length ? html`<optgroup label="統計中">${on.map(opt)}</optgroup>` : ''}
-    ${off.length ? html`<optgroup label="不統計">${off.map(opt)}</optgroup>` : ''}
-    ${others.length ? html`<optgroup label="其他班（只看課表）">${others.map(([k, sc]) => html`<option value="school:${esc(k)}">${sc.className}</option>`)}</optgroup>` : ''}
-  </select></label>`;
 }
 
 function setupView() {
@@ -204,11 +189,14 @@ function render() {
   const active = document.activeElement;
   const focusId = active?.id;
   const caret = focusId && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+  const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
-    + String(reportPickView(app)) + String(importDialog(app))
+    + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur)) : '');
   window.scrollTo(0, y);
+  const dlg = document.querySelector('.dialog > .body');
+  if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
   if (focusId) {
     const el = document.getElementById(focusId);
     el?.focus();
@@ -371,9 +359,9 @@ root.addEventListener('click', async (e) => {
         change(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: val('mv-subj').trim() || undefined, from, to, source: '人工登記' }]; });
         toast('已新增調課'); break;
       }
-      case 'move-cancel': change(() => { const s = sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
+      case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-del': change(() => { const s = sch(c); s.moves = s.moves.filter((m) => m.id !== d.id); }); break;
-      case 'move-confirm': change((data) => { confirmPendingMove(data, c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
+      case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
       case 'mark-del': change((data) => {
         if (d.kind === 'day') detachCalendar(data, c, (m) => m.date === d.date && m.label === d.label, 'day');
         else detachCalendar(data, c, (m) => m.date === d.date && m.label === d.label, 'period');
@@ -471,14 +459,57 @@ root.addEventListener('click', async (e) => {
       // 請假紀錄批次貼上
       case 'leave-apply': {
         const list = toAbsences(app.ui.leavePreview ?? { rows: [] });
-        change(() => { c.absences = [...c.absences, ...list.map((a) => ({ id: uid('a'), ...a }))]; });
+        change((data) => {
+          for (const { classId, ...a } of list) {
+            const k = data.classes.find((x) => x.id === (classId ?? c.id)) ?? c;
+            k.absences = [...k.absences, { id: uid('a'), ...a }];
+          }
+        });
         app.ui.leavePreview = null; app.ui.leaveText = ''; render(); toast(`已加入 ${list.length} 節請假紀錄`); break;
+      }
+      case 'leave-track': {
+        // 預覽裡「加入並設為統計」：不統計的班改成挑學生，再把這位加進挑選名單；整班的班本來就在內
+        change((data) => {
+          const k = data.classes.find((x) => x.id === d.class);
+          if (!k) return;
+          if (k.scope === 'none') { k.scope = 'students'; k.trackedStudentIds = []; }
+          if (k.scope === 'students') setTracked(k, d.id, true);
+        }, { rerender: false });
+        refreshLeavePreview(); render(); toast('已加入統計對象'); break;
       }
       case 'leave-clear': app.ui.leavePreview = null; app.ui.leaveText = ''; render(); break;
 
       // 匯入
       case 'import-clear': closeImport(); break;
       case 'import-backdrop': if (e.target === t) closeImport(); break;
+      // 挑選統計對象（草稿，按套用才寫回）
+      case 'scope-open': app.ui.scopeDraft = draftFromData(app.data); app.ui.scopeQuery = ''; app.ui.scopeTab = 'classes'; app.ui.scopeOpenKeys = app.data.classes.filter((x) => x.scope === 'students').map((x) => x.classKey).slice(0, 3); render(); document.getElementById('sp-title')?.focus(); break;
+      case 'scope-close': closeScope(); break;
+      case 'scope-backdrop': if (e.target === t) closeScope(); break;
+      case 'scope-seg': {
+        draftSetScope(app.ui.scopeDraft, d.key, d.value);
+        if (d.value === 'students') app.ui.scopeOpenKeys = [...new Set([...(app.ui.scopeOpenKeys ?? []), d.key])];
+        render(); break;
+      }
+      case 'scope-expand': { const s = new Set(app.ui.scopeOpenKeys ?? []); if (s.has(d.key)) s.delete(d.key); else s.add(d.key); app.ui.scopeOpenKeys = [...s]; render(); break; }
+      case 'scope-tab': app.ui.scopeTab = d.value; render(); break;
+      case 'scope-clear': for (const k of Object.keys(app.ui.scopeDraft)) draftSetScope(app.ui.scopeDraft, k, 'none'); render(); break;
+      case 'scope-remove': {
+        if (d.id) draftToggleStudent(app.ui.scopeDraft, d.key, d.id, false);
+        else draftSetScope(app.ui.scopeDraft, d.key, 'none');
+        render(); break;
+      }
+      case 'scope-goto-class': {
+        const rec = app.data.classes.find((x) => x.classKey === d.key);
+        if (rec) app.data.currentClassId = rec.id;
+        closeScope(); break;
+      }
+      case 'scope-apply': {
+        let n = 0;
+        change((data) => { n = applyDraft(data, app.ui.scopeDraft); });
+        closeScope(); app.ui.cross = app.ui.cross && trackedClasses(app.data).length > 1;
+        toast(n ? '已更新統計對象，判定已重算' : '統計對象沒有改變'); break;
+      }
       case 'close-menu': app.ui.stepMenu = false; if (t.tagName !== 'A' || t.getAttribute('href') === location.hash) render(); break;
       case 'no-moves': change((data) => { data.settings.noMoves = d.value === '1'; }); toast(d.value === '1' ? '已標記本學期沒有調課' : '已取消標記'); break;
       case 'sem-save': {
@@ -505,9 +536,36 @@ root.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
+  else if (app.ui.scopeDraft) closeScope();
   else if (app.ui.pick) { app.ui.pick = null; render(); }
   else if (app.ui.stepMenu) { app.ui.stepMenu = false; render(); }
 });
+
+/**
+ * 請假貼上預覽：跨班找學生（班級前綴、姓名、學號），只寫座號時指目前的班。
+ * 科目依該生所在班當天的實際課表。
+ */
+function refreshLeavePreview() {
+  const c = cls();
+  const result = c ? compute(app.data, c, app.rev) : null;
+  if (!app.ui.leaveText?.trim() || !result || result.error) { app.ui.leavePreview = null; return; }
+  const withRoster = app.data.classes.filter((x) => x.students?.length);
+  const classes = withRoster.map((x) => ({ id: x.id, name: x.name, classKey: x.classKey, students: x.students, trackedIds: new Set(trackedStudents(x).map((s) => s.id)) }));
+  const slotsOf = (date, k) => {
+    const r = !k || k.id === c.id ? result : compute(app.data, app.data.classes.find((x) => x.id === k.id), app.rev);
+    return r?.schedule ? daySlots(r.schedule, date) : [];
+  };
+  app.ui.leavePreview = parseLeavePaste(app.ui.leaveText, {
+    resolve: makeResolver(classes, c.id), absences: withRoster.flatMap((x) => x.absences ?? []), semester: app.data.semester, slotsOf,
+  });
+  app.ui.leavePreview.multi = trackedClasses(app.data).length > 1 || app.ui.leavePreview.classes > 1 || app.ui.leavePreview.untracked > 0;
+}
+
+/** 關閉挑選統計對象＝放棄草稿 */
+function closeScope() {
+  app.ui.scopeDraft = null; app.ui.scopeQuery = '';
+  render();
+}
 
 /** 關閉匯入預覽對話框＝放棄（不改動資料） */
 function closeImport() {
@@ -520,6 +578,12 @@ let previewTimer = null;
 root.addEventListener('input', (e) => {
   const t = e.target;
   const a = t.dataset?.action;
+  if (a === 'scope-search') {
+    app.ui.scopeQuery = t.value;
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => { if (app.ui.scopeDraft) render(); }, 200);
+    return;
+  }
   if (a !== 'paste-roster' && a !== 'leave-paste') return;
   if (a === 'paste-roster') app.ui.pasteText = t.value; else app.ui.leaveText = t.value;
   clearTimeout(previewTimer);
@@ -530,11 +594,7 @@ root.addEventListener('input', (e) => {
       if (!app.ui.pasteText.trim()) app.ui.pastePreview = null;
       else { let rows = parseRoster(app.ui.pasteText); if (app.data.settings.autoSeat) rows = fillSeats(c.students, rows); app.ui.pastePreview = rows; }
     } else {
-      const result = compute(app.data, c, app.rev);
-      app.ui.leavePreview = app.ui.leaveText.trim() && result && !result.error ? parseLeavePaste(app.ui.leaveText, {
-        students: c.students, absences: c.absences, semester: app.data.semester,
-        slotsOf: (date) => (result?.schedule ? daySlots(result.schedule, date) : []),
-      }) : null;
+      refreshLeavePreview();
     }
     render();
   }, 250);
@@ -549,6 +609,8 @@ root.addEventListener('change', async (e) => {
   try {
     switch (a) {
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'scope-stu': draftToggleStudent(app.ui.scopeDraft, d.key, d.id, t.checked); render(); break;
+      case 'scope-filter': if (d.key === 'grade') app.ui.scopeGrade = t.value; else app.ui.scopeOnlySel = t.value === '1'; render(); break;
       case 'pick-format': app.ui[d.key] = t.checked; render(); break;
       case 'pick-sec': change((data) => {
         const on = new Set(customSections(data));
@@ -563,9 +625,11 @@ root.addEventListener('change', async (e) => {
         if (t.value.startsWith('school:')) {
           // 全校課表裡還沒有班級資料的班：建立一筆「不統計」的班級資料，用來看課表
           change((data) => { data.currentClassId = ensureClassRecord(data, t.value.slice(7)).id; }, { rerender: false });
-          location.hash = '#/timetable'; render(); break;
+          if (!['timetable', 'calendar', 'moves'].includes(parseRoute().name)) location.hash = '#/timetable';
+          render(); break;
         }
         app.data.currentClassId = t.value; app.rev++;
+        if (app.ui.leaveText?.trim()) refreshLeavePreview();
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render(); break;
       }
       case 'track-student': change(() => { setTracked(c, d.id, t.checked); }); break;

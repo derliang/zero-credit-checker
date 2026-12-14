@@ -1,7 +1,7 @@
 // 第 3 步 學期與行事曆：開學日、休業式、學期週數；匯入行事曆（預覽對話框）；行事曆標記清單
 import { html, fmtDate, wdName } from '../ui.js';
 import { allMarkTypes, mondayOf, addDays } from '../model.js';
-import { stepHead, choiceCards, fileButton } from './shell.js';
+import { stepHead, choiceCards, fileButton, classBar } from './shell.js';
 
 const ICS = '.ics,text/calendar';
 
@@ -30,6 +30,7 @@ export function calendarView(app, cls) {
   const weeks = semesterWeeks(sem.startDate, sem.endDate);
   return html`<div class="page">
     ${stepHead('calendar', '學期與行事曆', desc, fileButton('ics', app.data.school?.calendar?.dayMarks?.length ? '重新匯入行事曆檔…' : '匯入行事曆檔…', ICS, true))}
+    ${classBar(app)}
     <section class="card">
       <div class="toolbar">
         <label class="field">學期名稱<input type="text" value="${sem.label}" data-action="sem" data-key="label" placeholder="例如：115 學年度第一學期"></label>

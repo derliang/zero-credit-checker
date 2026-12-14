@@ -4,7 +4,7 @@ import { daySlots } from '../../src/index.js';
 import { html, esc, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, mondayOf } from '../model.js';
 import { moveNote } from './movenote.js';
-import { stepHead, choiceCards, fileButton } from './shell.js';
+import { stepHead, choiceCards, fileButton, classBar } from './shell.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const counted = (p) => p >= 1 && p <= 7;
@@ -32,6 +32,7 @@ export function timetableView(app, cls, result) {
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本 ${cls.timetableVersions.length}`]];
   return html`<div class="page">
     ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '重新匯入課表檔…' : '匯入課表檔…', '.docx'))}
+    ${classBar(app)}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>

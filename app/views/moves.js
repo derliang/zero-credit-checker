@@ -1,7 +1,8 @@
 // 第 4 步 調課單：匯入調課單（預覽對話框）、調課紀錄、待確認的調課、手動新增、「本學期沒有調課」
 import { html, fmtDate, periodLabel } from '../ui.js';
 import { moveNote } from './movenote.js';
-import { stepHead, choiceCards, fileButton } from './shell.js';
+import { stepHead, choiceCards, fileButton, classSelect } from './shell.js';
+import { trackedKeys } from '../school.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -21,7 +22,10 @@ export function movesView(app, cls, result) {
       <details class="card"><summary class="strong" style="cursor:pointer;min-height:40px">手動新增一筆調課</summary>${manualForm()}</details>
     </div>`;
   }
-  return html`<div class="page">${head()}${moveNote(app, cls)}${movesTab(app, cls, result)}</div>`;
+  const all = app.ui.movesAll;
+  const schoolN = Object.values(app.data.school?.classes ?? {}).reduce((n, sc) => n + (sc.moves?.length ?? 0), 0);
+  const toggle = html`<div class="seg" role="group" aria-label="顯示範圍"><button aria-pressed="${!all}" data-action="ui" data-key="movesAll" data-value="">${cls.name}（${cls.moves.length} 筆）</button><button aria-pressed="${!!all}" data-action="ui" data-key="movesAll" data-value="1">全校（${schoolN} 筆）</button></div>`;
+  return html`<div class="page">${head()}<div class="toolbar no-print class-bar">${all ? '' : classSelectOnly(app)}<span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
 }
 
 function manualForm() {
@@ -60,3 +64,23 @@ function movesTab(app, cls, result) {
   </div>`;
 }
 
+
+const classSelectOnly = (app) => classSelect(app.data, { cross: app.ui.cross });
+
+/** 全校調課（DESIGN.md §5 頁面清單「調課單」：頁面顯示範圍統計對象／全校）；統計對象的班排前面，待確認的排最前 */
+function schoolMoves(app) {
+  const tracked = trackedKeys(app.data);
+  const rows = Object.entries(app.data.school?.classes ?? {}).flatMap(([k, sc]) => (sc.moves ?? []).map((m) => ({ k, name: sc.className ?? k, m, t: tracked.has(k) })))
+    .sort((a, b) => (b.m.pending ? 1 : 0) - (a.m.pending ? 1 : 0) || (b.t ? 1 : 0) - (a.t ? 1 : 0) || a.name.localeCompare(b.name) || (a.m.from?.date ?? '').localeCompare(b.m.from?.date ?? ''));
+  const pendingN = rows.filter((r) => r.m.pending).length;
+  return html`<section class="card">
+    <h2>全校調課紀錄</h2>
+    ${pendingN ? html`<div class="note warn">! 全校有 ${pendingN} 筆調課簡稱與課表不符，存成「待確認」，確認前不套用。</div>` : ''}
+    ${rows.length ? html`<div class="scroll"><table class="t">
+      <thead><tr><th>班級</th><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>狀態</th><th></th></tr></thead>
+      <tbody>${rows.map(({ k, name, m, t }) => html`<tr class="${m.pending ? 'row-warn' : ''}"><td>${name}${t ? '' : html` <span class="small muted">（不統計）</span>`}</td><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
+        <td>${m.pending ? html`<span class="pill warn">! 待確認</span>${m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}` : m.cancelled ? html`<span class="pill info">● 已取消</span>` : html`<span class="pill ok">✓ 已存入</span>`}</td>
+        <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-ck="${k}" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${k}" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button></div></td></tr>`)}</tbody>
+    </table></div>` : html`<div class="empty-state">全校都沒有調課紀錄。</div>`}
+  </section>`;
+}

@@ -8,7 +8,7 @@ const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_clas
 
 export function studentView(app, cls, result, studentId) {
   const st = result.students.find((s) => s.student.id === studentId);
-  if (!st) return html`<div class="page"><div class="card empty-state">找不到這位學生。<a class="btn" href="#/overview">回班級總覽</a></div></div>`;
+  if (!st) return html`<div class="page"><div class="card empty-state">找不到這位學生。<a class="btn" href="#/overview">回檢核結果</a></div></div>`;
   const variant = app.ui.variant;
   const order = subjectOrder(cls);
   const subs = [...st.subjects].sort((a, b) => order(a.subject) - order(b.subject));
@@ -19,9 +19,9 @@ export function studentView(app, cls, result, studentId) {
   const absences = [...st.absences].sort((a, b) => (b.date + String(b.period).padStart(2, '0')).localeCompare(a.date + String(a.period).padStart(2, '0')));
 
   return html`<div class="page">
-    <nav class="crumbs no-print"><a href="#/overview">班級總覽</a><span>›</span><span>${st.student.name}</span></nav>
+    <nav class="crumbs no-print"><a href="#/overview">檢核結果</a><span>›</span><span>${st.student.name}</span></nav>
     <div class="page-head">
-      <div><h1>${st.student.seat ?? ''} ${st.student.name}</h1>
+      <div><h1><span class="muted">${cls.name}</span> ${st.student.seat ?? ''} ${st.student.name}</h1>
         <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}</p></div>
       <div class="actions no-print">
         ${prev ? html`<a class="btn" href="#/student/${esc(prev.student.id)}">‹ ${prev.student.name}</a>` : ''}

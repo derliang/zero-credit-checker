@@ -57,13 +57,15 @@ function scopeCard(app) {
   if (!keys.length) return '';
   // 依全校課表的匯入順序（課表檔的班級順序），沒有課表的班接在後面
   const rows = keys.map((k) => ({ k, rec: d.classes.find((c) => c.classKey === k), sc: d.school?.classes?.[k] }));
+  const emptyPicks = d.classes.filter((c) => c.scope === 'students' && !trackedStudents(c).length);
   return html`<section class="card">
-    <div class="card-head"><h2>統計對象</h2><span class="pill info" title="${scopeDetail(d)}" aria-label="${scopeDetail(d)}">${scopeSummary(d)}</span></div>
+    <div class="card-head"><h2>統計對象</h2><span class="pill info" title="${scopeDetail(d)}" aria-label="${scopeDetail(d)}">${scopeSummary(d)}</span><button class="btn sm" data-action="scope-open" aria-haspopup="dialog">挑選統計對象…</button></div>
     ${duplicateMessages(d).map((m) => html`<div class="note warn">! ${m}</div>`)}
+    ${emptyPicks.length ? html`<div class="note warn">! ${emptyPicks.map((c) => c.name).join('、')}選了「挑學生」但沒有勾任何人，這班目前不會統計任何人。</div>` : ''}
     <p class="small">全校課表裡的每一班都列在這裡。可以整班統計，也可以只挑個別學生（跨班挑：在不同班各挑幾位）。不統計的班仍保留課表、調課，可在「課表與調課」查看；名單與請假紀錄也會保留，只是不計算。</p>
     <div class="scroll"><table class="t">
       <thead><tr><th>班級</th><th>統計對象</th><th>被統計</th><th>課表</th></tr></thead>
-      <tbody>${rows.map(({ k, rec, sc }) => { const scope = rec?.scope ?? 'none'; return html`<tr>
+      <tbody>${rows.map(({ k, rec, sc }) => { const scope = rec?.scope ?? 'none'; return html`<tr class="${scope === 'students' && !trackedStudents(rec).length ? 'row-warn' : ''}">
         <td>${rec ? html`<a href="#/classes" data-action="class-pick" data-id="${esc(rec.id)}">${rec.name}</a>` : sc?.className ?? k}</td>
         <td><div class="seg" role="group" aria-label="${esc(sc?.className ?? rec?.name ?? k)} 統計對象">${['none', 'class', 'students'].map((v) => [v, SCOPES[v]]).map(([v, l]) => html`<button aria-pressed="${scope === v}" data-action="scope-set" data-key="${esc(k)}" data-value="${v}">${l}</button>`)}</div></td>
         <td class="small">${rec ? `${trackedStudents(rec).length} 人${rec.scope === 'students' ? `／名單 ${rec.students.length} 人` : ''}` : '—'}</td>

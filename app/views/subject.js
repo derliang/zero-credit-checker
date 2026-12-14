@@ -13,7 +13,7 @@ export function subjectView(app, cls, result, studentId, subject) {
   const st = result.students.find((s) => s.student.id === studentId);
   const s = result.subjects.find((x) => x.subject === subject);
   const sr = st?.subjects.find((x) => x.subject === subject);
-  if (!st || !s || !sr) return html`<div class="page"><div class="card empty-state">找不到這位學生或科目。<a class="btn" href="#/overview">回班級總覽</a></div></div>`;
+  if (!st || !s || !sr) return html`<div class="page"><div class="card empty-state">找不到這位學生或科目。<a class="btn" href="#/overview">回檢核結果</a></div></div>`;
   const variant = app.ui.variant;
   const other = variant === 'noExclusion' ? 'majorExcluded' : 'noExclusion';
   const v = verdictView(sr, variant);
@@ -70,9 +70,9 @@ export function subjectView(app, cls, result, studentId, subject) {
   const moves = (result.moveLog ?? []).filter((m) => m.resolvedSubject === subject);
 
   return html`<div class="page">
-    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">班級總覽</a><span>›</span><a href="#/student/${esc(studentId)}">${st.student.seat ?? ''} ${st.student.name}</a><span>›</span><span>${subject}</span></nav>
+    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">檢核結果</a><span>›</span><a href="#/student/${esc(studentId)}">${st.student.seat ?? ''} ${st.student.name}</a><span>›</span><span>${subject}</span></nav>
     <div class="page-head">
-      <div><h1>${subject}・${st.student.name}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
+      <div><h1><span class="muted">${cls.name}</span> ${st.student.name}・${subject}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
         <p class="sub">${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${cls.name}・${app.data.semester.label || ''}</p></div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>

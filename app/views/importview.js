@@ -141,16 +141,23 @@ const LV = { ok: ['', '●'], warn: ['warn', '!'], skip: ['info', '–'], error:
 export function leavePreviewView(pv) {
   if (!pv) return html`<div class="empty-state small">貼上後這裡會立刻顯示每一節對到的科目。</div>`;
   if (!pv.rows.length) return html`<div class="empty-state small">沒有讀到資料列。</div>`;
-  const errs = pv.rows.filter((r) => r.level === 'error');
-  return html`<div class="actions"><span class="pill ok">✓ 可套用 ${pv.ok + pv.warn} 節</span>${pv.warn ? html`<span class="pill warn">! 其中 ${pv.warn} 節該節沒課（會記錄、不計入）</span>` : ''}${pv.skip ? html`<span class="pill info">● 略過 ${pv.skip} 節</span>` : ''}${pv.error ? html`<span class="pill danger">✕ 無法套用 ${pv.error} 列</span>` : ''}</div>
+  const errs = pv.rows.filter((r) => r.level === 'error' && !r.untracked);
+  const untracked = [];
+  const seenU = new Set();
+  for (const r of pv.rows) if ((r.level === 'untracked' || r.untracked) && r.student && !seenU.has(r.student.id)) { seenU.add(r.student.id); untracked.push(r); }
+  const multi = pv.multi;
+  const addBtn = (r) => html`<button class="btn sm" data-action="leave-track" data-class="${r.cls.id}" data-id="${r.student.id}">加入並設為統計</button>`;
+  return html`<div class="actions"><span class="pill ok">✓ 可套用 ${pv.ok + pv.warn} 節</span>${pv.warn ? html`<span class="pill warn">! 其中 ${pv.warn} 節該節沒課（會記錄、不計入）</span>` : ''}${pv.untracked ? html`<span class="pill warn">! ${pv.untracked} 人不在統計對象</span>` : ''}${pv.skip ? html`<span class="pill info">● 略過 ${pv.skip} 節</span>` : ''}${errs.length ? html`<span class="pill danger">✕ 無法套用 ${errs.length} 列</span>` : ''}</div>
+    ${untracked.length ? html`<div class="note warn">! ${untracked.slice(0, 3).map((r) => `「${r.student.name}」（${r.cls.name}）`).join('、')}${untracked.length > 3 ? ` 等 ${untracked.length} 人` : ''}不在統計對象，這些列先不套用。按「加入並設為統計」會把他們加進該班的挑選名單，這些列就能套用。</div>` : ''}
     ${errs.length ? html`<div class="note danger">✕ ${errs.slice(0, 3).map((r) => `${r.raw}：${r.message}`).join('；')}${errs.length > 3 ? ` 等 ${errs.length} 列` : ''}。這些列不會套用，修正貼上內容後預覽會自動更新。</div>` : ''}
     <div class="scroll"><table class="t">
-      <thead><tr><th></th><th>學生</th><th>日期</th><th>節次</th><th>科目（依當天實際課表）</th><th>假別</th><th>備註</th><th>說明</th></tr></thead>
-      <tbody>${pv.rows.map((r) => html`<tr class="${r.level === 'error' ? 'row-danger' : r.level === 'warn' ? 'row-warn' : ''}">
-        <td><span class="${r.level === 'error' ? 'strong' : ''}">${LV[r.level][1]}</span></td>
+      <thead><tr><th></th>${multi ? html`<th>班級</th>` : ''}<th>學生</th><th>日期</th><th>節次</th><th>科目（依當天實際課表）</th><th>假別</th><th>備註</th><th>說明</th></tr></thead>
+      <tbody>${pv.rows.map((r) => { const u = r.level === 'untracked' || r.untracked; return html`<tr class="${r.level === 'error' && !u ? 'row-danger' : r.level === 'warn' || u ? 'row-warn' : ''}">
+        <td><span class="${r.level === 'error' ? 'strong' : ''}">${u ? '!' : LV[r.level][1]}</span></td>
+        ${multi ? html`<td>${r.cls?.name ?? '—'}</td>` : ''}
         <td>${r.student ? `${r.student.seat ?? ''} ${r.student.name}` : html`<span class="muted">${r.raw}</span>`}</td>
-        <td>${r.date ? fmtDate(r.date) : '—'}</td><td>${r.period != null ? periodLabel(r.period) : '—'}</td><td>${r.subject ?? '—'}</td>
+        <td>${r.date ? fmtDate(r.date) : '—'}</td><td>${r.period != null ? periodLabel(r.period) : '—'}</td><td>${u ? '—' : r.subject ?? '—'}</td>
         <td>${r.type ? LEAVE[r.type] : '—'}${r.majorEvent ? '（重大變故）' : ''}</td><td class="small">${r.note}</td>
-        <td class="small">${r.message}</td></tr>`)}</tbody>
+        <td class="small">${r.message}${u && r.cls && r.student ? html` ${addBtn(r)}` : ''}</td></tr>`; })}</tbody>
     </table></div>`;
 }

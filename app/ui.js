@@ -4,12 +4,13 @@ import { weekdayOf } from './model.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ESC[c]);
-/** 範本字串：自動跳脫插入值；用 raw() 包住的值不跳脫 */
+/** 範本字串：自動跳脫插入值；用 raw() 包住的值不跳脫；屬性值裡的布林值寫成 true／false */
 export function html(strings, ...vals) {
   let out = '';
   strings.forEach((s, i) => {
     out += s;
-    if (i < vals.length) out += toHtml(vals[i]);
+    // 屬性值裡的 true／false 照字面輸出（aria-pressed="false"）；其他地方的 false 仍然是「不輸出」
+    if (i < vals.length) out += typeof vals[i] === 'boolean' && /="$/.test(s) ? String(vals[i]) : toHtml(vals[i]);
   });
   return new Raw(out);
 }

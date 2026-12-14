@@ -2,7 +2,7 @@
 // 缺曠 .xls 匯入與學生缺曠清單屬於包 C（DESIGN.md §5〈缺曠統計〉）。
 import { html } from '../ui.js';
 import { trackedStudents } from '../model.js';
-import { stepHead } from './shell.js';
+import { stepHead, classBar } from './shell.js';
 import { leavePreviewView } from './importview.js';
 import { stuHref } from './overview.js';
 
@@ -17,9 +17,10 @@ export function leaveView(app, cls, result) {
   const count = new Map();
   for (const a of cls.absences) if (ids.has(a.studentId)) count.set(a.studentId, (count.get(a.studentId) ?? 0) + 1);
   const byStudent = new Map(result.students.map((s) => [s.student.id, s]));
-  return html`<div class="page">${head}
+  return html`<div class="page">${head}${classBar(app)}
     <section class="card">
-      <div class="card-head"><h2>從 Excel 貼上・${cls.name}</h2><span class="small muted">每列一筆：學生（座號、學號或姓名）・日期・節次・假別・備註</span></div>
+      <div class="card-head"><h2>從 Excel 貼上</h2><span class="small muted">每列一筆：學生（座號、學號或姓名）・日期・節次・假別・備註</span></div>
+      <p class="small muted">只寫座號時是指「${cls.name}」；其他班的學生寫學號、姓名，或在前面加班級，例如「高一乙班 7」。</p>
       <div class="paste-pair">
         <div>
           <label for="leave-paste" class="small">貼在這裡，右邊立刻預覽</label>

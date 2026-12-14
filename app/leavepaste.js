@@ -68,23 +68,62 @@ export function findStudent(students, key) {
 }
 
 /**
+ * 跨班找學生（DESIGN.md §5〈統計對象〉第 5 個入口）。
+ * - 學生欄可加班級在前面：「高一乙班 7」「高一丙 王小明」。
+ * - 只寫座號時指目前的班；姓名、學號在所有有名單的班裡找，對到多位時優先取被統計的那位。
+ * - 找到但不在統計對象 → tracked: false（預覽標黃，可一鍵加入）。
+ * @param {Array<{id, name, classKey, students, trackedIds: Set}>} classes
+ */
+export function makeResolver(classes, currentId) {
+  const names = classes.flatMap((c) => [c.name, c.classKey].filter(Boolean).map((n) => ({ n, c }))).sort((a, b) => b.n.length - a.n.length);
+  const current = classes.find((c) => c.id === currentId) ?? null;
+  const resolve = (who) => {
+    let k = String(who ?? '').trim();
+    if (!k) return { error: '沒有填學生' };
+    const pre = names.find(({ n }) => k.startsWith(n));
+    let pool = classes;
+    if (pre) {
+      k = k.slice(pre.n.length).trim();
+      if (!k) return { error: `只寫了班級「${pre.c.name}」，沒有學生` };
+      pool = [pre.c];
+    } else if (/^\d{1,3}$/.test(k)) pool = current ? [current] : [];
+    const match = (s) => String(s.name ?? '') === k || String(s.studentNo ?? '') === k || (/^\d{1,3}$/.test(k) && Number(s.seat) === Number(k));
+    let hits = pool.flatMap((c) => (c.students ?? []).filter(match).map((student) => ({ student, cls: c })));
+    if (hits.length > 1) {
+      const t = hits.filter((h) => h.cls.trackedIds.has(h.student.id));
+      if (t.length === 1) hits = t;
+    }
+    if (hits.length > 1) return { error: `「${k}」對到 ${hits.length} 位學生，請在前面加班級或改填學號` };
+    if (!hits.length) return { error: `找不到學生「${k}」${pre ? `（${pre.c.name}）` : ''}` };
+    const [{ student, cls }] = hits;
+    return { student, cls, tracked: cls.trackedIds.has(student.id) };
+  };
+  resolve.isClassName = (t) => names.some(({ n }) => n === String(t ?? '').trim());
+  return resolve;
+}
+
+/**
  * 解析貼上的請假紀錄。
  * @param {string} text
- * @param {{students, absences, semester, slotsOf: (date)=>[{period, subject}]}} ctx
- * @returns {{ rows: Array, ok: number, warn: number, error: number }}
+ * @param {{students?, resolve?, absences, semester, slotsOf: (date, cls)=>[{period, subject}]}} ctx
+ *   只給 students＝單班（舊用法）；給 resolve（makeResolver）＝跨班。
+ * @returns {{ rows: Array, ok: number, warn: number, skip: number, error: number, untracked: number, classes: number }}
  */
 export function parseLeavePaste(text, ctx) {
   const rows = [];
   const existing = new Set((ctx.absences ?? []).map((a) => `${a.studentId}|${a.date}|${a.period}`));
   const seen = new Set();
-  for (const cells of splitRows(text)) {
+  const resolve = ctx.resolve ?? ((who) => { const r = findStudent(ctx.students ?? [], who); return r.error ? r : { ...r, cls: null, tracked: true }; });
+  for (let cells of splitRows(text)) {
+    // 沒用 Tab 分隔時「高一乙班 7」會被切成兩欄：班級名稱單獨一欄就跟下一欄合併
+    if (resolve.isClassName?.(cells[0]) && cells.length >= 5) cells = [`${cells[0]} ${cells[1]}`, ...cells.slice(2)];
     const raw = cells.join(' ');
     // 跳過標題列
     if (/日期/.test(cells[1] ?? '') || /^(座號|學號|姓名|學生)$/.test(cells[0] ?? '')) continue;
     const [who, dateS, perS, typeS, ...rest] = cells;
     const note = rest.join(' ').trim();
     const base = { raw, note };
-    const st = findStudent(ctx.students ?? [], who);
+    const st = resolve(who);
     const date = parseDate(dateS, ctx.semester);
     const type = normalizeLeaveType(typeS);
     let periods = parsePeriods(perS);
@@ -94,32 +133,36 @@ export function parseLeavePaste(text, ctx) {
     else if (ctx.semester?.startDate && (date < ctx.semester.startDate || date > ctx.semester.endDate)) errs.push('日期不在學期內');
     if (!type) errs.push(`假別「${typeS ?? ''}」看不懂（可用：${Object.values(LEAVE_TYPES).join('、')}）`);
     if (!periods) errs.push(`節次「${perS ?? ''}」看不懂`);
-    if (errs.length) { rows.push({ ...base, level: 'error', message: errs.join('；'), student: st.student ?? null, date, type, period: null }); continue; }
-    const slots = ctx.slotsOf ? ctx.slotsOf(date) : [];
+    const who2 = { student: st.student ?? null, cls: st.cls ?? null };
+    if (errs.length) { rows.push({ ...base, ...who2, level: 'error', message: errs.join('；'), date, type, period: null }); continue; }
+    const slots = ctx.slotsOf ? ctx.slotsOf(date, st.cls) : [];
     const subj = new Map(slots.map((s) => [Number(s.period), s.subject]));
     if (periods === 'full') {
       periods = [1, 2, 3, 4, 5, 6, 7].filter((p) => subj.has(p));
-      if (!periods.length) { rows.push({ ...base, level: 'error', message: '這天沒有課（全天無法展開）', student: st.student, date, type, period: null }); continue; }
+      if (!periods.length) { rows.push({ ...base, ...who2, level: 'error', message: st.tracked ? '這天沒有課（全天無法展開）' : '不在統計對象，無法展開「全天」；加入後再看', date, type, period: null, untracked: !st.tracked }); continue; }
     }
     const majorEvent = type === 'personal' && /重大變故/.test(note);
     for (const p of periods) {
       const key = `${st.student.id}|${date}|${p}`;
-      const row = { ...base, student: st.student, date, period: p, type, majorEvent, subject: subj.get(p) ?? null, level: 'ok', message: '' };
+      const row = { ...base, ...who2, date, period: p, type, majorEvent, subject: subj.get(p) ?? null, level: 'ok', message: '' };
       if (existing.has(key)) Object.assign(row, { level: 'skip', message: '已經登記過，略過' });
       else if (seen.has(key)) Object.assign(row, { level: 'skip', message: '貼上內容重複，略過' });
+      else if (!st.tracked) Object.assign(row, { level: 'untracked', message: '不在統計對象' });
       else if (!row.subject) Object.assign(row, { level: 'warn', message: '該節沒有課，會記錄但不計入' });
       seen.add(key);
       rows.push(row);
     }
   }
   const count = (l) => rows.filter((r) => r.level === l).length;
-  return { rows, ok: count('ok'), warn: count('warn'), skip: count('skip'), error: count('error') };
+  const untrackedPeople = new Set(rows.filter((r) => r.untracked || r.level === 'untracked').map((r) => r.student?.id));
+  const classIds = new Set(rows.map((r) => r.cls?.id).filter(Boolean));
+  return { rows, ok: count('ok'), warn: count('warn'), skip: count('skip'), error: count('error'), untracked: untrackedPeople.size, classes: classIds.size };
 }
 
 /** 可套用的列 → 請假紀錄（不含 id） */
 export function toAbsences(parsed) {
   return parsed.rows.filter((r) => r.level === 'ok' || r.level === 'warn').map((r) => ({
-    studentId: r.student.id, date: r.date, period: r.period, type: r.type,
+    studentId: r.student.id, ...(r.cls ? { classId: r.cls.id } : {}), date: r.date, period: r.period, type: r.type,
     ...(r.majorEvent ? { majorEvent: true } : {}), ...(r.note ? { note: r.note } : {}), source: '批次貼上',
   }));
 }

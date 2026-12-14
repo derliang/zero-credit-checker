@@ -63,9 +63,20 @@ test('課表：(雙語) 接回科目名、多位教師、拆成單字的姓名�
   const c = r.classes[0].version.cells;
   assert.deepEqual(c[2][4], { subject: '資訊科技(雙語)', teacher: '鄭八達、Amy' });
   assert.deepEqual(c[4][5], { subject: '國文彈性', teacher: '陳二華、趙千里' });
-  // 週三課後輔導分兩格 → 分組
-  assert.equal(c[3][8].subject, '地科(輔)／物理(輔)');
-  assert.equal(c[3][8].teacher, '許九如／黃五德');
+  // 週三課後輔導左右分兩格 → 左雙週、右單週
+  assert.deepEqual(c[3][8], { even: { subject: '地科(輔)', teacher: '許九如' }, odd: { subject: '物理(輔)', teacher: '黃五德' } });
+});
+
+test('課表：一節左右分兩格 → 左雙週、右單週；一半空白 → 該週沒課並標黃', async () => {
+  const g = sampleGrid();
+  g[3][2] = { split: ['音樂|錢三', '美術|孫四'] };
+  g[3][4] = { split: ['', '生活科技|李五'] };
+  const r = await parseTimetableDocx(docx(TITLE('高一甲班') + timetableTable(g)));
+  const c = r.classes[0].version.cells;
+  assert.deepEqual(c[3][2], { even: { subject: '音樂', teacher: '錢三' }, odd: { subject: '美術', teacher: '孫四' } });
+  assert.ok(!r.warnings.some((w) => w.weekday === 3 && w.period === '2'), '兩半都有課不需確認');
+  assert.deepEqual(c[3][4], { even: null, odd: { subject: '生活科技', teacher: '李五' } });
+  assert.ok(r.warnings.some((w) => w.code === 'cell_parity' && w.severity === 'warning' && w.weekday === 3 && w.period === '4'));
 });
 
 test('課表：同格兩科無斜線 → 預設分組並標黃；pairMode=parity → 單雙週', async () => {

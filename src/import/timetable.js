@@ -261,18 +261,34 @@ function parseClassTable(grid, ctx) {
         perDay.get(wd).push(cell);
       });
       for (const [wd, list] of perDay) {
-        const parsed = list.map((cell) => ({ cell, tokens: cleanTokens(cell.paragraphs) })).filter((x) => x.tokens.length);
+        const all = list.map((cell) => ({ cell, tokens: cleanTokens(cell.paragraphs) }));
+        const parsed = all.filter((x) => x.tokens.length);
         if (!parsed.length) continue;
         cellCount++;
         const raw = parsed.map((x) => x.tokens.join('/')).join(' | ');
         const where = { weekday: wd, period: pl.period, raw };
         let value;
         let note = null;
-        if (parsed.length > 1) {
-          // 同一天同一節兩個儲存格：視為分組同時上課
+        if (all.length === 2) {
+          // 同一天同一節左右分兩格（使用者 2026-12-14）：左＝雙週、右＝單週；空的一半＝該週沒課
+          const side = (x) => {
+            if (!x.tokens.length) return null;
+            const es = splitCellEntries(x.tokens, ctx.vocab).entries;
+            return es.length === 1 ? { subject: es[0].subject, teacher: es[0].teacher } : combineGroup(es);
+          };
+          const even = side(all[0]);
+          const odd = side(all[1]);
+          value = { even, odd };
+          const oneEmpty = !even || !odd;
+          note = {
+            ...where, interpretation: 'parity', severity: oneEmpty ? 'warning' : 'info',
+            message: `左右分兩格：雙週「${even?.subject ?? '（無課）'}」、單週「${odd?.subject ?? '（無課）'}」${oneEmpty ? '，有一半是空的，請確認' : ''}`,
+          };
+        } else if (all.length > 2) {
+          // 三格以上：規則未定，暫時當作分組同時上課，請使用者確認
           const entries = parsed.map((x) => splitCellEntries(x.tokens, ctx.vocab).entries).flat();
           value = combineGroup(entries);
-          note = { ...where, interpretation: 'group', severity: Number(pl.period) >= 1 && Number(pl.period) <= 7 ? 'warning' : 'info', message: `同一節分成 ${parsed.length} 格，視為分組同時上課` };
+          note = { ...where, interpretation: 'group', severity: 'warning', message: `同一節分成 ${all.length} 格，暫時當作分組同時上課，請確認` };
         } else {
           const { cell, tokens } = parsed[0];
           let { entries, separator } = splitCellEntries(tokens, ctx.vocab);

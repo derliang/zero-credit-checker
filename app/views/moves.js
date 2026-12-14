@@ -1,7 +1,7 @@
 // 第 4 步 調課單：匯入調課單（預覽對話框）、調課紀錄、待確認的調課、手動新增、「本學期沒有調課」
 import { html, fmtDate, periodLabel } from '../ui.js';
 import { moveNote } from './movenote.js';
-import { stepHead, choiceCards, fileButton, classSelect } from './shell.js';
+import { stepHead, choiceCards, fileButton } from './shell.js';
 import { trackedKeys } from '../school.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -25,7 +25,7 @@ export function movesView(app, cls, result) {
   const all = app.ui.movesAll;
   const schoolN = Object.values(app.data.school?.classes ?? {}).reduce((n, sc) => n + (sc.moves?.length ?? 0), 0);
   const toggle = html`<div class="seg" role="group" aria-label="顯示範圍"><button aria-pressed="${!all}" data-action="ui" data-key="movesAll" data-value="">${cls.name}（${cls.moves.length} 筆）</button><button aria-pressed="${!!all}" data-action="ui" data-key="movesAll" data-value="1">全校（${schoolN} 筆）</button></div>`;
-  return html`<div class="page">${head()}<div class="toolbar no-print class-bar">${all ? '' : classSelectOnly(app)}<span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
+  return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
 }
 
 function manualForm() {
@@ -65,7 +65,6 @@ function movesTab(app, cls, result) {
 }
 
 
-const classSelectOnly = (app) => classSelect(app.data, { cross: app.ui.cross });
 
 /** 全校調課（DESIGN.md §5 頁面清單「調課單」：頁面顯示範圍統計對象／全校）；統計對象的班排前面，待確認的排最前 */
 function schoolMoves(app) {

@@ -2,7 +2,7 @@
 import { html, modeLabel, verdictView, fmtDate } from '../ui.js';
 import { subjectOrder, duplicateMessages } from '../model.js';
 import { moveNote } from './movenote.js';
-import { stepHead, classBar } from './shell.js';
+import { stepHead } from './shell.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 
@@ -52,7 +52,6 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         </div></details>
         ${cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>`}`)}
 
-    ${classBar(app, { label: '範圍', allowCross: true })}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${moveNote(app, cls)}
     ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到請假紀錄查看</a></div>` : ''}

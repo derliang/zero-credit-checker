@@ -402,3 +402,10 @@ test('行事曆：始業式 → 始業式標記（預設第1～3節，標題寫�
   assert.deepEqual(res.subjects.find((s) => s.subject === '數學').totals, { loose: 2, broad: 2, narrow: 2 });
   assert.deepEqual(res.subjects.find((s) => s.subject === '英語文').totals, { loose: 2, broad: 1, narrow: 1 });
 });
+
+test('調課單：班級欄寫「班名 2-(1)」兩行時，班名不可把「2-」併進去（否則整張單對不到課表）', async () => {
+  const xml = movesTable({ className: '高一甲|2-', sheetNo: 1, rows: [['數', [9, 2, 3, 2], [9, 3, 4, 3]]], range: [115, 9, 2, 9, 3] });
+  const r = await parseMovesDocx(docx(xml));
+  assert.equal(r.sheets[0].className, '高一甲班');
+  assert.equal(r.sheets[0].sheetNo, 1);
+});

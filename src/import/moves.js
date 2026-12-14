@@ -35,12 +35,30 @@ function parseSlot(text) {
   return { month: Number(m[1]), day: Number(m[2]), weekday: m[3] ? parseWeekday(m[3]) : null, period: parseChineseNumber(m[4]) };
 }
 
+const LOOSE_CLASS_RE = /^(高|初|國)\s*([一二三])\s*([^\s\d(（\-－_.、班]{1,3})/;
+
+/**
+ * 班級欄文字以正式課表的班名為關鍵字比對（使用者 2026-12-14）：開頭符合就算，後面的後綴一律忽略。
+ * 多個班名都符合時取最長的；班名以數字結尾時，後面緊接數字不算（101 不是 10）。
+ */
+export function matchOfficialClass(text, classNames = []) {
+  const t = classKey(text);
+  let best = null;
+  for (const name of classNames) {
+    const k = classKey(name);
+    if (!k || !t.startsWith(k) || (/\d$/.test(k) && /^\d/.test(t.slice(k.length)))) continue;
+    if (!best || k.length > classKey(best).length) best = name;
+  }
+  return best;
+}
+
 /**
  * 解析調課單 docx。
  * @param {ArrayBuffer|Uint8Array} data
  * @param {object} [options]
  * @param {{startDate:string,endDate:string}} [options.semester] 用來補年份（單據沒寫年份時）
  * @param {string} [options.fileName]
+ * @param {string[]} [options.classNames] 正式課表的班級名稱
  */
 export async function parseMovesDocx(data, options = {}) {
   return parseMovesBlocks(await readDocx(data), options);
@@ -111,20 +129,27 @@ function parseSheet(grid, ctx) {
   const allText = grid.map((row) => { const seen = new Set(); return row.filter((c) => c && !seen.has(c) && seen.add(c)).map(cellText).join(''); });
 
   // 班級（表尾「高二勤(1)／班」或班級欄）
-  let className = null;
-  let sheetNo = null;
-  for (let r = hr + 1; r < grid.length && !className; r++) {
+  // 取班級的順序：對得到正式課表班名的 > 格式完整的 > 開頭像班名的
+  const texts = [];
+  for (let r = hr + 1; r < grid.length; r++) {
     const seen = new Set();
     for (const cell of grid[r]) {
       if (!cell || seen.has(cell)) continue;
       seen.add(cell);
-      const m = CLASS_RE.exec(cellText(cell));
-      if (m) {
-        className = `${m[1]}${m[2]}${m[3]}班`;
-        sheetNo = m[4] ? Number(m[4]) : null;
-        break;
-      }
+      texts.push(cellText(cell));
     }
+  }
+  const known = ctx.classNames ?? [];
+  const classText = texts.find((t) => matchOfficialClass(t, known))
+    ?? texts.find((t) => CLASS_RE.test(t)) ?? texts.find((t) => LOOSE_CLASS_RE.test(t)) ?? null;
+  let className = null;
+  let sheetNo = null;
+  if (classText != null) {
+    const official = matchOfficialClass(classText, known);
+    const m = CLASS_RE.exec(classText) ?? LOOSE_CLASS_RE.exec(classText);
+    className = official ?? `${m[1]}${m[2]}${m[3]}班`;
+    const no = /[(（]\s*(\d+)\s*[)）]/.exec(classText);
+    sheetNo = no ? Number(no[1]) : null;
   }
   if (className && isJuniorClassName(className)) return { skip: '國中部班級', className };
   if (!className) warn(warnings, 'error', 'moves_no_class', `第 ${ctx.tableIndex} 張調課單找不到班級`);
@@ -204,7 +229,7 @@ function parseSheet(grid, ctx) {
   for (const m of moves) warnings.push(...m.warnings.map((w) => ({ ...w, row: m.row })));
   return {
     id: null, className, classKey: className ? classKey(className) : null, grade: className ? gradeOfClass(className) : null,
-    sheetNo, issuedDate, range, moves, warnings, source: { fileName: ctx.fileName ?? null, tableIndex: ctx.tableIndex },
+    classText, sheetNo, issuedDate, range, moves, warnings, source: { fileName: ctx.fileName ?? null, tableIndex: ctx.tableIndex },
   };
 }
 
@@ -299,8 +324,9 @@ export function toEngineMoves(movesPreview, check, { classKey: ck, confirmedIds 
     if (ck && sheet.classKey !== ck) continue;
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) continue;
-      if (mv.cancelled) out.push({ id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, cancelled: true, note: mv.note });
-      else if (accepted.has(mv.id)) out.push({ id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, note: mv.note });
+      const issued = sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {};
+      if (mv.cancelled) out.push({ ...issued, slipCancel: true, id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, cancelled: true, note: mv.note });
+      else if (accepted.has(mv.id)) out.push({ ...issued, id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, note: mv.note });
     }
   }
   return out;

@@ -87,13 +87,22 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
     const sc = data.school?.classes?.[sheet.classKey];
     if (!sc) continue;
     const add = [];
+    // 不同檔案的單可能算出同一個單號：內容不同就另給單號，不可蓋掉先前的調課
+    const content = (m) => `${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}`;
+    const unique = (m) => {
+      const taken = (id) => add.some((x) => x.id === id) || sc.moves.some((x) => x.id === id && x.source !== m.source && content(x) !== content(m));
+      if (!taken(m.id)) return m;
+      let k = 2;
+      while (taken(`${m.id}~${k}`)) k++;
+      return { ...m, id: `${m.id}~${k}` };
+    };
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) continue;
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName };
-      if (mv.cancelled) { add.push({ ...base, cancelled: true }); n.cancelled++; }
-      else if (ok.has(mv.id)) { add.push(base); n.applied++; }
+      if (mv.cancelled) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
+      else if (ok.has(mv.id)) { add.push(unique(base)); n.applied++; }
       else if (byId.get(mv.id)?.status === 'mismatch') {
-        add.push({ ...base, pending: true, pendingReason: byId.get(mv.id).message }); n.pending++;
+        add.push(unique({ ...base, pending: true, pendingReason: byId.get(mv.id).message })); n.pending++;
       }
     }
     if (!add.length) continue;

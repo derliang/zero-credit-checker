@@ -3,6 +3,7 @@ import { html, fmtDate, periodLabel } from '../ui.js';
 import { moveNote } from './movenote.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { trackedKeys } from '../school.js';
+import { resolveMoves, issuedDateOf } from '../../src/schedule.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -28,6 +29,11 @@ export function movesView(app, cls, result) {
   return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
 }
 
+/** 被取代或重複的那筆：寫出以哪一張單為準 */
+function replacedNote(by) {
+  return html`<div class="small muted">以 ${by.sheetId ?? ''}${by.issuedDate ? `（${fmtDate(by.issuedDate, false)} 發）` : ''}為準：${by.cancelled ? '取消調課' : `改訂 ${fmtDate(by.to.date)} ${by.to.period}`}</div>`;
+}
+
 function manualForm() {
   const pOpts = (sel) => PERIODS.map((p) => html`<option value="${p}" ${p === sel ? 'selected' : ''}>${periodLabel(p)}</option>`);
   return html`<p class="small muted">兩節互換請新增兩筆。系統依原訂日期＋節次在課表上找科目。</p>
@@ -42,7 +48,7 @@ function manualForm() {
 // ---- 調課 ----
 function movesTab(app, cls, result) {
   const log = new Map((result?.moveLog ?? []).map((m) => [m.id, m]));
-  const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'] };
+  const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'], superseded: ['info', '● 被後發單取代'], duplicate: ['info', '● 重複，只算一次'] };
   const moves = [...cls.moves].sort((a, b) => (b.pending ? 1 : 0) - (a.pending ? 1 : 0) || (a.from?.date ?? '').localeCompare(b.from?.date ?? ''));
   const pendingN = moves.filter((m) => m.pending).length;
   return html`<div class="cols">
@@ -53,7 +59,7 @@ function movesTab(app, cls, result) {
         <thead><tr><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th></th></tr></thead>
         <tbody>${moves.map((m) => { const l = log.get(m.id); const [c, t] = m.pending ? ['warn', '! 待確認'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
           return html`<tr style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
-            <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span>${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
+            <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span>${l?.replacedBy ? replacedNote(l.replacedBy) : ''}${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
             <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${m.id}">刪除</button></div></td></tr>`; })}</tbody>
       </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
     </section>
@@ -72,13 +78,14 @@ function schoolMoves(app) {
   const rows = Object.entries(app.data.school?.classes ?? {}).flatMap(([k, sc]) => (sc.moves ?? []).map((m) => ({ k, name: sc.className ?? k, m, t: tracked.has(k) })))
     .sort((a, b) => (b.m.pending ? 1 : 0) - (a.m.pending ? 1 : 0) || (b.t ? 1 : 0) - (a.t ? 1 : 0) || a.name.localeCompare(b.name) || (a.m.from?.date ?? '').localeCompare(b.m.from?.date ?? ''));
   const pendingN = rows.filter((r) => r.m.pending).length;
+  const replaced = new Map(Object.values(app.data.school?.classes ?? {}).flatMap((sc) => [...resolveMoves(sc.moves)]));
   return html`<section class="card">
     <h2>全校調課紀錄</h2>
     ${pendingN ? html`<div class="note warn">! 全校有 ${pendingN} 筆調課簡稱與課表不符，存成「待確認」，確認前不套用。</div>` : ''}
     ${rows.length ? html`<div class="scroll"><table class="t">
       <thead><tr><th>班級</th><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>狀態</th><th></th></tr></thead>
       <tbody>${rows.map(({ k, name, m, t }) => html`<tr class="${m.pending ? 'row-warn' : ''}"><td>${name}${t ? '' : html` <span class="small muted">（不統計）</span>`}</td><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
-        <td>${m.pending ? html`<span class="pill warn">! 待確認</span>${m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}` : m.cancelled ? html`<span class="pill info">● 已取消</span>` : html`<span class="pill ok">✓ 已存入</span>`}</td>
+        <td>${m.pending ? html`<span class="pill warn">! 待確認</span>${m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}` : replaced.has(m) ? html`<span class="pill info">${replaced.get(m).status === 'superseded' ? '● 被後發單取代' : '● 重複，只算一次'}</span>${replacedNote({ ...replaced.get(m).by, issuedDate: issuedDateOf(replaced.get(m).by) })}` : m.cancelled ? html`<span class="pill info">● 已取消</span>` : html`<span class="pill ok">✓ 已存入</span>`}</td>
         <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-ck="${k}" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${k}" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button></div></td></tr>`)}</tbody>
     </table></div>` : html`<div class="empty-state">全校都沒有調課紀錄。</div>`}
   </section>`;

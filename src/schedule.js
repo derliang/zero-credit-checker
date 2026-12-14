@@ -137,9 +137,16 @@ export function buildActualSchedule(input) {
   // 2) 調課：先全部「移出」，再全部「移入」，兩節互換因此不受順序影響
   const moveLog = [];
   const active = [];
+  const replaced = resolveMoves(input.moves);
   for (const mv of input.moves ?? []) {
     const entry = { ...mv, status: 'applied', resolvedSubject: null, resolvedTeacher: null };
     moveLog.push(entry);
+    const r = replaced.get(mv);
+    if (r) {
+      entry.status = r.status;
+      entry.replacedBy = { id: r.by.id, sheetId: r.by.sheetId, to: r.by.to, issuedDate: issuedDateOf(r.by), cancelled: !!r.by.cancelled };
+      continue;
+    }
     if (mv.cancelled) { entry.status = 'cancelled'; continue; }
     const bad = [mv.from?.date, mv.to?.date].filter((d) => !isValidDate(d ?? ''));
     if (bad.length || mv.from?.period == null || mv.to?.period == null) {
@@ -218,6 +225,52 @@ export function buildActualSchedule(input) {
   }
 
   return { days, info, moveLog, anomalies, weekOneMonday, baseDay };
+}
+
+/** 調課單發單日：匯入時存在 issuedDate；舊存檔從單號尾端的「@YYYY-MM-DD」取；手動登記的沒有 */
+export const issuedDateOf = (m) => m.issuedDate ?? /@(\d{4}-\d{2}-\d{2})(~\d+)?$/.exec(m.sheetId ?? '')?.[1] ?? null;
+
+/** 備註寫取消的調課單列（舊存檔沒有 slipCancel，用備註判斷）；使用者在畫面上按「取消調課」的不算 */
+const isSlipCancel = (m) => !!m.slipCancel || (/取消|作廢|撤銷|不調/.test(m.note ?? '') && !!issuedDateOf(m));
+
+/**
+ * 同一原訂節次出現多筆調課時決定哪一筆有效（使用者 2026-12-14 裁示）：
+ * - 改訂時段（與是否取消）完全相同 → 只算一次（留發單日最晚的那筆）。
+ * - 內容不同 → 發單日較晚者覆蓋較早者。
+ * 沒有發單日、或發單日同一天而內容不同：不猜，維持原樣（會報「被兩筆調課移出」）。
+ * 使用者手動取消的不參與比較。
+ * @returns {Map<object, {status:'superseded'|'duplicate', by:object}>} 不再生效的調課
+ */
+export function resolveMoves(moves) {
+  const out = new Map();
+  const bySlot = new Map();
+  for (const m of moves ?? []) {
+    if (m.pending || (m.cancelled && !isSlipCancel(m))) continue;
+    if (!isValidDate(m.from?.date ?? '') || !isValidDate(m.to?.date ?? '') || m.from.period == null || m.to.period == null) continue;
+    const k = `${m.from.date}#${periodKey(m.from.period)}`;
+    if (!bySlot.has(k)) bySlot.set(k, []);
+    bySlot.get(k).push(m);
+  }
+  const newer = (a, b) => (issuedDateOf(a) ?? '') > (issuedDateOf(b) ?? '');
+  for (const list of bySlot.values()) {
+    if (list.length < 2) continue;
+    const distinct = new Map();
+    for (const m of list) {
+      const sig = m.cancelled ? 'cancel' : `${m.to.date}#${periodKey(m.to.period)}`;
+      const kept = distinct.get(sig);
+      if (!kept) distinct.set(sig, m);
+      else {
+        const [win, lose] = newer(m, kept) ? [m, kept] : [kept, m];
+        distinct.set(sig, win);
+        out.set(lose, { status: 'duplicate', by: win });
+      }
+    }
+    const rest = [...distinct.values()];
+    if (rest.length < 2 || !rest.every(issuedDateOf)) continue;
+    const top = rest.reduce((a, b) => (newer(b, a) ? b : a));
+    for (const m of rest) if (newer(top, m)) out.set(m, { status: 'superseded', by: top });
+  }
+  return out;
 }
 
 /** 取出某一天的實際課表（依節次排序） */

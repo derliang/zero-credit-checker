@@ -2,6 +2,7 @@
 import { daySlots } from '../../src/index.js';
 import { html, esc, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, mondayOf } from '../model.js';
+import { moveNote } from './movenote.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const counted = (p) => p >= 1 && p <= 7;
@@ -22,6 +23,7 @@ export function timetableView(app, cls, result) {
       <div><h1>課表與調課</h1><p class="sub">${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}。課表與調課全校共用一份。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、活動停課。</p></div>
       <div class="actions"><a class="btn" href="#/import">匯入課表、調課單或行事曆</a></div>
     </div>
+    ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'actual' ? actual(app, cls, result) : tab === 'versions' ? versions(app, cls) : tab === 'moves' ? movesTab(app, cls, result) : marksTab(app, cls)}
   </div>`;

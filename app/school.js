@@ -69,7 +69,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
     const add = [];
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) continue;
-      const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), source: fileName };
+      const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName };
       if (mv.cancelled) { add.push({ ...base, cancelled: true }); n.cancelled++; }
       else if (ok.has(mv.id)) { add.push(base); n.applied++; }
       else if (byId.get(mv.id)?.status === 'mismatch') {

@@ -1,7 +1,7 @@
 // 證據報告「選擇項目」面板（設計稿 1a，使用者 2026-12-06 選定）：
 // 原本的下載按鈕維持完整版；按「選擇項目…」開這個面板，基本資料一定包含，其餘項目可勾選。
 import { REPORT_SECTIONS } from '../../src/report/index.js';
-import { html, esc } from '../ui.js';
+import { html } from '../ui.js';
 
 export const DEFAULT_CUSTOM_SECTIONS = ['conclusion', 'crossing', 'weekly', 'signoff'];
 
@@ -38,7 +38,7 @@ export function reportPickView(app) {
         </div></div>
       ${custom ? html`<div class="pick-list">
           <label class="pick-item fixed"><input type="checkbox" checked disabled>基本資料<span class="pill info pick-tag">一定包含</span></label>
-          ${REPORT_SECTIONS.map((x) => html`<label class="pick-item"><input type="checkbox" data-action="pick-sec" data-key="${esc(x.key)}" ${on.has(x.key) ? 'checked' : ''}>${x.label}</label>`)}
+          ${REPORT_SECTIONS.map((x) => html`<label class="pick-item"><input type="checkbox" data-action="pick-sec" data-key="${x.key}" ${on.has(x.key) ? 'checked' : ''}>${x.label}</label>`)}
         </div>
         <div class="pick-row"><span class="actions"><button class="btn sm" data-action="pick-all" data-value="1">全選</button><button class="btn sm" data-action="pick-all" data-value="0">全不選</button></span>
           <span class="small muted">已選 ${on.size}／${REPORT_SECTIONS.length} 項</span></div>`

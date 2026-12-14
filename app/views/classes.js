@@ -1,5 +1,5 @@
 // 班級與學生：自訂班級、學生名單增刪改、整批貼上、座號自動編號
-import { html, esc } from '../ui.js';
+import { html } from '../ui.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { SCOPES, trackedStudents, duplicateMessages } from '../model.js';
 
@@ -66,8 +66,8 @@ function scopeCard(app) {
     <div class="scroll"><table class="t">
       <thead><tr><th>班級</th><th>統計對象</th><th>被統計</th><th>課表</th></tr></thead>
       <tbody>${rows.map(({ k, rec, sc }) => { const scope = rec?.scope ?? 'none'; return html`<tr class="${scope === 'students' && !trackedStudents(rec).length ? 'row-warn' : ''}">
-        <td>${rec ? html`<a href="#/classes" data-action="class-pick" data-id="${esc(rec.id)}">${rec.name}</a>` : sc?.className ?? k}</td>
-        <td><div class="seg" role="group" aria-label="${esc(sc?.className ?? rec?.name ?? k)} 統計對象">${['none', 'class', 'students'].map((v) => [v, SCOPES[v]]).map(([v, l]) => html`<button aria-pressed="${scope === v}" data-action="scope-set" data-key="${esc(k)}" data-value="${v}">${l}</button>`)}</div></td>
+        <td>${rec ? html`<a href="#/classes" data-action="class-pick" data-id="${rec.id}">${rec.name}</a>` : sc?.className ?? k}</td>
+        <td><div class="seg" role="group" aria-label="${sc?.className ?? rec?.name ?? k} 統計對象">${['none', 'class', 'students'].map((v) => [v, SCOPES[v]]).map(([v, l]) => html`<button aria-pressed="${scope === v}" data-action="scope-set" data-key="${k}" data-value="${v}">${l}</button>`)}</div></td>
         <td class="small">${rec ? `${trackedStudents(rec).length} 人${rec.scope === 'students' ? `／名單 ${rec.students.length} 人` : ''}` : '—'}</td>
         <td class="small">${sc?.timetableVersions?.length ? `${sc.timetableVersions.length} 個版本・調課 ${sc.moves.length} 筆${sc.moves.some((m) => m.pending) ? `（${sc.moves.filter((m) => m.pending).length} 待確認）` : ''}` : html`<span class="muted">沒有課表</span>`}</td>
       </tr>`; })}</tbody></table></div>
@@ -93,14 +93,14 @@ export function classesView(app) {
     ${scopeCard(app)}
     <div class="cols">
       <nav class="card side list-nav" aria-label="班級" style="gap:4px;padding:12px;flex:1 1 240px">
-        ${app.data.classes.length ? app.data.classes.map((c) => html`<a href="#/classes" data-action="class-pick" data-id="${esc(c.id)}" aria-current="${c.id === cls?.id}">
+        ${app.data.classes.length ? app.data.classes.map((c) => html`<a href="#/classes" data-action="class-pick" data-id="${c.id}" aria-current="${c.id === cls?.id}">
           <span class="avatar" style="background:${GRADE_COLOR[c.grade] ?? 'var(--info)'}">${c.name.replace(/^高[一二三]/, '').slice(0, 1) || '班'}</span><span style="flex:1">${c.name}</span><span class="small muted">${c.scope === 'none' ? '不統計' : c.scope === 'students' ? `挑 ${trackedStudents(c).length} 位` : `${c.students.length} 人`}</span></a>`) : html`<p class="muted" style="padding:8px">還沒有班級。</p>`}
       </nav>
       ${cls ? html`<section class="card main">
         <div class="toolbar">
-          <label class="field">班級名稱<input type="text" value="${esc(cls.name)}" data-action="class-field" data-key="name"></label>
+          <label class="field">班級名稱<input type="text" value="${cls.name}" data-action="class-field" data-key="name"></label>
           <label class="field">年級<select data-action="class-field" data-key="grade">${[['', '—'], [10, '高一'], [11, '高二'], [12, '高三']].map(([v, l]) => html`<option value="${v}" ${String(cls.grade ?? '') === String(v) ? 'selected' : ''}>${l}</option>`)}</select></label>
-          <label class="field">導師<input type="text" value="${esc(cls.homeroomTeacher ?? '')}" data-action="class-field" data-key="homeroomTeacher"></label>
+          <label class="field">導師<input type="text" value="${cls.homeroomTeacher ?? ''}" data-action="class-field" data-key="homeroomTeacher"></label>
           <button class="btn sm danger" data-action="class-del" style="align-self:flex-end">${app.ui.confirmDelClass === cls.id ? '再按一次確定刪除（含課表與請假紀錄）' : '刪除班級'}</button>
         </div>
         ${picking ? html`<div class="note info">● 這班「挑學生」：只統計下表勾選的學生。名單可以只放要統計的幾位，不必輸入全班；新增或貼上的學生預設勾選。</div>`
@@ -125,11 +125,11 @@ export function classesView(app) {
         ${cls.students.length ? html`<div class="scroll"><table class="t" style="min-width:560px">
           <thead><tr>${picking ? html`<th style="width:64px">統計</th>` : ''}<th style="width:100px">座號</th><th>學號</th><th>姓名</th><th></th></tr></thead>
           <tbody>${[...cls.students].sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999)).map((s) => html`<tr>
-            ${picking ? html`<td><input type="checkbox" data-action="track-student" data-id="${esc(s.id)}" ${tracked.has(s.id) ? 'checked' : ''} aria-label="統計 ${esc(s.name)}"></td>` : ''}
-            <td><input type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${esc(s.id)}" data-key="seat" style="width:80px"></td>
-            <td><input type="text" value="${esc(s.studentNo ?? '')}" aria-label="學號" data-action="student-field" data-id="${esc(s.id)}" data-key="studentNo"></td>
-            <td><input type="text" value="${esc(s.name ?? '')}" aria-label="姓名" data-action="student-field" data-id="${esc(s.id)}" data-key="name"></td>
-            <td><button class="btn sm danger" data-action="student-del" data-id="${esc(s.id)}">${app.ui.confirmDelStudent === s.id ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
+            ${picking ? html`<td><input type="checkbox" data-action="track-student" data-id="${s.id}" ${tracked.has(s.id) ? 'checked' : ''} aria-label="統計 ${s.name}"></td>` : ''}
+            <td><input type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${s.id}" data-key="seat" style="width:80px"></td>
+            <td><input type="text" value="${s.studentNo ?? ''}" aria-label="學號" data-action="student-field" data-id="${s.id}" data-key="studentNo"></td>
+            <td><input type="text" value="${s.name ?? ''}" aria-label="姓名" data-action="student-field" data-id="${s.id}" data-key="name"></td>
+            <td><button class="btn sm danger" data-action="student-del" data-id="${s.id}">${app.ui.confirmDelStudent === s.id ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
         </table></div>` : html`<div class="empty-state">還沒有學生，可以整批貼上或逐一新增。</div>`}
       </section>` : html`<section class="card main empty-state">在上方統計對象選「整班」或「挑學生」，或新增班級。</section>`}
     </div>

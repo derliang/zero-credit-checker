@@ -105,14 +105,14 @@ test('日期欄是數字（#42）：7 位民國、8 位西元先判斷，其餘�
   assert.ok(a.verification.ok);
 });
 
-test('核對（#42）：計入缺席落在學期外，列為不一致，不默默通過', () => {
+test('核對（#42）：計入缺席落在學期外，另列在 notices，不算不一致', () => {
   const rows = [ATTENDANCE_HEADER, attendanceRow({ ...A, date: '2026-08-24', cells: { 1: '曠' } })];
   const a = analyze(rows);
   const absences = toEngineAbsences(a);
   const input = baseInput({ students: toEngineStudents(a), absences });
   const r = reconcileWithEngine(absences, computeClass(input));
-  assert.equal(r.ok, false);
-  assert.deepEqual(r.issues.map((i) => i.code), ['outside_semester']);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.notices.map((i) => i.code), ['outside_semester']);
 });
 
 test('驗算路徑 B（#47）：標題列有「日期」、同一天寫成序號與文字、全形欄名，兩條路徑一致', () => {

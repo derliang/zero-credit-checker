@@ -43,13 +43,13 @@ test('匯入後：計入缺席交給每科計算；同一節手動登記以匯�
   applyAttendanceImport(d, imp, analysis, { id: 'att1', now: '2026-12-14T00:00:00Z' });
   const att = attendanceState(d, cls);
   assert.equal(att.pending.size, 0);
-  // 計入：林一帆 8/31 第3節 事、陳二立 9/1 第2節 曠（第8節、病假不計入）
+  // 計入：林一帆 8/31 第3節 事、陳二立 9/1 第2節 曠（病假不計入）；第8節曠課不計入 1/3，只送去算曠課累計（#44）
   assert.deepEqual(att.absences.map((a) => [a.studentId, a.date, String(a.period), a.type]).sort(),
-    [['s1', '2026-08-31', '3', 'personal'], ['s2', '2026-09-01', '2', 'absent']]);
+    [['s1', '2026-08-31', '3', 'personal'], ['s1', '2026-08-31', '8', 'absent'], ['s2', '2026-09-01', '2', 'absent']]);
   // 範例資料 s1 在 8/31 第3節有手動「曠課」：被匯入檔取代
   assert.equal(att.skippedManual, 1);
   const input = engineInput(d, cls);
-  assert.equal(input.absences.length, before - 1 + 2);
+  assert.equal(input.absences.length, before - 1 + 3);
   assert.equal(input.absences.filter((a) => a.studentId === 's1' && a.date === '2026-08-31' && String(a.period) === '3').length, 1);
   const r = compute(d, cls, 7);
   assert.ok(!r.error, r.error?.message);
@@ -107,7 +107,7 @@ test('存檔再開：重新解析原始格子，結果相同', () => {
   const reopened = JSON.parse(JSON.stringify(d));
   const a1 = attendanceState(d, cls), a2 = attendanceState(reopened, reopened.classes[0]);
   assert.deepEqual(a2.absences, a1.absences);
-  assert.equal(a2.absences.length, 2);
+  assert.equal(a2.absences.length, 3);   // 計入 2 節（第1節曠、第2節事）＋第0節曠（曠課累計）
 });
 
 test('流程導覽：匯入缺曠後第 5 步顯示匯入日期；驗算不一致改為待處理', async () => {
@@ -137,4 +137,22 @@ test('日期欄是數字（#42）：民國 1150907 讀對並計入；學期外�
   assert.equal(r.attendance.reconcile.ok, false);
   const s2 = r.students.find((s) => s.student.id === 's2');
   assert.match(s2.pendingVerify, /不在學期內（2026-08-24）/);
+});
+
+test('曠課累計（#44）：曠課＋缺，第 0～9 節都算；計入 1/3 不變', () => {
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 0: '曠', 3: '缺', 4: '曠', 8: '曠', 9: '曠' } }),
+  ]);
+  d.classes[0].absences = (d.classes[0].absences ?? []).filter((a) => a.studentId !== 's1');
+  const before = compute(d, cls, 440).students.find((s) => s.student.id === 's1');
+  assert.equal(before.absentTotal, 0);
+  const countedBefore = before.subjects.reduce((n, s) => n + s.countedAbsenceIds.length, 0);
+  applyAttendanceImport(d, imp, analysis, { id: 'att44' });
+  const st = compute(d, cls, 441).students.find((s) => s.student.id === 's1');
+  assert.ok(!st.pendingVerify, st.pendingVerify);
+  assert.equal(st.absentTotal, 5);   // 第 0、4、8、9 節曠＋第 3 節缺
+  // 計入 1/3 只有第 3、4 節
+  assert.equal(st.subjects.reduce((n, s) => n + s.countedAbsenceIds.length, 0) - countedBefore, 2);
+  assert.deepEqual(st.absences.filter((a) => a.source === '缺曠匯入' && a.status !== 'counted').map((a) => [a.period, a.status]),
+    [['0', 'non_counted_period'], ['8', 'non_counted_period'], ['9', 'non_counted_period']]);
 });

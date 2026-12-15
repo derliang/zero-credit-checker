@@ -246,3 +246,19 @@ test('轉班生（#43）：先匯入舊班檔、再匯入新班檔，舊班時�
   clean(d, 1);
   assert.deepEqual(sent(d, 1).filter((x) => x.startsWith('b1|')), ['b1|2026-09-07|1|absent']);
 });
+
+test('新檔驗算沒過（#46）：存入時不刪掉被它整份涵蓋、已驗算通過的舊匯入；刪掉新檔就復原', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const good = sent(d);
+  // 新檔範圍 9/1～9/30 整份涵蓋舊檔，但驗算沒過
+  const { imp, analysis } = read([...OLD], '壞.xls');
+  analysis.verification.ok = false;
+  const out = applyAttendanceImport(d, imp, analysis, { id: '壞.xls' });
+  assert.equal(out.replaced, 0);
+  assert.deepEqual(d.attendance.imports.map((x) => x.id), ['舊.xls', '壞.xls']);
+  assert.ok(attendanceState(d, d.classes[0]).pending.size > 0);
+  d.attendance.imports = d.attendance.imports.filter((x) => x.id !== '壞.xls');
+  clean(d);
+  assert.deepEqual(sent(d), good);
+});

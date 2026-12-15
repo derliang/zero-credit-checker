@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { compute } from '../app/model.js';
 import { subjectReport, bundleReports } from '../app/report.js';
-import { parseLeavePaste, toAbsences, parseDate, parsePeriods, findStudent } from '../app/leavepaste.js';
+import { parseLeavePaste, toAbsences, parseDate, parsePeriods, findStudent, splitRows } from '../app/leavepaste.js';
 import { readZip } from '../src/report/index.js';
 import { daySlots } from '../src/index.js';
 
@@ -60,6 +60,16 @@ test('請假貼上：日期、節次、學生的各種寫法', () => {
   assert.equal(findStudent(ss, '9001').student.id, 'a');
   assert.equal(findStudent(ss, '乙').student.id, 'b');
   assert.ok(findStudent(ss, '丙').error);
+});
+
+test('請假貼上（#48）：逗號＋空白、全形逗號、空白、Tab 分隔都切得對', () => {
+  const want = [['1', '2026/9/1', '3', '曠']];
+  for (const line of ['1, 2026/9/1, 3, 曠', '1,2026/9/1,3,曠', '1 ，2026/9/1 ， 3，曠', '1  2026/9/1   3 曠', '1\t2026/9/1\t3\t曠']) {
+    assert.deepEqual(splitRows(line), want, line);
+  }
+  const pv = parseLeavePaste('1, 2026/9/1, 3, 曠', { students: [{ id: 's1', seat: 1, name: '虛構甲' }], semester: { startDate: '2026-08-31', endDate: '2027-01-20' } });
+  assert.equal(pv.rows.length, 1);
+  assert.ok(pv.rows.every((x) => x.level !== 'error' && !/找不到學生|看不懂/.test(x.message ?? '')), JSON.stringify(pv.rows));
 });
 
 test('請假貼上：逐節展開、標出錯誤與重複、全天依課表展開', () => {

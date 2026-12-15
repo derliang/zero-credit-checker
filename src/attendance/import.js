@@ -38,9 +38,15 @@ export function cellText(v) {
   return String(v).trim();
 }
 
-/** 日期儲存格 → 'YYYY-MM-DD'；支援 Excel 序號、西元、民國（115/8/31、1150831） */
+/**
+ * 日期儲存格 → 'YYYY-MM-DD'；支援 Excel 序號、西元、民國（115/8/31、1150831）。
+ * 數字儲存格：7 位整數＝民國 yyymmdd、8 位整數＝西元 yyyymmdd，其餘才當 Excel 序號（年份 1912～2199，超出＝看不懂）。
+ */
 export function parseAttendanceDate(v, date1904 = false) {
-  if (typeof v === 'number') return excelSerialToIso(v, date1904);
+  if (typeof v === 'number') {
+    if (Number.isInteger(v) && v >= 1000000 && v <= 99999999) return parseAttendanceDate(String(v), date1904);
+    return excelSerialToIso(v, date1904);
+  }
   const t = toHalfWidth(v).trim().replace(/[年月.\-]/g, '/').replace(/日$/, '');
   let m = t.match(/^(\d{2,4})\/(\d{1,2})\/(\d{1,2})$/);
   if (!m) {
@@ -202,12 +208,12 @@ export function parseAttendanceXls(data, opts = {}) {
 /**
  * 一次完成：解析 → 彙總（路徑 A）→ 從原始格子獨立重算核對（路徑 B）。
  * verification.ok 為 false 時，畫面與報表不得顯示計入數字，也不能交給每科計算。
- * @param {{ rows, preview, workbook? }} parsed parseAttendanceXls 的結果，或 { rows, preview: parseAttendanceRows(rows) }
+ * @param {{ rows, preview, workbook?, date1904? }} parsed parseAttendanceXls 的結果，或 { rows, preview: parseAttendanceRows(rows), date1904? }
  */
 export function analyzeAttendance(parsed, rules = {}) {
   const R = normalizeRules(rules);
   const attendance = buildAttendance(parsed.preview, R);
-  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R);
+  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R, !!(parsed.workbook?.date1904 ?? parsed.date1904));
   for (const s of attendance.students) s.verified = verification.studentOk[s.student.key] === true;
   return { preview: parsed.preview, attendance, verification, rules: R };
 }

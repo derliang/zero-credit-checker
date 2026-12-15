@@ -64,7 +64,7 @@ function icsPreview(app, cal) {
       <details ${review.length ? '' : 'open'}><summary class="strong" style="min-height:40px;cursor:pointer">自動採用的項目（${auto.length}）</summary>
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>判讀</th><th>名稱</th><th>適用</th><th>節次</th></tr></thead>
         <tbody>${auto.map((i) => html`<tr><td>${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>`,
-    note: '按套用前不會改動任何資料。之前從行事曆匯入的標記會被取代，手動標示的保留。',
+    note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單按「採用」。重新匯入時，手動新增、改過、採用過、刪掉的都維持原樣。',
     apply: html`<button class="btn primary" data-action="ics-apply">套用 ${n} 個標記</button>`,
   };
 }

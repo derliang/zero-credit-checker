@@ -16,7 +16,7 @@ export const subjHref = (st, subject) => `#/subject/${encodeURIComponent(st.stud
  */
 /** 主動警示：有科目缺課達 1/4 的學生（以實際上課節數計，最早提醒） */
 function quarterNote(result, variant) {
-  const hit = (result.students ?? []).filter((st) => !st.pendingVerify && st.subjects.some((s) => ['reached', 'near'].includes(s.modes.narrow[variant].level)));
+  const hit = (result.students ?? []).filter((st) => !st.pendingVerify && st.subjects.some((s) => !s.hold?.length && ['reached', 'near'].includes(s.modes.narrow[variant].level)));
   if (!hit.length) return '';
   return html`<div class="note warn">! ${hit.length} 位學生有科目缺課達 1/4 以上，可到學生頁下載預警單：${hit.map((st, i) => html`${i ? '、' : ''}<a href="#/student/${encodeURIComponent(st.student.id)}">${st.student.name}</a>`)}</div>`;
 }
@@ -33,11 +33,12 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const rows = ui.onlyAlerts ? students.filter(alertOf) : students;
 
   // 摘要
-  const all = [], partial = [], near = [];
+  const all = [], partial = [], near = [], held = [];
   const pending = students.filter((st) => st.pendingVerify);
   for (const st of students) for (const sr of st.subjects) {
     if (st.pendingVerify) continue;   // 缺曠待驗算：不列入摘要（數字不可靠）
     const v = verdictView(sr, variant);
+    if (v.cls === 'held') { held.push({ st, sr }); continue; }   // 暫停判定：不列入摘要
     const item = { st, sr };
     if (v.cls === 'all') all.push(item); else if (v.cls === 'partial') partial.push(item); else if (v.cls === 'near') near.push(item);
   }
@@ -62,6 +63,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${quarterNote(result, variant)}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${moveNote(app, cls)}
+    ${readinessCard(app, result, held, cross)}
     ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到請假紀錄查看</a></div>` : ''}
 
     <section class="grid-auto" aria-label="摘要">
@@ -145,6 +147,7 @@ function matrix(app, subjects, rows, variant, cross = false, cls = null) {
         const sr = st.subjects.find((x) => x.subject === s.subject);
         if (!sr) return html`<td></td>`;
         if (st.pendingVerify) return html`<td><a class="c pend" href="${stuHref(st)}" aria-label="${st.student.name} ${s.subject} 缺曠待驗算"><b>待驗算</b><span></span></a></td>`;
+        if (sr.hold?.length) return html`<td><a class="c pend" href="${subjHref(st, s.subject)}" aria-label="${st.student.name} ${s.subject} 暫停判定" title="${sr.hold[0].message}"><b>暫停判定</b><span></span></a></td>`;
         const c = cellFor(sr, mode, variant);
         return html`<td><a class="c ${c.cls}" href="${subjHref(st, s.subject)}" aria-label="${st.student.name} ${s.subject} ${c.main} ${c.sub}"><b>${c.main}</b><span>${c.sub}</span></a></td>`;
       })}
@@ -158,9 +161,11 @@ function matrix(app, subjects, rows, variant, cross = false, cls = null) {
 function riskList(app, students, subjects, variant, cross = false) {
   const rank = { all: 0, partial: 1, near: 2 };
   const items = [];
+  let heldCount = 0;
   for (const st of students) for (const sr of st.subjects) {
     if (st.pendingVerify) continue;
     const v = verdictView(sr, variant);
+    if (v.cls === 'held') { heldCount++; continue; }
     if (v.cls in rank) items.push({ st, sr, v });
   }
   items.sort((a, b) => rank[a.v.cls] - rank[b.v.cls] || (a.sr.modes.narrow[variant].remaining ?? 0) - (b.sr.modes.narrow[variant].remaining ?? 0));
@@ -178,11 +183,31 @@ function riskList(app, students, subjects, variant, cross = false) {
         return html`<div class="bar"><span>${modeLabel(m)}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
       <span class="strong">${sr.modes.narrow[variant].reached ? '已達' : `${sr.modes.narrow[variant].remaining} 節`}</span>
     </a>`) : html`<div class="empty-state">沒有接近或達到 1/3 的科目。</div>`}
+    ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 科暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
     ${rest ? html`<p class="small muted" style="padding:12px">其餘 ${rest} 位學生，所有科目都在警示門檻以下。</p>` : ''}
   </div>`;
 }
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
+
+/**
+ * 判定前檢查（驗算機制 D）：全部通過時一行 ok 提示；有沒過的項目時列出清單。
+ * 會讓整班暫停判定的項目用 danger，其餘用 warn。
+ */
+function readinessCard(app, result, held, cross) {
+  const checks = cross ? (result.classes ?? []).flatMap(({ cls, result: r }) => (r.readiness ?? []).map((c) => ({ ...c, who: cls.name }))) : result.readiness ?? [];
+  const bad = checks.filter((c) => !c.ok);
+  const cc = cross ? null : result.crosscheck;
+  const ccText = cc && !cc.skipped ? `第二套算法逐項驗算 ${cc.checked} 個數字一致` : '';
+  if (!bad.length && !held.length) return html`<div class="note ok">✓ 判定前檢查全部通過${ccText ? `；${ccText}` : ''}。</div>`;
+  return html`<section class="card" aria-label="判定前檢查">
+    <div class="card-head"><h2>判定前檢查</h2>${held.length ? html`<span class="pill danger">✕ ${held.length} 科暫停判定</span>` : ''}</div>
+    <ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">
+      ${bad.map((c) => html`<li class="note ${c.blocking ? 'danger' : 'warn'}">${c.blocking ? '✕' : '!'} ${c.who ? html`<b>${c.who}</b>：` : ''}<b>${c.label}</b>：${c.message}${c.blocking ? (c.subjects?.length ? `（${c.subjects.join('、')}暫停判定）` : '（整班暫停判定）') : ''}</li>`)}
+    </ul>
+    <p class="small muted">暫停判定的科目不顯示是否達 1/3，也不出證據報告與預警單。把上面的問題處理好後會自動重新判定。</p>
+  </section>`;
+}
 function anomalyCard(app, result, students) {
   const list = [...result.anomalies.map((a) => ({ ...a, who: '' })), ...students.flatMap((s) => s.anomalies.map((a) => ({ ...a, who: `${s.className ? `${s.className} ` : ''}${s.student.name}` })))];
   if (!list.length) return '';
@@ -192,6 +217,6 @@ function anomalyCard(app, result, students) {
       <button class="btn sm no-print" data-action="ui-toggle" data-key="showAnomalies">${open ? '收起' : '展開'}</button></div>
     ${open ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">
       ${list.map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}</li>`)}
-    </ul>` : html`<p class="small muted">錯誤 ${list.filter((a) => a.severity === 'error').length} 筆、提醒 ${list.filter((a) => a.severity !== 'error').length} 筆。計算仍會進行，但請逐筆核對。</p>`}
+    </ul>` : html`<p class="small muted">錯誤 ${list.filter((a) => a.severity === 'error').length} 筆、提醒 ${list.filter((a) => a.severity !== 'error').length} 筆。有錯誤的科目暫停判定，處理後才顯示結果；提醒請逐筆核對。</p>`}
   </section>`;
 }

@@ -174,6 +174,47 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | ceremony_not_school_day | warning | 始業式／休業式日期不是週一～週五，未扣任何節次 |
 | ceremony_invalid_date | error | 始業式／休業式日期不在學期內，未扣除 |
 
+## 判定防護（2026-12-15）
+
+學生某科會因 1/3 直接零分，所以結果要先過三道關才顯示「是否達 1/3」。三道關都不改任何數字，只決定要不要先暫停判定。
+
+### 第二套算法（`src/crosscheck.js`）
+
+依本文件的規則從頭再寫一次，不引用 `engine.js`、`schedule.js`、`constants.js`、`date.js` 的任何程式，假別對照、扣除類別、調課套用、補課日、始業式休業式、學分推算、週數都各自實作。
+
+- `recompute(input)`：獨立算出每科三種總節數，與每位學生每科在兩種重大變故處理下的分子、分母、是否達標。
+- `crossCheck(input, result)`：拿 `computeClass` 的結果逐一比對，回傳 `{ ok, checked, mismatches }`。對不上的項目分 `total`（某科總節數）、`student`（某生某科）、`subjects`（科目清單不同）。
+- 目前不支援的設定（`weekRule: 'partialActual'` 且沒有固定週數、未知的 `totalBasis`）回傳 `skipped`，不算對不上。
+- 介面每次計算都會跑；第二套算法本身出錯也當成對不上。
+
+### 判定前檢查（`app/model.js` 的 `readinessChecks`）
+
+| 項目 | 沒過時 |
+|---|---|
+| 課表涵蓋整學期 | 整班暫停判定 |
+| 已匯入行事曆（至少一個非補課日的標記） | 整班暫停判定 |
+| 班級年級已設定（行事曆有只限某年級的標記時） | 整班暫停判定 |
+| 調課都已確認 | 受影響的兩科暫停判定（原科目不明時整班） |
+| 已有請假或缺曠資料 | 只提醒 |
+| 缺曠匯入驗算通過 | 只提醒（各生已另外標「待驗算」） |
+| 第二套算法驗算一致 | 只提醒（對不上的科目已由下一節暫停） |
+| 沒有待處理的錯誤 | 只提醒（相關科目已由下一節暫停） |
+
+### 暫停判定（`src/gate.js` 的 `applyHolds`）
+
+在結果上加 `sr.hold = [{ kind, code, message }]`（`kind`：`error`、`crosscheck`、`incomplete`）、`st.heldSubjects`、`result.gate = { held, classReasons }`。範圍盡量縮小到真正受影響的科目：
+
+- 全班層級的 error：有 `subjects`／`subject` 的（如 `credits_unknown`、`move_target_conflict`）只暫停那幾科；`absence_unknown_student` 不影響任何人；其他整班暫停。
+- 學生層級的 error：`absence_invalid` 暫停該生全部科目；其他依日期、節次對到當節科目（含被調走的科目），對不到課就不暫停。
+- 第二套算法對不上：總節數不同 → 全班該科；某生某科不同 → 只有那一格；其他 → 整班。
+- 判定前檢查擋判定的項目：有給科目的只暫停那幾科，否則整班。
+
+暫停判定的科目照常顯示數字供核對，但不顯示是否達 1/3、不計入風險清單，`subjectReport` 與 `buildWarningSlip` 會直接拒絕產出。
+
+### 標準案例（`test/golden.test.js`）
+
+11 個人工算好答案的案例（剛好 1/3、差一節、各假別、重大變故、第 0 節與第 8 節後、假日與考試、調課、學期外、始業式、示範資料），引擎與第二套算法都要算出同一個答案。另有 `test/crosscheck.test.js` 以固定種子產生 800 個隨機案例比對兩套算法。
+
 所有測試資料皆為虛構。
 
 ## 學生缺曠模組（`src/attendance/`）

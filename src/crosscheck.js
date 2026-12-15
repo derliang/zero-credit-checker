@@ -1,0 +1,315 @@
+// 第二套算法（驗算機制 B）：依 docs/SPEC.md、docs/ENGINE.md 的規則文字，從輸入資料重新算一次總節數與分子，
+// 再和計算引擎的結果逐項比對。
+//
+// 刻意不引用 engine.js、schedule.js、constants.js、date.js 的任何函式或常數：
+// 兩套程式各自實作同一份規則，同一個錯同時出現在兩邊的機會才小。
+// 因此這裡的假別對照、扣除預設、日期運算都是另外寫的；規則改了，兩邊都要改，比對測試會提醒。
+
+const LEAVE_CODE = {
+  曠課: 'absent', 曠: 'absent', 事假: 'personal', 事: 'personal', 缺: 'missing', 缺席: 'missing',
+  病假: 'sick', 病: 'sick', 公假: 'official', 公: 'official',
+  喜喪假: 'bereavement', 喪假: 'bereavement', 婚假: 'bereavement', 喜喪: 'bereavement', 喪: 'bereavement',
+  生理假: 'menstrual', 生理: 'menstrual', 天災假: 'disaster', 天災: 'disaster', 颱風假: 'disaster',
+  遲到: 'late', 遲: 'late', 早退: 'early', 早: 'early', 自: 'self', 其他: 'other',
+};
+const CODES = ['absent', 'personal', 'sick', 'official', 'bereavement', 'menstrual', 'disaster', 'missing', 'late', 'early', 'self', 'other'];
+/** 計入 1/3：曠課、事假、缺 */
+const COUNTED = ['absent', 'personal', 'missing'];
+const NON_CREDIT_WORDS = ['自主學習', '彈性', '社團', '自治', '(輔)', '（輔）', '課後'];
+const BUILTIN_MARKS = ['holiday', 'typhoon', 'exam', 'mock', 'activity', 'opening', 'closing'];
+const RULES = {
+  narrow: ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'mock', 'activity'],
+  broad: ['holiday', 'typhoon', 'opening', 'closing'],
+  loose: [],
+};
+const MODES = ['narrow', 'broad', 'loose'];
+const VARIANTS = ['noExclusion', 'majorExcluded'];
+
+// ---- 日期：用 UTC 毫秒換算天數 ----
+const DAY = 86400000;
+function dayNo(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
+  if (!m) return null;
+  const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+  const d = new Date(t);
+  if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
+  return t / DAY;
+}
+const isoOf = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const okDate = (iso) => dayNo(iso) != null;
+/** 1＝週一 … 7＝週日 */
+const isoWeekday = (n) => { const w = new Date(n * DAY).getUTCDay(); return w === 0 ? 7 : w; };
+const pk = (p) => String(p).trim();
+
+function leaveCode(t) {
+  if (t == null) return null;
+  const s = String(t).trim();
+  return CODES.includes(s) ? s : (Object.prototype.hasOwnProperty.call(LEAVE_CODE, s) ? LEAVE_CODE[s] : null);
+}
+function credited(subject, settings) {
+  const v = settings?.[subject]?.credited;
+  if (typeof v === 'boolean') return v;
+  return !NON_CREDIT_WORDS.some((w) => subject.includes(w));
+}
+const issuedOf = (m) => m.issuedDate ?? /@(\d{4}-\d{2}-\d{2})(~\d+)?$/.exec(m.sheetId ?? '')?.[1] ?? null;
+const cancelledBySlip = (m) => !!m.slipCancel || (/取消|作廢|撤銷|不調/.test(m.note ?? '') && !!issuedOf(m));
+
+/**
+ * 獨立重算。只支援畫面實際使用的設定（零星週算整週或指定週數）；其他設定回傳 skipped。
+ * @returns {{ skipped: string|null, totals: Map<subject,{narrow,broad,loose}>, students: Map<studentId, Map<subject, {mode:{variant:{total,numerator,reached}}}>> }}
+ */
+export function recompute(input) {
+  const sem = input.semester ?? {};
+  const s0 = dayNo(sem.startDate);
+  const s1 = dayNo(sem.endDate);
+  if (s0 == null || s1 == null) return { skipped: '學期日期錯誤' };
+  const fixedWeeks = Number.isInteger(sem.weekCount);
+  if (!fixedWeeks && (input.weekRule ?? 'whole') !== 'whole') return { skipped: `不支援的週數算法 ${input.weekRule}` };
+  if ((input.totalBasis ?? 'credits') !== 'credits' && input.totalBasis !== 'slots') return { skipped: `不支援的總節數算法 ${input.totalBasis}` };
+  const bySlots = input.totalBasis === 'slots';
+
+  const monday0 = sem.weekOneMonday ? dayNo(sem.weekOneMonday) : s0 - (isoWeekday(s0) - 1);
+  const weekOf = (n) => Math.floor((n - (isoWeekday(n) - 1) - monday0) / 7) + 1;
+  const counted = new Set((input.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]).map(pk));
+  const settings = input.subjectSettings ?? {};
+  const versions = input.timetableVersions ?? [];
+
+  // 補課日：週六上某個星期幾的課
+  const makeupOf = new Map();
+  for (const m of input.dayMarks ?? []) if (m.type === 'makeup') makeupOf.set(m.date, Number(m.followWeekday));
+
+  const versionAt = (iso) => {
+    let pick = null;
+    for (const v of versions) if (v.startDate <= iso && iso <= v.endDate && (!pick || v.startDate > pick.startDate)) pick = v;
+    return pick;
+  };
+  const entryOf = (cell, odd) => {
+    if (!cell) return null;
+    const e = ('odd' in cell || 'even' in cell) ? (odd ? cell.odd : cell.even) : cell;
+    return e && e.subject != null && String(e.subject).trim() !== '' ? String(e.subject).trim() : null;
+  };
+  /** 依課表（未調課）某天各節的科目 */
+  const plain = (n) => {
+    const out = new Map();
+    if (n < s0 || n > s1) return out;
+    const iso = isoOf(n);
+    const wd = makeupOf.has(iso) ? makeupOf.get(iso) : isoWeekday(n);
+    if (!(wd >= 1 && wd <= 5)) return out;
+    const v = versionAt(iso);
+    if (!v) return out;
+    const row = v.cells?.[wd] ?? v.cells?.[String(wd)] ?? {};
+    const odd = weekOf(n) % 2 !== 0;
+    for (const [p, cell] of Object.entries(row)) {
+      const s = entryOf(cell, odd);
+      if (s) out.set(pk(p), s);
+    }
+    return out;
+  };
+  const actual = new Map();
+  for (let n = s0; n <= s1; n++) actual.set(isoOf(n), plain(n));
+
+  // 調課：待確認不套用；手動取消不套用；同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋
+  const live = (input.moves ?? []).filter((m) => !m.pending);
+  const dropped = new Set();
+  const groups = new Map();
+  for (const m of live) {
+    if (m.cancelled && !cancelledBySlip(m)) continue;
+    if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from.period == null || m.to.period == null) continue;
+    const k = `${m.from.date}|${pk(m.from.period)}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const bySig = new Map();
+    for (const m of g) {
+      const sig = m.cancelled ? 'cancel' : `${m.to.date}|${pk(m.to.period)}`;
+      const had = bySig.get(sig);
+      if (!had) { bySig.set(sig, m); continue; }
+      const mNewer = (issuedOf(m) ?? '') > (issuedOf(had) ?? '');
+      dropped.add(mNewer ? had : m);
+      if (mNewer) bySig.set(sig, m);
+    }
+    const left = [...bySig.values()];
+    if (left.length < 2 || left.some((m) => !issuedOf(m))) continue;
+    let top = left[0];
+    for (const m of left) if (issuedOf(m) > issuedOf(top)) top = m;
+    for (const m of left) if (issuedOf(top) > issuedOf(m)) dropped.add(m);
+  }
+  const moves = [];
+  for (const m of live) {
+    if (dropped.has(m) || m.cancelled) continue;
+    if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from?.period == null || m.to?.period == null) continue;
+    const fd = dayNo(m.from.date), td = dayNo(m.to.date);
+    if (fd < s0 || fd > s1 || td < s0 || td > s1) continue;
+    const subject = plain(fd).get(pk(m.from.period));
+    if (!subject) continue;
+    moves.push({ fromDate: m.from.date, fromP: pk(m.from.period), toDate: m.to.date, toP: pk(m.to.period), subject });
+  }
+  for (const m of moves) actual.get(m.fromDate).delete(m.fromP);
+  for (const m of moves) actual.get(m.toDate).set(m.toP, m.subject);
+
+  // 扣除標記（含始業式、休業式）
+  const known = new Set([...BUILTIN_MARKS, ...Object.keys(input.markTypes ?? {})]);
+  const rules = { ...RULES, ...(input.modeRules ?? {}) };
+  const marks = new Map();
+  const mark = (iso, type, periods) => { if (!marks.has(iso)) marks.set(iso, []); marks.get(iso).push({ type, periods }); };
+  for (const m of input.dayMarks ?? []) {
+    if (m.type === 'makeup' || !known.has(m.type)) continue;
+    if (!okDate(m.date) || (m.endDate && !okDate(m.endDate))) continue;
+    for (let n = dayNo(m.date); n <= dayNo(m.endDate ?? m.date); n++) mark(isoOf(n), m.type, null);
+  }
+  for (const m of input.periodMarks ?? []) {
+    const type = m.kind ?? 'activity';
+    if (!known.has(type)) continue;
+    mark(m.date, type, new Set((m.periods ?? []).map(pk)));
+  }
+  const all = [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])];
+  const cer = input.ceremonies ?? {};
+  if (!all.some((m) => (m.type ?? m.kind) === 'opening') && cer.opening !== false) {
+    const d = cer.opening?.date ?? sem.startDate;
+    if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, 'opening', new Set((cer.opening?.periods ?? [1, 2, 3]).map(pk)));
+  }
+  if (!all.some((m) => (m.type ?? m.kind) === 'closing') && cer.closing !== false) {
+    const d = cer.closing?.date ?? sem.endDate;
+    if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, 'closing', null);
+  }
+  const typesAt = (iso, p) => new Set((marks.get(iso) ?? []).filter((m) => m.periods === null || m.periods.has(p)).map((m) => m.type));
+
+  // 各科每一節在各模式是否上課
+  const sessions = new Map();   // subject -> Map('date|p' -> {narrow,broad,loose})
+  for (const [iso, day] of actual) {
+    for (const [p, subject] of day) {
+      if (!counted.has(p) || !credited(subject, settings)) continue;
+      const ts = typesAt(iso, p);
+      const inMode = {};
+      for (const mode of MODES) inMode[mode] = !rules[mode].some((t) => ts.has(t));
+      if (!sessions.has(subject)) sessions.set(subject, new Map());
+      sessions.get(subject).set(`${iso}|${p}`, inMode);
+    }
+  }
+
+  // 學分：設定優先；否則每個課表版本、單雙週的每週節數都一樣才採用
+  const creditsOf = (subject) => {
+    const set = settings[subject]?.credits;
+    if (set != null) return Number.isInteger(set) && set >= 0 ? set : null;
+    const seen = new Set();
+    for (const v of versions) {
+      if (v.endDate < sem.startDate || v.startDate > sem.endDate) continue;
+      let odd = 0, even = 0;
+      for (const row of Object.values(v.cells ?? {})) {
+        for (const [p, cell] of Object.entries(row ?? {})) {
+          if (!counted.has(pk(p)) || !cell) continue;
+          if ('odd' in cell || 'even' in cell) {
+            if (cell.odd?.subject?.trim() === subject) odd++;
+            if (cell.even?.subject?.trim() === subject) even++;
+          } else if (cell.subject?.trim() === subject) { odd++; even++; }
+        }
+      }
+      if (odd !== even) return null;
+      if (odd > 0) seen.add(odd);
+    }
+    return seen.size === 1 ? [...seen][0] : null;
+  };
+  const weeks = fixedWeeks ? sem.weekCount : weekOf(s1) - weekOf(s0) + 1;
+  const totals = new Map();
+  for (const [subject, list] of sessions) {
+    const cr = bySlots ? null : creditsOf(subject);
+    const t = {};
+    for (const mode of MODES) {
+      const held = [...list.values()].filter((x) => x[mode]).length;
+      t[mode] = cr == null ? held : cr * weeks - (list.size - held);
+    }
+    totals.set(subject, t);
+  }
+
+  // 學生：同一節重複登記以第一筆為準；學期外、沒課、不計入節次、無學分科目、不計入假別都不算
+  const students = new Map();
+  for (const st of input.students ?? []) {
+    const n = new Map([...sessions.keys()].map((s) => [s, Object.fromEntries(MODES.map((m) => [m, { noExclusion: 0, majorExcluded: 0 }]))]));
+    const seen = new Set();
+    for (const a of input.absences ?? []) {
+      if (a.studentId !== st.id) continue;
+      const type = leaveCode(a.type);
+      const p = a.period == null ? null : pk(a.period);
+      if (!okDate(a.date) || p == null || p === '' || !type) continue;
+      const key = `${a.date}|${p}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const d = dayNo(a.date);
+      if (d < s0 || d > s1) continue;
+      const subject = actual.get(a.date)?.get(p);
+      if (!subject || !counted.has(p) || !credited(subject, settings) || !COUNTED.includes(type)) continue;
+      const inMode = sessions.get(subject).get(key);
+      for (const mode of MODES) {
+        if (!inMode[mode]) continue;
+        n.get(subject)[mode].noExclusion++;
+        if (!(type === 'personal' && a.majorEvent)) n.get(subject)[mode].majorExcluded++;
+      }
+    }
+    const out = new Map();
+    for (const [subject, byMode] of n) {
+      const r = {};
+      for (const mode of MODES) {
+        r[mode] = {};
+        for (const v of VARIANTS) {
+          const total = totals.get(subject)[mode];
+          const numerator = byMode[mode][v];
+          r[mode][v] = { total, numerator, reached: total > 0 && numerator * 3 >= total };
+        }
+      }
+      out.set(subject, r);
+    }
+    students.set(st.id, out);
+  }
+  return { skipped: null, totals, students };
+}
+
+/**
+ * 用第二套算法驗算 computeClass 的結果。
+ * @returns {{ skipped: string|null, ok: boolean, checked: number, mismatches: object[] }}
+ *   mismatches：{ kind:'subjects'|'total'|'student', subject?, studentId?, mode?, variant?, expected, actual, message }
+ *   checked：比對過的數字個數
+ */
+export function crossCheck(input, result) {
+  const me = recompute(input);
+  if (me.skipped) return { skipped: me.skipped, ok: true, checked: 0, mismatches: [] };
+  const mismatches = [];
+  let checked = 0;
+  const engineSubjects = new Map((result.subjects ?? []).map((s) => [s.subject, s]));
+  for (const subject of new Set([...me.totals.keys(), ...engineSubjects.keys()])) {
+    const mine = me.totals.get(subject);
+    const theirs = engineSubjects.get(subject);
+    if (!mine || !theirs) {
+      mismatches.push({ kind: 'subjects', subject, expected: !!mine, actual: !!theirs, message: `${subject}：第二套算法${mine ? '有' : '沒有'}這一科，計算引擎${theirs ? '有' : '沒有'}` });
+      continue;
+    }
+    for (const mode of MODES) {
+      checked++;
+      if (mine[mode] !== theirs.totals[mode]) {
+        mismatches.push({ kind: 'total', subject, mode, expected: mine[mode], actual: theirs.totals[mode], message: `${subject} ${mode} 總節數：第二套算法 ${mine[mode]}，計算引擎 ${theirs.totals[mode]}` });
+      }
+    }
+  }
+  for (const st of result.students ?? []) {
+    const mine = me.students.get(st.student.id);
+    if (!mine) continue;
+    for (const sr of st.subjects) {
+      const m = mine.get(sr.subject);
+      if (!m) continue;
+      for (const mode of MODES) for (const v of VARIANTS) {
+        const a = m[mode][v];
+        const b = sr.modes[mode][v];
+        checked += 3;
+        if (a.total !== b.total || a.numerator !== b.numerator || a.reached !== b.reached) {
+          mismatches.push({
+            kind: 'student', studentId: st.student.id, subject: sr.subject, mode, variant: v,
+            expected: a, actual: { total: b.total, numerator: b.numerator, reached: b.reached },
+            message: `${st.student.name ?? st.student.id} ${sr.subject}（${mode}、${v}）：第二套算法 ${a.numerator}／${a.total}，計算引擎 ${b.numerator}／${b.total}`,
+          });
+        }
+      }
+    }
+  }
+  return { skipped: null, ok: mismatches.length === 0, checked, mismatches };
+}

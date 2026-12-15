@@ -55,6 +55,8 @@ export function icon(name, size = 20) {
 
 /** 綜合判定 → 樣式與文字 */
 export function verdictView(sr, variant) {
+  // 暫停判定（src/gate.js）：有錯誤、驗算不一致或判定前檢查沒過，不顯示達標與否
+  if (sr.hold?.length) return { cls: 'held', badge: '✕ 暫停判定', text: sr.hold[0].message };
   const v = sr.verdict[variant];
   if (v.status === 'all') return { cls: 'all', badge: '✕ 已達', text: '三種模式皆達 1/3' };
   if (v.status === 'partial') return { cls: 'partial', badge: '◐ 有爭議', text: `${v.reachedModes.map(modeLabel).join('、')}達標` };

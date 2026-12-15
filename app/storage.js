@@ -208,6 +208,26 @@ export class AutoSaver {
   }
 }
 
+// ---- 未存的修改 ----
+
+/**
+ * 還沒存下來的修改：手動存檔模式是還沒下載的修改數；資料夾模式是還沒寫入（含寫入失敗、等待授權）時為 1；範例模式不存檔，算 0。
+ * @param {{ mode: string|null, saver?: AutoSaver|null, manualDirty?: number }} app
+ */
+export function unsavedCount({ mode, saver = null, manualDirty = 0 } = {}) {
+  if (mode === 'manual') return manualDirty || 0;
+  if (mode === 'folder') return saver?.dirty ? 1 : 0;
+  return 0;
+}
+
+/**
+ * 換資料來源（從空白開始、開啟存檔、試用範例）前要不要再按一次確認：
+ * 有未存的修改，而且這次不是對同一個動作的第二次按下時要確認。
+ */
+export function needsSwitchConfirm(app, kind) {
+  return unsavedCount(app) > 0 && (app.ui?.confirmSource ?? '') !== kind;
+}
+
 // ---- 手動存檔（不支援資料夾的瀏覽器）----
 
 /** 下載存檔：產生檔案並觸發下載 */

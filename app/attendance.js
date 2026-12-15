@@ -105,7 +105,7 @@ export function importSummary(data, analysis, imp) {
   // 依日期範圍取代的明細（只算對得到名單、目前生效的舊紀錄）
   const plan = data.classes.filter((c) => ranges.has(c.id)).map((c) => {
     const range = ranges.get(c.id);
-    const old = [...before.merged.records.values()].filter((r) => r.classId === c.id);
+    const old = [...before.merged.records.values()].filter((r) => r.coverClass === c.id);
     const inside = old.filter((r) => inRange(range, r.date));
     const now = (r) => after.records.get(cellKey(r.sid, r.date, r.period));
     const absent = new Map();
@@ -116,11 +116,11 @@ export function importSummary(data, analysis, imp) {
       replaced: inside.length,
       removed: inside.filter((r) => !now(r)).length,
       changed: inside.filter((r) => now(r) && now(r).code !== r.code).length,
-      added: [...after.records.values()].filter((r) => r.classId === c.id && inRange(range, r.date) && !before.merged.records.has(cellKey(r.sid, r.date, r.period))).length,
+      added: [...after.records.values()].filter((r) => r.coverClass === c.id && inRange(range, r.date) && !before.merged.records.has(cellKey(r.sid, r.date, r.period))).length,
       absent: [...absent].map(([sid, count]) => ({ student: roster.get(sid), count })),
     };
   });
-  const replaces = before.sources.filter((src) => src.preview.rowDates.some((r) => inRange(ranges.get(src.who.get(r.studentKey)?.ownerClass), r.date))).map((src) => src.imp);
+  const replaces = before.sources.filter((src) => src.preview.rowDates.some((r) => inRange(ranges.get(src.who.get(r.studentKey)?.coverClass), r.date))).map((src) => src.imp);
   const mergedCheck = imp?.rows ? verifyMerged(sources, after, normalizeRules()) : null;
   return { matched: m.size, unmatched, nameDiffers, classes: data.classes.filter((c) => ids.has(c.id)), replaces, plan, mergedCheck };
 }
@@ -129,7 +129,7 @@ export function importSummary(data, analysis, imp) {
 function fullyCovered(old, ranges) {
   const rows = old.preview.rowDates;
   if (!rows.length) return false;
-  if (!rows.every((r) => inRange(ranges.get(old.who.get(r.studentKey)?.ownerClass), r.date))) return false;
+  if (!rows.every((r) => inRange(ranges.get(old.who.get(r.studentKey)?.coverClass), r.date))) return false;
   // 舊檔自己蓋掉更舊紀錄的範圍也要在新範圍內，否則拿掉它會讓更舊的紀錄跑回來
   return [...coverRanges(old)].every(([cls, r]) => inRange(ranges.get(cls), r.from) && inRange(ranges.get(cls), r.to));
 }
@@ -182,9 +182,9 @@ export function attendanceFor(data, cls, trackedIds) {
       if (!bySid.has(sid)) bySid.set(sid, { info: st, live: new Set() });
       const e = bySid.get(sid);
       e.info = st;
-      // 這份對這位學生還有效：有任何一列沒被更新的匯入蓋掉
-      const owner = src.who.get(st.key).ownerClass;
-      if ((datesOf.get(st.key) ?? []).some((date) => !merged.ranges.slice(i + 1).some((m) => inRange(m.get(owner), date)))) e.live.add(i);
+      // 這份對這位學生還有效：有任何一列沒被更新的匯入蓋掉（看這份檔案所屬的班，見 merge.js）
+      const fileClass = src.who.get(st.key).coverClass;
+      if ((datesOf.get(st.key) ?? []).some((date) => !merged.ranges.slice(i + 1).some((m) => inRange(m.get(fileClass), date)))) e.live.add(i);
     }
     if (mine) res.imports.push({ imp: src.imp, analysis: src.analysis });
   });

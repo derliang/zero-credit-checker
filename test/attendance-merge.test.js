@@ -220,3 +220,29 @@ test('日期欄是數字（#42）：民國／西元數字日期不會把取代�
   // 9/1、9/30 在新範圍外，保留
   assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-15|2|personal', 's1|2026-09-30|5|absent', 's2|2026-09-16|4|absent']);
 });
+
+test('轉班生（#43）：先匯入舊班檔、再匯入新班檔，舊班時期的紀錄保留；與匯入先後無關', () => {
+  // 何小青 9/4 前在甲班、之後轉乙班（名單在乙班）。甲班檔列她 9/1；乙班檔 9/1～9/30（她自 9/7 才出現）
+  const fileA = [attendanceRow({ ...A, seat: 9, no: '915205', name: '何小青', date: '2026-09-01', cells: { 2: '曠' } }), row('林', '2026-09-30')];
+  const fileB = [attendanceRow({ ...B, seat: 18, no: '915218', name: '呂大同', date: '2026-09-01' }), row('何', '2026-09-07', { 1: '曠' }), attendanceRow({ ...B, seat: 18, no: '915218', name: '呂大同', date: '2026-09-30' })];
+  const results = [];
+  for (const order of [[fileA, fileB], [fileB, fileA]]) {
+    const d = demoData();
+    for (const f of order) load(d, f);
+    clean(d, 1);
+    results.push(sent(d, 1).filter((x) => x.startsWith('b1|')));
+    // 合併驗算是獨立重放：路徑 A 若照名單班級把甲班時期那筆刪掉，驗算要抓得到
+    const { sources, merged } = mergedAttendance(d);
+    const bad = new Map(merged.records);
+    bad.delete('b1|2026-09-01|2');
+    assert.equal(verifyMerged(sources, { records: bad }, normalizeRules()).studentOk.get('b1'), false);
+  }
+  assert.deepEqual(results[0], ['b1|2026-09-01|2|absent', 'b1|2026-09-07|1|absent']);
+  assert.deepEqual(results[1], results[0]);
+  // 之後再匯入一份甲班檔（9/1～9/30，她 9/1 沒缺曠）：甲班時期的舊紀錄照常被取代
+  const d = demoData();
+  load(d, fileA); load(d, fileB);
+  load(d, [attendanceRow({ ...A, seat: 9, no: '915205', name: '何小青', date: '2026-09-01' }), row('林', '2026-09-30')]);
+  clean(d, 1);
+  assert.deepEqual(sent(d, 1).filter((x) => x.startsWith('b1|')), ['b1|2026-09-07|1|absent']);
+});

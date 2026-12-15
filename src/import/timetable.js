@@ -243,10 +243,18 @@ function parseClassTable(grid, ctx) {
   if (headerRow < 0) {
     warn(warnings, 'error', 'timetable_no_header', `${ctx.className}：找不到「週一～週五」標頭列`);
   } else {
+    // 節次欄：第一個星期欄左邊、能判讀成節次的格子（左邊可能還有合併的「上午／下午」欄）
+    const firstDayCol = Math.min(...dayCols.keys());
     for (let r = headerRow + 1; r < grid.length; r++) {
       const row = grid[r];
-      const first = row.find(Boolean);
-      const pl = first ? parsePeriodLabel(first.paragraphs[0] ?? first.text) : null;
+      let first = null;
+      let pl = null;
+      for (let c = 0; c < Math.min(firstDayCol, row.length) && !pl; c++) {
+        const cell = row[c];
+        if (!cell || cell === first) continue;
+        first = cell;
+        pl = parsePeriodLabel(cell.paragraphs[0] ?? cell.text);
+      }
       if (!pl) continue;
       const times = parseTimes(first.text);
       if (times) periodTimes[pl.period] = times;
@@ -325,7 +333,8 @@ function parseClassTable(grid, ctx) {
         }
       }
     }
-    if (!Object.keys(periodTimes).length) warn(warnings, 'info', 'timetable_no_times', `${ctx.className}：沒有讀到各節時間`);
+    if (!cellCount) warn(warnings, 'error', 'timetable_no_cells', `${ctx.className}：有「週一～週五」標頭列，但一格課都沒讀到，請確認節次欄（第1節、第2節…）的格式`);
+    else if (!Object.keys(periodTimes).length) warn(warnings, 'info', 'timetable_no_times', `${ctx.className}：沒有讀到各節時間`);
   }
 
   // 版本起訖

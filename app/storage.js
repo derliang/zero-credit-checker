@@ -31,8 +31,9 @@ export function unwrap(text) {
   return obj;
 }
 
+/** 存檔文字：不縮排（30 班缺曠時檔案小約 3.8 倍，寫入、讀回比對與備份都比較快）；舊的縮排檔照樣能讀 */
 export function serialize(data, opts) {
-  return JSON.stringify(wrap(data, opts), null, 2);
+  return JSON.stringify(wrap(data, opts));
 }
 
 function pad(n) { return String(n).padStart(2, '0'); }
@@ -88,24 +89,44 @@ export class FolderStore {
     return unwrap(text).data;
   }
 
-  /** 存檔：寫入、讀回驗證、依間隔留備份 */
+  /**
+   * 存檔：先備份、再寫入、讀回驗證。
+   * 備份的是「寫入前」磁碟上的資料檔：每次開頁後第一次寫入、以及距上次備份超過間隔時，
+   * 先把目前的資料檔複製到「備份」子資料夾，避免改壞的內容蓋掉唯一的一份舊資料。
+   */
   async save(data) {
     const now = this.now();
+    if (this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs) {
+      await this.backupCurrent(now);
+    }
     const text = serialize(data, { now, appVersion: this.appVersion });
     await writeText(this.dir, DATA_FILE, text);
     const back = await readText(this.dir, DATA_FILE);
     if (back !== text) throw new Error('存檔後讀回的內容不一致，請改用「匯出備份檔」。');
-    if (this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs) {
-      await this.backup(text, now);
-    }
     return { savedAt: now };
+  }
+
+  /**
+   * 把磁碟上目前的資料檔原樣複製一份到「備份」（還原備份、刪除班級前也會強制呼叫）。
+   * 資料夾裡還沒有資料檔時不備份，回傳 null；否則回傳備份檔名。
+   */
+  async backupCurrent(now = this.now()) {
+    let text;
+    try { text = await readText(this.dir, DATA_FILE); } catch (e) {
+      if (e && e.name === 'NotFoundError') return null;   // 第一次存檔：沒有舊檔可備份，下次寫入再備份
+      throw e;
+    }
+    if (!text) return null;
+    return this.backup(text, now);
   }
 
   async backup(text, now = this.now()) {
     const bdir = await this.dir.getDirectoryHandle(BACKUP_DIR, { create: true });
-    await writeText(bdir, backupName(now), text);
+    const name = backupName(now);
+    await writeText(bdir, name, text);
     this.lastBackupAt = now;
     await this.pruneBackups(bdir);
+    return name;
   }
 
   async listBackups() {
@@ -186,6 +207,26 @@ export class AutoSaver {
       this.timer = this.setTimer(() => { this.timer = null; this.flush(); }, this.delay);
     }
   }
+}
+
+// ---- 未存的修改 ----
+
+/**
+ * 還沒存下來的修改：手動存檔模式是還沒下載的修改數；資料夾模式是還沒寫入（含寫入失敗、等待授權）時為 1；範例模式不存檔，算 0。
+ * @param {{ mode: string|null, saver?: AutoSaver|null, manualDirty?: number }} app
+ */
+export function unsavedCount({ mode, saver = null, manualDirty = 0 } = {}) {
+  if (mode === 'manual') return manualDirty || 0;
+  if (mode === 'folder') return saver?.dirty ? 1 : 0;
+  return 0;
+}
+
+/**
+ * 換資料來源（從空白開始、開啟存檔、試用範例）前要不要再按一次確認：
+ * 有未存的修改，而且這次不是對同一個動作的第二次按下時要確認。
+ */
+export function needsSwitchConfirm(app, kind) {
+  return unsavedCount(app) > 0 && (app.ui?.confirmSource ?? '') !== kind;
 }
 
 // ---- 手動存檔（不支援資料夾的瀏覽器）----

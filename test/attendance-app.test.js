@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { compute, attendanceState, engineInput } from '../app/model.js';
 import { subjectReport } from '../app/report.js';
-import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents } from '../app/attendance.js';
+import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents, mergedAttendance, classesOfFile } from '../app/attendance.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 
 const A = { cls: '101', clsName: '高一甲班' };
@@ -43,13 +43,13 @@ test('匯入後：計入缺席交給每科計算；同一節手動登記以匯�
   applyAttendanceImport(d, imp, analysis, { id: 'att1', now: '2026-12-14T00:00:00Z' });
   const att = attendanceState(d, cls);
   assert.equal(att.pending.size, 0);
-  // 計入：林一帆 8/31 第3節 事、陳二立 9/1 第2節 曠（第8節、病假不計入）
+  // 計入：林一帆 8/31 第3節 事、陳二立 9/1 第2節 曠（病假不計入）；第8節曠課不計入 1/3，只送去算曠課累計（#44）
   assert.deepEqual(att.absences.map((a) => [a.studentId, a.date, String(a.period), a.type]).sort(),
-    [['s1', '2026-08-31', '3', 'personal'], ['s2', '2026-09-01', '2', 'absent']]);
+    [['s1', '2026-08-31', '3', 'personal'], ['s1', '2026-08-31', '8', 'absent'], ['s2', '2026-09-01', '2', 'absent']]);
   // 範例資料 s1 在 8/31 第3節有手動「曠課」：被匯入檔取代
   assert.equal(att.skippedManual, 1);
   const input = engineInput(d, cls);
-  assert.equal(input.absences.length, before - 1 + 2);
+  assert.equal(input.absences.length, before - 1 + 3);
   assert.equal(input.absences.filter((a) => a.studentId === 's1' && a.date === '2026-08-31' && String(a.period) === '3').length, 1);
   const r = compute(d, cls, 7);
   assert.ok(!r.error, r.error?.message);
@@ -107,7 +107,7 @@ test('存檔再開：重新解析原始格子，結果相同', () => {
   const reopened = JSON.parse(JSON.stringify(d));
   const a1 = attendanceState(d, cls), a2 = attendanceState(reopened, reopened.classes[0]);
   assert.deepEqual(a2.absences, a1.absences);
-  assert.equal(a2.absences.length, 2);
+  assert.equal(a2.absences.length, 3);   // 計入 2 節（第1節曠、第2節事）＋第0節曠（曠課累計）
 });
 
 test('流程導覽：匯入缺曠後第 5 步顯示匯入日期；驗算不一致改為待處理', async () => {
@@ -121,4 +121,53 @@ test('流程導覽：匯入缺曠後第 5 步顯示匯入日期；驗算不一�
   analysis.verification.ok = false;
   leave = flowStatus(d).steps.find((s) => s.key === 'leave');
   assert.deepEqual([leave.state, leave.summary], ['attn', '缺曠驗算不一致']);
+});
+
+test('日期欄是數字（#42）：民國 1150907 讀對並計入；學期外的計入缺席讓該生待驗算並寫明原因', () => {
+  const r1 = attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠', 2: '曠' } });
+  r1[6] = 1150907;
+  const r2 = attendanceRow({ ...A, seat: 2, no: '915002', name: '陳二立', date: '2026-08-24', cells: { 1: '曠' } });   // 學期（8/31 起）外
+  const { d, cls, imp, analysis } = setup([r1, r2]);
+  applyAttendanceImport(d, imp, analysis, { id: 'att1' });
+  const r = compute(d, cls, 42);
+  assert.ok(!r.error, r.error?.message);
+  const s1 = r.students.find((s) => s.student.id === 's1');
+  assert.ok(!s1.pendingVerify);
+  assert.deepEqual(s1.absences.filter((a) => a.date === '2026-09-07' && a.source === '缺曠匯入').map((a) => a.status), ['counted', 'counted']);
+  assert.equal(r.attendance.reconcile.ok, false);
+  const s2 = r.students.find((s) => s.student.id === 's2');
+  assert.match(s2.pendingVerify, /不在學期內（2026-08-24）/);
+});
+
+test('曠課累計（#44）：曠課＋缺，第 0～9 節都算；計入 1/3 不變', () => {
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 0: '曠', 3: '缺', 4: '曠', 8: '曠', 9: '曠' } }),
+  ]);
+  d.classes[0].absences = (d.classes[0].absences ?? []).filter((a) => a.studentId !== 's1');
+  const before = compute(d, cls, 440).students.find((s) => s.student.id === 's1');
+  assert.equal(before.absentTotal, 0);
+  const countedBefore = before.subjects.reduce((n, s) => n + s.countedAbsenceIds.length, 0);
+  applyAttendanceImport(d, imp, analysis, { id: 'att44' });
+  const st = compute(d, cls, 441).students.find((s) => s.student.id === 's1');
+  assert.ok(!st.pendingVerify, st.pendingVerify);
+  assert.equal(st.absentTotal, 5);   // 第 0、4、8、9 節曠＋第 3 節缺
+  // 計入 1/3 只有第 3、4 節
+  assert.equal(st.subjects.reduce((n, s) => n + s.countedAbsenceIds.length, 0) - countedBefore, 2);
+  assert.deepEqual(st.absences.filter((a) => a.source === '缺曠匯入' && a.status !== 'counted').map((a) => [a.period, a.status]),
+    [['0', 'non_counted_period'], ['8', 'non_counted_period'], ['9', 'non_counted_period']]);
+});
+
+test('班名（#45）：「高一1」先找完全相同的班，不會因為「高一10」「高一11」開頭相同而對不到；開頭比對後面不能接數字', () => {
+  const mk = (id, name) => ({ id, name, classKey: name, students: [{ id: `${id}-5`, seat: 5, name: `${name}虛構生` }] });
+  const data = { classes: [mk('c1', '高一1'), mk('c10', '高一10'), mk('c11', '高一11'), mk('c2', '高一2班')], attendance: { imports: [] } };
+  const one = (clsName, no = '') => readAttendanceFile(buildXls([{ name: 's', rows: [ATTENDANCE_HEADER,
+    attendanceRow({ cls: '', clsName, seat: 5, no, name: '虛構生', date: '2026-09-07', cells: { 1: '曠' } })] }]), 'x.xls');
+  // 沒有學號：班級＋座號
+  let { imp, analysis } = one('高一1');
+  assert.deepEqual([...matchStudents(data, analysis).values()].map((v) => v.student.id), ['c1-5']);
+  applyAttendanceImport(data, imp, analysis, { id: 'a1' });
+  assert.deepEqual([...mergedAttendance(data).sources[0].who.values()], [{ sid: 'c1-5', ownerClass: 'c1', coverClass: 'c1' }]);
+  // 開頭比對：「高一2」對到「高一2班」；「高一1」不會對到「高一10」
+  assert.deepEqual(classesOfFile(data.classes, { className: '高一2' }).map((c) => c.id), ['c2']);
+  assert.deepEqual(classesOfFile([mk('c10', '高一10')], { className: '高一1' }), []);
 });

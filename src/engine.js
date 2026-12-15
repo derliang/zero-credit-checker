@@ -7,7 +7,7 @@ import {
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.9.0';
+export const ENGINE_VERSION = '0.9.1';
 
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {

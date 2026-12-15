@@ -228,6 +228,8 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 /* 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html） */
 .scope-btn .muted { font-weight: 500; }
 .scope-btn .short { display: none; }
+/* 720～1100px：頂部一列放不下完整的統計對象文字，改短標籤，避免「計算設定」換到第二行 */
+@media (min-width: 720px) and (max-width: 1100px) { .scope-btn .long { display: none; } .scope-btn .short { display: inline; } }
 .class-pick { max-width: 16em; }
 .scope-wrap { position: relative; display: inline-flex; }
 .scope-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; width: 340px; max-width: calc(100vw - 32px); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; font-weight: 400; }

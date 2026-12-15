@@ -195,7 +195,7 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
  * }}
  */
 export function attendanceFor(data, cls, trackedIds) {
-  const res = { students: [], absences: [], pending: new Map(), covered: new Set(), imports: [] };
+  const res = { students: [], absences: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map() };
   if (!(data.attendance?.imports ?? []).length) return res;
   const { sources, merged, check } = mergedAttendance(data);
   const rules = normalizeRules();
@@ -235,6 +235,13 @@ export function attendanceFor(data, cls, trackedIds) {
   // 舊紀錄只被驗算沒過的檔案蓋掉：移除本身不可信
   for (const r of merged.removed) if (bySid.has(r.sid) && r.coveredBy.every((j) => blockOf[j])) bySid.get(r.sid).live.add(r.coveredBy.at(-1));
 
+  // 每位學生被缺曠檔涵蓋的日期範圍（依這筆紀錄所屬班級；手動登記落在範圍內就以缺曠檔為準）
+  sources.forEach((src, i) => {
+    for (const w of src.who.values()) {
+      const r = w.sid && roster.has(w.sid) ? merged.ranges[i].get(w.coverClass) : null;
+      if (r) (res.coverOf.get(w.sid) ?? res.coverOf.set(w.sid, []).get(w.sid)).push(r);
+    }
+  });
   for (const [sid, { info, live }] of bySid) {
     const student = roster.get(sid);
     const [att] = buildAttendance({ students: [{ ...info, key: sid }], records: recordsOf.get(sid) ?? [] }, rules).students;

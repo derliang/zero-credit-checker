@@ -54,11 +54,12 @@ test('報表數字全部直接取自引擎，三模式與兩種排除方式一�
   assert.equal(model.checksOk, true);
 });
 
-test('範例：實際上課節數達標、應上與表定未達 → 有爭議；排除重大變故後都未達', () => {
+test('範例：實際上課節數達標、應上與表定未達 → 正式判定已達（依實際上課節數）；排除重大變故後未達', () => {
   const { model } = demo();
   const [noEx, ex] = model.conclusion;
-  assert.equal(noEx.verdict.status, 'partial');
-  assert.equal(noEx.verdict.short, '有爭議');
+  assert.equal(noEx.verdict.status, 'reached');
+  assert.equal(noEx.verdict.short, '達標');
+  assert.equal(noEx.verdict.explain, '依實際上課節數已達 1/3（參考：應上課節數未達、表定上課節數未達）');
   assert.deepEqual(noEx.rows.map((r) => r.total), [71, 78, 84]);
   assert.deepEqual(noEx.rows.map((r) => r.numerator), [24, 25, 25]);
   assert.equal(ex.verdict.status, 'none');
@@ -135,7 +136,8 @@ test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () =>
   const files = readZip(renderDocx(model));
   const doc = dec.decode(files.get('word/document.xml'));
   assert.match(doc, /<w:pgSz w:w="11906" w:h="16838"\/>/);
-  assert.ok(doc.includes('部分達標（有爭議）'));
+  assert.ok(doc.includes('正式判定（實際上課節數）'));
+  assert.ok(!doc.includes('有爭議'));
   assert.ok(doc.includes('第25條第1項'));
   assert.ok(doc.includes(model.header.fingerprint));
   for (const a of model.absences) assert.ok(doc.includes(`${a.shortDate} 第${a.period}節`), `缺少 ${a.id}`);
@@ -211,7 +213,7 @@ test('選擇版：只輸出勾選的區塊，基本資料一律保留', async ()
   assert.ok(doc.includes('王小明（虛構）'));
   assert.ok(doc.includes('結論與算式') && doc.includes('週次對照表'));
   for (const gone of ['達標時間點', '調課紀錄與課表版本', '規定依據與資料版本', '家長簽收', '家長異議與處理結果']) assert.ok(!doc.includes(gone), gone);
-  assert.ok(doc.includes('選擇版：綜合判定與結論算式、週次對照表（含每週缺席明細）'));
+  assert.ok(doc.includes('選擇版：正式判定與結論算式、週次對照表（含每週缺席明細）'));
   const files = readZip(out.xlsx.bytes);
   const wb = dec.decode(files.get('xl/workbook.xml'));
   assert.deepEqual([...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]), ['結論', '週次對照', '缺席明細']);
@@ -293,7 +295,8 @@ test('某種算法總修習節數為 0：Excel 判定公式與引擎一致（無
   const result = computeClass(input);
   const sr = result.students[0].subjects.find((s) => s.subject === '物理');
   assert.equal(sr.modes.narrow.noExclusion.level, 'no_sessions');
-  assert.equal(sr.verdict.noExclusion.status, 'none');
+  // 正式判定依實際上課節數：實際上課節數為 0 → 無上課節數（不給 0 分）
+  assert.equal(sr.verdict.noExclusion.status, 'no_sessions');
   const model = buildSubjectReport(result, { studentId: 's1', subject: '物理', input, generatedAt: GEN });
   const row = model.conclusion[0].rows.find((r) => r.mode === 'narrow');
   assert.equal(row.noSessions, true);
@@ -301,15 +304,15 @@ test('某種算法總修習節數為 0：Excel 判定公式與引擎一致（無
 
   const sum = dec.decode(readZip(renderXlsx(model)).get('xl/worksheets/sheet1.xml'));
   const cell = (ref) => new RegExp(`<c r="${ref}"[^>]*>(?:<f>([^<]*)</f>)?<v>([^<]*)</v></c>`).exec(sum);
-  // 結論表第一組：14 列實際、15 列應上、16 列表定；17 列綜合判定
+  // 結論表第一組：14 列實際、15 列應上、16 列表定；17 列正式判定（取 14 列實際上課節數）
   const i14 = cell('I14');
   assert.equal(i14[2], '無上課節數');
   assert.match(i14[1], /^IF\(B14&lt;=0,(?:"|&quot;)無上課節數(?:"|&quot;),IF\(F14\*3&gt;=B14/);
   assert.equal(cell('J14')[2], '—');
   assert.equal(cell('I16')[2], '未達');
   const b17 = cell('B17');
-  assert.equal(b17[2], '都未達標');
-  assert.match(b17[1], /COUNTIF\(I14:I16,(?:"|&quot;)無上課節數(?:"|&quot;)\)=3/);
+  assert.equal(b17[2], '無上課節數');
+  assert.match(b17[1], /^IF\(I14=(?:"|&quot;)無上課節數(?:"|&quot;)/);
 
   const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml')).replace(/<[^>]+>/g, '');
   assert.doesNotMatch(doc, /null/);
@@ -438,4 +441,26 @@ test('整批報告共用一次資料指紋：傳入 fingerprint 就不重算，�
     const footer = dec.decode(readZip(bytes).get('word/footer1.xml'));
     assert.match(footer, new RegExp(`資料指紋 ${short}`));
   }
+});
+
+test('週六補課（2026-12-15 定案）：報表的總節數算式、週次表、每節明細與 Excel 公式都加回補課節數', () => {
+  const input = baseInput({
+    dayMarks: [{ date: '2026-09-28', type: 'holiday', label: '虛構假日' }, { date: '2026-09-26', type: 'makeup', label: '補課', followWeekday: 1 }],
+    absences: absencesAt(mathSlots().slice(0, 2), ['曠課', '曠課']),
+  });
+  delete input.totalBasis;
+  const result = computeClass(input);
+  const model = buildSubjectReport(result, { studentId: 's1', subject: '數學', input, generatedAt: GEN });
+  const narrow = model.totalsDetail.find((t) => t.mode === 'narrow');
+  assert.deepEqual([narrow.base, narrow.deducted, narrow.added, narrow.total], [24, 2, 2, 24]);
+  assert.match(narrow.formula, /24 − 2（.*） ＋ 週末補課 2 ＝ 24/);
+  assert.equal(model.totalsDetail.find((t) => t.mode === 'loose').added, 0);
+  for (const m of ['narrow', 'broad', 'loose']) {
+    assert.equal(model.weeks.reduce((a, w) => a + w.sessions[m], 0), model.conclusion[0].rows.find((r) => r.mode === m).total, m);
+  }
+  assert.equal(model.sessions.filter((x) => x.makeup).length, 2);
+  const files = readZip(renderXlsx(model));
+  const all = [...files.entries()].filter(([k]) => k.startsWith('xl/worksheets/')).map(([, v]) => dec.decode(v)).join('');
+  assert.match(all, /週末補課/);
+  assert.match(all, /COUNTIFS\([^<]*(?:"|&quot;)補課(?:"|&quot;)\)/);
 });

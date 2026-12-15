@@ -23,7 +23,7 @@ const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10)
  * 各步驟狀態。
  * state：done 完成、attn 待確認（摘要寫原因）、todo 未開始、blocked 資料不足（只用在檢核結果）
  * @param {object} data 存檔資料
- * @param {{all?:number, partial?:number}|null} [verdicts] 檢核結果的已達、有爭議科數（目前範圍）；沒有就不寫
+ * @param {{all?:number}|null} [verdicts] 檢核結果的已達科數（目前範圍）；沒有就不寫
  * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, prepCount: number, attention: number }}
  */
 export function flowStatus(data, verdicts = null) {
@@ -64,7 +64,7 @@ export function flowStatus(data, verdicts = null) {
     : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` } : { state: 'todo', summary: '尚未開始' };
   const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
   st.overview = missing ? { state: 'blocked', summary: missing }
-    : { state: 'done', summary: verdicts ? (verdicts.all ? `已達 ${verdicts.all} 科` : verdicts.partial ? `有爭議 ${verdicts.partial} 科` : '沒有已達') : '可以檢核' };
+    : { state: 'done', summary: verdicts ? (verdicts.all ? `已達 ${verdicts.all} 科` : '沒有已達') : '可以檢核' };
 
   const steps = STEPS.map((s) => ({ ...s, ...st[s.key] }));
   const prep = steps.filter((s) => s.phase === 'prep');

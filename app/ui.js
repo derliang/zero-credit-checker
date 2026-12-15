@@ -62,3 +62,79 @@ export function verdictView(sr, variant) {
   const near = ['narrow', 'broad', 'loose'].some((m) => sr.modes[m][variant].level === 'near');
   return { cls: near ? 'near' : 'safe', badge: near ? '! 接近' : '未達', text: '' };
 }
+
+// ---------- 鍵盤焦點（畫面整個重繪後找回原本的元件；對話框的焦點管理） ----------
+
+/**
+ * 元件的穩定鍵：有 id 用 id；否則用標籤名＋所有 data-* 屬性＋name（勾選框、單選鈕再加 value）。
+ * 重繪後同一個按鈕或欄位會得到同一個鍵。沒有可辨識的屬性時回傳 null。
+ */
+export function focusKeyOf(el) {
+  if (!el || !el.tagName) return null;
+  if (el.id) return `#${el.id}`;
+  const tag = el.tagName.toLowerCase();
+  const data = Object.entries(el.dataset ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([k, v]) => `${k}=${v}`);
+  const name = el.getAttribute?.('name') ?? '';
+  const type = (el.getAttribute?.('type') ?? '').toLowerCase();
+  const value = (type === 'checkbox' || type === 'radio') ? el.getAttribute?.('value') ?? '' : '';
+  if (!data.length && !name) return null;
+  return `${tag}|${data.join('&')}|${name}|${value}`;
+}
+
+/** 記下目前的焦點：{ key, index }（同鍵的元件有好幾個時，記第幾個） */
+export function saveFocus(root, active) {
+  const key = focusKeyOf(active);
+  if (!key || !root?.contains?.(active)) return null;
+  if (key.startsWith('#')) return { key, index: 0 };
+  const same = [...root.querySelectorAll(active.tagName.toLowerCase())].filter((x) => focusKeyOf(x) === key);
+  return { key, index: Math.max(0, same.indexOf(active)) };
+}
+
+/** 依 saveFocus 的結果找回元件；找不到回傳 null */
+export function findFocus(root, saved) {
+  if (!saved?.key || !root) return null;
+  if (saved.key.startsWith('#')) {
+    const id = saved.key.slice(1);
+    return [...root.querySelectorAll('[id]')].find((x) => x.id === id) ?? null;
+  }
+  const tag = saved.key.slice(0, saved.key.indexOf('|'));
+  const same = [...root.querySelectorAll(tag)].filter((x) => focusKeyOf(x) === saved.key);
+  return same[saved.index] ?? same.at(-1) ?? null;
+}
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), summary';
+/** 對話框裡可以用 Tab 走到的元件（排除隱藏的檔案選擇欄等） */
+export function focusablesIn(box) {
+  if (!box) return [];
+  return [...box.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest?.('.hidden') && !el.classList?.contains('hidden') && el.getAttribute?.('tabindex') !== '-1');
+}
+
+/** 對話框打開時的焦點：有 autofocus 用它，否則第一個輸入欄位，再否則標題，最後第一個可以按的元件 */
+export function initialFocusIn(box) {
+  if (!box) return null;
+  const auto = box.querySelector('[autofocus]');
+  if (auto) return auto;
+  const field = focusablesIn(box).find((el) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName));
+  if (field) return field;
+  const labelId = box.getAttribute?.('aria-labelledby');
+  const title = labelId ? [...box.querySelectorAll('[id]')].find((x) => x.id === labelId) : null;
+  if (title) { if (!title.hasAttribute?.('tabindex')) title.setAttribute('tabindex', '-1'); return title; }
+  return focusablesIn(box)[0] ?? null;
+}
+
+/**
+ * Tab／Shift+Tab 在對話框裡循環：回傳要改聚焦的元件；不需要介入時回傳 null。
+ * @param {Element[]} list 對話框裡可聚焦的元件（focusablesIn）
+ * @param {Element|null} active 目前焦點
+ * @param {boolean} back 是否按了 Shift
+ * @param {(el:Element)=>boolean} inside 焦點是否在對話框裡
+ */
+export function tabTarget(list, active, back, inside = (el) => list.includes(el)) {
+  if (!list.length) return null;
+  const first = list[0], last = list.at(-1);
+  if (!active || !inside(active)) return back ? last : first;
+  if (!list.includes(active)) return back ? last : null;   // 焦點在標題等不在 Tab 順序裡的元件（在最前面）
+  if (back && active === first) return last;
+  if (!back && active === last) return first;
+  return null;
+}

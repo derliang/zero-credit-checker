@@ -4,7 +4,7 @@ import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder,
 import { emptyData, normalizeData, newClass, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
 import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
 import { demoData } from './demo.js';
-import { html, icon, fmtDate, todayIso, verdictView } from './ui.js';
+import { html, icon, fmtDate, todayIso, verdictView, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView } from './views/overview.js';
 import { dashboardView } from './views/dashboard.js';
 import { subjectView } from './views/subject.js';
@@ -122,11 +122,11 @@ function nav(route, flow) {
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
       <span class="save-wrap">${saveStatus()}</span>
-      <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" ${here ? 'aria-current="page"' : ''}>缺曠儀表板</a>
-      <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" ${route === 'settings' ? 'aria-current="page"' : ''}>計算設定</a>
+      <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" aria-current="${here ? 'page' : 'false'}">缺曠儀表板</a>
+      <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" aria-current="${route === 'settings' ? 'page' : 'false'}">計算設定</a>
     </div>
     ${flowNav(flow, cur, { prepOpen: app.ui.prepOpen })}
-    <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" ${here ? 'aria-current="page"' : ''}>儀表板</a></div>
+    <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">儀表板</a></div>
   </header>
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
 }
@@ -221,9 +221,12 @@ function render() {
   const flow = flowStatus(app.data, verdicts);
   const cur = stepOfRoute(r.name);
   const y = window.scrollY;
+  // 重繪前記下焦點的穩定鍵（id，或 data-action 等 data-* 屬性），重繪後找回同一個元件
   const active = document.activeElement;
-  const focusId = active?.id;
-  const caret = focusId && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+  const focused = active && active !== document.body && root.contains(active) ? active : null;
+  const saved = saveFocus(root, focused);
+  const caret = focused && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
+  const opener = saveFocus(root, focused ?? (lastClicked?.isConnected ? lastClicked : null));
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
@@ -232,14 +235,29 @@ function render() {
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
-  if (focusId) {
-    const el = document.getElementById(focusId);
-    el?.focus();
-    if (el && caret) try { el.setSelectionRange(caret[0], caret[1]); } catch { /* 日期欄等不支援選取範圍 */ }
+  const restored = findFocus(root, saved);
+  let el = restored;
+  // 對話框（aria-modal）：打開時聚焦第一個欄位或標題，關閉後回到打開它的按鈕
+  const dlgNow = modalDialog();
+  const nowKey = dlgNow ? dialogKeyOf(dlgNow) : null;
+  if (nowKey && nowKey !== dialogFocus.key) {
+    dialogFocus = { key: nowKey, opener: dialogFocus.key ? dialogFocus.opener : opener };
+    if (!el || !dlgNow.contains(el)) el = initialFocusIn(dlgNow);
+  } else if (!nowKey && dialogFocus.key) {
+    el = findFocus(root, dialogFocus.opener) ?? el;
+    dialogFocus = { key: null, opener: null };
   }
+  if (el && el !== document.activeElement) el.focus({ preventScroll: true });
+  if (el && caret && el === restored) try { el.setSelectionRange(caret[0], caret[1]); } catch { /* 日期欄等不支援選取範圍 */ }
   const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假紀錄', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核`;
 }
+
+/** 目前開著的對話框（aria-modal） */
+let dialogFocus = { key: null, opener: null };
+let lastClicked = null;   // Safari 點按鈕不會給焦點：記下最後點的元件，當作對話框的開啟者
+const modalDialog = () => [...root.querySelectorAll('[role=dialog][aria-modal="true"]')].at(-1) ?? null;
+const dialogKeyOf = (dlg) => dlg.getAttribute('aria-labelledby') || dlg.getAttribute('aria-label') || 'dialog';
 
 /** 檢核結果的已達、有爭議科數（導覽列摘要用） */
 function countVerdicts(result) {
@@ -313,6 +331,7 @@ function downloadBundle(c, result, scope, studentId, kinds, sections) {
 
 root.addEventListener('click', async (e) => {
   const t = e.target.closest('[data-action]');
+  lastClicked = e.target.closest('button, a[href], input, select, textarea, [tabindex]') ?? t;
   if (!t || t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
   const a = t.dataset.action;
   const d = t.dataset;
@@ -653,6 +672,15 @@ document.addEventListener('click', (e) => {
   app.ui.scopePop = false;
   document.querySelector('.scope-pop')?.remove();
   document.getElementById('scope-btn')?.setAttribute('aria-expanded', 'false');
+});
+
+// 對話框打開時，Tab／Shift+Tab 只在對話框裡循環
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+  const dlg = modalDialog();
+  if (!dlg) return;
+  const to = tabTarget(focusablesIn(dlg), document.activeElement, e.shiftKey, (x) => dlg.contains(x));
+  if (to) { e.preventDefault(); to.focus(); }
 });
 
 document.addEventListener('keydown', (e) => {

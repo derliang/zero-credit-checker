@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缺曠儀表板・0 學分檢核模擬頁</title>
+<meta name="claude:search" content="學生缺曠儀表板的定案模擬頁，可點選全校、年級、班級、學生，並列出目前計算基準的匯入區間與缺口。所有班級、姓名與數字都是虛構的。">
+<style>
+/* 版面：稿頁說明在上，裝置畫框在中；畫框內用容器查詢切換手機版。tokens 同 docs/design/DESIGN.md */
+:root{
+  --ink:#1E2430;--ink-2:#3A4250;--muted:#5A6372;--faint:#666E7B;
+  --ground:#F4F5F7;--surface:#FFFFFF;--surface-sunk:#F8F9FA;--tab-back:#ECEEF1;
+  --line:#E2E5E9;--line-strong:#C9CED5;--control-border:#878E99;
+  --accent:#B0502F;--accent-soft:#F7EAE5;--accent-text:#8E3E24;--on-accent:#FFFFFF;
+  --select:#2E3A4B;--select-soft:#E6E9EE;--on-select:#FFFFFF;
+  --ok:#2F7352;--ok-soft:#E5F1EA;--ok-text:#24583F;
+  --warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;
+  --danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--on-danger:#FFFFFF;
+  --info:#4E5B6E;--info-soft:#EAEDF1;--info-text:#3A4556;
+  --shadow-card:0 1px 2px rgba(30,36,48,.06);
+  --font:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;
+  --ink:#E7E9ED;--ink-2:#C9CED6;--muted:#A4ABB6;--faint:#98A0AC;--ground:#13171D;--surface:#1B2028;--surface-sunk:#222833;--tab-back:#262C36;
+  --line:#2E3540;--line-strong:#454D5A;--control-border:#737B88;--accent:#E08A66;--accent-soft:#3A2620;--accent-text:#F2AE91;--on-accent:#1E120C;
+  --select:#C9D3E2;--select-soft:#2A3340;--on-select:#13171D;--ok:#62B68C;--ok-soft:#173022;--ok-text:#93D3B1;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;
+  --danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--on-danger:#1C0B09;--info:#9AA7B9;--info-soft:#242B36;--info-text:#C3CDDA;--shadow-card:0 1px 2px rgba(0,0,0,.4)}}
+:root[data-theme="dark"]{color-scheme:dark;
+  --ink:#E7E9ED;--ink-2:#C9CED6;--muted:#A4ABB6;--faint:#98A0AC;--ground:#13171D;--surface:#1B2028;--surface-sunk:#222833;--tab-back:#262C36;
+  --line:#2E3540;--line-strong:#454D5A;--control-border:#737B88;--accent:#E08A66;--accent-soft:#3A2620;--accent-text:#F2AE91;--on-accent:#1E120C;
+  --select:#C9D3E2;--select-soft:#2A3340;--on-select:#13171D;--ok:#62B68C;--ok-soft:#173022;--ok-text:#93D3B1;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;
+  --danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--on-danger:#1C0B09;--info:#9AA7B9;--info-soft:#242B36;--info-text:#C3CDDA;--shadow-card:0 1px 2px rgba(0,0,0,.4)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--font);font-size:15px;line-height:24px;font-variant-numeric:tabular-nums}
+h1,h2,h3,p{margin:0}h1{font-size:24px;line-height:32px}h2{font-size:18px;line-height:26px}h3{font-size:16px;line-height:24px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--select);outline-offset:2px}
+a{color:var(--select)}
+.doc{max-width:1240px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:24px}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}.strong{font-weight:700}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-card);padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px 16px}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.btn.sm{min-height:40px;padding:0 12px;font-size:13px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.on{background:var(--accent-soft);border-color:transparent;color:var(--accent-text);font-weight:700}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden}
+.seg button{min-height:40px;padding:0 14px;border:0;border-right:1px solid var(--line-strong);background:var(--surface);color:var(--ink-2);font-weight:500}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--select);color:var(--on-select)}
+select,input[type=search]{min-height:40px;border:1px solid var(--control-border);border-radius:8px;padding:0 8px;background:var(--surface);min-width:0}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:20px;padding:2px 10px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--ok-soft);color:var(--ok-text)}.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.pill.danger{background:var(--danger-soft);color:var(--danger-text)}.pill.info{background:var(--info-soft);color:var(--info-text)}
+.pill.solid{background:var(--danger);color:var(--on-danger);font-weight:700}
+.note{border-radius:8px;padding:10px 12px;font-size:13px;line-height:20px}
+.note.warn{background:var(--warn-soft);color:var(--warn-text)}.note.danger{background:var(--danger-soft);color:var(--danger-text)}.note.info{background:var(--info-soft);color:var(--info-text)}
+.note button{background:none;border:0;padding:0;text-decoration:underline;font-weight:700;min-height:24px}
+.draft{display:none;font-size:12px;line-height:16px;font-weight:700;border:1px dashed var(--control-border);border-radius:4px;padding:1px 6px;color:var(--ink-2);white-space:nowrap}
+.marks .draft{display:inline-block}
+/* 畫框 */
+.viewport{overflow:hidden;border:1px solid var(--line-strong);border-radius:12px;background:var(--ground)}
+.stage{transform-origin:0 0}
+.zc{container-type:inline-size;background:var(--ground)}
+.top{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap;background:var(--surface);border-bottom:1px solid var(--line);padding:8px 24px;min-height:60px}
+.top .brand{font-weight:700;font-size:18px}.top .sp{flex:1 1 auto}
+.page{padding:24px;display:flex;flex-direction:column;gap:20px}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px;color:var(--muted)}
+.crumbs button{background:none;border:0;min-height:36px;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
+.head{display:flex;flex-wrap:wrap;gap:12px 16px;justify-content:space-between;align-items:flex-end}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.tile{border-radius:12px;padding:14px 18px;display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line);color:var(--ink-2)}
+.tile .n{font-size:28px;line-height:36px;font-weight:700;color:var(--ink)}
+.tile .t{font-size:13px;font-weight:700}.tile .d{font-size:13px;line-height:20px}
+.tile.danger{background:var(--danger-soft);border-color:transparent;color:var(--danger-text)}.tile.danger .n{color:var(--danger-text)}
+.tile.warn{background:var(--warn-soft);border-color:transparent;color:var(--warn-text)}.tile.warn .n{color:var(--warn-text)}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.pick-card{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:8px;min-height:44px;box-shadow:var(--shadow-card)}
+.pick-card:hover{border-color:var(--select)}
+.pick-card[disabled]{background:var(--surface-sunk);cursor:default;color:var(--muted)}
+.split{display:flex;height:10px;gap:2px;border-radius:4px;overflow:hidden;background:var(--surface-sunk)}
+.split i{display:block;height:100%}.split .r{background:var(--danger)}.split .n{background:var(--warn)}.split .s{background:var(--line-strong)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:middle}
+thead th{background:var(--surface-sunk);font-size:13px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+td.num,th.num{text-align:right}
+tr.hit-r td{background:var(--danger-soft)}tr.hit-n td{background:var(--warn-soft)}
+.name-btn{background:none;border:0;padding:0;min-height:40px;font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.meter{position:relative;height:8px;border-radius:4px;background:var(--surface-sunk);border:1px solid var(--line);min-width:120px}
+.meter b{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--control-border)}
+.meter b.r{background:var(--danger)}.meter b.n{background:var(--warn)}
+.meter s{position:absolute;left:33.333%;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.stu-cards{display:none;flex-direction:column;gap:8px}
+.stu-card{border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;text-align:left;background:var(--surface);width:100%}
+.stu-card.r{background:var(--danger-soft);border-color:transparent}.stu-card.n{background:var(--warn-soft);border-color:transparent}
+.headline{font-size:16px;line-height:26px;font-weight:700;background:var(--surface-sunk);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+/* 計算基準時間軸 */
+.tl{display:flex;flex-direction:column;gap:6px}
+.tl-row{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;align-items:center;min-height:32px}
+.tl-row .lab{font-size:13px;line-height:18px}
+.track{position:relative;height:24px;background:var(--surface-sunk);border-radius:4px}
+.seg-b{position:absolute;top:3px;bottom:3px;border-radius:4px;overflow:hidden;white-space:nowrap;font-size:11px;line-height:16px;font-weight:700;padding:0 4px}
+.seg-b.ok{background:var(--select-soft);border:1px solid var(--control-border);color:var(--ink-2)}
+.seg-b.gap{border:2px dashed var(--danger);background:var(--danger-soft);color:var(--danger-text);line-height:14px}
+.seg-b.wait{border:2px dashed var(--warn);background:var(--warn-soft);color:var(--warn-text);line-height:14px;padding:0 2px}
+.seg-b.mv{background:var(--select);min-width:6px;padding:0}
+.today{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--accent)}
+.months{position:relative;height:18px;font-size:12px;color:var(--muted)}
+.months span{position:absolute}
+.gaps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.gaps li{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center}
+.basis-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.empty{text-align:center;padding:40px 16px;color:var(--muted);display:flex;flex-direction:column;gap:12px;align-items:center}
+@container (max-width:719px){
+  .page{padding:16px;gap:16px}.top{padding:8px 16px}
+  .top .hide-m{display:none}
+  .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tile{padding:10px 12px}.tile .n{font-size:22px;line-height:30px}
+  .cards,.basis-grid{grid-template-columns:minmax(0,1fr)}
+  .wide{display:none}.stu-cards{display:flex}
+  .tl-row{grid-template-columns:minmax(0,1fr);gap:2px}
+  .card{padding:14px}
+}
+.gallery{display:flex;gap:20px;overflow-x:auto;padding-bottom:12px;scroll-snap-type:x proximity;align-items:flex-start}
+.shot{flex:0 0 auto;width:min(390px,calc(100vw - 32px));display:flex;flex-direction:column;gap:6px;scroll-snap-align:start;min-width:0}
+.shot .viewport{height:760px;overflow-y:auto}
+</style>
+</head>
+<body>
+<div class="doc">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>缺曠儀表板模擬頁</h1>
+    <p class="muted">定案 2026-12-15（版型 1a 逐層點入），班級、姓名、數字全部虛構。點得進去：全校 → 年級 → 班級 → 學生。和實作不同的地方以 DESIGN.md §5〈缺曠儀表板〉為準。</p>
+  </header>
+
+  <section style="display:flex;flex-direction:column;gap:12px" id="proto">
+    <h2>可點的原型</h2>
+    <div class="row" id="controls">
+      <div class="seg" data-ctl="device"><button data-v="desk">桌機 1180</button><button data-v="phone">手機 390</button></div>
+      <div class="seg" data-ctl="theme"><button data-v="light">淺色</button><button data-v="dark">深色</button></div>
+      <div class="seg" data-ctl="data"><button data-v="full">有資料</button><button data-v="noatt">沒有缺曠</button><button data-v="none">什麼都沒有</button></div>
+    </div>
+    <div class="row">
+      <span class="small muted">直接跳到</span>
+      <button class="btn sm" data-jump="school">全校</button><button class="btn sm" data-jump="grade">高一</button><button class="btn sm" data-jump="cls">高一甲班</button><button class="btn sm" data-jump="stu">學生（已達 1/3）</button><button class="btn sm" data-jump="stu0">學生（沒有缺課）</button><button class="btn sm" data-jump="stuX">學生（驗算不一致）</button><button class="btn sm" data-jump="nodata">班級（沒有缺曠資料）</button><button class="btn sm" data-jump="basis">目前計算基準</button>
+    </div>
+    <div class="viewport" id="vp"><div class="stage" id="stage"></div></div>
+  </section>
+
+  <section style="display:flex;flex-direction:column;gap:12px" id="shots">
+    <h2>手機畫面一覽（390）</h2>
+    <div class="gallery" id="gallery"></div>
+  </section>
+
+</div>
+
+<script>
+"use strict";
+var SUB={ '國文':{t:76,cr:4,s:[[1,1],[2,2],[4,1],[5,3]]}, '英文':{t:76,cr:4,s:[[1,2],[2,4],[3,1],[5,2]]}, '數學':{t:74,cr:4,s:[[1,3],[2,1],[3,2],[5,1]]}, '歷史':{t:37,cr:2,s:[[1,4],[4,2]]}, '物理':{t:36,cr:2,s:[[2,3],[4,3]]}, '化學':{t:37,cr:2,s:[[1,6],[5,5]]}, '體育':{t:38,cr:2,s:[[2,5],[5,7]]} };
+var MODE={narrow:['實際上課節數',0],broad:['應上課節數',2],loose:['表定上課節數',0]};
+var THROUGH='2026-12-11';
+var CLASSES=[
+ {id:'1a',g:'高一',name:'高一甲班',att:true,gap:['2026-10-12','2026-10-16'],stu:[
+  ['01','林一帆',{'數學':26,'國文':20,'體育':10,'英文':8}],['02','陳二立',{'物理':11,'英文':6}],['03','張三和',{'國文':3}],['04','李四方',{}],['05','王五月',{'歷史':10,'化學':4}],['06','吳六安',{'數學':2}],['07','趙七星',{'英文':5,'數學':4}],['08','周八德',{},'bad'],['09','鄭九思',{'體育':2}],['10','孫十全',{}],['11','黃百川',{'國文':12,'數學':7}],['12','許千里',{'化學':1}]]},
+ {id:'1b',g:'高一',name:'高一乙班',att:true,stu:[['01','何青禾',{'英文':21,'國文':9}],['02','羅一心',{'數學':5}],['03','高遠山',{}],['04','葉知秋',{'體育':7}],['05','蘇小滿',{'歷史':2}],['06','沈立冬',{}]]},
+ {id:'2a',g:'高二',name:'高二甲班',att:true,ttGap:['2026-08-31','2026-09-11'],stu:[['01','方晴川',{'化學':13,'物理':8}],['02','石安瀾',{'數學':4}],['03','唐星河',{}],['04','白雲起',{'英文':3}],['05','任南枝',{}]]},
+ {id:'2b',g:'高二',name:'高二乙班',att:false,stu:[['01','韓松年',{}],['02','馮春水',{}],['03','曹望舒',{}],['04','袁清和',{}]]}
+];
+var TYPEMIX=['曠課','曠課','事假'];
+function iso(d){return d.toISOString().slice(0,10)}
+function md(s){return Number(s.slice(5,7))+'/'+Number(s.slice(8,10))}
+function rng(seed){return function(){seed=(seed*16807)%2147483647;return seed/2147483647}}
+function days(cls){var out=[];for(var d=new Date('2026-08-31T00:00:00Z');iso(d)<=THROUGH;d.setUTCDate(d.getUTCDate()+1)){var s=iso(d),w=d.getUTCDay();if(w<1||w>5||s==='2026-10-09')continue;if(cls.gap&&s>=cls.gap[0]&&s<=cls.gap[1])continue;if(cls.ttGap&&s<=cls.ttGap[1])continue;out.push([s,w])}return out}
+var STU={};
+CLASSES.forEach(function(c,ci){c.list=c.stu.map(function(r,i){
+  var st={id:c.id+r[0],seat:Number(r[0]),name:r[1],cls:c,bad:r[3]==='bad',rec:[]},rand=rng(1000+ci*97+i*13),all=days(c);
+  Object.keys(r[2]).forEach(function(sub){var pool=[];all.forEach(function(x){SUB[sub].s.forEach(function(sl){if(sl[0]===x[1])pool.push([x[0],sl[1]])})});
+    for(var k=0;k<r[2][sub]&&pool.length;k++){var p=pool.splice(Math.floor(rand()*pool.length),1)[0];var type=TYPEMIX[Math.floor(rand()*3)];st.rec.push({sub:sub,date:p[0],period:p[1],type:type,major:type==='事假'&&rand()<0.15})}});
+  st.other=c.att&&(i%3===0)?'病假 '+(2+i)+' 節、公假 1 節':'';
+  STU[st.id]=st;return st})});
+
+var S={plan:'a',device:'desk',data:'full',marks:'0',theme:'',mode:'narrow',major:false,lv:'school',g:'高一',c:'1a',s:'1a01',only:false};
+
+function slip(st,o){var rows=[];Object.keys(SUB).forEach(function(n){var rec=st.rec.filter(function(r){return r.sub===n&&!(o.major&&r.major)});if(!rec.length)return;
+  var total=o.mode==='loose'?SUB[n].cr*21:SUB[n].t+MODE[o.mode][1],th=Math.ceil(total/3),num=rec.length;
+  var lv=num*3>=total?'r':num*4>=total?'n':'s';
+  rows.push({n:n,total:total,th:th,num:num,left:Math.max(0,th-num),pct:num/total*100,lv:lv,rec:rec})});
+  var rank={r:0,n:1,s:2};rows.sort(function(a,b){return rank[a.lv]-rank[b.lv]||a.left-b.left});return rows}
+function level(st,o){var r=slip(st,o);return !r.length?'z':r[0].lv}
+function stat(list,o){var x={n:list.length,r:0,w:0,any:0,sum:0,bad:0,none:0};list.forEach(function(st){if(!st.cls.att||o.data!=='full'){x.none++;return}if(st.bad){x.bad++;return}var r=slip(st,o);if(!r.length)return;x.any++;r.forEach(function(s){x.sum+=s.num});if(r[0].lv==='r')x.r++;else if(r[0].lv==='n')x.w++});return x}
+function pill(lv){return lv==='r'?'<span class="pill solid">✕ 已達</span>':lv==='n'?'<span class="pill warn">! 接近</span>':lv==='s'?'<span class="pill info">注意</span>':'<span class="muted small">沒有計入缺課</span>'}
+function meter(s){return '<div class="meter" role="img" aria-label="缺課 '+s.pct.toFixed(1)+'%，刻度為三分之一"><b class="'+s.lv+'" style="width:'+Math.min(100,s.pct)+'%"></b><s></s></div>'}
+function split(x){var t=x.n-x.none||1;return '<div class="split" aria-hidden="true"><i class="r" style="width:'+x.r/t*100+'%"></i><i class="n" style="width:'+x.w/t*100+'%"></i><i class="s" style="width:'+(t-x.r-x.w)/t*100+'%"></i></div>'}
+
+function gapsFor(o,scope){
+  var g=[{k:'danger',cls:['2b'],g:'高二',t:'高二乙班：沒有任何缺曠資料',a:'匯入缺曠 .xls…'},
+   {k:'danger',cls:['1a'],g:'高一',t:'高一甲班：缺曠 10/12～10/16 中斷（5 個上課日）',a:'補匯這段'},
+   {k:'danger',cls:['2a'],g:'高二',t:'高二甲班：課表從 9/14 起，8/31～9/11 沒有版本',a:'到課表'},
+   {k:'warn',t:'調課單：3 筆待確認，確認前不計入',a:'去確認'},
+   {k:'warn',t:'行事曆：5 項待確認，尚未採用',a:'到行事曆清單'},
+   {k:'warn',t:'調課單：2 筆未能套用（原節次沒課）',a:'看清單',d:'需新存'}];
+  if(o.data==='noatt')g=[{k:'danger',t:'四個班都沒有缺曠資料',a:'匯入缺曠 .xls…'}].concat(g.filter(function(x){return !/缺曠/.test(x.t)}));
+  return g.filter(function(x){if(!scope)return true;if(!x.cls)return true;return scope.c?x.cls.indexOf(scope.c)>=0:x.g===scope.g})}
+
+function inScope(o){var cs=CLASSES;if(o.lv==='grade')cs=CLASSES.filter(function(c){return c.g===o.g});if(o.lv==='cls'||o.lv==='stu')cs=CLASSES.filter(function(c){return c.id===o.c});return cs}
+function allStu(cs){return cs.reduce(function(a,c){return a.concat(c.list)},[])}
+function findC(id){return CLASSES.filter(function(c){return c.id===id})[0]}
+
+function topbar(){return '<div class="top"><span class="brand">0 學分檢核</span><span class="btn sm hide-m">高一甲班（整班） ▾</span><span class="btn sm">統計 4 班 ▾</span><span class="sp"></span><span class="btn sm on" aria-current="page">缺曠儀表板</span><span class="btn sm ghost hide-m">計算設定</span></div>'}
+function crumbs(o){var h=['<button data-go="school">全校</button>'];if(o.lv!=='school')h.push('<button data-go="grade" data-g="'+(o.lv==='grade'?o.g:findC(o.c).g)+'">'+(o.lv==='grade'?o.g:findC(o.c).g)+'</button>');if(o.lv==='cls'||o.lv==='stu')h.push('<button data-go="cls" data-c="'+o.c+'">'+findC(o.c).name+'</button>');if(o.lv==='stu')h.push('<span>'+STU[o.s].name+'</span>');return '<nav class="crumbs" aria-label="層次">'+h.join('<span>›</span>')+'</nav>'}
+function title(o){return o.lv==='school'?'缺曠儀表板':o.lv==='grade'?o.g+'缺曠情形':o.lv==='cls'?findC(o.c).name+'缺曠情形':'<span class="muted">'+findC(o.c).name+'</span> '+STU[o.s].seat+' 號 '+STU[o.s].name}
+function toolbar(o){var h='<div class="row"><label class="field">節數算法<select data-mode>'+Object.keys(MODE).map(function(k){return '<option value="'+k+'"'+(k===o.mode?' selected':'')+'>'+MODE[k][0]+'</option>'}).join('')+'</select></label><div class="field">重大變故事假<div class="seg"><button data-major="0" aria-pressed="'+!o.major+'">不排除</button><button data-major="1" aria-pressed="'+o.major+'">排除</button></div></div>';
+  if(o.lv!=='stu')h+='<label class="field">找學生<input type="search" placeholder="姓名、學號或座號"></label>';return h+'</div>'}
+function strip(o){if(o.data==='none')return '';var sc=o.lv==='school'?null:o.lv==='grade'?{g:o.g}:{c:o.c,g:findC(o.c).g};var g=gapsFor(o,sc),d=g.filter(function(x){return x.k==='danger'});return '<div class="note '+(d.length?'danger':'warn')+'">'+(d.length?'✕ ':'! ')+'目前計算基準有 '+g.length+' 項要注意'+(d.length?'：'+d[0].t+(d.length>1?' 等 '+d.length+' 個缺口':''):'')+'。 <button data-basis>看目前計算基準 ↓</button></div>'}
+
+function tiles(x,o){return '<section class="tiles" aria-label="摘要"><div class="tile danger"><span class="t">✕ 有科目已達 1/3</span><span class="n">'+x.r+' 人</span><span class="d">該科缺課節數到門檻</span></div><div class="tile warn"><span class="t">! 接近（≥ 1/4）</span><span class="n">'+x.w+' 人</span><span class="d">還沒到 1/3</span></div><div class="tile"><span class="t">有計入缺曠</span><span class="n">'+x.any+' 人</span><span class="d">共 '+x.sum+' 節</span></div><div class="tile"><span class="t">統計學生</span><span class="n">'+x.n+' 人</span><span class="d">'+(x.none?'! '+x.none+' 人沒有缺曠資料':'缺曠紀錄到 12/11')+(x.bad?'・✕ '+x.bad+' 人待驗算':'')+'</span></div></section>'}
+
+function attention(o,cs){var list=allStu(cs).filter(function(s){return s.cls.att&&!s.bad}).map(function(s){return {s:s,top:slip(s,o)[0]}}).filter(function(x){return x.top&&x.top.lv!=='s'}).sort(function(a,b){return (a.top.lv==='r'?0:1)-(b.top.lv==='r'?0:1)||a.top.left-b.top.left});
+  if(!list.length)return '<section class="card"><h2>需要注意的學生</h2><div class="empty">目前沒有學生接近或達到 1/3。</div></section>';
+  return '<section class="card"><div class="card-head"><h2>需要注意的學生（'+list.length+'）</h2><span class="small muted">依還差幾節由少到多</span></div><div class="scroll wide"><table><thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>最接近門檻的科目</th><th class="num">已累計／門檻</th><th class="num">還差</th><th>狀態</th></tr></thead><tbody>'+list.map(function(x){return '<tr><td>'+x.s.cls.name+'</td><td>'+x.s.seat+'</td><td><button class="name-btn" data-go="stu" data-s="'+x.s.id+'">'+x.s.name+'</button></td><td>'+x.top.n+'</td><td class="num">'+x.top.num+'／'+x.top.th+'</td><td class="num">'+x.top.left+' 節</td><td>'+pill(x.top.lv)+'</td></tr>'}).join('')+'</tbody></table></div><div class="stu-cards">'+list.map(function(x){return '<button class="stu-card '+x.top.lv+'" data-go="stu" data-s="'+x.s.id+'"><span class="row" style="justify-content:space-between"><b>'+x.s.cls.name+' '+x.s.seat+' '+x.s.name+'</b>'+pill(x.top.lv)+'</span><span class="small">'+x.top.n+' '+x.top.num+'／'+x.top.th+' 節・還差 '+x.top.left+' 節 ›</span></button>'}).join('')+'</div></section>'}
+
+function school(o){var cs=CLASSES;var h=tiles(stat(allStu(cs),o),o)+'<section style="display:flex;flex-direction:column;gap:12px"><h2>年級</h2><div class="cards">';
+  ['高一','高二','高三'].forEach(function(g){var l=CLASSES.filter(function(c){return c.g===g});if(!l.length){h+='<button class="pick-card" disabled><h3>'+g+'</h3><span class="small">沒有統計對象。到「班級與學生」設定。</span></button>';return}var x=stat(allStu(l),o);
+    h+='<button class="pick-card" data-go="grade" data-g="'+g+'"><span class="row" style="justify-content:space-between"><h3>'+g+'</h3><span class="small muted">'+l.length+' 班・'+x.n+' 人 ›</span></span>'+split(x)+'<span class="row"><span class="pill danger">✕ 已達 '+x.r+' 人</span><span class="pill warn">! 接近 '+x.w+' 人</span></span>'+(x.none?'<span class="small" style="color:var(--danger-text)">✕ '+x.none+' 人沒有缺曠資料</span>':'')+'</button>'});
+  return h+'</div></section>'+attention(o,cs)}
+
+function grade(o){var l=inScope(o);var rows=l.map(function(c){var x=stat(c.list,o);var has=c.att&&o.data==='full';return {c:c,x:x,has:has,through:has?'到 12/11'+(c.gap?'・中斷 1 段':''):'沒有資料'}});
+  var h=tiles(stat(allStu(l),o),o)+'<section class="card"><h2>班級</h2><div class="scroll wide"><table><thead><tr><th>班級</th><th class="num">統計人數</th><th class="num">已達</th><th class="num">接近</th><th class="num">計入節數</th><th style="width:180px">分布</th><th>缺曠紀錄</th></tr></thead><tbody>'+rows.map(function(r){return '<tr><td><button class="name-btn" data-go="cls" data-c="'+r.c.id+'">'+r.c.name+'</button></td><td class="num">'+r.x.n+'</td><td class="num">'+(r.has?r.x.r:'—')+'</td><td class="num">'+(r.has?r.x.w:'—')+'</td><td class="num">'+(r.has?r.x.sum:'—')+'</td><td>'+(r.has?split(r.x):'')+'</td><td>'+(r.has&&!r.c.gap?'<span class="small">'+r.through+'</span>':'<span class="pill danger">✕ '+r.through+'</span>')+'</td></tr>'}).join('')+'</tbody></table></div><div class="stu-cards">'+rows.map(function(r){return '<button class="stu-card" data-go="cls" data-c="'+r.c.id+'"><span class="row" style="justify-content:space-between"><b>'+r.c.name+'</b><span class="small muted">'+r.x.n+' 人 ›</span></span>'+(r.has?split(r.x)+'<span class="small">✕ 已達 '+r.x.r+'・! 接近 '+r.x.w+'・計入 '+r.x.sum+' 節</span>':'')+'<span class="small muted">缺曠紀錄：'+r.through+'</span></button>'}).join('')+'</div></section>';
+  return h+attention(o,l)}
+
+function clsView(o){var c=findC(o.c);
+  if(!c.att||o.data!=='full')return '<section class="card empty"><h2>'+c.name+'還沒有缺曠紀錄</h2><p class="small">匯入這班學校系統的缺曠 .xls 後，這裡會列出每位學生的缺曠情形。沒有資料不代表沒有缺課。</p><button class="btn primary">匯入缺曠 .xls…</button></section>';
+  var list=c.list.filter(function(s){var lv=level(s,o);return !o.only||lv==='r'||lv==='n'||s.bad});
+  function data(s){var r=slip(s,o),t=r[0],all=s.rec.length+(s.other?3:0);return {r:r,t:t,all:all,sum:r.reduce(function(a,b){return a+b.num},0),lv:t?t.lv:'z'}}
+  var h=tiles(stat(c.list,o),o)+'<section class="card"><div class="card-head"><h2>學生</h2><div class="seg"><button data-only="0" aria-pressed="'+!o.only+'">全班 '+c.list.length+' 人</button><button data-only="1" aria-pressed="'+o.only+'">只看已達與接近</button></div></div>';
+  h+='<div class="scroll wide"><table><thead><tr><th>座號</th><th>姓名</th><th class="num">全部缺曠</th><th class="num">計入 1/3</th><th>最接近門檻的科目</th><th style="width:160px">缺課比例</th><th class="num">還差</th><th>狀態</th></tr></thead><tbody>';
+  var cards='';
+  list.forEach(function(s){var d=data(s);
+    if(s.bad){h+='<tr class="hit-r"><td>'+s.seat+'</td><td><button class="name-btn" data-go="stu" data-s="'+s.id+'">'+s.name+'</button></td><td class="num">—</td><td class="num">—</td><td colspan="3">缺曠驗算不一致，先不顯示數字</td><td><span class="pill danger">✕ 待驗算</span></td></tr>';cards+='<button class="stu-card r" data-go="stu" data-s="'+s.id+'"><b>'+s.seat+' '+s.name+'</b><span class="small">✕ 缺曠驗算不一致，先不顯示數字 ›</span></button>';return}
+    h+='<tr class="'+(d.lv==='r'?'hit-r':d.lv==='n'?'hit-n':'')+'"><td>'+s.seat+'</td><td><button class="name-btn" data-go="stu" data-s="'+s.id+'">'+s.name+'</button></td><td class="num">'+d.all+'</td><td class="num">'+d.sum+'</td><td>'+(d.t?d.t.n+' <span class="small muted">'+d.t.num+'／'+d.t.th+'</span>':'—')+'</td><td>'+(d.t?meter(d.t):'')+'</td><td class="num">'+(d.t?d.t.left+' 節':'—')+'</td><td>'+pill(d.lv)+'</td></tr>';
+    cards+='<button class="stu-card '+d.lv+'" data-go="stu" data-s="'+s.id+'"><span class="row" style="justify-content:space-between"><b>'+s.seat+' '+s.name+'</b>'+pill(d.lv)+'</span>'+(d.t?'<span class="small">'+d.t.n+' '+d.t.num+'／'+d.t.th+' 節・還差 '+d.t.left+' 節・計入共 '+d.sum+' 節 ›</span>':'')+'</button>'});
+  h+='</tbody></table></div><div class="stu-cards">'+cards+'</div>'+(list.length?'':'<div class="empty">這班沒有接近或達到 1/3 的學生。</div>')+'<p class="small muted">刻度線＝1/3。點姓名看線上版預警單。</p></section>';return h}
+
+function stuView(o){var st=STU[o.s],c=st.cls,i=c.list.indexOf(st),p=c.list[i-1],n=c.list[i+1];
+  var nav='<div class="row">'+(p?'<button class="btn sm" data-go="stu" data-s="'+p.id+'">‹ '+p.name+'</button>':'')+(n?'<button class="btn sm" data-go="stu" data-s="'+n.id+'">'+n.name+' ›</button>':'')+'</div>';
+  if(!c.att||o.data!=='full')return nav+'<section class="card empty"><h2>這位學生沒有缺曠紀錄</h2><p class="small">這班還沒匯入缺曠 .xls，所以無法判斷，不能當成全勤。</p><button class="btn primary">匯入缺曠 .xls…</button></section>';
+  if(st.bad)return nav+'<section class="card" style="border:2px solid var(--danger)"><span class="pill danger">✕ 驗算不一致</span><h2>先不顯示缺課數字，也不能下載預警單</h2><p class="small muted">兩條計算路徑的節數不同。到學生頁「缺曠統計」看差在哪裡，修正來源檔後重新匯入。</p><div class="row"><button class="btn">到學生頁看缺曠統計</button></div></section>';
+  var r=slip(st,o),urgent=r.filter(function(s){return s.lv!=='s'});
+  var head=urgent.length?'提醒您：貴子弟'+urgent.map(function(s){return s.lv==='r'?'「'+s.n+'」缺課已達全學期三分之一':'「'+s.n+'」再缺 '+s.left+' 節就達三分之一'}).join('；')+'。':r.length?'貴子弟目前各科缺課都未達四分之一，請留意出席。':'目前沒有計入缺課的紀錄。';
+  var h=nav+'<section class="card"><div class="card-head"><h2>線上版預警單</h2><span class="small muted">缺曠紀錄到 12/11・'+MODE[o.mode][0]+'</span></div><p class="headline">'+head+'</p><div class="row"><button class="btn">下載預警單 Word</button><button class="btn">下載預警單 Excel</button><button class="btn ghost">學生頁（假別×節次統計）›</button></div></section>';
+  if(r.length){h+='<section class="card"><h2>一、各科累計 <span class="small muted">只列有計入缺曠的科目</span></h2><div class="scroll wide"><table><thead><tr><th>科目</th><th class="num">學期總節數</th><th class="num">1/3 門檻</th><th class="num">已累計</th><th class="num">還差幾節</th><th class="num">缺課比例</th><th style="width:160px"></th><th>狀態</th></tr></thead><tbody>'+r.map(function(s){return '<tr class="'+(s.lv==='r'?'hit-r':s.lv==='n'?'hit-n':'')+'"><td class="strong">'+s.n+'</td><td class="num">'+s.total+'</td><td class="num">'+s.th+'</td><td class="num strong">'+s.num+'</td><td class="num">'+s.left+'</td><td class="num">'+s.pct.toFixed(1)+'%</td><td>'+meter(s)+'</td><td>'+pill(s.lv)+'</td></tr>'}).join('')+'</tbody></table></div><div class="stu-cards">'+r.map(function(s){return '<div class="stu-card '+s.lv+'"><span class="row" style="justify-content:space-between"><b>'+s.n+'</b>'+pill(s.lv)+'</span>'+meter(s)+'<span class="small">已累計 '+s.num+' 節・門檻 '+s.th+'・還差 '+s.left+' 節<br>學期總節數 '+s.total+'・缺課比例 '+s.pct.toFixed(1)+'%</span></div>'}).join('')+'</div></section>';
+    var det=[];r.forEach(function(s){['曠課','事假'].forEach(function(t){var rs=s.rec.filter(function(x){return x.type===t}).sort(function(a,b){return a.date.localeCompare(b.date)||a.period-b.period});if(!rs.length)return;var by={},keys=[];rs.forEach(function(x){if(!by[x.date]){by[x.date]=[];keys.push(x.date)}by[x.date].push(x.period)});det.push({n:s.n,t:t,c:rs.length,d:keys.map(function(k){return md(k)+'('+by[k].join(',')+')'}).join('、')})})});
+    h+='<section class="card"><h2>二、缺曠日期明細 <span class="small muted">括號為節次</span></h2><div class="scroll wide"><table><thead><tr><th>科目</th><th>假別</th><th>日期（節次）</th><th class="num">節數</th></tr></thead><tbody>'+det.map(function(d){return '<tr><td class="strong">'+d.n+'</td><td style="white-space:nowrap">'+d.t+'</td><td>'+d.d+'</td><td class="num">'+d.c+'</td></tr>'}).join('')+'</tbody></table></div><div class="stu-cards">'+det.map(function(d){return '<div class="stu-card"><b>'+d.n+'・'+d.t+' '+d.c+' 節</b><span class="small">'+d.d+'</span></div>'}).join('')+'</div></section>'}
+  h+='<section class="card">'+(st.other?'<p class="small">另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：'+st.other+'。</p>':'')+'<h2>三、說明</h2><p class="small muted">節數算法：'+MODE[o.mode][0]+'。計入曠課、事假、缺，只算第 1～7 節'+(o.major?'；重大變故事假不計':'')+'。</p><p class="small muted">〔此處放預警單的法規說明原文：評量辦法第 25 條第 1 項〕</p></section>';
+  return h}
+
+var T0=Date.parse('2026-08-31'),T1=Date.parse('2027-01-21');
+function x(s){return (Date.parse(s)-T0)/(T1-T0)*100}
+function bar(kind,a,b,text,tip){return '<span class="seg-b '+kind+'" style="left:'+x(a)+'%;width:'+Math.max(.8,x(b)-x(a)+100/142)+'%" title="'+(tip||text)+'">'+(text||'')+'</span>'}
+function tlrow(label,bars){return '<div class="tl-row"><span class="lab">'+label+'</span><div class="track">'+bars+'<span class="today" style="left:'+x('2026-12-15')+'%" title="今天 12/15"></span></div></div>'}
+function basis(o){
+  var no=o.data==='noatt';
+  var h='<section class="card basis"><div class="card-head"><h2>目前計算基準</h2><span class="small muted">學期 8/31～1/20・今天 12/15</span></div>';
+  h+='<div class="tl" aria-label="各類資料涵蓋的日期">';
+  h+='<div class="tl-row"><span class="lab"></span><div class="months">'+[['2026-09-01','9 月'],['2026-10-01','10 月'],['2026-11-01','11 月'],['2026-12-01','12 月'],['2027-01-01','1 月']].map(function(m){return '<span style="left:'+x(m[0])+'%">'+m[1]+'</span>'}).join('')+'</div></div>';
+  h+=tlrow('<b>行事曆</b>',bar('ok','2026-08-31','2027-01-20','全校・採用 52 項・待確認 5'));
+  CLASSES.forEach(function(c){h+=tlrow('<b>課表</b> '+c.name,c.id==='2a'?bar('gap','2026-08-31','2026-09-11','缺','8/31～9/11 沒有課表版本')+bar('ok','2026-09-14','2027-01-20','1 版'):c.id==='1a'?bar('ok','2026-08-31','2026-11-22','開學版')+bar('ok','2026-11-23','2027-01-20','11/23 版'):bar('ok','2026-08-31','2027-01-20','1 版'))});
+  h+=tlrow('<b>調課單</b>　全校',['2026-09-07','2026-09-21','2026-10-13','2026-10-15','2026-11-03','2026-11-26','2026-11-27','2027-01-04'].map(function(d){return bar('mv',d,d,'',md(d)+' 有調課')}).join('')+bar('wait','2026-12-09','2026-12-10','!','12/9、12/10 有 3 筆待確認'));
+  CLASSES.forEach(function(c){var b;if(!c.att||no)b=bar('gap','2026-08-31',THROUGH,'✕ 沒有缺曠資料');else if(c.gap)b=bar('ok','2026-08-31','2026-10-09','8/31～10/9')+bar('gap','2026-10-12','2026-10-16','缺','10/12～10/16 中斷')+bar('ok','2026-10-19',THROUGH,'10/19～12/11');else b=bar('ok','2026-08-31',THROUGH,'8/31～12/11');h+=tlrow('<b>缺曠</b> '+c.name,b)});
+  h+='</div><p class="small muted">紅虛框＝缺口；黃虛框＝待確認；赤陶直線＝今天。調課單只標有調課的日子，沒有調課單的日子不算缺口。缺曠匯到 12/11，之後的缺曠還沒算進來。</p>';
+  var g=gapsFor(o);
+  h+='<h3>缺口與待處理（'+g.length+'）</h3><ul class="gaps">'+g.map(function(it){return '<li class="note '+it.k+'"><span>'+(it.k==='danger'?'✕ ':'! ')+it.t+(it.d?' <span class="draft">'+it.d+'</span>':'')+'</span><button class="btn sm">'+it.a+'</button></li>'}).join('')+'</ul></section>';
+  h+='<div class="basis-grid">';
+  h+='<section class="card"><h3>行事曆</h3><p class="small muted">calendar-115-1.ics・9/1 匯入 <span class="draft">檔案涵蓋 8/1～1/31：需新存</span></p><table><tbody><tr><td>已採用的扣除項目</td><td class="num">52</td></tr><tr><td>手動新增或改過</td><td class="num">3</td></tr><tr><td>待確認（未計入）</td><td class="num"><span class="pill warn">! 5</span></td></tr></tbody></table></section>';
+  h+='<section class="card"><h3>課表</h3><div class="scroll"><table><thead><tr><th>班級</th><th>版本</th><th>適用</th></tr></thead><tbody><tr><td>高一甲班</td><td>開學版</td><td>8/31～11/22</td></tr><tr><td>高一甲班</td><td>11/23 版</td><td>11/23～1/20</td></tr><tr><td>高一乙班</td><td>開學版</td><td>8/31～1/20</td></tr><tr class="hit-r"><td>高二甲班</td><td>9/14 版</td><td>9/14～1/20</td></tr><tr><td>高二乙班</td><td>開學版</td><td>8/31～1/20</td></tr></tbody></table></div></section>';
+  h+='<section class="card"><h3>調課單</h3><div class="scroll"><table><thead><tr><th>匯入檔</th><th>匯入日</th><th class="num">單</th><th>調課日期</th><th class="num">待確認</th></tr></thead><tbody><tr><td>調課單-9月.docx</td><td>9/30</td><td class="num">8</td><td>9/7～10/2</td><td class="num">0</td></tr><tr><td>調課單-10月.docx</td><td>10/30</td><td class="num">11</td><td>10/13～11/3</td><td class="num">0</td></tr><tr><td>調課單-12月.docx</td><td>12/4</td><td class="num">6</td><td>11/26～1/4</td><td class="num">3</td></tr></tbody></table></div><p class="small muted">最新調課單 12/4 發出；調課已反映到 1/4。</p></section>';
+  h+='<section class="card"><h3>缺曠單</h3><div class="scroll"><table><thead><tr><th>班級</th><th>已匯入區間</th><th>最後匯入</th></tr></thead><tbody>'+CLASSES.map(function(c){var has=c.att&&!no;return '<tr class="'+(!has||c.gap?'hit-r':'')+'"><td>'+c.name+'</td><td>'+(!has?'✕ 沒有資料':c.gap?'8/31～10/9、10/19～12/11':'8/31～12/11')+'</td><td>'+(has?'12/12':'—')+'</td></tr>'}).join('')+'</tbody></table></div></section></div>';
+  return '<div data-basis-area style="display:flex;flex-direction:column;gap:20px">'+h+'</div>'}
+
+function render(o,only){
+  if(o.data==='none')return topbar()+'<div class="page"><div><h1>缺曠儀表板</h1></div><section class="card empty"><h2>還沒有可以看的資料</h2><p class="small">儀表板需要班級名單與統計對象、學期日期、課表、缺曠紀錄。從第 1 步開始準備。</p><button class="btn primary">到第 1 步：班級與學生</button></section></div>';
+  if(only==='basis')return topbar()+'<div class="page">'+basis(o)+'</div>';
+  var body=o.lv==='school'?school(o):o.lv==='grade'?grade(o):o.lv==='cls'?clsView(o):stuView(o);
+  var noatt=o.data==='noatt'&&(o.lv==='school'||o.lv==='grade')?'<section class="card empty"><h2>還沒有缺曠紀錄</h2><p class="small">匯入學校系統的缺曠 .xls 後，這裡會列出各年級、各班的缺曠情形。下面可以先看目前計算基準。</p><button class="btn primary">匯入缺曠 .xls…</button></section>':'';
+  if(noatt)body=noatt;
+  var head='<div class="head"><div><h1>'+title(o)+'</h1></div>'+toolbar(o)+'</div>';
+  var tail=o.lv==='stu'?'':basis(o);
+  return topbar()+'<div class="page">'+(o.lv==='school'?'':crumbs(o))+head+strip(o)+body+tail+'</div>'}
+
+var stage=document.getElementById('stage'),vp=document.getElementById('vp');
+function fit(){var w=S.device==='desk'?1180:390,avail=vp.parentElement.clientWidth;var k=Math.min(1,(avail-2)/w);stage.style.width=w+'px';stage.style.transform='scale('+k+')';vp.style.width=(w*k+2)+'px';vp.style.height=(stage.offsetHeight*k+2)+'px'}
+function effTheme(){return document.documentElement.getAttribute('data-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}
+function draw(){stage.innerHTML='<div class="zc'+(S.marks==='1'?' marks':'')+'">'+render(S)+'</div>';
+  document.querySelectorAll('[data-ctl]').forEach(function(s){var v=s.dataset.ctl==='theme'?effTheme():S[s.dataset.ctl];s.querySelectorAll('button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.v===v)})});
+  fit()}
+function goBasis(){var el=stage.querySelector('[data-basis-area]');if(!el){S.lv='school';draw();el=stage.querySelector('[data-basis-area]')}if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
+
+document.getElementById('controls').addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var k=b.parentElement.dataset.ctl;if(k==='theme')document.documentElement.setAttribute('data-theme',b.dataset.v);else S[k]=b.dataset.v;draw()});
+document.querySelectorAll('[data-jump]').forEach(function(b){b.addEventListener('click',function(){var j=b.dataset.jump;if(S.data==='none')S.data='full';
+  if(j==='school')S.lv='school';if(j==='grade'){S.lv='grade';S.g='高一'}if(j==='cls'){S.lv='cls';S.c='1a'}if(j==='stu'){S.lv='stu';S.c='1a';S.s='1a01'}if(j==='stu0'){S.lv='stu';S.c='1a';S.s='1a04'}if(j==='stuX'){S.lv='stu';S.c='1a';S.s='1a08'}if(j==='nodata'){S.lv='cls';S.c='2b'}
+  draw();if(j==='basis')goBasis()})});
+stage.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;
+  if(b.hasAttribute('data-basis'))return goBasis();
+  if(b.dataset.major!==undefined){S.major=b.dataset.major==='1';return draw()}
+  if(b.dataset.only!==undefined){S.only=b.dataset.only==='1';return draw()}
+  var go=b.dataset.go;if(!go)return;S.lv=go;if(b.dataset.g)S.g=b.dataset.g;if(b.dataset.c)S.c=b.dataset.c;if(b.dataset.s){S.s=b.dataset.s;S.c=STU[S.s].cls.id}draw()});
+stage.addEventListener('change',function(e){var t=e.target;if(t.hasAttribute('data-mode')){S.mode=t.value;draw()}});
+
+function shots(){var list=[['全校',{lv:'school'}],['年級',{lv:'grade',g:'高一'}],['班級',{lv:'cls',c:'1a'}],['學生：線上版預警單',{lv:'stu',c:'1a',s:'1a01'}],['目前計算基準',{lv:'school'},'basis'],['班級：沒有缺曠資料',{lv:'cls',c:'2b'}],['全校：還沒匯入缺曠',{lv:'school',data:'noatt'}],['什麼都沒有',{data:'none'}]];
+  document.getElementById('gallery').innerHTML=list.map(function(l){var o=Object.assign({},S,{plan:'a',data:'full',device:'phone'},l[1]);return '<div class="shot"><h3>'+l[0]+'</h3><div class="viewport" tabindex="0" aria-label="'+l[0]+'"><div class="zc'+(S.marks==='1'?' marks':'')+'" inert>'+render(o,l[2])+'</div></div></div>'}).join('')}
+document.getElementById('controls').addEventListener('click',shots);
+if(window.innerWidth<700)S.device='phone';
+draw();shots();
+addEventListener('resize',fit);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+if(window.ResizeObserver)new ResizeObserver(fit).observe(stage);
+</script>
+</body>
+</html>

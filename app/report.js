@@ -22,6 +22,8 @@ export function reportOptions(data, cls, studentId, subject, sections, input = e
 export function subjectReport(data, cls, result, studentId, subject, sections, extra = {}) {
   const st = (result.students ?? []).find((x) => x.student.id === studentId);
   if (st?.pendingVerify) throw new Error(`${st.student.name ?? ''}的缺曠待驗算（${st.pendingVerify}），先不出報告`);
+  const sr = st?.subjects.find((x) => x.subject === subject);
+  if (sr?.hold?.length) throw new Error(`${st.student.name ?? ''} ${subject}暫停判定（${sr.hold[0].message}），先不出報告`);
   return exportSubjectReport(result, { ...reportOptions(data, cls, studentId, subject, sections, extra.input), ...extra });
 }
 

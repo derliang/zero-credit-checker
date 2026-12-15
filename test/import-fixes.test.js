@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docx, movesTable, p, tbl } from './helpers/docx-builder.js';
 import { parseMovesDocx, parseMovesBlocks } from '../src/import/moves.js';
-import { parseTimetableDocx, parseTimetableBlocks, parseVersionRemark } from '../src/import/timetable.js';
+import { parseTimetableDocx, parseTimetableBlocks, parseVersionRemark, assembleVersions } from '../src/import/timetable.js';
 import { toHalfWidth } from '../src/import/common.js';
 import { classifyEvent, importCalendar, periodsFromTitle, classesOf, marksForClass, sourceIdOf } from '../src/import/calendar.js';
 import { parseIcs } from '../src/import/ics.js';
@@ -212,4 +212,20 @@ test('#54 行事曆：沒有 UID 的事件來源代碼不再互撞', () => {
   const marks = marksForClass(c, { className: '高一甲班', grade: 1, acceptedSources: [c.reviewItems.find((i) => i.event.summary === '高三全天活動').source] });
   assert.equal(marks.dayMarks.length, 0);
   assert.equal(sourceIdOf({ uid: 'abc', startDate: '2026-10-14' }), 'ics:abc:2026-10-14');
+});
+
+// ───────────── #55 課表改回舊版 ─────────────
+
+test('#55 assembleVersions：X → Y（10/1 起）→ 改回 X（12/1 起）三段都保留；相鄰同內容仍合併、重複匯入仍去重', () => {
+  const X = { 1: { 1: { subject: '國文' } } };
+  const Y = { 1: { 1: { subject: '數學' } } };
+  const sem = { startDate: '2026-09-01', endDate: '2027-01-20' };
+  let r = assembleVersions([{ id: 'a', cells: X, startDate: null }, { id: 'b', cells: Y, startDate: '2026-10-01' }, { id: 'c', cells: X, startDate: '2026-12-01' }], sem);
+  assert.deepEqual(r.versions.map((v) => [v.id, v.startDate, v.endDate]), [['a', '2026-09-01', '2026-09-30'], ['b', '2026-10-01', '2026-11-30'], ['c', '2026-12-01', '2027-01-20']]);
+  // 再匯入一次「改回 X」與原本沒日期的 X → 不增加
+  r = assembleVersions([...r.versions, { id: 'c2', cells: X, startDate: '2026-12-01' }, { id: 'a2', cells: X, startDate: null }], sem);
+  assert.deepEqual(r.versions.map((v) => v.id), ['a', 'b', 'c']);
+  // 相鄰同內容（X 沒日期、X 11/1 起、中間沒有別的版本）→ 合併成一份
+  r = assembleVersions([{ id: 'a', cells: X, startDate: null }, { id: 'd', cells: X, startDate: '2026-11-01' }], sem);
+  assert.deepEqual(r.versions.map((v) => [v.id, v.startDate, v.endDate]), [['a', '2026-09-01', '2027-01-20']]);
 });

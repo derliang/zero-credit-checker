@@ -273,3 +273,32 @@ test('合併驗算路徑 B（#47）：標題列有「日期」時也找得到真
   applyAttendanceImport(d, imp, analysis, { id: '標題.xls' });
   clean(d);
 });
+
+test('合併結果快取（#62）：資料沒變就共用同一份結果；換匯入、陣列內增刪、改名單就重算', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const m1 = mergedAttendance(d);
+  assert.equal(mergedAttendance(d), m1, '同一份資料第二次呼叫直接取用');
+  attendanceState(d, d.classes[0]);
+  assert.equal(mergedAttendance(d), m1);
+  // 存入新的一份（匯入清單換成新陣列）
+  load(d, [row('林', '2026-09-15', { 2: '事' })], '新.xls');
+  const m2 = mergedAttendance(d);
+  assert.notEqual(m2, m1);
+  assert.equal(m2.sources.length, 2);
+  // 同一個陣列內刪掉一份
+  d.attendance.imports.splice(1, 1);
+  const m3 = mergedAttendance(d);
+  assert.notEqual(m3, m2);
+  assert.equal(m3.sources.length, 1);
+  // 改名單：學號、座號都對不到就不再歸給這位學生
+  const s1 = d.classes[0].students.find((s) => s.id === 's1');
+  Object.assign(s1, { studentNo: '999999', seat: 99 });
+  const m4 = mergedAttendance(d);
+  assert.notEqual(m4, m3);
+  assert.equal(m4.sources[0].who.get('915001').sid, null);
+  assert.deepEqual(sent(d).filter((x) => x.startsWith('s1|')), []);
+  // 名單改回來：結果與原本相同
+  Object.assign(s1, { studentNo: '915001', seat: 1 });
+  assert.deepEqual([...mergedAttendance(d).merged.records.keys()], [...m1.merged.records.keys()]);
+});

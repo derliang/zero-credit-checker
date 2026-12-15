@@ -1,6 +1,7 @@
 // 0 學分檢核：網頁介面入口（純前端，資料只存在使用者電腦）
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
-import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap } from './storage.js';
+import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
+import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
 import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
 import { demoData } from './demo.js';
@@ -74,6 +75,7 @@ async function backupBeforeReplace() {
 function setStatus(s) { app.save = s; const el = document.getElementById('save-status'); if (el) el.outerHTML = String(saveStatus()); }
 
 async function useFolder(dir, { fresh = false } = {}) {
+  if (app.saver) await app.saver.flush().catch(() => {});   // 換資料夾前先把舊資料夾還沒寫入的修改寫完
   const store = new FolderStore(dir, { appVersion: ENGINE_VERSION });
   if (!(await store.ensurePermission(true))) { toast('沒有取得資料夾的存取權限'); return; }
   let data = null;
@@ -92,9 +94,22 @@ async function useFolder(dir, { fresh = false } = {}) {
   render();
 }
 
+/**
+ * 換整份資料（從空白開始、開啟存檔、試用範例）前：資料夾模式先把還沒寫入的修改寫完；
+ * 仍有未存的修改時，第一次按只把按鈕換成「再按一次確定…」，第二次按才換。可以換時回傳 true。
+ */
+async function okToSwitchSource(kind) {
+  if (app.mode === 'folder' && app.saver?.dirty) await app.saver.flush().catch(() => {});
+  if (needsSwitchConfirm(app, kind)) { app.ui.confirmSource = kind; render(); return false; }
+  app.ui.confirmSource = '';
+  return true;
+}
+
+// 關閉分頁前：資料夾模式有還沒寫入的修改、手動模式有還沒下載的修改，都先提醒
 window.addEventListener('beforeunload', (e) => {
-  if (app.mode === 'folder' && app.saver?.dirty) { app.saver.flush(); e.preventDefault(); e.returnValue = ''; }
-  if (app.mode === 'manual' && app.manualDirty) { e.preventDefault(); e.returnValue = ''; }
+  if (!unsavedCount(app)) return;
+  if (app.mode === 'folder') app.saver.flush();
+  e.preventDefault(); e.returnValue = '';
 });
 
 // ---------- 版面 ----------
@@ -131,30 +146,6 @@ function nav(route, flow) {
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
 }
 
-function setupView() {
-  const fs = supportsFolderAccess();
-  return html`<div class="page" style="max-width:1000px">
-    <div><h1>0 學分檢核</h1><p class="sub muted">檢核學生各科曠課＋事假是否達全學期總節數 1/3。資料只存在你選的本機資料夾，不會上傳，也不放在瀏覽器裡（避免清除瀏覽資料或瀏覽器更新時遺失）。</p></div>
-    <div class="cols">
-      ${fs ? html`<section class="card main">
-        <h2>選擇存放資料的資料夾</h2>
-        ${app.recalled ? html`<button class="btn primary" data-action="use-recalled">繼續使用資料夾「${app.recalled.name}」</button>` : ''}
-        <button class="btn ${app.recalled ? '' : 'primary'}" data-action="pick-folder" style="align-self:flex-start">${icon('folder')} 選擇資料夾…</button>
-        <p class="small">建議在「文件」裡新建一個「0學分資料」資料夾。之後每次修改都會在約 1 秒內自動存成 <code>0學分資料.json</code>，並在「備份」子資料夾保留最近 10 份。下次開啟時，瀏覽器會詢問是否允許存取這個資料夾，按「允許」即可。</p>
-      </section>` : html`<section class="card main" style="background:var(--warn-soft);border-color:var(--warn)">
-        <h2 style="color:var(--warn-text)">! 這個瀏覽器不能直接存到資料夾</h2>
-        <p style="color:var(--warn-text)">自動存到資料夾需要電腦版 Chrome 或 Edge。目前的瀏覽器只能用「手動存檔」：開啟之前下載的 <code>0學分資料.json</code>，修改後按右上角「下載存檔」。關閉分頁前若有未下載的修改，會提醒你。</p>
-        <div class="actions"><label class="btn">${icon('upload')} 開啟存檔檔案<input type="file" accept=".json,application/json" data-action="manual-open" class="hidden"></label><button class="btn" data-action="manual-new">從空白開始</button></div>
-      </section>`}
-      <section class="card side">
-        <h2>先看看</h2>
-        <p class="small">用一個虛構班級的範例資料試用所有功能。範例模式不會存檔。</p>
-        <button class="btn" data-action="demo">試用範例資料</button>
-      </section>
-    </div>
-  </div>`;
-}
-
 // ---------- 路由 ----------
 function parseRoute() {
   const [path, query] = (location.hash.slice(1) || '/overview').split('?');
@@ -164,7 +155,12 @@ function parseRoute() {
 
 function render() {
   const r = parseRoute();
-  if (!app.data || r.name === 'setup') { root.innerHTML = String(setupView()); document.title = '0 學分檢核'; return; }
+  if (!app.data || r.name === 'setup') {
+    const f = captureFocus();
+    root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() }));
+    restoreFocus(f);
+    document.title = '0 學分檢核'; return;
+  }
   if (r.name === 'import') { location.replace('#/classes'); return; }   // 舊「匯入資料」頁已取消：入口分散到各步驟
   if (['student', 'subject'].includes(r.name) && r.query.get('class')) {
     // 跨班總覽點進來：切到該生所在班級（返回總覽時仍是跨班）
@@ -221,12 +217,7 @@ function render() {
   const flow = flowStatus(app.data, verdicts);
   const cur = stepOfRoute(r.name);
   const y = window.scrollY;
-  // 重繪前記下焦點的穩定鍵（id，或 data-action 等 data-* 屬性），重繪後找回同一個元件
-  const active = document.activeElement;
-  const focused = active && active !== document.body && root.contains(active) ? active : null;
-  const saved = saveFocus(root, focused);
-  const caret = focused && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null;
-  const opener = saveFocus(root, focused ?? (lastClicked?.isConnected ? lastClicked : null));
+  const focus = captureFocus();
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
@@ -235,6 +226,22 @@ function render() {
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
+  restoreFocus(focus);
+  const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假紀錄', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
+  document.title = `${page}・0 學分檢核`;
+}
+
+/** 重繪前記下焦點的穩定鍵（id，或 data-action 等 data-* 屬性），重繪後找回同一個元件 */
+function captureFocus() {
+  const active = document.activeElement;
+  const focused = active && active !== document.body && root.contains(active) ? active : null;
+  return {
+    saved: saveFocus(root, focused),
+    caret: focused && typeof focused.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd] : null,
+    opener: saveFocus(root, focused ?? (lastClicked?.isConnected ? lastClicked : null)),
+  };
+}
+function restoreFocus({ saved, caret, opener }) {
   const restored = findFocus(root, saved);
   let el = restored;
   // 對話框（aria-modal）：打開時聚焦第一個欄位或標題，關閉後回到打開它的按鈕
@@ -249,8 +256,6 @@ function render() {
   }
   if (el && el !== document.activeElement) el.focus({ preventScroll: true });
   if (el && caret && el === restored) try { el.setSelectionRange(caret[0], caret[1]); } catch { /* 日期欄等不支援選取範圍 */ }
-  const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假紀錄', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
-  document.title = `${page}・0 學分檢核`;
 }
 
 /** 目前開著的對話框（aria-modal） */
@@ -274,7 +279,7 @@ window.addEventListener('hashchange', () => {
   const r = parseRoute();
   const key = `${r.name}/${r.args.join('/')}`;
   app.ui.scopePop = false;
-  if (key !== lastRoute) { app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; window.scrollTo(0, 0); }
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; window.scrollTo(0, 0); }
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
@@ -342,13 +347,16 @@ root.addEventListener('click', async (e) => {
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
-      case 'demo': app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui.cross = false; app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
+      case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
+      case 'demo': if (!(await okToSwitchSource('demo'))) break;
+        app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui.cross = false; app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
       case 'goto-setup': app.recalled = await recallFolder().catch(() => null); location.hash = '#/setup'; render(); break;
       case 'pick-folder': { let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); return; }
         await useFolder(dir, { fresh: app.mode === 'demo' }); break; }
       case 'use-recalled': await useFolder(app.recalled, { fresh: app.mode === 'demo' }); break;
       case 'regrant': if (await app.store.ensurePermission(true)) { await app.saver.flush(); } break;
-      case 'manual-new': app.data = emptyData(); app.mode = 'manual'; app.manualDirty = 1; app.rev++; location.hash = '#/classes'; render(); break;
+      case 'manual-new': if (!(await okToSwitchSource('manual-new'))) break;
+        app.data = emptyData(); app.mode = 'manual'; app.manualDirty = 1; app.rev++; location.hash = '#/classes'; render(); break;
       case 'manual-download': downloadData(app.data, { appVersion: ENGINE_VERSION }); app.manualDirty = 0; render(); break;
       case 'export-backup': downloadData(app.data, { filename: `0學分資料-備份-${todayIso()}.json`, appVersion: ENGINE_VERSION }); break;
 
@@ -843,6 +851,8 @@ root.addEventListener('change', async (e) => {
       }); break;
       case 'manual-open': {
         const f = t.files?.[0]; if (!f) return;
+        t.value = '';
+        if (!(await okToSwitchSource('manual-open'))) return;
         try { app.data = normalizeData(await readDataFile(f)); app.mode = 'manual'; app.manualDirty = 0; app.rev++; location.hash = '#/overview'; render(); }
         catch (err) { toast(err.message); } break;
       }

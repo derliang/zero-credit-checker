@@ -4,11 +4,11 @@
 //        缺席明細（逐筆列出是否計入）→ 週次對照、結論（COUNTIFS）
 // 每個公式儲存格同時寫入引擎算出的值；Excel 開啟時會重算，結果應完全相同。
 
-import { Sheet, buildXlsx, colName } from './xlsx-writer.js';
+import { Sheet, buildXlsx, colName, quoteSheet } from './xlsx-writer.js';
 import { MODES, MODE_LABELS } from '../constants.js';
 import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT } from './model.js';
 
-const q = (name) => `'${name}'`;
+const q = quoteSheet;
 const NO_SESSIONS = '無上課節數';
 
 export function renderXlsx(model) {

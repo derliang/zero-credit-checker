@@ -352,3 +352,62 @@ test('檔名日期與壓縮檔內檔案時間一律用台灣時間（UTC+8），
   const slip = buildWarningSlip(r, { studentId: st.student.id });
   assert.equal(slip.generatedAt, taiwanDate());
 });
+
+test('報表檔強化：特殊字元、_xHHHH_ 轉義、工作表名稱、檔名、Word 不詢問更新欄位', async () => {
+  const { Sheet, buildXlsx, esc, validateSheetName } = await import('../src/report/xlsx-writer.js');
+  const { fileNamePart, uniqueFileNames } = await import('../src/report/index.js');
+  const NASTY = 'A&B<C>\u0001D￾E￿F\uD800G';
+  assert.equal(esc(NASTY), 'A&amp;B&lt;C&gt;DEFG');
+  assert.equal(esc('😀'), '😀'); // 成對的代理字元保留
+
+  // 1、2：姓名含 U+FFFE／U+FFFF 仍是合法 XML；_x0041_ 寫成 _x005F_x0041_
+  const input = structuredClone(demoInput);
+  input.students[0].name = NASTY;
+  input.absences[0].note = 'code_x0041_';
+  const result = computeClass(input);
+  const model = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input, generatedAt: GEN, ...demoOptions, className: NASTY });
+  for (const bytes of [renderXlsx(model), renderDocx(model)]) {
+    for (const [name, data] of readZip(bytes)) {
+      if (!name.endsWith('.xml')) continue;
+      assert.doesNotMatch(dec.decode(data), /[￾￿\u0001]/, name);
+    }
+  }
+  const absXml = [...readZip(renderXlsx(model))].filter(([n]) => n.startsWith('xl/worksheets/')).map(([, d]) => dec.decode(d)).join('');
+  assert.match(absXml, /code_x005F_x0041_/);
+  assert.doesNotMatch(absXml, /code_x0041_/);
+
+  // 3：工作表名稱驗證、列印標題的單引號
+  for (const bad of ['', '   ', "'a", "a'", 'History', 'history', 'a/b', 'x'.repeat(32)]) assert.throws(() => validateSheetName(bad), /工作表名稱不合法/);
+  assert.throws(() => buildXlsx([new Sheet('表'), new Sheet('表')]), /工作表名稱重複/);
+  const sh = new Sheet("王's 表");
+  sh.set(1, 1, { v: 'x' });
+  sh.printTitleRows = [1, 1];
+  const wb = dec.decode(readZip(buildXlsx([sh])).get('xl/workbook.xml'));
+  assert.match(wb, /<definedName name="_xlnm.Print_Titles" localSheetId="0">'王''s 表'!\$1:\$1<\/definedName>/);
+
+  // 4：檔名去控制字元、結尾句點；壓縮檔內同名檔案去重
+  assert.equal(fileNamePart(' 王\u0001小明.￾'), '王小明');
+  assert.equal(fileNamePart('..a.b..'), 'a.b');
+  assert.doesNotMatch(reportFileName(model, 'docx'), /[\u0000-\u001f￾￿]/);
+  assert.deepEqual(uniqueFileNames(['a.docx', 'A.docx', 'a.docx', 'b.xlsx']), ['a.docx', 'A(2).docx', 'a(3).docx', 'b.xlsx']);
+
+  // 5：Word 不設定 updateFields（開檔不再詢問是否更新欄位）
+  const settings = dec.decode(readZip(renderDocx(model)).get('word/settings.xml'));
+  assert.doesNotMatch(settings, /updateFields/);
+});
+
+test('整批打包：同名報告不互相覆蓋', async () => {
+  const { bundleReports } = await import('../app/report.js');
+  const { demoData } = await import('../app/demo.js');
+  const { compute } = await import('../app/model.js');
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 1);
+  const st = r.students.find((s) => !s.pendingVerify && s.subjects.length);
+  const item = { studentId: st.student.id, subject: st.subjects[0].subject };
+  const out = bundleReports(d, cls, r, [item, item], ['docx'], '證據報告', undefined, new Date(GEN));
+  const names = [...readZip(out.file.bytes).keys()];
+  assert.equal(names.length, 2);
+  assert.notEqual(names[0], names[1]);
+  assert.match(names[1], /\(2\)\.docx$/);
+});

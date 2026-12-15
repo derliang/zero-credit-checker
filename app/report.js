@@ -1,5 +1,5 @@
 // 證據報告下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
-import { exportSubjectReport, createZip, taiwanDate, MIME } from '../src/report/index.js';
+import { exportSubjectReport, createZip, taiwanDate, fileNamePart, uniqueFileNames, MIME } from '../src/report/index.js';
 import { engineInput } from './model.js';
 
 /** 報表共用選項 */
@@ -40,10 +40,11 @@ export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx']
       failed.push({ ...it, message: err.message });
     }
   }
-  const clean = (x) => String(x ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
   const day = taiwanDate(now).replace(/-/g, ''); // 台灣日期（UTC+8），與報告內文一致
+  const names = uniqueFileNames(files.map((f) => f.name)); // 同名檔案（例如兩位同名同座號）不互相覆蓋
+  files.forEach((f, i) => { f.name = names[i]; });
   return {
-    file: { bytes: createZip(files, now), fileName: `${clean(label)}_${clean(cls.name)}_${day}.zip`, mime: 'application/zip' },
+    file: { bytes: createZip(files, now), fileName: `${fileNamePart(label)}_${fileNamePart(cls.name)}_${day}.zip`, mime: 'application/zip' },
     count: items.length - failed.length,
     failed,
   };

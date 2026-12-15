@@ -24,7 +24,7 @@ export function analysisOf(imp) {
   let a = memo.get(imp);
   if (!a) {
     const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName });
-    a = analyzeAttendance({ rows: imp.rows, preview });
+    a = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904 });
     memo.set(imp, a);
   }
   return a;

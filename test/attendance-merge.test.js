@@ -205,3 +205,18 @@ test('範圍內移除後，同一節的手動登記恢復計算；每科計算�
   const r = compute(d, d.classes[0], 99);
   assert.ok(r.attendance.reconcile.ok, JSON.stringify(r.attendance.reconcile.issues));
 });
+
+test('日期欄是數字（#42）：民國／西元數字日期不會把取代範圍拉到幾千年後，合併驗算也讀得一樣', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const rocRow = row('林', '2026-09-15', { 2: '事' });
+  rocRow[6] = 1150915;
+  const adRow = row('陳', '2026-09-16', { 4: '曠' });
+  adRow[6] = 20260916;
+  const { summary } = load(d, [rocRow, adRow], '新.xls');
+  assert.deepEqual(summary.plan.map((p) => [p.from, p.to]), [['2026-09-15', '2026-09-16']]);
+  assert.ok(summary.mergedCheck.ok, JSON.stringify(summary.mergedCheck.mismatches));
+  clean(d);
+  // 9/1、9/30 在新範圍外，保留
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-15|2|personal', 's1|2026-09-30|5|absent', 's2|2026-09-16|4|absent']);
+});

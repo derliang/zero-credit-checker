@@ -13,9 +13,23 @@ const HEADERS = new Map([
 const txt = (v) => (v == null ? '' : String(v).trim());
 const half = (s) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
-/** Excel 序號 → ISO（自己算；文字日期才借匯入的判讀） */
+/** 年月日 → ISO；不存在的日期回傳 null */
+function ymd(y, m, d) {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? t.toISOString().slice(0, 10) : null;
+}
+
+/** 數字日期 → ISO（自己算：7 位整數＝民國 yyymmdd、8 位＝西元 yyyymmdd，其餘為 Excel 序號且限 1912～2199 年）；文字日期才借匯入的判讀 */
 function isoOf(v, date1904) {
-  if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + (Math.floor(v) + (date1904 ? 1462 : 0)) * 86400000).toISOString().slice(0, 10);
+  if (typeof v === 'number') {
+    if (Number.isInteger(v) && v >= 1e6 && v < 1e8) {
+      const y = Math.floor(v / 10000), m = Math.floor(v / 100) % 100, d = v % 100;
+      return ymd(v < 1e7 ? y + 1911 : y, m, d);
+    }
+    const t = new Date(Date.UTC(1899, 11, 30) + (Math.floor(v) + (date1904 ? 1462 : 0)) * 86400000);
+    const y = t.getUTCFullYear();
+    return y >= 1912 && y <= 2199 ? t.toISOString().slice(0, 10) : null;
+  }
   return parseAttendanceDate(v, date1904);
 }
 

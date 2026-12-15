@@ -82,6 +82,38 @@ test('日期與欄名：Excel 序號、民國、西元；o／一～九／第N節
   assert.equal(periodFromHeader('十'), null);
 });
 
+test('日期欄是數字（#42）：7 位民國、8 位西元先判斷，其餘才當序號；序號超出合理年份＝看不懂', () => {
+  assert.equal(parseAttendanceDate(1150907), '2026-09-07');
+  assert.equal(parseAttendanceDate(20260908), '2026-09-08');
+  assert.equal(parseAttendanceDate(1150230), null);           // 民國 115/2/30 不存在
+  assert.equal(parseAttendanceDate(isoToSerial('2026-09-07')), '2026-09-07');
+  assert.equal(excelSerialToIso(1150907), null);               // 當序號是 5051 年 → 不合理
+  assert.equal(excelSerialToIso(200000), null);
+  // 整份檔：日期欄是數字，讀成正確日期；超出範圍的序號列為日期無效（不靜默丟格）
+  const rows = [ATTENDANCE_HEADER,
+    attendanceRow({ ...A, date: '2026-09-07', cells: { 1: '曠' } }),
+    attendanceRow({ ...A, date: '2026-09-08', cells: { 2: '曠' } }),
+    attendanceRow({ ...A, date: '2026-09-09', cells: { 3: '曠' } })];
+  rows[1][6] = 1150907;
+  rows[2][6] = 20260908;
+  rows[3][6] = 500000;
+  const a = analyzeAttendance(parseAttendanceXls(buildXls([{ name: 's', rows }])));
+  assert.deepEqual(a.preview.records.map((r) => r.date), ['2026-09-07', '2026-09-08']);
+  assert.deepEqual(a.preview.anomalies.filter((x) => x.code === 'invalid_date').map((x) => x.row), [4]);
+  assert.deepEqual(a.preview.dateRange, { from: '2026-09-07', to: '2026-09-08' });
+  assert.ok(a.verification.ok);
+});
+
+test('核對（#42）：計入缺席落在學期外，列為不一致，不默默通過', () => {
+  const rows = [ATTENDANCE_HEADER, attendanceRow({ ...A, date: '2026-08-24', cells: { 1: '曠' } })];
+  const a = analyze(rows);
+  const absences = toEngineAbsences(a);
+  const input = baseInput({ students: toEngineStudents(a), absences });
+  const r = reconcileWithEngine(absences, computeClass(input));
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.issues.map((i) => i.code), ['outside_semester']);
+});
+
 // ───────────── 假別代碼 ─────────────
 
 test('假別代碼表：每個代碼的對應與預設計入規則（鎖定，改了要同步改 SPEC）', () => {

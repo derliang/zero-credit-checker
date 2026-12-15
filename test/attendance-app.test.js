@@ -122,3 +122,19 @@ test('流程導覽：匯入缺曠後第 5 步顯示匯入日期；驗算不一�
   leave = flowStatus(d).steps.find((s) => s.key === 'leave');
   assert.deepEqual([leave.state, leave.summary], ['attn', '缺曠驗算不一致']);
 });
+
+test('日期欄是數字（#42）：民國 1150907 讀對並計入；學期外的計入缺席讓該生待驗算並寫明原因', () => {
+  const r1 = attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠', 2: '曠' } });
+  r1[6] = 1150907;
+  const r2 = attendanceRow({ ...A, seat: 2, no: '915002', name: '陳二立', date: '2026-08-24', cells: { 1: '曠' } });   // 學期（8/31 起）外
+  const { d, cls, imp, analysis } = setup([r1, r2]);
+  applyAttendanceImport(d, imp, analysis, { id: 'att1' });
+  const r = compute(d, cls, 42);
+  assert.ok(!r.error, r.error?.message);
+  const s1 = r.students.find((s) => s.student.id === 's1');
+  assert.ok(!s1.pendingVerify);
+  assert.deepEqual(s1.absences.filter((a) => a.date === '2026-09-07' && a.source === '缺曠匯入').map((a) => a.status), ['counted', 'counted']);
+  assert.equal(r.attendance.reconcile.ok, false);
+  const s2 = r.students.find((s) => s.student.id === 's2');
+  assert.match(s2.pendingVerify, /不在學期內（2026-08-24）/);
+});

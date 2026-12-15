@@ -226,8 +226,18 @@ export function reconcileAttendance(att, result) {
   if (!att.absences.length) return { ok: true, issues: [] };
   const r = reconcileWithEngine(att.absences, result);
   if (!r.ok) {
-    const bad = new Set(r.issues.map((i) => att.absences.find((a) => a.id === i.id)?.studentId).filter(Boolean));
-    for (const id of bad) att.pending.set(id, '每科計算沒有收到全部的計入缺席');
+    const sidOf = (i) => att.absences.find((a) => a.id === i.id)?.studentId;
+    const outside = new Map();   // 學生 id → 學期外的日期
+    for (const i of r.issues) if (i.code === 'outside_semester') {
+      const a = att.absences.find((x) => x.id === i.id);
+      if (a) (outside.get(a.studentId) ?? outside.set(a.studentId, new Set()).get(a.studentId)).add(a.date);
+    }
+    for (const id of new Set(r.issues.map(sidOf).filter(Boolean))) {
+      const dates = outside.get(id);
+      att.pending.set(id, dates && r.issues.every((i) => sidOf(i) !== id || i.code === 'outside_semester')
+        ? `有計入的缺曠日期不在學期內（${[...dates].sort().join('、')}），請確認匯入檔的日期與學期設定`
+        : '每科計算沒有收到全部的計入缺席');
+    }
   }
   return r;
 }

@@ -192,10 +192,16 @@ export function readXls(data, opts = {}) {
 const EPOCH_1900 = toDayNumber('1899-12-30');
 const EPOCH_1904 = toDayNumber('1904-01-01');
 
-/** Excel 日期序號 → 'YYYY-MM-DD'（只取日期部分）；不合理時回傳 null */
+/** 日期序號換算後可接受的年份（學校資料不會超出；超出多半是把 1150907、20260908 這類數字誤當序號） */
+export const SERIAL_YEAR_MIN = 1912;
+export const SERIAL_YEAR_MAX = 2199;
+
+/** Excel 日期序號 → 'YYYY-MM-DD'（只取日期部分）；不合理（含年份不在 1912～2199）時回傳 null */
 export function excelSerialToIso(serial, date1904 = false) {
   if (typeof serial !== 'number' || !Number.isFinite(serial) || serial < 1) return null;
   const n = Math.floor(serial + 1e-9);
   if (!date1904 && n < 61) return null; // 1900-03-01 以前（含 Excel 虛構的 1900-02-29），學校資料不會出現
-  return fromDayNumber((date1904 ? EPOCH_1904 : EPOCH_1900) + n);
+  const iso = fromDayNumber((date1904 ? EPOCH_1904 : EPOCH_1900) + n);
+  const y = Number(iso.slice(0, 4));
+  return y >= SERIAL_YEAR_MIN && y <= SERIAL_YEAR_MAX ? iso : null;
 }

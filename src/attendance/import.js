@@ -38,9 +38,15 @@ export function cellText(v) {
   return String(v).trim();
 }
 
-/** 日期儲存格 → 'YYYY-MM-DD'；支援 Excel 序號、西元、民國（115/8/31、1150831） */
+/**
+ * 日期儲存格 → 'YYYY-MM-DD'；支援 Excel 序號、西元、民國（115/8/31、1150831）。
+ * 數字儲存格：7 位整數＝民國 yyymmdd、8 位整數＝西元 yyyymmdd，其餘才當 Excel 序號（年份 1912～2199，超出＝看不懂）。
+ */
 export function parseAttendanceDate(v, date1904 = false) {
-  if (typeof v === 'number') return excelSerialToIso(v, date1904);
+  if (typeof v === 'number') {
+    if (Number.isInteger(v) && v >= 1000000 && v <= 99999999) return parseAttendanceDate(String(v), date1904);
+    return excelSerialToIso(v, date1904);
+  }
   const t = toHalfWidth(v).trim().replace(/[年月.\-]/g, '/').replace(/日$/, '');
   let m = t.match(/^(\d{2,4})\/(\d{1,2})\/(\d{1,2})$/);
   if (!m) {

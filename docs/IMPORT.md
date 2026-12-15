@@ -124,7 +124,7 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 ### 6.1 檔案格式
 
 - .xls（OLE 複合文件）：BIFF5／BIFF7（Excel 95，文字依 CODEPAGE 解碼，學校檔為 950＝Big5）與 BIFF8（Excel 97～2003，共用字串表）都支援。讀取器 `cfb.js`＋`xls.js` 零相依，以內建 `TextDecoder` 解碼。
-- 一列＝某生某天。欄位：班級、班級名稱、座號、學號、姓名、導師姓名、日期（Excel 日期序號；也接受 115/8/31、1150831、2026-08-31）、週別、星期、`o`（第 0 節）、`一`～`九`（第 1～9 節）、登錄日期。
+- 一列＝某生某天。欄位：班級、班級名稱、座號、學號、姓名、導師姓名、日期（Excel 日期序號；也接受 115/8/31、1150831、2026-08-31。儲存格是**數字**時：7 位整數＝民國 yyymmdd（1150907）、8 位整數＝西元 yyyymmdd（20260908），其餘才當 Excel 序號，換算後年份要在 1912～2199，超出列為 `invalid_date`）、週別、星期、`o`（第 0 節）、`一`～`九`（第 1～9 節）、登錄日期。
 - 節次欄名也接受 `0`～`9`、`第3節`、`早自習`。每格放一個假別字，空字串＝沒請假。
 - 學生鍵：學號；沒有學號時用「班級#座號」。
 
@@ -170,7 +170,7 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 
 ### 6.6 銜接每科計算
 
-- `toEngineStudents(a)`、`toEngineAbsences(a)` → `computeClass` 的 `students`、`absences`（預設只送計入的；`{ include: 'all' }` 連不計入的也送）；`reconcileWithEngine(absences, result)` 逐筆核對每科計算有收到且沒有判為「假別不計入」。
+- `toEngineStudents(a)`、`toEngineAbsences(a)` → `computeClass` 的 `students`、`absences`（預設只送計入的；`{ include: 'all' }` 連不計入的也送）；`reconcileWithEngine(absences, result)` 逐筆核對每科計算有收到、沒有判為「假別不計入」，也**沒有落在學期外**（學期外多半是日期讀錯或匯錯學期的檔；列為不一致 `code: 'outside_semester'`，網頁上該生「待驗算」並寫出是哪幾天，不默默少算）。沒課、無學分科目只列出、不算不一致。
 - 既有判定（`COUNTED_LEAVE_TYPES`）與缺曠規則一致：曠、事、缺都計入分子（2026-12-11 放行後完成）。`engineSupport(rules)` 檢查缺曠規則要計入的假別每科計算是否都會計入；若有不一致（例如自訂規則把病假也算進去），`toEngineAbsences` **整批拒絕**，不給少算的結果。
 
 ### 6.7 再匯入一次：依日期範圍合併（使用者 2026-12-14 裁示）

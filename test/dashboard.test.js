@@ -147,3 +147,12 @@ test('行事曆檔涵蓋日期會存下來；舊存檔沒有時是 null', () => 
   assert.equal(b.fileName, '行事曆.ics');
   assert.ok(findGaps(d, dashboardData(d, 8).classes).some((g) => g.text.startsWith('行事曆：檔案只涵蓋 8/31～12/24')));
 });
+
+test('行事曆檔涵蓋日期只取學期內的部分（檔內有多年舊事件時）', () => {
+  const d = demoData();
+  const ev = (a, name, uid) => ['BEGIN:VEVENT', `DTSTART;VALUE=DATE:${a}`, `SUMMARY:${name}`, `UID:${uid}`, 'END:VEVENT'];
+  const ics = ['BEGIN:VCALENDAR', ...ev('20140728', '舊事件', 'o1'), ...ev('20261224', '休業式', 'e2'), ...ev('20270516', '明年事件', 'n1'), 'END:VCALENDAR'].join('\r\n');
+  const cal = importCalendar(ics, { semester: { startDate: '2026-08-31', endDate: '2027-01-20' } });
+  applyCalendarImport(d, cal, { startDate: '2026-08-31', endDate: '2027-01-20', fileName: 'x.ics' });
+  assert.deepEqual(calendarBasis(d).covers, { from: '2026-08-31', to: '2027-01-20' });
+});

@@ -138,6 +138,14 @@ export function confirmPendingMove(data, ck, moveId) {
  * 套用行事曆：學期起訖＋全校一份標記（保留 grades／classes 適用範圍，計算時依各班年級、班級過濾）。
  * 之前從行事曆匯入的標記整份取代；各班的手動標記不動。
  */
+/** 行事曆檔常含多年舊事件；涵蓋日期只看學期內的部分（完全不在學期內就照原樣，讓缺口提醒照實說） */
+export function coverageInSemester(cov, sem) {
+  if (!cov) return null;
+  const from = sem?.startDate && sem.startDate > cov.from ? sem.startDate : cov.from;
+  const to = sem?.endDate && sem.endDate < cov.to ? sem.endDate : cov.to;
+  return from <= to ? { from, to } : cov;
+}
+
 export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '' } = {}) {
   if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
   fillVersionDates(data);
@@ -152,7 +160,8 @@ export function applyCalendarImport(data, cal, { acceptedSources = [], startDate
   // 舊版留在班級裡的行事曆標記（理論上遷移時已搬走）一併清掉，避免重複
   const keep = (x) => !String(x.source ?? '').startsWith('ics:');
   data.classes = data.classes.map((c) => ({ ...c, dayMarks: c.dayMarks.filter(keep), periodMarks: c.periodMarks.filter(keep) }));
-  data.school.sources = [...(data.school.sources ?? []), { kind: 'calendar', fileName, importedAt: new Date().toISOString(), ...(cal.coverage ? { covers: cal.coverage } : {}) }];
+  const covers = coverageInSemester(cal.coverage, data.semester);
+  data.school.sources = [...(data.school.sources ?? []), { kind: 'calendar', fileName, importedAt: new Date().toISOString(), ...(covers ? { covers } : {}) }];
 }
 
 /** 取得（必要時建立）某個 classKey 的班級資料；新建的預設「不統計」，只用來看課表或掛手動標記 */

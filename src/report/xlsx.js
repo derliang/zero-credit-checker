@@ -9,6 +9,7 @@ import { MODES, MODE_LABELS } from '../constants.js';
 import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT } from './model.js';
 
 const q = (name) => `'${name}'`;
+const NO_SESSIONS = '無上課節數';
 
 export function renderXlsx(model) {
   const h = model.header;
@@ -182,18 +183,19 @@ export function renderXlsx(model) {
           { v: row.numerator, f: `C${r}+D${r}+E${r}`, s: 'tdn' },
           { v: row.total > 0 ? row.numerator / row.total : 0, f: `IF(B${r}>0,F${r}/B${r},0)`, s: 'pct' },
           { v: row.threshold, f: `ROUNDUP(B${r}/3,0)`, s: 'tdn' },
-          { v: row.reached ? '已達 1/3' : '未達', f: `IF(F${r}*3>=B${r},"已達 1/3","未達")`, s: row.reached ? 'bad' : 'ok' },
-          { v: row.remaining ?? 0, f: `IF(F${r}*3>=B${r},0,INT((B${r}-1)/3)-F${r})`, s: row.reached ? 'bad' : row.level === 'near' ? 'warn' : 'tdn' },
+          // 總修習節數為 0：引擎判定「無上課節數」（不算達標），公式也要先判斷，否則 0×3≥0 會變成已達
+          { v: row.noSessions ? NO_SESSIONS : row.reached ? '已達 1/3' : '未達', f: `IF(B${r}<=0,"${NO_SESSIONS}",IF(F${r}*3>=B${r},"已達 1/3","未達"))`, s: row.noSessions ? 'dim' : row.reached ? 'bad' : 'ok' },
+          { v: row.noSessions ? '—' : row.remaining ?? 0, f: `IF(B${r}<=0,"—",IF(F${r}*3>=B${r},0,INT((B${r}-1)/3)-F${r}))`, s: row.reached ? 'bad' : row.level === 'near' ? 'warn' : 'tdn' },
           { v: !SEC.crossing ? '（未選）' : row.crossing ? `${row.crossing.dateText} 第${row.crossing.period}節\n（累計第 ${row.crossing.cumulative} 節）` : '—', s: row.crossing ? 'badL' : 'tdc' },
         ]);
         r++;
       }
       conclusionRows[block.variant] = { hr, first, last: r - 1 };
-      const verdictText = v.status === 'all' ? '三種都達標' : v.status === 'partial' ? '部分達標（有爭議）' : v.status === 'none' ? '都未達標' : '無上課節數';
+      const verdictText = v.status === 'all' ? '三種都達標' : v.status === 'partial' ? '部分達標（有爭議）' : v.status === 'none' ? '都未達標' : NO_SESSIONS;
       sum.set(r, 1, { v: '綜合判定', s: 'label' });
       sum.merge(r, 2, r, 4, {
         v: verdictText,
-        f: `IF(COUNTIF(I${first}:I${r - 1},"已達 1/3")=3,"三種都達標",IF(COUNTIF(I${first}:I${r - 1},"已達 1/3")=0,"都未達標","部分達標（有爭議）"))`,
+        f: `IF(COUNTIF(I${first}:I${r - 1},"${NO_SESSIONS}")=3,"${NO_SESSIONS}",IF(COUNTIF(I${first}:I${r - 1},"已達 1/3")=3,"三種都達標",IF(COUNTIF(I${first}:I${r - 1},"已達 1/3")=0,"都未達標","部分達標（有爭議）")))`,
         s: tone[v.tone],
       });
       sum.merge(r, 5, r, NC, { v: v.explain, s: v.tone === 'bad' ? 'badL' : v.tone === 'warn' ? 'warnL' : 'okL' });

@@ -168,9 +168,10 @@ export function buildSubjectReport(result, opts) {
         mode, modeLabel: MODE_LABELS[mode],
         total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator, excludedMajor: r.excludedMajor,
         threshold, reached: r.reached, remaining: r.remaining, level: r.level, levelLabel: LEVEL_LABELS[r.level] ?? r.level,
+        noSessions: r.level === 'no_sessions', // 總修習節數為 0：不判定（不算達標，也沒有「還能再缺」）
         percentText: r.total > 0 ? `${((r.numerator * 100) / r.total).toFixed(1)}%` : '—',
         fractionText: `${r.numerator}／${r.total}`,
-        formula: r.formula,
+        formula: r.level === 'no_sessions' ? `總修習節數 ${r.total}，無上課節數，不判定` : r.formula,
         crossing: r.crossing ? { ...r.crossing, dateText: fd(r.crossing.date), typeLabel: absById.get(r.crossing.absenceId)?.typeLabel ?? '' } : null,
       };
     });

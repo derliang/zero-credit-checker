@@ -286,3 +286,33 @@ test('報表說明文字的計入假別依設定產生，不寫死「曠課、�
   assert.match(xml, /只有曠課、事假、缺計入；病假、[^<]*遲到、早退、自等列出但不計入/);
   assert.doesNotMatch(doc + xml, /只有曠課、事假計入/);
 });
+
+test('某種算法總修習節數為 0：Excel 判定公式與引擎一致（無上課節數），Word 不出現 null 節', () => {
+  // 物理整段停課到只剩表定上課節數有節數 → 實際、應上上課節數為 0
+  const input = baseInput({ dayMarks: [{ date: '2026-08-01', endDate: '2027-02-28', type: 'typhoon', label: '長期停課' }] });
+  const result = computeClass(input);
+  const sr = result.students[0].subjects.find((s) => s.subject === '物理');
+  assert.equal(sr.modes.narrow.noExclusion.level, 'no_sessions');
+  assert.equal(sr.verdict.noExclusion.status, 'none');
+  const model = buildSubjectReport(result, { studentId: 's1', subject: '物理', input, generatedAt: GEN });
+  const row = model.conclusion[0].rows.find((r) => r.mode === 'narrow');
+  assert.equal(row.noSessions, true);
+  assert.doesNotMatch(row.formula, /0 < 0|≥ 0/);
+
+  const sum = dec.decode(readZip(renderXlsx(model)).get('xl/worksheets/sheet1.xml'));
+  const cell = (ref) => new RegExp(`<c r="${ref}"[^>]*>(?:<f>([^<]*)</f>)?<v>([^<]*)</v></c>`).exec(sum);
+  // 結論表第一組：14 列實際、15 列應上、16 列表定；17 列綜合判定
+  const i14 = cell('I14');
+  assert.equal(i14[2], '無上課節數');
+  assert.match(i14[1], /^IF\(B14&lt;=0,(?:"|&quot;)無上課節數(?:"|&quot;),IF\(F14\*3&gt;=B14/);
+  assert.equal(cell('J14')[2], '—');
+  assert.equal(cell('I16')[2], '未達');
+  const b17 = cell('B17');
+  assert.equal(b17[2], '都未達標');
+  assert.match(b17[1], /COUNTIF\(I14:I16,(?:"|&quot;)無上課節數(?:"|&quot;)\)=3/);
+
+  const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml')).replace(/<[^>]+>/g, '');
+  assert.doesNotMatch(doc, /null/);
+  assert.doesNotMatch(doc, /達 0 節才達/);
+  assert.match(doc, /無上課節數/);
+});

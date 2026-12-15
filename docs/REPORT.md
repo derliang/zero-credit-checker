@@ -11,6 +11,7 @@ const result = computeClass(input);
 const out = exportSubjectReport(result, {
   studentId: 'st01', subject: '數學',
   input,                       // 原始資料：計算資料指紋、列出行事曆依據與課表版本
+  fingerprint,                 // 選填：已算好的 dataFingerprint(input)；整批輸出時算一次共用（整班打包不必每份重算 SHA-256）
   schoolName: '…', termLabel: '115 學年度第 1 學期', className: '…',
   disputes: [{ absenceId, raisedOn, claim, handling, result: '維持'|'更正', decidedOn }], // 選填：家長異議
   dateStyle: 'roc',            // 預設民國日期；'iso' 為西元

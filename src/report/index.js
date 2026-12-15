@@ -3,7 +3,7 @@ import { buildSubjectReport, taiwanDate } from './model.js';
 import { renderDocx } from './docx.js';
 import { renderXlsx } from './xlsx.js';
 
-export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate, taiwanDate } from './model.js';
+export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate, taiwanDate, dataFingerprint } from './model.js';
 export { renderDocx } from './docx.js';
 export { buildWarningSlip, renderWarningDocx, renderWarningXlsx } from './warning.js';
 export { renderXlsx } from './xlsx.js';

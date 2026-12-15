@@ -3,9 +3,9 @@ import { fromDayNumber, toDayNumber, isValidDate } from '../date.js';
 
 const CN_DIGIT = { 〇: 0, 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
-/** 全形數字轉半形 */
+/** 全形 ASCII（數字、英文、（）／～－：等標點，U+FF01～FF5E）與全形空白轉半形 */
 export function toHalfWidth(s) {
-  return String(s ?? '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
+  return String(s ?? '').replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
 }
 
 /** '一一五' → 115、'十二' → 12、'115' → 115；無法解析回傳 null */

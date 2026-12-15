@@ -4,7 +4,11 @@ import { toHalfWidth, parseChineseNumber, parseWeekday, ymd, nearestYearDate, cl
 import { weekdayOf, weekIndex, mondayOf } from '../date.js';
 import { abbreviationMatches, periodKey } from '../schedule.js';
 
-const SLOT_RE = /(\d{1,2})\s*[月/]\s*(\d{1,2})\s*日?\s*(?:\(?\s*(?:星期|週|周|禮拜)?\s*([一二三四五六日天1-7])\s*\)?)?\s*第?\s*([0-9一二三四五六七八九十]+)\s*節?/;
+// 時段分三段解析（不跨段回溯，避免「27」被拆成日 2、節 7）：日期 → 星期（可空白）→ 節次（必填）
+const SLOT_DATE_RE = /(?<!\d)(?:\d{2,3}\s*[年/]\s*)?(\d{1,2})\s*[月/]\s*(\d{1,2})(?!\d)\s*日?/;
+const SLOT_WEEKDAY_RE = /^\s*(?:\(\s*(?:星期|週|周|禮拜)?\s*([一二三四五六日天1-7])?\s*\)|(?:星期|週|周|禮拜)\s*([一二三四五六日天1-7])?)/;
+const SLOT_BARE_WEEKDAY_RE = /^\s*([一二三四五六日天])/;
+const SLOT_PERIOD_RE = /^\s*第?\s*(\d+|[一二三四五六七八九十]+)\s*節?/;
 const RANGE_RE = /自\s*(?:(\d{2,3})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:至|到|~|～)\s*(?:(\d{2,3})\s*年)?\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/;
 const CLASS_RE = /^(高|初|國)\s*([一二三])\s*([^\s\d(（\-－]{1,3}?)\s*班?\s*(?:\d+\s*[-－]\s*)?(?:[(（]\s*(\d+)\s*[)）])?$/;   // 班級欄可能寫「高三甲 2-(1)」
 
@@ -29,10 +33,28 @@ function textInRange(row, range) {
   return s;
 }
 
+/** 「10月27日(二)第3節」→ { month, day, weekday, period }；日期或節次缺漏時 period 為 null */
 function parseSlot(text) {
-  const m = SLOT_RE.exec(text);
-  if (!m) return null;
-  return { month: Number(m[1]), day: Number(m[2]), weekday: m[3] ? parseWeekday(m[3]) : null, period: parseChineseNumber(m[4]) };
+  const d = SLOT_DATE_RE.exec(text);
+  if (!d) return null;
+  const slot = { month: Number(d[1]), day: Number(d[2]), weekday: null, period: null };
+  let rest = text.slice(d.index + d[0].length);
+  const w = SLOT_WEEKDAY_RE.exec(rest);
+  if (w) {
+    const c = w[1] ?? w[2];
+    slot.weekday = c ? parseWeekday(c) : null;
+    rest = rest.slice(w[0].length);
+  } else {
+    // 沒有括號也沒有「星期」：「10月27日二第3節」；但「10月27日三節」的「三」是節次
+    const b = SLOT_BARE_WEEKDAY_RE.exec(rest);
+    if (b && SLOT_PERIOD_RE.test(rest.slice(b[0].length))) {
+      slot.weekday = parseWeekday(b[1]);
+      rest = rest.slice(b[0].length);
+    }
+  }
+  const p = SLOT_PERIOD_RE.exec(rest);
+  slot.period = p ? parseChineseNumber(p[1]) : null;
+  return slot;
 }
 
 const LOOSE_CLASS_RE = /^(高|初|國)\s*([一二三])\s*([^\s\d(（\-－_.、班]{1,3})/;

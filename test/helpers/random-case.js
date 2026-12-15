@@ -1,5 +1,5 @@
 // 隨機產生虛構的計算輸入（給第二套算法比對測試用）。用固定種子，每次產生的資料都一樣。
-// 涵蓋：兩個課表版本、單雙週、調課（含互換、取消、發單日覆蓋）、假期／考試／活動／補課日、
+// 涵蓋：兩個課表版本、單雙週、調課（含互換、取消、發單日覆蓋、調過的節再調一次）、假期／考試／活動／補課日、
 // 自訂扣除類別、指定週數、學分設定、始業式關閉、各種假別與節次、重大變故事假、學期外的請假。
 
 export function rng(seed) {
@@ -48,6 +48,17 @@ export function randomCase(R, { students = 3, maxAbsences = 120 } = {}) {
     if (R.next() < 0.3) m1.cancelled = m2.cancelled = true;
     if (R.next() < 0.3) m1.issuedDate = m2.issuedDate = plus(start, R.int(0, 30));
     moves.push(...(R.next() < 0.85 ? [m1, m2] : [m1]));
+  }
+  // 連續調課：把已調入的節次再調一次（發單日較晚、或同一天、或沒有發單日），有時附單據科目
+  for (let i = R.int(0, 4); i > 0 && moves.length; i--) {
+    const prev = R.pick(moves);
+    const c = { id: `c${i}`, from: { ...prev.to }, to: { date: anyDay(), period: R.int(1, 7) } };
+    const r = R.next();
+    if (r < 0.6) c.issuedDate = plus(prev.issuedDate ?? start, R.int(1, 20));
+    else if (r < 0.75 && prev.issuedDate) c.issuedDate = prev.issuedDate;
+    if (R.next() < 0.3) c.subject = R.pick(SUBJ).slice(0, 1);
+    if (R.next() < 0.1) c.cancelled = true;
+    moves.push(c);
   }
   const dayMarks = [];
   for (let i = R.int(0, 8); i > 0; i--) {

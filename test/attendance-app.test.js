@@ -141,7 +141,7 @@ test('日期欄是數字（#42）：民國 1150907 讀對並計入；學期外�
   assert.ok(s2.anomalies.some((a) => a.code === 'absence_outside_semester'));
 });
 
-test('曠課累計（#44）：曠課＋缺，第 0～9 節都算；計入 1/3 不變', () => {
+test('曠課累計（#44）：曠課＋缺，第 0～7 節算、第 8、9 節輔導課不算（2026-12-15 定案）；計入 1/3 不變', () => {
   const { d, cls, imp, analysis } = setup([
     attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 0: '曠', 3: '缺', 4: '曠', 8: '曠', 9: '曠' } }),
   ]);
@@ -152,7 +152,7 @@ test('曠課累計（#44）：曠課＋缺，第 0～9 節都算；計入 1/3 �
   applyAttendanceImport(d, imp, analysis, { id: 'att44' });
   const st = compute(d, cls, 441).students.find((s) => s.student.id === 's1');
   assert.ok(!st.pendingVerify, st.pendingVerify);
-  assert.equal(st.absentTotal, 5);   // 第 0、4、8、9 節曠＋第 3 節缺
+  assert.equal(st.absentTotal, 3);   // 第 0、4 節曠＋第 3 節缺；第 8、9 節不算
   // 計入 1/3 只有第 3、4 節
   assert.equal(st.subjects.reduce((n, s) => n + s.countedAbsenceIds.length, 0) - countedBefore, 2);
   assert.deepEqual(st.absences.filter((a) => a.source === '缺曠匯入' && a.status !== 'counted').map((a) => [a.period, a.status]),
@@ -172,4 +172,54 @@ test('班名（#45）：「高一1」先找完全相同的班，不會因為「�
   // 開頭比對：「高一2」對到「高一2班」；「高一1」不會對到「高一10」
   assert.deepEqual(classesOfFile(data.classes, { className: '高一2' }).map((c) => c.id), ['c2']);
   assert.deepEqual(classesOfFile([mk('c10', '高一10')], { className: '高一1' }), []);
+});
+
+test('手動登記落在缺曠檔涵蓋的日期、缺曠檔卻沒有這一節：以缺曠檔為準，列出但不計入（報告問題 5）', () => {
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '曠' } }),
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-11', cells: {} }),
+  ]);
+  cls.absences = [
+    { id: 'm-in', studentId: 's1', date: '2026-09-09', period: 2, type: '曠課' },    // 檔案涵蓋 9/7～9/11，檔裡沒有 → 以檔為準
+    { id: 'm-out', studentId: 's1', date: '2026-09-21', period: 2, type: '曠課' },   // 檔案沒涵蓋 → 照常計入
+    { id: 'm-other', studentId: 's2', date: '2026-09-09', period: 2, type: '曠課' }, // 陳二立不在檔裡 → 照常計入
+  ];
+  applyAttendanceImport(d, imp, analysis, { id: 'att5' });
+  const att = attendanceState(d, cls);
+  assert.equal(att.supersededManual, 1);
+  const input = engineInput(d, cls);
+  assert.deepEqual(input.absences.filter((a) => a.superseded).map((a) => a.id), ['m-in']);
+  const r = compute(d, cls, 501);
+  assert.ok(!r.error, r.error?.message);
+  const s1 = r.students.find((s) => s.student.id === 's1');
+  const rec = s1.absences.find((a) => a.id === 'm-in');
+  assert.equal(rec.status, 'superseded');
+  assert.ok(s1.subjects.every((s) => !s.countedAbsenceIds.includes('m-in')));
+  assert.ok(s1.anomalies.some((w) => w.code === 'absence_superseded_by_import'), JSON.stringify(s1.anomalies.map((w) => w.code)));
+  assert.equal(s1.absences.find((a) => a.id === 'm-out').status, 'counted');
+  assert.equal(r.students.find((s) => s.student.id === 's2').absences.find((a) => a.id === 'm-other').status, 'counted');
+  assert.equal(s1.absentTotal, 2);   // 9/7 第 1 節（檔）＋ 9/21 第 2 節（手動）；9/9 那筆不算
+});
+
+test('重大變故（報告問題 2）：缺曠檔的事假可以標重大變故；被取代的手動事假上的標記會帶過去；可以取消', async () => {
+  const { toggleImportedMajor } = await import('../app/model.js');
+  const { d, cls, imp, analysis } = setup([
+    attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells: { 1: '事', 2: '事' } }),
+  ]);
+  cls.absences = [{ id: 'm-major', studentId: 's1', date: '2026-09-07', period: 2, type: '事假', majorEvent: true }];
+  applyAttendanceImport(d, imp, analysis, { id: 'att2x' });
+  const majorOf = () => engineInput(d, cls).absences.filter((a) => a.studentId === 's1' && a.date === '2026-09-07')
+    .map((a) => [String(a.period), !!a.majorEvent]).sort();
+  // 第 2 節：手動那筆被檔取代，重大變故帶到檔裡那筆
+  assert.deepEqual(majorOf(), [['1', false], ['2', true]]);
+  toggleImportedMajor(cls, 's1', '2026-09-07', 1);
+  assert.deepEqual(majorOf(), [['1', true], ['2', true]]);
+  const st = compute(d, cls, 502).students.find((s) => s.student.id === 's1');
+  // 計算結果也帶著重大變故（科目設定「重大變故事假不計入」時就排除）
+  assert.ok(st.absences.filter((a) => a.date === '2026-09-07').every((a) => a.majorEvent));
+  // 取消：第 2 節手動事假上的標記一併取消
+  toggleImportedMajor(cls, 's1', '2026-09-07', 2);
+  toggleImportedMajor(cls, 's1', '2026-09-07', 1);
+  assert.deepEqual(majorOf(), [['1', false], ['2', false]]);
+  assert.equal(cls.absences[0].majorEvent, false);
 });

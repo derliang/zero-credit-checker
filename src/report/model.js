@@ -34,7 +34,7 @@ export const REGULATIONS = Object.freeze([
 
 /** 報表可選的區塊（基本資料、頁首頁尾與資料指紋一律保留） */
 export const REPORT_SECTIONS = Object.freeze([
-  { key: 'conclusion', label: '綜合判定與結論算式' },
+  { key: 'conclusion', label: '正式判定與結論算式' },
   { key: 'crossing', label: '達標時間點' },
   { key: 'weekly', label: '週次對照表（含每週缺席明細）' },
   { key: 'totals', label: '全學期總修習節數明細（含行事曆依據）' },
@@ -85,15 +85,16 @@ export function weekdayLabel(iso) {
   return WEEKDAY[weekdayOf(iso)];
 }
 
-const VERDICT_SHORT = { all: '達標', partial: '有爭議', none: '未達標', no_sessions: '無課' };
-const VERDICT_TONE = { all: 'bad', partial: 'warn', none: 'ok', no_sessions: 'muted' };
+const VERDICT_SHORT = { reached: '達標', none: '未達標', no_sessions: '無課' };
+const VERDICT_TONE = { reached: 'bad', none: 'ok', no_sessions: 'muted' };
 
-/** 綜合判定：直接採用引擎的 verdict（三種都達標／部分達標＝有爭議／都未達標），只補報表用文字 */
+/** 正式判定：直接採用引擎的 verdict（依實際上課節數：已達 1/3／未達 1/3），只補報表用文字 */
 function reportVerdict(v) {
-  const unreached = MODES.filter((m) => !v.reachedModes.includes(m));
-  const explain = v.status === 'partial'
-    ? `${v.reachedModes.map((m) => MODE_LABELS[m]).join('、')}達 1/3；${unreached.map((m) => MODE_LABELS[m]).join('、')}未達，結果取決於採用的算法`
-    : v.status === 'all' ? '連分母最大的表定上課節數也達 1/3' : v.status === 'none' ? '連分母最小的實際上課節數也未達 1/3' : '';
+  const others = MODES.filter((m) => m !== 'narrow');
+  const ref = others.map((m) => `${MODE_LABELS[m]}${v.reachedModes.includes(m) ? '達' : '未達'}`).join('、');
+  const explain = v.status === 'reached' ? `依實際上課節數已達 1/3（參考：${ref}）`
+    : v.status === 'none' ? `依實際上課節數未達 1/3（參考：${ref}）`
+      : '實際上課節數為 0，無法判定';
   return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
 }
 
@@ -181,7 +182,7 @@ export function buildSubjectReport(result, opts) {
         crossing: r.crossing ? { ...r.crossing, dateText: fd(r.crossing.date), typeLabel: absById.get(r.crossing.absenceId)?.typeLabel ?? '' } : null,
       };
     });
-    if (!sr.verdict?.[variant]) throw new Error('引擎版本過舊：缺少綜合判定 verdict（需 0.5.0 以上）');
+    if (!['reached', 'none', 'no_sessions'].includes(sr.verdict?.[variant]?.status)) throw new Error('引擎版本過舊：缺少正式判定 verdict（需 0.11.0 以上）');
     const verdict = reportVerdict(sr.verdict[variant]);
     return { variant, label: VARIANT_LABELS[variant], rows, verdict };
   });
@@ -205,14 +206,17 @@ export function buildSubjectReport(result, opts) {
 
   // ---- 總節數明細 ----
   const totalsDetail = MODES.map((mode) => {
-    const base = subj.basis === 'credits' ? subj.creditTotals[mode] + subj.deducted[mode] : subj.slotTotals[mode] + subj.deducted[mode];
+    const add = subj.basis === 'credits' ? (subj.added?.[mode] ?? 0) : 0;
+    const base = subj.basis === 'credits' ? subj.creditTotals[mode] + subj.deducted[mode] - add : subj.slotTotals[mode] + subj.deducted[mode];
     const byType = Object.entries(subj.deductedByType?.[mode] ?? {}).map(([type, count]) => ({ type, label: typeLabel(type), count }));
     const ded = subj.deducted[mode];
+    const plus = add ? ` ＋ 週末補課 ${add}` : '';
     return {
       mode, modeLabel: MODE_LABELS[mode],
       rule: (meta.modeRules[mode] ?? []).map(typeLabel),
-      base, deducted: ded, byType, total: subj.totals[mode],
-      formula: ded ? `${base} − ${ded}（${byType.map((b) => `${b.label}${b.count}`).join('、')}）＝ ${subj.totals[mode]}` : `${base}（無扣除）＝ ${subj.totals[mode]}`,
+      base, deducted: ded, added: add, byType, total: subj.totals[mode],
+      formula: ded ? `${base} − ${ded}（${byType.map((b) => `${b.label}${b.count}`).join('、')}）${plus} ＝ ${subj.totals[mode]}`
+        : add ? `${base}（無扣除）${plus} ＝ ${subj.totals[mode]}` : `${base}（無扣除）＝ ${subj.totals[mode]}`,
     };
   });
   const versionLabel = new Map((opts.input?.timetableVersions ?? []).map((v) => [v.id, v.label ?? v.id]));
@@ -224,6 +228,7 @@ export function buildSubjectReport(result, opts) {
     sources: [...new Set(x.deductions.map((d) => d.source).filter(Boolean))].join('、'),
     deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
     conflict: x.conflict,
+    makeup: !!x.makeup,
   }));
   const deductedSessions = subj.sessions
     .filter((x) => MODES.some((m) => !x.inMode[m]))

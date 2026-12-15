@@ -57,12 +57,12 @@ export function kid(el, name) {
   return (el?.children ?? []).find((c) => c.name === name) ?? null;
 }
 
-/** 深度優先走訪所有元素 */
-export function* walk(el) {
+/** 深度優先走訪所有元素；skip(元素) 為真時整個子樹略過 */
+export function* walk(el, skip = null) {
   for (const c of el?.children ?? []) {
-    if (c.name) {
+    if (c.name && !(skip && skip(c))) {
       yield c;
-      yield* walk(c);
+      yield* walk(c, skip);
     }
   }
 }

@@ -20,7 +20,7 @@ const result = computeClass({ ...input, students, absences });
 支援的格式（每班一張表）：
 
 - 表格前一段標題：「一一五學年度第一學期領域課程表　高一甲班　導師：○○○」→ 學年度、學期、班級、導師。
-- 標頭列含「週一～週五」（可跨格，例如週三占兩格）；左側為節次欄（高中部／初中部兩欄時取第一欄）。
+- 標頭列含「週一～週五」（可跨格，例如週三占兩格）；左側為節次欄：在第一個星期欄左邊逐格找能判讀成節次（第N節、課後輔導…）的格子，所以最左邊多一欄合併的「上午／下午」也能讀；高中部／初中部兩欄時取第一欄。有星期標頭卻一格都讀不到時報 `timetable_no_cells`（紅）。
 - 列：第0～7節、午餐（略過）、**課後輔導＝第8節**、**課後營隊＝第9節**（與調課單、行事曆的節次編號一致）。各節時間存入 `periodTimes`。
 - 格內：「科目／教師」，教師可多位；「(雙語)」「(輔)」接回科目名；被拆成單字的姓名會接回。
 - **單雙週**：格子有斜線（`tl2br`／`tr2bl` 框線）或以「／」分隔 → 線左（先出現）＝雙週、線右（後出現）＝單週。
@@ -28,8 +28,10 @@ const result = computeClass({ ...input, students, absences });
 - **同一天同一節左右分成兩格**（使用者 2026-12-14）→ 左＝雙週、右＝單週，存成 `{ even: 左, odd: 右 }`。一半空白 → 那一週沒課（`null`），標黃待確認。半格內有兩科以上 → 那一週分組同時上課。
 - 同一天同一節分成三格以上 → 規則未定，暫時當作分組同時上課，標黃待確認。
 - 這條判讀只認「兩個儲存格」的結構；真實課表若用巢狀表格或畫線分割，尚未驗證。
-- 表格後的備註：「※自11/23開始調課至期末」「※9/7調課至期末」→ 版本生效日；並提示「學期初～前一天需要調整前的課表」。只寫「※調課」沒有日期 → 標黃。
+- 學年度只取「學年度」前面 2～3 位數字或國字，標題前面緊接校名（「○○高中一一五學年度…」）也讀得到。
+- 表格後的備註：「※自11/23開始調課至期末」「※9/7調課至期末」「※自115/11/23起」→ 版本生效日；並提示「學期初～前一天需要調整前的課表」。年份：備註寫了民國（或西元）年就用；否則依學年度＋學期推；學年度未知時依學期起訖推。只寫「※調課」沒有日期 → 標黃；**有日期卻推不出生效日（日期不存在、缺年份、看不出起訖）→ `timetable_remark_bad_date`（紅）**，不會默默當成從開學日生效。
 - 國中部班級（初／國）略過。
+- Word 文字方塊（例如標題旁的「導師：○○○」）的文字會併入所在段落；Word 同時寫在 `mc:Choice` 與 `mc:Fallback` 的內容只讀 `mc:Choice`，不會讀兩次（課表、調課單共用）。
 
 輸出：`{ academicYear, term, classes: [{ className, classKey, grade, homeroomTeacher, version: { id, label, startDate, endDate, cells }, periodTimes, remarks, cellNotes, warnings }], skipped, warnings, stats }`。
 `version.cells` 即引擎的 `timetableVersions[].cells`。
@@ -40,6 +42,7 @@ const result = computeClass({ ...input, students, absences });
 
 - 每張表一張單；以標頭「原訂」「改訂」找欄位，「科目」「備註」欄可有可無。
 - 每列：科目簡稱、原訂（月 日 星期 節）、改訂（月 日 星期 節）、備註；空白列略過。
+- 時段依「日期 → 星期 → 節次」三段讀，日期後面不得緊接數字（「10月27日」不會被拆成 10/2 第 7 節）；全形（）／～－：先轉半形，「10／27（二）3」「10/27(二)第三節」都可讀。星期空白照讀（只是不檢查星期）；**節次空白或沒寫節次 → 欄位不完整（紅）**。
 - 班級取自表尾（如「高二甲(1)」→ 高二甲班、第 1 張）；國中部略過。
 - 「※調動日期自 115 年 10 月 27 日至 10 月 29 日止」→ 調動期間與年份（跨年自動處理）；「教務處 10 月 22 日」→ 發單日。
 - 檢查：日期與星期不符（紅）、日期不在調動期間（黃）、資料不完整（紅）；備註含「取消／作廢／撤銷」→ `cancelled: true`（黃，確認）。
@@ -56,7 +59,7 @@ const result = computeClass({ ...input, students, absences });
 
 另外，改訂節次原本有課、又沒有被同張單調走時，附 `targetWarning`（黃，可能變成同節兩課）；第1～7節與課後輔導等不計入時段互調時，附 `crossWarning`（黃）。
 
-`assembleVersions` 合併同一班的多份課表（例如換課前、換課後兩個檔）：內容完全相同的只留生效最早的一份；沒有日期的舊版從開學日到下一版生效前一天；兩份內容不同都沒有日期時報 `version_order_unknown`。
+`assembleVersions` 合併同一班的多份課表（例如換課前、換課後兩個檔）：內容相同且生效日相同（沒標日期＝開學日）的只留一份；依生效日排序後，**只合併相鄰且內容相同**的版本，所以「X → Y（10/1 起）→ 改回 X（12/1 起）」三段都會保留；沒有日期的舊版從開學日到下一版生效前一天；兩份內容不同都沒有日期時報 `version_order_unknown`。
 `toEngineMoves(preview, check, { classKey, confirmedIds })` 只輸出已接受或使用者確認過的調課（取消的以 `cancelled: true` 帶入作紀錄）。
 
 ## 3. 行事曆 ICS：`importCalendar(text, { semester?, referenceDate?, periodTimes?, classNames? })`
@@ -64,7 +67,12 @@ const result = computeClass({ ...input, students, absences });
 ICS 解析（`parseIcs`）：
 
 - 全日事件 `DTEND` 不含當天；UTC 時間（`Z`）加 8 小時（`tzOffsetMinutes` 可改）；`TZID` 時間視為本地時間；結束在午夜算前一天。
-- 支援折行、跳脫字元、`RRULE`（DAILY／WEEKLY／MONTHLY，COUNT／UNTIL／INTERVAL／BYDAY／BYMONTHDAY）、`EXDATE`、`RECURRENCE-ID`。
+- 支援折行、跳脫字元、`EXDATE`、`RECURRENCE-ID`，以及 `RRULE`：
+  - 頻率 DAILY／WEEKLY／MONTHLY／YEARLY；COUNT、UNTIL、INTERVAL、BYDAY、BYMONTHDAY、BYMONTH、WKST。
+  - MONTHLY 的序數 BYDAY（`1WE` 每月第一個週三、`-1FR` 每月最後一個週五）；YEARLY 依 BYMONTH（預設 DTSTART 的月）＋BYMONTHDAY 或序數 BYDAY。
+  - 規則依 **DTSTART 自己的時區**展開（UTC 的 `BYDAY=MO` 是 UTC 的週一），UNTIL 也用同一時區比較，展開後再換成本地日期。
+  - 沒有結束日的規則展開到「學期結束」「基準日（`referenceDate`，預設今天）後 400 天」「檔案中非重複事件的最晚日期」三者最晚的一天，不是從 DTSTART 起固定天數。
+  - 其他規則部分（BYSETPOS、BYWEEKNO、BYYEARDAY、BYHOUR…）略過並列 `ics_rrule_partial`（黃）；不支援的頻率（HOURLY 等）或「一年中第 N 個星期幾」列 `ics_rrule_unsupported`，只取第一次。
 
 判讀（`classifyEvent`），每筆附 `decision`、`confidence`（high／medium／low）、`reason`、來源事件：
 
@@ -81,8 +89,10 @@ ICS 解析（`parseIcs`）：
 | makeup | 補課、補班 | 需指定上星期幾的課 |
 | ignore | 國中部專屬、週末、教師會議研習、班會社團自主學習等非計分時段、第0節／第8節以後 | high |
 
-- 年級：標題含「高三」「高一二」「高初三」等 → 只對該年級；「高、初中」「全校」或無年級字樣 → 全部年級。班級專屬（如「戶外教學-高一甲」）只對該班。
-- 節次：標題「(第6、7節)」「第6~9節」「5到9節停課」；沒寫則依時間與 `periodTimes` 重疊推算。
+- 年級：標題含「高三」「高一二」「高初三」等 → 只對該年級；「高、初中」「全校」或無年級字樣 → 全部年級。班級專屬（如「戶外教學-高一甲」）只對該班；有班級名單時以名單比對，規則同調課單班級欄：班名以數字結尾時後面緊接數字不算（「高一10」不配到「高一1班」），同一位置有較長的班名符合時只算長的。
+- 節次：標題「(第6、7節)」「第6~9節」「5到9節停課」，國字也可（「第七節」「第六、七節」「第五至七節」「五到九節」）；沒寫則依時間與 `periodTimes` 重疊推算。
+- 來源代碼（`source`，標記與預覽項目共用，勾選採用以此為準）：`ics:UID:開始日`；事件沒有 UID 時以「標題＋起訖日期時間」的雜湊代替（`ics:h1a2b3c4d:開始日`），同一天兩個沒有 UID 的事件不會互相連動。
+- 跨日、有時間的事件（例：10/14 13:00 → 10/16 12:00）：逐日推算，第一天從開始時間到當天結束、中間各天全日、最後一天從 0 點到結束時間；占滿第1～7節的日子產生全日標記（`dayMarks`），其餘產生該日的節次標記（`periodMarks`），同一事件共用一個來源代碼。不會判為「不在上課時間」略過；活動類為 low（待確認）。
 - 學期：自動配對「開學日 → 休業式」，依 `referenceDate`（預設今天）選學期，標黃請確認。
 - 只有 `confidence: 'high'` 的項目預設採用（`accepted`）；其餘列在 `reviewItems` 等使用者確認。
 

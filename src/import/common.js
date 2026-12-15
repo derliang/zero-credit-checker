@@ -3,9 +3,9 @@ import { fromDayNumber, toDayNumber, isValidDate } from '../date.js';
 
 const CN_DIGIT = { 〇: 0, 零: 0, 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
 
-/** 全形數字轉半形 */
+/** 全形 ASCII（數字、英文、（）／～－：等標點，U+FF01～FF5E）與全形空白轉半形 */
 export function toHalfWidth(s) {
-  return String(s ?? '').replace(/[０-９Ａ-Ｚａ-ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
+  return String(s ?? '').replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
 }
 
 /** '一一五' → 115、'十二' → 12、'115' → 115；無法解析回傳 null */
@@ -64,6 +64,14 @@ export function addDaysIso(iso, k) {
 /** 班級名稱正規化（比對用）：去空白、全形轉半形、去掉結尾「班」 */
 export function classKey(name) {
   return toHalfWidth(name).replace(/\s/g, '').replace(/班$/, '');
+}
+
+/**
+ * 班名關鍵字後面接的文字是否算「到此為止」：班名以數字結尾時，後面緊接數字不算（「高一1」不是「高一10」）。
+ * 調課單班級欄（matchOfficialClass）與行事曆標題（classesOf）共用這條規則。
+ */
+export function classKeyBoundaryOk(key, rest) {
+  return !(/\d$/.test(key) && /^\d/.test(rest));
 }
 
 /** 年級：高一=1、高二=2、高三=3；國中部回傳 null */

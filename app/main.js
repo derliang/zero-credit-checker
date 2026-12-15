@@ -12,7 +12,8 @@ import { timetableView } from './views/timetable.js';
 import { settingsView } from './views/settings.js';
 import { classesView, parseRoster, fillSeats } from './views/classes.js';
 import { importDialog } from './views/importview.js';
-import { calendarView } from './views/calendar.js';
+import { calendarView, refKey } from './views/calendar.js';
+import { listEntries, saveEntry, deleteEntry, adoptEntry, checkValues } from './calendar-list.js';
 import { movesView } from './views/moves.js';
 import { leaveView } from './views/leave.js';
 import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect } from './views/shell.js';
@@ -249,6 +250,9 @@ function toast(msg) {
 
 // ---------- 事件 ----------
 const val = (id) => document.getElementById(id)?.value ?? '';
+const calRef = (d) => ({ store: d.store, i: Number(d.i), ...(d.class ? { classId: d.class } : {}) });
+/** 表單預設值（e 為清單項目；沒有就是新增） */
+const calValues = (e) => ({ date: e?.date ?? '', endDate: e?.endDate ?? '', type: e?.type ?? 'holiday', followWeekday: e?.followWeekday ?? null, label: e?.label ?? '', periods: e?.periods ?? [], grades: e?.grades ?? [], classes: e?.classes ?? [] });
 
 /** 打包下載（學生頁：本生全部科目；總覽：已達與有爭議）。回傳是否有產生 */
 function downloadBundle(c, result, scope, studentId, kinds, sections) {
@@ -375,12 +379,37 @@ root.addEventListener('click', async (e) => {
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-del': change(() => { const s = sch(c); s.moves = s.moves.filter((m) => m.id !== d.id); }); break;
       case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
-      case 'mark-del': change((data) => {
-        if (d.kind === 'day') detachCalendar(data, c, (m) => m.date === d.date && m.label === d.label, 'day');
-        else detachCalendar(data, c, (m) => m.date === d.date && m.label === d.label, 'period');
-        if (d.kind === 'day') c.dayMarks = c.dayMarks.filter((m) => !(m.date === d.date && m.label === d.label));
-        else c.periodMarks = c.periodMarks.filter((m) => !(m.date === d.date && m.label === d.label));
-      }); break;
+      // 行事曆清單
+      case 'cal-new': app.ui.calDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues() }; render(); break;
+      case 'cal-edit': {
+        const ref = calRef(d);
+        const e = listEntries(app.data).find((x) => refKey(x.ref) === refKey(ref));
+        if (!e) break;
+        app.ui.calDel = ''; app.ui.calForm = { ref, error: '', values: calValues(e) }; render(); break;
+      }
+      case 'cal-cancel': app.ui.calForm = null; render(); break;
+      case 'cal-backdrop': if (e.target === t) { app.ui.calForm = null; render(); } break;
+      case 'cal-save': {
+        const f = app.ui.calForm;
+        const checked = (name) => [...document.querySelectorAll(`input[name=${name}]:checked`)].map((x) => x.value);
+        const v = { date: val('cal-date'), endDate: val('cal-end'), type: val('cal-type'), followWeekday: Number(val('cal-follow')) || null, label: val('cal-label'), periods: checked('cal-period').map(Number), grades: checked('cal-grade').map(Number), classes: checked('cal-class') };
+        const error = checkValues(v);
+        if (error) { f.values = v; f.error = error; render(); break; }
+        change((data) => { saveEntry(data, f.ref, v, { typeName: v.type === 'makeup' ? '補課' : allMarkTypes(data)[v.type] }); }, { rerender: false });
+        app.ui.calForm = null; render(); toast('已儲存行事曆項目'); break;
+      }
+      case 'cal-del': {
+        const ref = calRef(d);
+        if (app.ui.calDel !== refKey(ref)) { app.ui.calDel = refKey(ref); render(); break; }
+        app.ui.calDel = '';
+        change((data) => { deleteEntry(data, ref); }); toast('已刪除'); break;
+      }
+      case 'cal-adopt': {
+        let error = null;
+        change((data) => { error = adoptEntry(data, calRef(d)); });
+        app.ui.calDel = '';
+        toast(error ?? '已採用，計入節數'); break;
+      }
 
       // 設定
       case 'settings-reset': change((data) => { data.settings.modeRules = { narrow: [...DEFAULT_MODE_RULES.narrow], broad: [...DEFAULT_MODE_RULES.broad], loose: [] }; }); break;
@@ -578,6 +607,7 @@ document.addEventListener('click', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
+  else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.scopeDraft) closeScope();
   else if (app.ui.scopePop) { app.ui.scopePop = false; render(); document.getElementById('scope-btn')?.focus(); }
   else if (app.ui.pick) { app.ui.pick = null; render(); }
@@ -658,6 +688,7 @@ root.addEventListener('change', async (e) => {
   try {
     switch (a) {
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'cal-filter': app.ui[d.key] = t.value; app.ui.calDel = ''; render(); break;
       case 'scope-stu': draftToggleStudent(app.ui.scopeDraft, d.key, d.id, t.checked); render(); break;
       case 'scope-filter': if (d.key === 'grade') app.ui.scopeGrade = t.value; else app.ui.scopeOnlySel = t.value === '1'; render(); break;
       case 'pick-format': app.ui[d.key] = t.checked; render(); break;

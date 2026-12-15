@@ -6,6 +6,7 @@ import { parseMovesDocx, parseMovesBlocks } from '../src/import/moves.js';
 import { parseTimetableDocx, parseTimetableBlocks, parseVersionRemark } from '../src/import/timetable.js';
 import { toHalfWidth } from '../src/import/common.js';
 import { classifyEvent, importCalendar } from '../src/import/calendar.js';
+import { parseIcs } from '../src/import/ics.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
 
@@ -131,4 +132,45 @@ test('#52 行事曆：跨日、有時間的活動逐日標記（第一天到當�
   assert.deepEqual(day, [['2026-10-14', null], ['2026-10-15', null]]);
   assert.deepEqual(per, [['2026-10-16', [1, 2, 3, 4]]]);
   assert.ok(cal.reviewItems.some((i) => i.event.summary === '高二校外教學'));
+});
+
+// ───────────── #53 ICS 重複事件展開 ─────────────
+
+const vcal = (...evs) => ['BEGIN:VCALENDAR', 'VERSION:2.0', ...evs.flatMap((e) => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR', ''].join('\r\n');
+
+test('#53 RRULE：MONTHLY 序數 BYDAY（1WE、-1FR）、YEARLY（含 BYMONTH／BYMONTHDAY）', () => {
+  let r = parseIcs(vcal(['UID:m1', 'SUMMARY:每月第一個週三', 'DTSTART;TZID=Asia/Taipei:20260902T100000', 'DTEND;TZID=Asia/Taipei:20260902T110000', 'RRULE:FREQ=MONTHLY;BYDAY=1WE;COUNT=4']));
+  assert.deepEqual(r.events.map((e) => e.startDate), ['2026-09-02', '2026-10-07', '2026-11-04', '2026-12-02']);
+  assert.equal(r.warnings.length, 0);
+  r = parseIcs(vcal(['UID:m2', 'SUMMARY:每月最後一個週五', 'DTSTART;VALUE=DATE:20260925', 'RRULE:FREQ=MONTHLY;BYDAY=-1FR;UNTIL=20261231']));
+  assert.deepEqual(r.events.map((e) => e.startDate), ['2026-09-25', '2026-10-30', '2026-11-27', '2026-12-25']);
+  r = parseIcs(vcal(['UID:y1', 'SUMMARY:國慶日', 'DTSTART;VALUE=DATE:20241010', 'DTEND;VALUE=DATE:20241011', 'RRULE:FREQ=YEARLY']), { referenceDate: '2026-10-01' });
+  assert.ok(r.events.some((e) => e.startDate === '2026-10-10'), 'YEARLY 要展開到今年');
+  assert.deepEqual(r.events.map((e) => e.startDate).slice(0, 3), ['2024-10-10', '2025-10-10', '2026-10-10']);
+  r = parseIcs(vcal(['UID:y2', 'SUMMARY:x', 'DTSTART;VALUE=DATE:20260301', 'RRULE:FREQ=YEARLY;BYMONTH=3,9;BYMONTHDAY=1;COUNT=4']));
+  assert.deepEqual(r.events.map((e) => e.startDate), ['2026-03-01', '2026-09-01', '2027-03-01', '2027-09-01']);
+});
+
+test('#53 RRULE：沒有結束日的規則展開到學期結束（不是固定 800 天）', () => {
+  const ev = ['UID:w1', 'SUMMARY:週會(第7節)', 'DTSTART;TZID=Asia/Taipei:20230904T144500', 'DTEND;TZID=Asia/Taipei:20230904T153500', 'RRULE:FREQ=WEEKLY;BYDAY=MO'];
+  const r = parseIcs(vcal(ev), { semester: { startDate: '2026-08-31', endDate: '2027-01-20' }, referenceDate: '2026-09-01' });
+  const inTerm = r.events.filter((e) => e.startDate >= '2026-08-31' && e.startDate <= '2027-01-20');
+  assert.equal(inTerm.length, 21);
+  assert.equal(inTerm.at(-1).startDate, '2027-01-18');
+});
+
+test('#53 RRULE：BYDAY 依 DTSTART 原時區判斷（UTC 週一 17:00 ＝ 台灣週二 01:00）', () => {
+  const r = parseIcs(vcal(['UID:u1', 'SUMMARY:x', 'DTSTART:20261012T170000Z', 'DTEND:20261012T180000Z', 'RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3']));
+  assert.deepEqual(r.events.map((e) => `${e.startDate} ${e.startTime}`), ['2026-10-13 01:00', '2026-10-20 01:00', '2026-10-27 01:00']);
+  // UNTIL 也用 UTC 比較：UNTIL 在第二次之前一秒 → 只有一次
+  const r2 = parseIcs(vcal(['UID:u2', 'SUMMARY:x', 'DTSTART:20261012T170000Z', 'RRULE:FREQ=WEEKLY;BYDAY=MO;UNTIL=20261019T165959Z']));
+  assert.deepEqual(r2.events.map((e) => e.startDate), ['2026-10-13']);
+});
+
+test('#53 RRULE：不支援的部分一律列警告', () => {
+  const r = parseIcs(vcal(['UID:p1', 'SUMMARY:x', 'DTSTART;VALUE=DATE:20260901', 'RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3']));
+  assert.ok(r.warnings.some((w) => w.code === 'ics_rrule_partial' && /BYSETPOS/.test(w.message)));
+  const r2 = parseIcs(vcal(['UID:p2', 'SUMMARY:x', 'DTSTART;VALUE=DATE:20260901', 'RRULE:FREQ=HOURLY;COUNT=3']));
+  assert.ok(r2.warnings.some((w) => w.code === 'ics_rrule_unsupported'));
+  assert.equal(r2.events.length, 1);
 });

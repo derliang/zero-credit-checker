@@ -1,5 +1,6 @@
 // 全校資料的匯入與維護（Issue #9）：課表、調課單、行事曆一律存全校一份（data.school），
 // 只有「統計對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
+import { mergeImport } from './calendar-list.js';
 import { importers } from '../src/index.js';
 import { newClass, ensureSchoolClass, trackedStudents, uid as makeId } from './model.js';
 
@@ -137,10 +138,11 @@ export function applyCalendarImport(data, cal, { acceptedSources = [], startDate
   const ok = new Set(acceptedSources);
   const take = (m) => m.accepted || ok.has(m.source);
   const strip = ({ needsReview, accepted, reason, ...rest }) => rest;
-  data.school.calendar = {
-    dayMarks: (cal.dayMarks ?? []).filter(take).map(strip),
-    periodMarks: (cal.periodMarks ?? []).filter(take).map(strip),
-  };
+  const hold = ({ needsReview, accepted, ...rest }) => rest;   // 待確認：留理由，之後可在清單採用
+  const pick = (list, yes, f) => (list ?? []).filter((m) => take(m) === yes).map(f);
+  data.school.calendar = mergeImport(data.school.calendar,
+    { dayMarks: pick(cal.dayMarks, true, strip), periodMarks: pick(cal.periodMarks, true, strip) },
+    { dayMarks: pick(cal.dayMarks, false, hold), periodMarks: pick(cal.periodMarks, false, hold) });
   // 舊版留在班級裡的行事曆標記（理論上遷移時已搬走）一併清掉，避免重複
   const keep = (x) => !String(x.source ?? '').startsWith('ics:');
   data.classes = data.classes.map((c) => ({ ...c, dayMarks: c.dayMarks.filter(keep), periodMarks: c.periodMarks.filter(keep) }));

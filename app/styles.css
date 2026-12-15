@@ -430,3 +430,10 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
   .cls-stu > :nth-child(4), .cls-stu > a { grid-column: 3; }
   .cls-sum-tools input[type="search"] { width: 100%; }
 }
+
+/* 行事曆清單與表單 */
+fieldset { border: 1px solid var(--line); border-radius: var(--radius-md); padding: 8px 12px; margin: 0; }
+legend { font-size: 13px; color: var(--ink-2); padding: 0 4px; }
+table.cal-list { min-width: 760px; }
+table.cal-list .actions { flex-wrap: nowrap; }
+table.cal-list .btn { white-space: nowrap; }

@@ -24,6 +24,11 @@ export const localDate = (iso) => {
 
 export const gradeOfClass = (data, c) => normGrade(c.grade ?? schoolClassOf(data, c)?.grade) ?? gradeOfName(data, c.name) ?? 0;
 
+/** 班名排序：甲乙丙丁依天干順序（筆畫排序會把乙排在甲前面） */
+const STEMS = '甲乙丙丁戊己庚辛壬癸';
+const classOrder = (name) => String(name).replace(/[甲乙丙丁戊己庚辛壬癸]/g, (c) => String(STEMS.indexOf(c)));
+export const compareClassName = (a, b) => classOrder(a).localeCompare(classOrder(b), 'zh-Hant', { numeric: true });
+
 /** 學期裡這班的上課日（週一到週五，扣掉整天放假、天災停課） */
 export function schoolDays(data, cls) {
   const { startDate, endDate } = data.semester ?? {};
@@ -125,7 +130,7 @@ export function dashboardData(data, rev, { mode = 'narrow', variant = 'noExclusi
   if (!list.length || !canCompute(data, list[0])) return { ready: false, classes: [] };
   const coverage = attendanceCoverage(data);
   const classes = list.map((c) => classData(data, c, rev, coverage, { mode, variant, generatedAt }))
-    .sort((a, b) => (a.grade || 9) - (b.grade || 9) || a.name.localeCompare(b.name, 'zh-Hant'));
+    .sort((a, b) => (a.grade || 9) - (b.grade || 9) || compareClassName(a.name, b.name));
   return { ready: true, classes };
 }
 
@@ -146,7 +151,7 @@ export function tally(classes) {
 export function attentionList(classes) {
   return classes.filter((c) => c.hasData).flatMap((c) => c.students)
     .filter((s) => !s.pending && (s.level === 'reached' || s.level === 'near'))
-    .sort((a, b) => RANK[a.level] - RANK[b.level] || (a.top.left ?? 0) - (b.top.left ?? 0) || a.className.localeCompare(b.className, 'zh-Hant') || (a.student.seat ?? 999) - (b.student.seat ?? 999));
+    .sort((a, b) => RANK[a.level] - RANK[b.level] || (a.top.left ?? 0) - (b.top.left ?? 0) || compareClassName(a.className, b.className) || (a.student.seat ?? 999) - (b.student.seat ?? 999));
 }
 
 /** 找學生：姓名、學號或座號 */
@@ -249,7 +254,7 @@ export function findGaps(data, classes) {
       const first = c.ranges[0].from;
       const last = c.ranges.at(-1).to;
       const head = days.filter((d) => d < first);
-      if (head.length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠紀錄從 ${md(first)} 起，${mdRange(head[0], head.at(-1))} 沒有紀錄`, 'att', '補匯這段', c);
+      if (head.length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠匯入從 ${md(first)} 起，${mdRange(head[0], head.at(-1))} 沒有匯入紀錄`, 'att', '補匯這段', c);
       const inner = days.filter((d) => d > first && d < last);
       for (const r of uncoveredRuns(inner, (d) => c.ranges.some((x) => x.from <= d && d <= x.to))) {
         if (r.days >= ATT_BREAK_DAYS) add('danger', `${c.name}：缺曠 ${mdRange(r.from, r.to)} 中斷（${r.days} 個上課日）`, 'att', '補匯這段', c);

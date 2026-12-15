@@ -110,7 +110,7 @@ function nav(route, flow) {
       <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" ${route === 'settings' ? 'aria-current="page"' : ''}>計算設定</a>
     </div>
     ${flowNav(flow, cur, { prepOpen: app.ui.prepOpen })}
-    ${flowMobileButton(flow, cur, app.ui.stepMenu, here)}
+    <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" ${here ? 'aria-current="page"' : ''}>儀表板</a></div>
   </header>
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
 }

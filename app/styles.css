@@ -440,6 +440,7 @@ table.cal-list .btn { white-space: nowrap; }
 
 /* 缺曠儀表板（DESIGN.md §5〈缺曠儀表板〉、模擬頁 缺曠儀表板.html） */
 .btn.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 700; }
+.dash-nw { white-space: nowrap; }
 .dash-link { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; min-height: 24px; text-decoration: underline; cursor: pointer; }
 .dash-name { display: inline-flex; align-items: center; min-height: 40px; font-weight: 700; white-space: nowrap; }
 .dash-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
@@ -463,13 +464,23 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .dash-stu.near { background: var(--warn-soft); border-color: transparent; }
 .dash-stu-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 #dash-basis { scroll-margin-top: 150px; }
+#dash-basis:focus { outline: none; }
+/* 手機：儀表板入口放在步驟選單按鈕旁邊，不讓頂部多一列 */
+.flow-row { display: contents; }
+.flow-dash { display: none; }
+@media (max-width: 719px) {
+  .top .top-dash { display: none; }
+  .flow-row { display: flex; gap: 8px; width: 100%; align-items: flex-start; }
+  .flow-row .flow-m { flex: 1 1 auto; width: auto; }
+  .flow-dash { display: inline-flex; min-height: 36px; }
+}
 .dash-tl { display: flex; flex-direction: column; gap: 6px; }
 .dash-tl-row { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 32px; }
 .dash-track { position: relative; height: 24px; background: var(--surface-sunk); border-radius: 4px; }
 .dash-bar { position: absolute; top: 3px; bottom: 3px; border-radius: 4px; overflow: hidden; white-space: nowrap; font-size: 11px; line-height: 16px; font-weight: 700; padding: 0 4px; }
 .dash-bar.ok { background: var(--select-soft); border: 1px solid var(--control-border); color: var(--ink-2); }
 .dash-bar.gap, .dash-bar.wait, .dash-bar.unknown { border: 2px dashed; line-height: 14px; }
-.dash-bar.gap { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-text); }
+.dash-bar.gap { padding: 0 1px; border-color: var(--danger); background: var(--danger-soft); color: var(--danger-text); }
 .dash-bar.wait { border-color: var(--warn); background: var(--warn-soft); color: var(--warn-text); padding: 0 2px; }
 .dash-bar.unknown { border-color: var(--control-border); color: var(--muted); }
 .dash-bar.mv { background: var(--select); min-width: 6px; padding: 0; }

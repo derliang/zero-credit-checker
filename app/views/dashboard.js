@@ -48,7 +48,7 @@ function toolbar(app, { search }) {
   const mode = app.ui.slipMode ?? 'narrow';
   return html`<div class="toolbar no-print">
     <label class="field">節數算法<select id="dash-mode" data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}</option>`)}</select></label>
-    <div class="field">重大變故事假${variantSeg(app.ui)}</div>
+    ${variantSeg(app.ui)}
     ${search ? html`<label class="field">找學生<input type="search" id="dash-q" data-action="dash-search" placeholder="姓名、學號或座號" value="${app.ui.dashQuery ?? ''}"></label>` : ''}
   </div>`;
 }
@@ -159,12 +159,12 @@ function studentBody(app, c, s) {
     ${m.subjects.length ? html`
     <section class="card"><h2>一、各科累計 <span class="small muted">只列有計入缺曠的科目</span></h2>
       <div class="scroll dash-wide"><table class="t"><thead><tr><th>科目</th><th class="num">學期總節數</th><th class="num">1/3 門檻</th><th class="num">已累計</th><th class="num">還差幾節</th><th class="num">缺課比例</th><th style="width:160px"></th><th>狀態</th></tr></thead>
-        <tbody>${m.subjects.map((x) => html`<tr class="${LEVEL_ROW[x.level] ?? ''}"><td class="strong">${x.subject}</td><td class="num">${x.total}</td><td class="num">${x.threshold ?? '—'}</td><td class="num strong">${x.counted}</td><td class="num">${x.left ?? '—'}</td><td class="num">${x.ratio}</td><td>${meter(x)}</td><td>${pill(x.level)}</td></tr>`)}</tbody></table></div>
+        <tbody>${m.subjects.map((x) => html`<tr class="${LEVEL_ROW[x.level] ?? ''}"><td class="strong dash-nw">${x.subject}</td><td class="num">${x.total}</td><td class="num">${x.threshold ?? '—'}</td><td class="num strong">${x.counted}</td><td class="num">${x.left ?? '—'}</td><td class="num">${x.ratio}</td><td>${meter(x)}</td><td>${pill(x.level)}</td></tr>`)}</tbody></table></div>
       <div class="dash-cards">${m.subjects.map((x) => html`<div class="dash-stu ${x.level}"><span class="dash-stu-head"><b>${x.subject}</b>${pill(x.level)}</span>${meter(x)}<span class="small">已累計 ${x.counted} 節・門檻 ${x.threshold ?? '—'}・還差 ${x.left ?? '—'} 節<br>學期總節數 ${x.total}・缺課比例 ${x.ratio}</span></div>`)}</div>
     </section>
     <section class="card"><h2>二、缺曠日期明細 <span class="small muted">括號為節次</span></h2>
       <div class="scroll dash-wide"><table class="t"><thead><tr><th>科目</th><th>假別</th><th>日期（節次）</th><th class="num">節數</th></tr></thead>
-        <tbody>${m.detail.map((d) => html`<tr><td class="strong">${d.subject}</td><td style="white-space:nowrap">${d.type}</td><td>${d.dates}</td><td class="num">${d.count}</td></tr>`)}</tbody></table></div>
+        <tbody>${m.detail.map((d) => html`<tr><td class="strong dash-nw">${d.subject}</td><td class="dash-nw">${d.type}</td><td>${d.dates}</td><td class="num">${d.count}</td></tr>`)}</tbody></table></div>
       <div class="dash-cards">${m.detail.map((d) => html`<div class="dash-stu"><b>${d.subject}・${d.type} ${d.count} 節</b><span class="small">${d.dates}</span></div>`)}</div>
     </section>` : ''}
     <section class="card">${m.other ? html`<p class="small">另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：${m.other}。</p>` : ''}<h2>三、說明</h2>${m.notes.map((n) => html`<p class="small muted">${n}</p>`)}</section>`;
@@ -179,7 +179,7 @@ function timeline(app, classes, cal, mv) {
   const bar = (kind, a, b, text = '', tip = '') => {
     const left = pos(a);
     const width = Math.max(0.8, pos(addDays(b, 1)) - left);
-    return html`<span class="dash-bar ${kind}" style="left:${Math.min(left, 99.2)}%;width:${width}%" title="${tip || text || mdRange(a, b)}">${text}</span>`;
+    return html`<span class="dash-bar ${kind}" style="left:${Math.min(left, 99.2)}%;width:${width}%" title="${tip || text || mdRange(a, b)}">${width < 10 && text.length > 2 ? '' : text}</span>`;
   };
   const today = todayIso();
   const row = (label, bars) => html`<div class="dash-tl-row"><span class="small">${label}</span><div class="dash-track">${bars}${startDate <= today && today <= endDate ? html`<span class="dash-today" style="left:${pos(today)}%" title="今天 ${md(today)}"></span>` : ''}</div></div>`;

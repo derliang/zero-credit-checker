@@ -31,7 +31,19 @@ export function analysisOf(imp) {
 }
 
 const norm = (s) => String(s ?? '').replace(/\s+/g, '');
-const sameClass = (c, st) => [st.className, st.classCode].filter(Boolean).some((n) => norm(n) === norm(c.name) || norm(n) === norm(c.classKey) || norm(c.name).startsWith(norm(n)) && norm(n).length >= 3);
+/**
+ * 缺曠檔寫的班級 → 名單上的班。先找班名（或班級代號）完全相同的；沒有才用開頭比對，
+ * 而且名單班名在檔案班名後面的那個字不能是數字（「高一1」不會對到「高一10」，與調課單 matchOfficialClass 同一規則）。
+ */
+export function classesOfFile(classes, st) {
+  const names = [st.className, st.classCode].filter(Boolean).map(norm).filter(Boolean);
+  const exact = classes.filter((c) => names.some((n) => n === norm(c.name) || n === norm(c.classKey)));
+  if (exact.length) return exact;
+  return classes.filter((c) => names.some((n) => {
+    const full = norm(c.name);
+    return n.length >= 3 && full.startsWith(n) && !/^\d/.test(full.slice(n.length));
+  }));
+}
 
 /**
  * 缺曠檔的學生 → 名單上的學生。先用學號（全校唯一才算），再用班級＋座號。
@@ -41,13 +53,14 @@ export function matchStudents(data, analysis) {
   const out = new Map();
   const all = data.classes.flatMap((c) => (c.students ?? []).map((s) => ({ c, s })));
   for (const { student: st } of analysis.attendance.students) {
+    const inFile = new Set(classesOfFile(data.classes, st));
     let hit = null;
     if (st.studentNo) {
       const h = all.filter(({ s }) => String(s.studentNo ?? '') === String(st.studentNo));
       if (h.length === 1) hit = h[0];
     }
     if (!hit && st.seat) {
-      const h = all.filter(({ c, s }) => sameClass(c, st) && Number(s.seat) === Number(st.seat));
+      const h = all.filter(({ c, s }) => inFile.has(c) && Number(s.seat) === Number(st.seat));
       if (h.length === 1) hit = h[0];
     }
     if (hit) out.set(st.key, { cls: hit.c, student: hit.s, nameDiffers: !!st.name && !!hit.s.name && norm(st.name) !== norm(hit.s.name) });
@@ -61,7 +74,7 @@ function whoOf(data, analysis) {
   const who = new Map();
   for (const { student: st } of analysis.attendance.students) {
     const m = matched.get(st.key);
-    const inFile = data.classes.filter((c) => sameClass(c, st));
+    const inFile = classesOfFile(data.classes, st);
     const fileClass = inFile.length === 1 ? inFile[0].id : null;
     who.set(st.key, {
       sid: m?.student.id ?? null,

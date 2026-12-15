@@ -147,12 +147,17 @@ function fullyCovered(old, ranges) {
   return [...coverRanges(old)].every(([cls, r]) => inRange(ranges.get(cls), r.from) && inRange(ranges.get(cls), r.to));
 }
 
-/** 存入一份缺曠匯入；整份被新範圍蓋掉的舊匯入移除，其餘保留（合併時只略過範圍內的紀錄） */
+/**
+ * 存入一份缺曠匯入；整份被新範圍蓋掉的舊匯入移除，其餘保留（合併時只略過範圍內的紀錄）。
+ * 新檔驗算沒過（自己的兩條路徑或合併後驗算）時不移除任何舊匯入：舊資料仍被新檔範圍遮住、相關學生待驗算，
+ * 但刪掉新檔就能復原。
+ */
 export function applyAttendanceImport(data, imp, analysis, { now = new Date().toISOString(), id = uid('att') } = {}) {
-  const { plan } = importSummary(data, analysis, imp);
+  const { plan, mergedCheck } = importSummary(data, analysis, imp);
   const { sources } = mergedAttendance(data);
   const ranges = coverRanges(sourceOf(data, imp, analysis));
-  const drop = new Set(sources.filter((src) => fullyCovered(src, ranges)).map((src) => src.imp.id));
+  const trusted = analysis.verification?.ok === true && mergedCheck?.ok !== false;
+  const drop = new Set(trusted ? sources.filter((src) => fullyCovered(src, ranges)).map((src) => src.imp.id) : []);
   const saved = { ...imp, id, importedAt: now };
   memo.set(saved, analysis);   // 預覽已解析過，不用再算
   data.attendance = { ...(data.attendance ?? {}), imports: [...(data.attendance?.imports ?? []).filter((x) => !drop.has(x.id)), saved] };

@@ -132,8 +132,17 @@ export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNam
 
   // 標題節次或時間
   let periods = periodsFromTitle(s);
-  if (!periods.length && !ev.allDay) periods = periodsFromTime(ev.startTime, ev.endTime, periodTimes);
+  // 跨日、有時間的事件：逐日算（第一天從開始時間到當天結束、中間各天全日、最後一天從 0 點到結束時間）
+  let dayPeriods = null;
+  if (!periods.length && !ev.allDay && ev.endDate > ev.startDate) {
+    dayPeriods = days.map((date) => {
+      const ps = periodsFromTime(date === ev.startDate ? ev.startTime : '00:00', date === ev.endDate ? ev.endTime : '24:00', periodTimes).filter((p) => p >= 1 && p <= 7);
+      return { date, periods: ps, full: [1, 2, 3, 4, 5, 6, 7].every((p) => ps.includes(p)) };
+    });
+    periods = [...new Set(dayPeriods.flatMap((d) => d.periods))].sort((a, b) => a - b);
+  } else if (!periods.length && !ev.allDay) periods = periodsFromTime(ev.startTime, ev.endTime, periodTimes);
   const countedPeriods = periods.filter((p) => p >= 1 && p <= 7);
+  if (dayPeriods) base.dayPeriods = dayPeriods;
 
   if (EXAM_WORDS.test(s) && !NOT_EXAM_WORDS.test(s)) {
     if (ev.allDay) return r('exam', 'high', '標題含考試字樣（期中考／期末考）');
@@ -164,6 +173,11 @@ export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNam
   // 其他：可能占用上課節次的學生活動 → 待確認
   if (ev.allDay) {
     return r('activity', 'low', classes.length ? '班級全天活動（如校外教學），請確認是否停課' : '全天活動，請確認是否停課', { periods: null });
+  }
+  if (dayPeriods) {
+    const md = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8))}`;
+    const list = dayPeriods.filter((d) => d.periods.length).map((d) => `${md(d.date)} ${d.full ? '全天' : `第${d.periods.join('、')}節`}`).join('；');
+    return r('activity', 'low', `跨日活動（${list}），請確認這些時段是否停課`, { periods: countedPeriods });
   }
   return r('activity', 'low', `活動占用第${countedPeriods.join('、')}節，請確認這些節次是否停課`, { periods: countedPeriods });
 }
@@ -249,6 +263,13 @@ export function classifyCalendar(events, options = {}) {
     const e = it.endDate > semester.endDate ? semester.endDate : it.endDate;
     if (it.decision === 'makeup') {
       dayMarks.push({ date: s, type: 'makeup', followWeekday: it.followWeekday ?? null, ...meta });
+    } else if (it.dayPeriods && it.periods?.length) {
+      // 跨日、有時間的事件：逐日標記，整天都占到的日子標全日
+      for (const d of it.dayPeriods) {
+        if (d.date < s || d.date > e) continue;
+        if (d.full) dayMarks.push({ date: d.date, type: it.decision, ...meta });
+        else if (d.periods.length) periodMarks.push({ date: d.date, periods: d.periods, kind: it.decision, ...meta });
+      }
     } else if (it.periods?.length) {
       for (const d of weekdaysIn(s, e)) periodMarks.push({ date: d, periods: it.periods, kind: it.decision, ...meta });
     } else {

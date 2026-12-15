@@ -1,0 +1,171 @@
+// 學生缺曠預警單（給家長）：一頁 A4 的 Word 與 Excel。
+// 不論缺課比例多少都可下載；數字一律取自引擎結果，和明細對不起來就停止輸出。
+import { para, table, buildDocx } from './docx-writer.js';
+import { Sheet, buildXlsx } from './xlsx-writer.js';
+import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
+import { REGULATIONS, formatShortDate } from './model.js';
+
+const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
+const STATUS_TEXT = { reached: '✕ 已達', near: '! 接近', safe: '注意', no_sessions: '無上課節數' };
+const RANK = { reached: 0, near: 1, safe: 2, no_sessions: 3 };
+/** 明細區大約放得下的行數（超過就省略較早的日期） */
+const DETAIL_LINES = 24;
+const LINE_UNITS = 62;   // 日期欄一行約可放的半形字數
+
+/** [{date, period}] → ['9/3(2,3)', '9/10(2)']（依日期、節次） */
+export function dateItems(records) {
+  const byDate = new Map();
+  for (const r of [...records].sort((a, b) => a.date.localeCompare(b.date) || Number(a.period) - Number(b.period))) {
+    if (!byDate.has(r.date)) byDate.set(r.date, []);
+    byDate.get(r.date).push(r.period);
+  }
+  return [...byDate].map(([date, ps]) => `${formatShortDate(date)}(${ps.join(',')})`);
+}
+
+const linesOf = (items) => Math.max(1, Math.ceil(items.join('、').length / LINE_UNITS));
+
+/** 太長時從最長的那列去掉最早的日期，並註明少列幾天 */
+export function fitDetail(rows, maxLines = DETAIL_LINES) {
+  const out = rows.map((r) => ({ ...r, items: [...r.items], omitted: 0 }));
+  const total = () => out.reduce((n, r) => n + linesOf(r.items), 0);
+  while (total() > maxLines) {
+    const longest = out.reduce((a, b) => (b.items.length > a.items.length ? b : a));
+    if (longest.items.length <= 1) break;
+    const drop = Math.min(longest.items.length - 1, 4);
+    longest.items.splice(0, drop);
+    longest.omitted += drop;
+  }
+  return out.map((r) => ({ ...r, dates: `${r.omitted ? `（較早 ${r.omitted} 天未列）` : ''}${r.items.join('、')}` }));
+}
+
+/**
+ * @param {object} result computeClass 的結果
+ * @param {{studentId, mode?, variant?, className?, termLabel?, homeroom?, through?, generatedAt?}} opts
+ */
+export function buildWarningSlip(result, opts) {
+  const { studentId, mode = 'narrow', variant = 'noExclusion' } = opts;
+  const st = result.students.find((s) => s.student.id === studentId);
+  if (!st) throw new Error('找不到這位學生');
+  if (st.pendingVerify) throw new Error('缺曠驗算不一致，請先處理後再下載');
+  const excludeMajor = variant === 'majorExcluded';
+  const isCounted = (a) => a.status === 'counted' && a.counted?.[mode] && !(excludeMajor && a.majorEvent);
+
+  const subjects = [];
+  const detail = [];
+  for (const s of st.subjects) {
+    const m = s.modes[mode][variant];
+    const records = st.absences.filter((a) => a.subject === s.subject && isCounted(a));
+    if (records.length !== m.numerator) throw new Error(`${s.subject} 明細 ${records.length} 節和累計 ${m.numerator} 節不一致，已停止輸出`);
+    if (!records.length) continue;
+    const threshold = m.total > 0 ? Math.ceil(m.total / 3) : null;
+    const level = m.total <= 0 ? 'no_sessions' : m.level;
+    subjects.push({
+      subject: s.subject, total: m.total, threshold, counted: m.numerator,
+      left: threshold == null ? null : Math.max(0, threshold - m.numerator),
+      ratio: m.total > 0 ? `${((m.numerator / m.total) * 100).toFixed(1)}%` : '—',
+      level, status: STATUS_TEXT[level],
+    });
+  }
+  subjects.sort((a, b) => RANK[a.level] - RANK[b.level] || (a.left ?? 0) - (b.left ?? 0));
+  for (const s of subjects) {
+    const mine = st.absences.filter((a) => a.subject === s.subject && isCounted(a));
+    for (const type of [...new Set(mine.map((a) => a.typeLabel ?? LEAVE_TYPES[a.type] ?? a.type))]) {
+      const rs = mine.filter((a) => (a.typeLabel ?? LEAVE_TYPES[a.type] ?? a.type) === type);
+      detail.push({ subject: s.subject, type, count: rs.length, items: dateItems(rs) });
+    }
+  }
+  const other = new Map();
+  for (const a of st.absences) {
+    if (isCounted(a) || a.status === 'duplicate') continue;
+    const type = a.typeLabel ?? LEAVE_TYPES[a.type] ?? a.type;
+    other.set(type, (other.get(type) ?? 0) + 1);
+  }
+
+  const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
+    : `「${s.subject}」再缺 ${s.left} 節就達三分之一`);
+  const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near');
+  const headline = urgent.length ? `提醒您：貴子弟${urgent.slice(0, 4).map(say).join('；')}${urgent.length > 4 ? `；另有 ${urgent.length - 4} 科也達四分之一，見下表` : ''}。`
+    : subjects.length ? '貴子弟目前各科缺課都未達四分之一，請留意出席。' : '目前沒有計入缺課的紀錄。';
+
+  return {
+    student: { name: st.student.name ?? '', seat: st.student.seat ?? '' },
+    className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
+    through: opts.through ?? '', generatedAt: opts.generatedAt ?? new Date().toISOString().slice(0, 10),
+    mode, modeLabel: MODE_LABELS[mode],
+    headline, subjects, detail: fitDetail(detail, Math.max(8, 28 - subjects.length)),
+    other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
+    notes: [
+      `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算第 1～7 節${excludeMajor ? '；重大變故事假不計' : ''}。`,
+      `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
+    ],
+  };
+}
+
+const dateText = (iso) => (iso ? formatShortDate(iso) : '—');
+const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　${m.student.name}`, `缺曠紀錄到 ${dateText(m.through)}`, `製表 ${dateText(m.generatedAt)}`].filter(Boolean).join('　｜　');
+const SUMMARY_HEAD = ['科目', '學期總節數', '1/3 門檻', '已累計', '還差幾節', '缺課比例', '狀態'];
+const summaryRow = (s) => [s.subject, s.total, s.threshold ?? '—', s.counted, s.left ?? '—', s.ratio, s.status];
+const FILL = { reached: 'F9E5E2', near: 'FBF1DC' };
+const slipLines = (m) => [
+  '家長回條（請於　　月　　日前交回導師）',
+  `${m.className}　${m.student.seat} 號　${m.student.name}　本人已知悉上述缺曠情形。`,
+  '家長簽名：______________　聯絡電話：______________　日期：______________',
+  '意見：______________________________________________________',
+  `導師：${m.homeroom || '______________'}　聯絡方式：______________`,
+];
+
+export function renderWarningDocx(m) {
+  const tight = m.subjects.length + m.detail.length > 20;   // 科目很多時縮小字級、壓縮行距，維持一頁
+  const fit = (rows) => (tight ? rows.map((r) => r.map((c) => ({ ...(typeof c === 'object' ? c : { content: c }), line: 200, sz: 13 }))) : rows);
+  const head = (row) => row.map((content) => ({ content, fill: 'EEEEEE', b: true, align: 'center' }));
+  const body = [
+    para('學生缺曠預警單', { align: 'center', b: true, sz: 32, after: 40 }),
+    para(metaLine(m), { align: 'center', sz: 18, after: 80 }),
+    para(m.headline, { b: true, sz: 22, after: 120, shade: 'EEEEEE' }),
+  ];
+  if (m.subjects.length) {
+    body.push(
+      para('一、各科累計（只列有計入缺曠的科目）', { b: true, sz: 20, after: 40 }),
+      table(fit([head(SUMMARY_HEAD), ...m.subjects.map((s) => summaryRow(s).map((v, i) => ({ content: String(v), align: i ? 'center' : 'left', fill: FILL[s.level] })))]),
+        [2400, 1300, 1100, 1000, 1100, 1200, 1500], { headerRows: 1, sz: 17, padV: tight ? 0 : 10, borderColor: '666666' }),
+      para('二、缺曠日期明細（括號為節次）', { b: true, sz: 20, before: 120, after: 40 }),
+      table(fit([head(['科目', '假別', '日期（節次）', '節數']), ...m.detail.map((d) => [d.subject, d.type, d.dates, { content: String(d.count), align: 'center' }])]),
+        [1700, 800, 6300, 800], { headerRows: 1, sz: 16, padV: tight ? 0 : 10, borderColor: '666666' }),
+    );
+  }
+  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：${m.other}。`, { sz: 17, before: 60, after: 40 }));
+  body.push(para('三、說明', { b: true, sz: 20, before: 120, after: 40 }), ...m.notes.map((n) => para(n, { sz: 16, after: 10, line: 240 })));
+  const [title, ...rest] = slipLines(m);
+  body.push(para(`－－－－－－－－－－－－－－－－－－－－－－－－－－－－－－`, { sz: 16, before: 120, after: 40, align: 'center' }),
+    para(title, { b: true, sz: 20, after: 40 }), ...rest.map((t) => para(t, { sz: 18, after: 20 })));
+  return buildDocx({ body, margins: { top: 560, bottom: 560, left: 800, right: 800 }, title: '學生缺曠預警單' });
+}
+
+export function renderWarningXlsx(m) {
+  const sh = new Sheet('缺曠預警單');
+  sh.onePage = true;   // 整張縮放成一頁 A4
+  [12, 11, 10, 9, 10, 10, 12].forEach((w, i) => sh.width(i + 1, w));
+  let r = 1;
+  const full = (text, style = 'note', height) => { sh.merge(r, 1, r, 7, { v: text, s: style }); if (height) sh.height(r, height); r++; };
+  full('學生缺曠預警單', 'title', 24);
+  full(metaLine(m), 'note', 30);
+  full(m.headline, 'note', Math.max(20, Math.ceil(m.headline.length / 38) * 18));
+  if (m.subjects.length) {
+    sh.row(r++, SUMMARY_HEAD, 'th');
+    for (const s of m.subjects) sh.row(r++, summaryRow(s), 'td');
+    r++;
+    sh.row(r, ['科目', '假別', '日期（節次）'], 'th'); sh.merge(r, 3, r, 6); sh.set(r, 7, { v: '節數', s: 'th' }); r++;
+    for (const d of m.detail) {
+      sh.row(r, [d.subject, d.type], 'td');
+      sh.merge(r, 3, r, 6, { v: d.dates, s: 'td' });
+      sh.set(r, 7, { v: d.count, s: 'td' });
+      sh.height(r, Math.max(17, Math.ceil(d.dates.length / 46) * 16));
+      r++;
+    }
+  }
+  if (m.other) full(`另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：${m.other}。`, 'note', 18);
+  for (const n of m.notes) full(n, 'note', Math.max(18, Math.ceil(n.length / 40) * 16));
+  r++;
+  for (const t of slipLines(m)) full(t, 'note', 24);
+  return buildXlsx([sh], { title: '學生缺曠預警單' });
+}

@@ -1,7 +1,8 @@
 // 匯入解析層的回歸測試（v0.9.1 審查發現的問題）。全部為程式合成的虛構樣本。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { docx, movesTable, p, tbl } from './helpers/docx-builder.js';
+import { docx, movesTable, p, tbl, timetableTable, textBox, pWith } from './helpers/docx-builder.js';
+import { readDocx } from '../src/import/docx.js';
 import { parseMovesDocx, parseMovesBlocks } from '../src/import/moves.js';
 import { parseTimetableDocx, parseTimetableBlocks, parseVersionRemark, assembleVersions } from '../src/import/timetable.js';
 import { toHalfWidth } from '../src/import/common.js';
@@ -228,4 +229,19 @@ test('#55 assembleVersions：X → Y（10/1 起）→ 改回 X（12/1 起）三�
   // 相鄰同內容（X 沒日期、X 11/1 起、中間沒有別的版本）→ 合併成一份
   r = assembleVersions([{ id: 'a', cells: X, startDate: null }, { id: 'd', cells: X, startDate: '2026-11-01' }], sem);
   assert.deepEqual(r.versions.map((v) => [v.id, v.startDate, v.endDate]), [['a', '2026-09-01', '2027-01-20']]);
+});
+
+// ───────────── #56 Word 文字方塊讀兩次 ─────────────
+
+test('#56 docx：文字方塊（mc:Choice＋mc:Fallback）只讀一次；標題旁的「導師：○」不會變成「○導師：○」', async () => {
+  const grid = { 1: { 1: '數學|甲老師' } };
+  const buf = docx(pWith(['一一五學年度第一學期領域課程表　高一甲班', textBox('導師：王小明')]) + timetableTable(grid));
+  const blocks = await readDocx(buf);
+  assert.equal(blocks[0].text, '一一五學年度第一學期領域課程表　高一甲班導師：王小明');
+  const r = await parseTimetableDocx(buf);
+  assert.equal(r.classes[0].homeroomTeacher, '王小明');
+  // 儲存格裡的文字方塊
+  const cellBuf = docx(tbl([[{ text: '' }]]).replace('<w:p><w:r><w:t xml:space="preserve"></w:t></w:r></w:p>', pWith(['國文', textBox('甲老師')])));
+  const [t] = await readDocx(cellBuf);
+  assert.deepEqual(t.rows[0][0].paragraphs, ['國文甲老師']);
 });

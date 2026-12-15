@@ -2,10 +2,16 @@
 import { openZip } from './zip.js';
 import { parseXml, kids, kid, walk } from './xml.js';
 
+/**
+ * Word 的文字方塊等會同時寫在 mc:AlternateContent 的 mc:Choice（新版）與 mc:Fallback（舊版 VML）；
+ * 兩邊內容相同，只讀 mc:Choice，否則文字會讀兩次。
+ */
+const isFallback = (el) => el.name === 'mc:Fallback';
+
 /** 段落文字（含 Tab、換行） */
 export function paragraphText(p) {
   let s = '';
-  for (const el of walk(p)) {
+  for (const el of walk(p, isFallback)) {
     if (el.name === 'w:t') s += el.children.map((c) => c.text ?? '').join('');
     else if (el.name === 'w:tab') s += '\t';
     else if (el.name === 'w:br' || el.name === 'w:cr') s += '\n';
@@ -54,7 +60,7 @@ function cellsOf(tr) {
   for (const c of tr.children) {
     if (c.name === 'w:tc') out.push(c);
     else if (c.name === 'w:sdt' || c.name === 'w:customXml') {
-      for (const e of walk(c)) if (e.name === 'w:tc') out.push(e);
+      for (const e of walk(c, isFallback)) if (e.name === 'w:tc') out.push(e);
     }
   }
   return out;
@@ -67,7 +73,7 @@ function paragraphsOf(tc) {
     for (const c of el.children ?? []) {
       if (!c.name) continue;
       if (c.name === 'w:p') out.push(c);
-      else if (c.name !== 'w:tbl' && c.name !== 'w:tcPr') visit(c);
+      else if (c.name !== 'w:tbl' && c.name !== 'w:tcPr' && !isFallback(c)) visit(c);
     }
   };
   visit(tc);

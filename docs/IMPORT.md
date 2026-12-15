@@ -31,6 +31,7 @@ const result = computeClass({ ...input, students, absences });
 - 學年度只取「學年度」前面 2～3 位數字或國字，標題前面緊接校名（「○○高中一一五學年度…」）也讀得到。
 - 表格後的備註：「※自11/23開始調課至期末」「※9/7調課至期末」「※自115/11/23起」→ 版本生效日；並提示「學期初～前一天需要調整前的課表」。年份：備註寫了民國（或西元）年就用；否則依學年度＋學期推；學年度未知時依學期起訖推。只寫「※調課」沒有日期 → 標黃；**有日期卻推不出生效日（日期不存在、缺年份、看不出起訖）→ `timetable_remark_bad_date`（紅）**，不會默默當成從開學日生效。
 - 國中部班級（初／國）略過。
+- Word 文字方塊（例如標題旁的「導師：○○○」）的文字會併入所在段落；Word 同時寫在 `mc:Choice` 與 `mc:Fallback` 的內容只讀 `mc:Choice`，不會讀兩次（課表、調課單共用）。
 
 輸出：`{ academicYear, term, classes: [{ className, classKey, grade, homeroomTeacher, version: { id, label, startDate, endDate, cells }, periodTimes, remarks, cellNotes, warnings }], skipped, warnings, stats }`。
 `version.cells` 即引擎的 `timetableVersions[].cells`。

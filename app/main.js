@@ -27,7 +27,7 @@ import { readAttendanceFile, importSummary, applyAttendanceImport } from './atte
 import { subjectReport, bundleReports } from './report.js';
 import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
-import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME } from '../src/report/index.js';
+import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart } from '../src/report/index.js';
 import { daySlots } from '../src/index.js';
 
 const root = document.getElementById('app');
@@ -308,7 +308,7 @@ function downloadSlip(cls, studentId, kind) {
     through: dates.at(-1) ?? '', generatedAt: todayIso(),
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
-  const clean = (s) => String(s ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
+  const clean = fileNamePart;
   downloadFile({ bytes, mime: MIME[kind], fileName: `缺曠預警單_${clean(cls.name)}_${clean(model.student.seat)}_${clean(model.student.name)}_${todayIso().replace(/-/g, '')}.${kind}` });
 }
 

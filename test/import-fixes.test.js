@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docx, movesTable, p, tbl } from './helpers/docx-builder.js';
 import { parseMovesDocx, parseMovesBlocks } from '../src/import/moves.js';
-import { parseTimetableDocx } from '../src/import/timetable.js';
+import { parseTimetableDocx, parseTimetableBlocks, parseVersionRemark } from '../src/import/timetable.js';
 import { toHalfWidth } from '../src/import/common.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
@@ -75,4 +75,36 @@ test('#50 課表：找到星期標頭卻一格都讀不到 → 錯誤，不是�
   const r = await parseTimetableDocx(docx(p('一一五學年度第一學期領域課程表　高一甲班') + tbl(rows)));
   assert.equal(r.classes[0].stats.cells, 0);
   assert.ok(r.warnings.some((w) => w.code === 'timetable_no_cells' && w.severity === 'error'));
+});
+
+// ───────────── #51 課表學年度與備註日期 ─────────────
+
+const ttBody = () => table([
+  ['節次', '週一', '週二', '週三', '週四', '週五'],
+  ['第1節|08:00|08:50', '國文|甲老師', '數學|乙老師', '英文|丙老師', '物理|丁老師', '化學|戊老師'],
+]);
+
+test('#51 課表：標題前緊接校名時仍讀得到學年度，備註「自11/23」的生效日不會遺失', () => {
+  for (const title of ['一一五學年度第一學期領域課程表　高一甲班', '虛構高中一一五學年度第一學期領域課程表　高一甲班', '第二虛構高中115學年度第一學期領域課程表 高一甲班']) {
+    const r = parseTimetableBlocks([{ type: 'p', text: title }, ttBody(), { type: 'p', text: '※自11/23開始調課至期末' }]);
+    assert.equal(r.academicYear, 115, title);
+    assert.equal(r.classes[0].version.startDate, '2026-11-23', title);
+    assert.equal(r.classes[0].version.startsFromRemark, true);
+  }
+});
+
+test('#51 課表備註：民國年「自115/11/23起」、學年度未知時依學期推年份、有日期卻解不出來時報錯', () => {
+  const r = parseTimetableBlocks([{ type: 'p', text: '一一五學年度第一學期領域課程表 高一甲班' }, ttBody(), { type: 'p', text: '※自115/11/23起調課至期末' }]);
+  assert.equal(r.classes[0].version.startDate, '2026-11-23');
+  assert.deepEqual(parseVersionRemark('自115/12/21起至1/8', { academicYear: null }), { startDate: '2026-12-21', endDate: '2027-01-08', toSemesterEnd: false, text: '自115/12/21起至1/8' });
+  // 標題沒有學年度：用學期起訖推（1 月 → 隔年）
+  const r2 = parseTimetableBlocks([{ type: 'p', text: '領域課程表 高一甲班' }, ttBody(), { type: 'p', text: '※自1/4開始調課至期末' }], { semester: SEM });
+  assert.equal(r2.classes[0].version.startDate, '2027-01-04');
+  // 日期不存在 → 錯誤，不默默當成從開學日生效
+  const r3 = parseTimetableBlocks([{ type: 'p', text: '一一五學年度第一學期領域課程表 高一甲班' }, ttBody(), { type: 'p', text: '※自11/31開始調課至期末' }], { semester: SEM });
+  assert.ok(r3.warnings.some((w) => w.code === 'timetable_remark_bad_date' && w.severity === 'error'));
+  assert.equal(r3.classes[0].version.startsFromRemark, false);
+  // 有日期但看不出生效期間 → 錯誤
+  const r4 = parseTimetableBlocks([{ type: 'p', text: '一一五學年度第一學期領域課程表 高一甲班' }, ttBody(), { type: 'p', text: '※11/23調課' }], { semester: SEM });
+  assert.ok(r4.warnings.some((w) => w.code === 'timetable_remark_bad_date'));
 });

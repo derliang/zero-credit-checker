@@ -66,7 +66,12 @@ const result = computeClass({ ...input, students, absences });
 ICS 解析（`parseIcs`）：
 
 - 全日事件 `DTEND` 不含當天；UTC 時間（`Z`）加 8 小時（`tzOffsetMinutes` 可改）；`TZID` 時間視為本地時間；結束在午夜算前一天。
-- 支援折行、跳脫字元、`RRULE`（DAILY／WEEKLY／MONTHLY，COUNT／UNTIL／INTERVAL／BYDAY／BYMONTHDAY）、`EXDATE`、`RECURRENCE-ID`。
+- 支援折行、跳脫字元、`EXDATE`、`RECURRENCE-ID`，以及 `RRULE`：
+  - 頻率 DAILY／WEEKLY／MONTHLY／YEARLY；COUNT、UNTIL、INTERVAL、BYDAY、BYMONTHDAY、BYMONTH、WKST。
+  - MONTHLY 的序數 BYDAY（`1WE` 每月第一個週三、`-1FR` 每月最後一個週五）；YEARLY 依 BYMONTH（預設 DTSTART 的月）＋BYMONTHDAY 或序數 BYDAY。
+  - 規則依 **DTSTART 自己的時區**展開（UTC 的 `BYDAY=MO` 是 UTC 的週一），UNTIL 也用同一時區比較，展開後再換成本地日期。
+  - 沒有結束日的規則展開到「學期結束」「基準日（`referenceDate`，預設今天）後 400 天」「檔案中非重複事件的最晚日期」三者最晚的一天，不是從 DTSTART 起固定天數。
+  - 其他規則部分（BYSETPOS、BYWEEKNO、BYYEARDAY、BYHOUR…）略過並列 `ics_rrule_partial`（黃）；不支援的頻率（HOURLY 等）或「一年中第 N 個星期幾」列 `ics_rrule_unsupported`，只取第一次。
 
 判讀（`classifyEvent`），每筆附 `decision`、`confidence`（high／medium／low）、`reason`、來源事件：
 

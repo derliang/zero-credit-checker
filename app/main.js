@@ -55,6 +55,22 @@ function change(fn, { rerender = true } = {}) {
   else if (app.mode === 'manual') app.manualDirty++;
   if (rerender) render();
 }
+/**
+ * 會丟掉大量資料的動作（以備份取代目前資料、刪除班級）前，先把資料夾裡目前的資料檔備份一份。
+ * 先寫入還沒存的修改，備份到的才是最新內容。備份失敗時回傳 false，呼叫端應取消動作。
+ */
+async function backupBeforeReplace() {
+  if (app.mode !== 'folder' || !app.store) return true;
+  try {
+    await app.saver?.flush();
+    if (!(await app.store.ensurePermission(true))) throw new Error('沒有資料夾的存取權限');
+    await app.store.backupCurrent();
+    return true;
+  } catch (err) {
+    toast(`無法先備份目前的資料（${err.message}），已取消。請先按「匯出備份」另存一份。`);
+    return false;
+  }
+}
 function setStatus(s) { app.save = s; const el = document.getElementById('save-status'); if (el) el.outerHTML = String(saveStatus()); }
 
 async function useFolder(dir, { fresh = false } = {}) {
@@ -481,6 +497,7 @@ root.addEventListener('click', async (e) => {
       case 'class-pick': e.preventDefault(); app.data.currentClassId = d.id; app.ui.cross = false; app.rev++; render(); break;
       case 'class-del':
         if (app.ui.confirmDelClass !== c.id) { app.ui.confirmDelClass = c.id; render(); break; }
+        if (!(await backupBeforeReplace())) break;
         change((data) => { data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; }); app.ui.confirmDelClass = ''; render(); break;
       case 'student-add': {
         const k = (d.cls && app.data.classes.find((x) => x.id === d.cls)) || c;
@@ -618,6 +635,7 @@ root.addEventListener('click', async (e) => {
       case 'mv-apply': applyMoves(); break;
       case 'backup-apply': {
         const b = app.ui.imp.backup;
+        if (!(await backupBeforeReplace())) break;
         change(() => { app.data = normalizeData(b.data); });
         app.ui.imp = {}; location.hash = '#/overview'; toast('已還原備份'); break;
       }

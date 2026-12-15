@@ -88,24 +88,44 @@ export class FolderStore {
     return unwrap(text).data;
   }
 
-  /** 存檔：寫入、讀回驗證、依間隔留備份 */
+  /**
+   * 存檔：先備份、再寫入、讀回驗證。
+   * 備份的是「寫入前」磁碟上的資料檔：每次開頁後第一次寫入、以及距上次備份超過間隔時，
+   * 先把目前的資料檔複製到「備份」子資料夾，避免改壞的內容蓋掉唯一的一份舊資料。
+   */
   async save(data) {
     const now = this.now();
+    if (this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs) {
+      await this.backupCurrent(now);
+    }
     const text = serialize(data, { now, appVersion: this.appVersion });
     await writeText(this.dir, DATA_FILE, text);
     const back = await readText(this.dir, DATA_FILE);
     if (back !== text) throw new Error('存檔後讀回的內容不一致，請改用「匯出備份檔」。');
-    if (this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs) {
-      await this.backup(text, now);
-    }
     return { savedAt: now };
+  }
+
+  /**
+   * 把磁碟上目前的資料檔原樣複製一份到「備份」（還原備份、刪除班級前也會強制呼叫）。
+   * 資料夾裡還沒有資料檔時不備份，回傳 null；否則回傳備份檔名。
+   */
+  async backupCurrent(now = this.now()) {
+    let text;
+    try { text = await readText(this.dir, DATA_FILE); } catch (e) {
+      if (e && e.name === 'NotFoundError') return null;   // 第一次存檔：沒有舊檔可備份，下次寫入再備份
+      throw e;
+    }
+    if (!text) return null;
+    return this.backup(text, now);
   }
 
   async backup(text, now = this.now()) {
     const bdir = await this.dir.getDirectoryHandle(BACKUP_DIR, { create: true });
-    await writeText(bdir, backupName(now), text);
+    const name = backupName(now);
+    await writeText(bdir, name, text);
     this.lastBackupAt = now;
     await this.pruneBackups(bdir);
+    return name;
   }
 
   async listBackups() {

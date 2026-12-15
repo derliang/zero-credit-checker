@@ -1,4 +1,4 @@
-// 匯入解析層的回歸測試（v0.9.1 審查發現的問題）。全部為程式合成的虛構樣本。
+// 匯入解析層的回歸測試（v0.9.2 深度檢查發現的問題）。全部為程式合成的虛構樣本。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { docx, movesTable, p, tbl, timetableTable, textBox, pWith } from './helpers/docx-builder.js';

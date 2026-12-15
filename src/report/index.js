@@ -1,9 +1,9 @@
 // 單科證據報告：公開介面（瀏覽器與 Node 皆可用，無相依套件）
-import { buildSubjectReport } from './model.js';
+import { buildSubjectReport, taiwanDate } from './model.js';
 import { renderDocx } from './docx.js';
 import { renderXlsx } from './xlsx.js';
 
-export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate } from './model.js';
+export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate, taiwanDate, dataFingerprint } from './model.js';
 export { renderDocx } from './docx.js';
 export { buildWarningSlip, renderWarningDocx, renderWarningXlsx } from './warning.js';
 export { renderXlsx } from './xlsx.js';
@@ -15,11 +15,34 @@ export const MIME = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
 
-/** 建議檔名：證據報告_座號_姓名_科目_產生日期.docx */
+/**
+ * 檔名的一段文字：去掉 Windows 檔名不允許的字元（\ / : * ? " < > |）、空白、控制字元、
+ * U+FFFE／U+FFFF 與落單的代理字元，以及首尾的句點（Windows 解壓縮遇到結尾句點會失敗）。
+ */
+export function fileNamePart(s) {
+  return String(s ?? '')
+    .replace(/[\\/:*?"<>|\s\u0000-\u001f\u007f\uFFFE\uFFFF]+|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '')
+    .replace(/^\.+|\.+$/g, '');
+}
+
+/** 壓縮檔內同名檔案加上（2）、（3）…（不分大小寫比對，Windows 解壓縮才不會互相覆蓋） */
+export function uniqueFileNames(names) {
+  const used = new Set();
+  return names.map((name) => {
+    const dot = name.lastIndexOf('.');
+    const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
+    let out = name;
+    for (let k = 2; used.has(out.toLowerCase()); k++) out = `${base}(${k})${ext}`;
+    used.add(out.toLowerCase());
+    return out;
+  });
+}
+
+/** 建議檔名：證據報告_班級_座號_姓名_科目_產生日期（台灣時間）.docx */
 export function reportFileName(model, ext) {
   const h = model.header;
-  const clean = (s) => String(s ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
-  const day = h.generatedAt.slice(0, 10).replace(/-/g, '');
+  const clean = fileNamePart;
+  const day = taiwanDate(h.generatedAt).replace(/-/g, ''); // 與內文「產生時間」同為台灣日期
   return `證據報告${model.edition.full ? '' : '(選擇版)'}_${clean(h.className)}_${clean(h.student.seat)}_${clean(h.student.name)}_${clean(h.subject)}_${day}.${ext}`;
 }
 

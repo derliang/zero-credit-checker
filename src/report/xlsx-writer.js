@@ -3,8 +3,23 @@
 import { createZip } from './zip.js';
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-  // XML 1.0 不允許的控制字元
-  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+  // XML 1.0 不允許的字元：控制字元、U+FFFE／U+FFFF、落單的代理字元（UTF-16 surrogate）
+  .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\uFFFE\uFFFF]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+
+/** Excel 會把文字裡的 _xHHHH_ 解碼成字元；原文就是這種寫法時，把開頭的底線寫成 _x005F_ 才會照原樣顯示 */
+export const escCellText = (s) => esc(String(s).replace(/_(x[0-9A-Fa-f]{4}_)/g, '_x005F_$1'));
+
+/** 工作表名稱用在公式、列印標題時的寫法：'名稱'，名稱裡的單引號要寫兩次 */
+export const quoteSheet = (name) => `'${String(name).replace(/'/g, "''")}'`;
+
+/** Excel 工作表名稱規則：1～31 字、不可含 \ / ? * [ ] : 與控制字元、不可全為空白、首尾不可為單引號、不可叫 History */
+export function validateSheetName(name) {
+  const n = String(name ?? '');
+  if (!n.trim() || n.length > 31 || /[\\/?*[\]:\u0000-\u001f]/.test(n) || n.startsWith("'") || n.endsWith("'") || n.toLowerCase() === 'history') {
+    throw new Error(`工作表名稱不合法：${n}`);
+  }
+  return n;
+}
 
 export function colName(c) {
   let s = '';
@@ -113,8 +128,7 @@ const colPx = (w) => Math.round(w * 7 + 5);
 
 export class Sheet {
   constructor(name) {
-    if (name.length > 31 || /[\\/?*[\]:]/.test(name)) throw new Error(`工作表名稱不合法：${name}`);
-    this.name = name;
+    this.name = validateSheetName(name);
     this.cells = new Map(); // row -> Map(col -> cell)
     this.merges = [];
     this.widths = {};
@@ -273,7 +287,7 @@ export class Sheet {
       : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
     const merges = this.merges.length ? `<mergeCells count="${this.merges.length}">${this.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="16.5"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${this.onePage ? 1 : 0}"/><headerFooter><oddFooter>&amp;L${esc(this.name)}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="16.5"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${this.onePage ? 1 : 0}"/><headerFooter><oddFooter>&amp;L${escCellText(this.name.replace(/&/g, '&&'))}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
   }
 }
 
@@ -283,14 +297,14 @@ function cellXml(r, c, cell) {
   if (f != null) {
     if (typeof v === 'number') return `<c${a}><f>${esc(f)}</f><v>${v}</v></c>`;
     if (typeof v === 'boolean') return `<c${a} t="b"><f>${esc(f)}</f><v>${v ? 1 : 0}</v></c>`;
-    return `<c${a} t="str"><f>${esc(f)}</f><v>${esc(v ?? '')}</v></c>`;
+    return `<c${a} t="str"><f>${esc(f)}</f><v>${escCellText(v ?? '')}</v></c>`;
   }
   if (v == null || v === '') return `<c${a}/>`;
   if (typeof v === 'number') {
     if (!Number.isFinite(v)) throw new Error(`儲存格 ${ref(r, c)} 數值不合法`);
     return `<c${a}><v>${v}</v></c>`;
   }
-  return `<c${a} t="inlineStr"><is><t xml:space="preserve">${esc(v)}</t></is></c>`;
+  return `<c${a} t="inlineStr"><is><t xml:space="preserve">${escCellText(v)}</t></is></c>`;
 }
 
 /**
@@ -300,6 +314,12 @@ function cellXml(r, c, cell) {
  */
 export function buildXlsx(sheets, props = {}) {
   const created = props.created ?? new Date().toISOString();
+  const seen = new Set();
+  for (const sh of sheets) {
+    const key = validateSheetName(sh.name).toLowerCase(); // Excel 比對名稱不分大小寫
+    if (seen.has(key)) throw new Error(`工作表名稱重複：${sh.name}`);
+    seen.add(key);
+  }
   const files = [];
   files.push({ name: '[Content_Types].xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>` });
@@ -309,7 +329,7 @@ export function buildXlsx(sheets, props = {}) {
 <cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(props.title ?? '')}</dc:title><dc:creator>${esc(props.creator ?? 'zero-credit-checker')}</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${esc(created.replace(/\.\d+Z$/, 'Z'))}</dcterms:created></cp:coreProperties>` });
   files.push({ name: 'docProps/app.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>zero-credit-checker</Application></Properties>` });
-  const definedNames = sheets.map((s, i) => (s.printTitleRows ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${s.name}'!$${s.printTitleRows[0]}:$${s.printTitleRows[1]}</definedName>` : '')).join('');
+  const definedNames = sheets.map((s, i) => (s.printTitleRows ? `<definedName name="_xlnm.Print_Titles" localSheetId="${i}">${esc(quoteSheet(s.name))}!$${s.printTitleRows[0]}:$${s.printTitleRows[1]}</definedName>` : '')).join('');
   files.push({ name: 'xl/workbook.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets>${sheets.map((s, i) => `<sheet name="${esc(s.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets>${definedNames ? `<definedNames>${definedNames}</definedNames>` : ''}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>` });
   files.push({ name: 'xl/_rels/workbook.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

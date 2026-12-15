@@ -23,14 +23,16 @@ const enc = new TextEncoder();
 
 /**
  * @param {{ name: string, data: string | Uint8Array }[]} files
- * @param {Date} [date] 檔案時間（固定時間可讓輸出可重現）
+ * @param {Date} [date] 檔案時間（固定時間可讓輸出可重現）。ZIP 的 DOS 時間沒有時區，一律寫台灣時間（固定 UTC+8，
+ *   不看執行環境的時區）；預設為台灣時間 2026-01-01 00:00。
  * @param {{ compress?: boolean }} [opts] compress 預設 true
  * @returns {Uint8Array}
  */
-export function createZip(files, date = new Date(Date.UTC(2026, 0, 1)), opts = {}) {
+export function createZip(files, date = new Date(Date.UTC(2025, 11, 31, 16)), opts = {}) {
   const compress = opts.compress ?? true;
-  const dosTime = ((date.getUTCHours() << 11) | (date.getUTCMinutes() << 5) | (date.getUTCSeconds() >> 1)) & 0xffff;
-  const dosDate = (((date.getUTCFullYear() - 1980) << 9) | ((date.getUTCMonth() + 1) << 5) | date.getUTCDate()) & 0xffff;
+  const tw = new Date(date.getTime() + 8 * 3600 * 1000); // 以 getUTC* 讀出的就是台灣時間
+  const dosTime = ((tw.getUTCHours() << 11) | (tw.getUTCMinutes() << 5) | (tw.getUTCSeconds() >> 1)) & 0xffff;
+  const dosDate = (((tw.getUTCFullYear() - 1980) << 9) | ((tw.getUTCMonth() + 1) << 5) | tw.getUTCDate()) & 0xffff;
   const locals = [];
   const centrals = [];
   let offset = 0;

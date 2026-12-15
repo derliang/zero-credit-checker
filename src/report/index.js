@@ -5,6 +5,7 @@ import { renderXlsx } from './xlsx.js';
 
 export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate } from './model.js';
 export { renderDocx } from './docx.js';
+export { buildWarningSlip, renderWarningDocx, renderWarningXlsx } from './warning.js';
 export { renderXlsx } from './xlsx.js';
 export { createZip, readZip, crc32 } from './zip.js';
 export { sha256Hex, stableStringify } from './sha256.js';

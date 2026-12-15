@@ -31,8 +31,9 @@ export function unwrap(text) {
   return obj;
 }
 
+/** 存檔文字：不縮排（30 班缺曠時檔案小約 3.8 倍，寫入、讀回比對與備份都比較快）；舊的縮排檔照樣能讀 */
 export function serialize(data, opts) {
-  return JSON.stringify(wrap(data, opts), null, 2);
+  return JSON.stringify(wrap(data, opts));
 }
 
 function pad(n) { return String(n).padStart(2, '0'); }

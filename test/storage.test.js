@@ -151,3 +151,19 @@ test('偵測瀏覽器是否支援資料夾存取', () => {
   assert.equal(supportsFolderAccess({}), false);
   assert.equal(supportsFolderAccess({ showDirectoryPicker() {} }), true);
 });
+
+test('存檔與備份是不縮排的 JSON；舊的縮排存檔照樣能讀，讀回比對照樣通過', async () => {
+  const dir = new FakeDir();
+  let t = new Date(2026, 11, 15, 10, 0, 0).getTime();
+  const store = new FolderStore(dir, { now: () => new Date(t) });
+  dir.files.set(DATA_FILE, JSON.stringify({ format: FORMAT, schemaVersion: 1, savedAt: '', data: sample }, null, 2));   // 舊版縮排檔
+  assert.deepEqual(await store.load(), sample);
+  await store.save(sample);
+  const text = dir.files.get(DATA_FILE);
+  assert.ok(!text.includes('\n'), '資料檔不應縮排換行');
+  assert.equal(text, serialize(sample, { now: new Date(t) }));
+  t += 11 * 60 * 1000; await store.save({ ...sample, n: 1 });
+  const [name] = await store.listBackups();
+  assert.ok(!dir.dirs.get(BACKUP_DIR).files.get(name).includes('\n'));
+  assert.deepEqual(await store.loadBackup(name), sample);
+});

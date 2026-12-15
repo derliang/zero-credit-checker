@@ -262,3 +262,14 @@ test('新檔驗算沒過（#46）：存入時不刪掉被它整份涵蓋、已�
   clean(d);
   assert.deepEqual(sent(d), good);
 });
+
+test('合併驗算路徑 B（#47）：標題列有「日期」時也找得到真正的表頭', () => {
+  const d = demoData();
+  const title = ['虛構學校 缺曠明細', null, null, null, null, null, '日期', '115/09/01~115/09/30'];
+  const { imp, analysis } = readAttendanceFile(buildXls([{ name: '缺曠', rows: [title, ATTENDANCE_HEADER, ...OLD] }]), '標題.xls');
+  assert.ok(analysis.verification.ok);
+  const summary = importSummary(d, analysis, imp);
+  assert.ok(summary.mergedCheck.ok, JSON.stringify(summary.mergedCheck.mismatches));
+  applyAttendanceImport(d, imp, analysis, { id: '標題.xls' });
+  clean(d);
+});

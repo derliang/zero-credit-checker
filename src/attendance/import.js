@@ -208,12 +208,12 @@ export function parseAttendanceXls(data, opts = {}) {
 /**
  * 一次完成：解析 → 彙總（路徑 A）→ 從原始格子獨立重算核對（路徑 B）。
  * verification.ok 為 false 時，畫面與報表不得顯示計入數字，也不能交給每科計算。
- * @param {{ rows, preview, workbook? }} parsed parseAttendanceXls 的結果，或 { rows, preview: parseAttendanceRows(rows) }
+ * @param {{ rows, preview, workbook?, date1904? }} parsed parseAttendanceXls 的結果，或 { rows, preview: parseAttendanceRows(rows), date1904? }
  */
 export function analyzeAttendance(parsed, rules = {}) {
   const R = normalizeRules(rules);
   const attendance = buildAttendance(parsed.preview, R);
-  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R);
+  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R, !!(parsed.workbook?.date1904 ?? parsed.date1904));
   for (const s of attendance.students) s.verified = verification.studentOk[s.student.key] === true;
   return { preview: parsed.preview, attendance, verification, rules: R };
 }

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { compute, attendanceState, engineInput } from '../app/model.js';
 import { subjectReport } from '../app/report.js';
-import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents } from '../app/attendance.js';
+import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents, mergedAttendance, classesOfFile } from '../app/attendance.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 
 const A = { cls: '101', clsName: '高一甲班' };
@@ -155,4 +155,19 @@ test('曠課累計（#44）：曠課＋缺，第 0～9 節都算；計入 1/3 �
   assert.equal(st.subjects.reduce((n, s) => n + s.countedAbsenceIds.length, 0) - countedBefore, 2);
   assert.deepEqual(st.absences.filter((a) => a.source === '缺曠匯入' && a.status !== 'counted').map((a) => [a.period, a.status]),
     [['0', 'non_counted_period'], ['8', 'non_counted_period'], ['9', 'non_counted_period']]);
+});
+
+test('班名（#45）：「高一1」先找完全相同的班，不會因為「高一10」「高一11」開頭相同而對不到；開頭比對後面不能接數字', () => {
+  const mk = (id, name) => ({ id, name, classKey: name, students: [{ id: `${id}-5`, seat: 5, name: `${name}虛構生` }] });
+  const data = { classes: [mk('c1', '高一1'), mk('c10', '高一10'), mk('c11', '高一11'), mk('c2', '高一2班')], attendance: { imports: [] } };
+  const one = (clsName, no = '') => readAttendanceFile(buildXls([{ name: 's', rows: [ATTENDANCE_HEADER,
+    attendanceRow({ cls: '', clsName, seat: 5, no, name: '虛構生', date: '2026-09-07', cells: { 1: '曠' } })] }]), 'x.xls');
+  // 沒有學號：班級＋座號
+  let { imp, analysis } = one('高一1');
+  assert.deepEqual([...matchStudents(data, analysis).values()].map((v) => v.student.id), ['c1-5']);
+  applyAttendanceImport(data, imp, analysis, { id: 'a1' });
+  assert.deepEqual([...mergedAttendance(data).sources[0].who.values()], [{ sid: 'c1-5', ownerClass: 'c1', coverClass: 'c1' }]);
+  // 開頭比對：「高一2」對到「高一2班」；「高一1」不會對到「高一10」
+  assert.deepEqual(classesOfFile(data.classes, { className: '高一2' }).map((c) => c.id), ['c2']);
+  assert.deepEqual(classesOfFile([mk('c10', '高一10')], { className: '高一1' }), []);
 });

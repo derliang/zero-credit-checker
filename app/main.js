@@ -2,10 +2,10 @@
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
-import { emptyData, normalizeData, newClass, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
+import { emptyData, normalizeData, newClass, applyLeaveRecords, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
 import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
 import { demoData } from './demo.js';
-import { html, icon, fmtDate, todayIso, verdictView, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
+import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView } from './views/overview.js';
 import { dashboardView } from './views/dashboard.js';
 import { subjectView } from './views/subject.js';
@@ -37,12 +37,7 @@ const app = {
   store: null, saver: null,
   save: { state: 'idle' }, manualDirty: 0,
   recalled: null,          // 上次的資料夾（待重新允許）
-  ui: {
-    mode: 'combined', variant: 'noExclusion', overviewView: 'matrix', onlyAlerts: false, showAnomalies: false,
-    ttTab: 'actual', ttDate: '', ttTool: '', ttLabel: '', ttSel: '', ttVersion: '', ttVCell: '',
-    absDate: '', selAbs: '', imp: {},
-    pick: null, pickMode: 'full', pickWord: true, pickExcel: true,
-  },
+  ui: freshUi(),
 };
 
 // ---------- 資料變更與儲存 ----------
@@ -84,9 +79,9 @@ async function useFolder(dir, { fresh = false } = {}) {
   app.saver = new AutoSaver(store, { onStatus: setStatus });
   app.mode = 'folder';
   app.recalled = null;
-  if (data) { app.data = normalizeData(data); app.save = { state: 'saved', savedAt: null, loaded: true }; }
+  if (data) { app.data = normalizeData(data); app.save = { state: 'saved', savedAt: null, loaded: true }; app.ui = resetUi(app.ui); }
   else {
-    app.data = app.data && !fresh ? app.data : emptyData();
+    if (!app.data || fresh) { app.data = emptyData(); app.ui = resetUi(app.ui); }   // 沿用目前資料（換到空資料夾）時畫面暫存不動
     app.saver.schedule(app.data);
   }
   app.rev++;
@@ -170,6 +165,8 @@ function render() {
   // 儀表板看某一班時，頂部的班級選單跟著顯示那一班
   if (r.name === 'dashboard' && ['class', 'student'].includes(r.args[0]) && app.data.classes.some((x) => x.id === r.args[1])) app.data.currentClassId = r.args[1];
   const c = cls();
+  // 名單貼上預覽依目前班級編座號：換了班就清掉，不能套到另一班
+  if ((app.ui.pastePreview || app.ui.pasteText) && app.ui.pasteFor !== c?.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; }
   const result = c ? compute(app.data, c, app.rev) : null;
   const view = classView(app.data, c);
   if (r.name === 'timetable' && r.query.get('date')) { app.ui.ttDate = r.query.get('date'); app.ui.ttTab = 'actual'; history.replaceState(null, '', '#/timetable'); }
@@ -349,14 +346,14 @@ root.addEventListener('click', async (e) => {
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
       case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
       case 'demo': if (!(await okToSwitchSource('demo'))) break;
-        app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui.cross = false; app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
+        app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui = resetUi(app.ui); app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
       case 'goto-setup': app.recalled = await recallFolder().catch(() => null); location.hash = '#/setup'; render(); break;
       case 'pick-folder': { let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); return; }
         await useFolder(dir, { fresh: app.mode === 'demo' }); break; }
       case 'use-recalled': await useFolder(app.recalled, { fresh: app.mode === 'demo' }); break;
       case 'regrant': if (await app.store.ensurePermission(true)) { await app.saver.flush(); } break;
       case 'manual-new': if (!(await okToSwitchSource('manual-new'))) break;
-        app.data = emptyData(); app.mode = 'manual'; app.manualDirty = 1; app.rev++; location.hash = '#/classes'; render(); break;
+        app.data = emptyData(); app.ui = resetUi(app.ui); app.mode = 'manual'; app.manualDirty = 1; app.rev++; location.hash = '#/classes'; render(); break;
       case 'manual-download': downloadData(app.data, { appVersion: ENGINE_VERSION }); app.manualDirty = 0; render(); break;
       case 'export-backup': downloadData(app.data, { filename: `0學分資料-備份-${todayIso()}.json`, appVersion: ENGINE_VERSION }); break;
 
@@ -543,6 +540,7 @@ root.addEventListener('click', async (e) => {
       case 'seat-renumber': change(() => { c.students = [...c.students].sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999)).map((s, i) => ({ ...s, seat: i + 1 })); }); break;
       case 'paste-clear': app.ui.pastePreview = null; app.ui.pasteText = ''; app.ui.rosterOpen = false; render(); break;
       case 'paste-apply': {
+        if (app.ui.pasteFor !== c?.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast('名單預覽是別班的，請重新貼上'); break; }
         const rows = app.ui.pastePreview ?? [];
         change(() => {
           const added = rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }));
@@ -593,13 +591,10 @@ root.addEventListener('click', async (e) => {
       // 請假紀錄批次貼上
       case 'leave-apply': {
         const list = toAbsences(app.ui.leavePreview ?? { rows: [] });
-        change((data) => {
-          for (const { classId, ...a } of list) {
-            const k = data.classes.find((x) => x.id === (classId ?? c.id)) ?? c;
-            k.absences = [...k.absences, { id: uid('a'), ...a }];
-          }
-        }, { rerender: false });
-        app.ui.leavePreview = null; app.ui.leaveText = ''; render(); toast(`已加入 ${list.length} 節請假紀錄`); break;
+        let n = { added: 0, skipped: 0 };
+        change((data) => { n = applyLeaveRecords(data, list, c?.id); }, { rerender: false });
+        app.ui.leavePreview = null; app.ui.leaveText = ''; render();
+        toast(`已加入 ${n.added} 節請假紀錄${n.skipped ? `；${n.skipped} 節的班級或學生已不在名單裡，沒有加入` : ''}`); break;
       }
       case 'leave-track': {
         // 預覽裡「加入並設為統計」：不統計的班改成挑學生，再把這位加進挑選名單；整班的班本來就在內
@@ -663,8 +658,9 @@ root.addEventListener('click', async (e) => {
       case 'backup-apply': {
         const b = app.ui.imp.backup;
         if (!(await backupBeforeReplace())) break;
-        change(() => { app.data = normalizeData(b.data); });
-        app.ui.imp = {}; location.hash = '#/overview'; toast('已還原備份'); break;
+        app.ui = resetUi(app.ui);   // 換整份資料：清掉舊資料的預覽、表單、草稿與日期
+        change(() => { app.data = normalizeData(b.data); }, { rerender: location.hash === '#/overview' });
+        location.hash = '#/overview'; toast('已還原備份'); break;
       }
       default: break;
     }
@@ -757,7 +753,7 @@ root.addEventListener('input', (e) => {
     return;
   }
   if (a !== 'paste-roster' && a !== 'leave-paste') return;
-  if (a === 'paste-roster') app.ui.pasteText = t.value; else app.ui.leaveText = t.value;
+  if (a === 'paste-roster') { app.ui.pasteText = t.value; app.ui.pasteFor = app.data.currentClassId; } else app.ui.leaveText = t.value;
   clearTimeout(previewTimer);
   previewTimer = setTimeout(() => {
     const c = cls();
@@ -853,7 +849,7 @@ root.addEventListener('change', async (e) => {
         const f = t.files?.[0]; if (!f) return;
         t.value = '';
         if (!(await okToSwitchSource('manual-open'))) return;
-        try { app.data = normalizeData(await readDataFile(f)); app.mode = 'manual'; app.manualDirty = 0; app.rev++; location.hash = '#/overview'; render(); }
+        try { app.data = normalizeData(await readDataFile(f)); app.ui = resetUi(app.ui); app.mode = 'manual'; app.manualDirty = 0; app.rev++; location.hash = '#/overview'; render(); }
         catch (err) { toast(err.message); } break;
       }
       case 'import-file': { const f = t.files?.[0]; t.value = ''; await readImport(d.kind, f); break; }

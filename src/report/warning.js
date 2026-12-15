@@ -40,7 +40,8 @@ export function fitDetail(rows, maxLines = DETAIL_LINES) {
 
 /**
  * @param {object} result computeClass 的結果
- * @param {{studentId, mode?, variant?, className?, termLabel?, homeroom?, through?, generatedAt?}} opts
+ * @param {{studentId, mode?, variant?, className?, termLabel?, homeroom?, through?, generatedAt?, detailLines?}} opts
+ *   detailLines：明細行數上限；不給＝一頁 A4 放得下的量，網頁給 Infinity 不省略
  */
 export function buildWarningSlip(result, opts) {
   const { studentId, mode = 'narrow', variant = 'noExclusion' } = opts;
@@ -92,7 +93,7 @@ export function buildWarningSlip(result, opts) {
     className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
     through: opts.through ?? '', generatedAt: opts.generatedAt ?? new Date().toISOString().slice(0, 10),
     mode, modeLabel: MODE_LABELS[mode],
-    headline, subjects, detail: fitDetail(detail, Math.max(8, 28 - subjects.length)),
+    headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length)),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
       `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算第 1～7 節${excludeMajor ? '；重大變故事假不計' : ''}。`,

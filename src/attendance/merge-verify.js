@@ -1,50 +1,27 @@
 // 合併後的驗算（路徑 B）：不用 merge.js 的結果與各份的解析紀錄，直接從每份的工作表原始格子，
-// 照匯入先後一份一份重放（先清掉新檔日期範圍內的舊格，再放入新檔的格），再和路徑 A 逐格比對。
+// 照匯入先後一份一份重放（先清掉新檔日期範圍內、同一個匯出班級的舊格，再放入新檔的格），再和路徑 A 逐格比對。
 // 與路徑 A 共用的只有：規則、假別代碼表、對名單結果（who）、解析出的無效列清單。
+// 欄位定位與日期正規化用路徑 B 的 verify.js（與單檔驗算同一套，獨立於匯入解析）。
 import { classifyCode } from './engine.js';
-import { parseAttendanceDate } from './import.js';
-
-const HEADERS = new Map([
-  ['o', 0], ['O', 0], ['0', 0], ['〇', 0], ['零', 0], ['早自習', 0], ['早修', 0],
-  ['一', 1], ['二', 2], ['三', 3], ['四', 4], ['五', 5], ['六', 6], ['七', 7], ['八', 8], ['九', 9],
-  ['1', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 5], ['6', 6], ['7', 7], ['8', 8], ['9', 9],
-]);
+import { locateColumns, isoOfCell } from './verify.js';   // 路徑 B 自己的欄位定位與日期正規化（不借匯入的判讀）
 
 const txt = (v) => (v == null ? '' : String(v).trim());
-const half = (s) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-
-/** Excel 序號 → ISO（自己算；文字日期才借匯入的判讀） */
-function isoOf(v, date1904) {
-  if (typeof v === 'number') return new Date(Date.UTC(1899, 11, 30) + (Math.floor(v) + (date1904 ? 1462 : 0)) * 86400000).toISOString().slice(0, 10);
-  return parseAttendanceDate(v, date1904);
-}
 
 /** 一份原始工作表 → [{ key, date, cells: [{ period, code }] }] */
 function rawRows(source) {
   const rows = source.rows;
-  let hi = -1;
-  for (let i = 0; i < Math.min(rows.length, 30); i++) if ((rows[i] ?? []).some((c) => ['日期', '缺曠日期', '請假日期'].includes(txt(c)))) { hi = i; break; }
-  if (hi < 0) return null;
-  const head = (rows[hi] ?? []).map(txt);
-  const col = (...names) => head.findIndex((c) => names.includes(c));
-  const cNo = col('學號'), cSeat = col('座號'), cClass = col('班級', '班級代碼', '班級代號'), cName = col('班級名稱'), cDate = col('日期', '缺曠日期', '請假日期');
-  const pcols = [];
-  head.forEach((h, idx) => {
-    let t = half(h);
-    if (t.startsWith('第')) t = t.slice(1);
-    if (t.endsWith('節')) t = t.slice(0, -1);
-    const p = HEADERS.get(t.trim());
-    if (p != null && !pcols.some((x) => x.p === p) && ![cNo, cSeat, cClass, cName, cDate].includes(idx)) pcols.push({ p, idx });
-  });
+  const loc = locateColumns(rows);
+  if (!loc) return null;
+  const { hi, cNo, cSeat, cClass, cClassName, cDate, pcols } = loc;
   const invalid = new Set(source.preview.invalidRows ?? []);
   const out = [];
   for (let i = hi + 1; i < rows.length; i++) {
     const row = rows[i] ?? [];
     if (invalid.has(i + 1) || row.every((v) => txt(v) === '')) continue;
     const no = txt(row[cNo]);
-    const key = no || `${txt(row[cClass]) || txt(row[cName])}#${txt(row[cSeat])}`;
+    const key = no || `${txt(row[cClass]) || txt(row[cClassName])}#${txt(row[cSeat])}`;
     out.push({
-      key, date: isoOf(row[cDate], source.date1904),
+      key, date: isoOfCell(row[cDate], source.date1904),
       cells: pcols.filter(({ idx }) => txt(row[idx]) !== '').map(({ p, idx }) => ({ period: p, code: txt(row[idx]) })),
     });
   }
@@ -70,7 +47,7 @@ export function verifyMerged(sources, merged, rules) {
       span.set(cls, [r.date < s[0] ? r.date : s[0], r.date > s[1] ? r.date : s[1]]);
     }
     for (const [k, v] of state) {
-      const s = span.get(v.classId);
+      const s = span.get(v.fileClass);
       if (s && v.date >= s[0] && v.date <= s[1]) state.delete(k);
     }
     const seen = new Set();
@@ -81,7 +58,7 @@ export function verifyMerged(sources, merged, rules) {
         const k = `${w.sid}|${r.date}|${period}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        state.set(k, { sid: w.sid, date: r.date, period, code, classId: w.ownerClass });
+        state.set(k, { sid: w.sid, date: r.date, period, code, fileClass: w.coverClass });   // 記下匯出檔所屬班：之後只有同班的檔案範圍能清掉它
       }
     }
   }

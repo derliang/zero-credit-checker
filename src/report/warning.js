@@ -3,7 +3,7 @@
 import { para, table, buildDocx } from './docx-writer.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
 import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
-import { REGULATIONS, formatShortDate } from './model.js';
+import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
 
 const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
 const STATUS_TEXT = { reached: '✕ 已達', near: '! 接近', safe: '注意', no_sessions: '無上課節數' };
@@ -11,6 +11,45 @@ const RANK = { reached: 0, near: 1, safe: 2, no_sessions: 3 };
 /** 明細區大約放得下的行數（超過就省略較早的日期） */
 const DETAIL_LINES = 24;
 const LINE_UNITS = 62;   // 日期欄一行約可放的半形字數
+
+const CN_DIGITS = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+/** 1～99 的中文數字（十、十一、二十一）；其他回傳 null */
+function cnNumber(n) {
+  if (!Number.isInteger(n) || n < 1 || n > 99) return null;
+  if (n < 10) return CN_DIGITS[n];
+  const t = Math.floor(n / 10);
+  return `${t === 1 ? '' : CN_DIGITS[t]}十${n % 10 ? CN_DIGITS[n % 10] : ''}`;
+}
+
+/** 接近門檻 {numerator, denominator} → 「四分之一」「五分之二」；無法用中文表示時寫「1/4」 */
+export function fractionText(near) {
+  const num = Number(near?.numerator);
+  const den = Number(near?.denominator);
+  const a = cnNumber(num);
+  const b = cnNumber(den);
+  if (a && b && num < den) return `${b}分之${a}`;
+  if (Number.isFinite(num) && Number.isFinite(den) && den > 0) return `${num}/${den}`;
+  return '四分之一';
+}
+
+/** 計入節次 → 「第 1～7 節」（連續數字）或「第 1、2、4 節」「第 1～7、午休 節」 */
+export function periodsText(periods) {
+  const list = [...new Set((periods ?? []).map((p) => String(p).trim()).filter(Boolean))];
+  if (!list.length) return '第 1～7 節';
+  const nums = list.filter((p) => /^\d+$/.test(p)).map(Number).sort((x, y) => x - y);
+  const others = list.filter((p) => !/^\d+$/.test(p));
+  const runs = [];
+  for (const n of nums) {
+    const last = runs[runs.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  const parts = [
+    ...runs.flatMap(([a, b]) => (b - a >= 2 ? [`${a}～${b}`] : a === b ? [String(a)] : [String(a), String(b)])),
+    ...others,
+  ];
+  return `第 ${parts.join('、')} 節`;
+}
 
 /** [{date, period}] → ['9/3(2,3)', '9/10(2)']（依日期、節次） */
 export function dateItems(records) {
@@ -82,21 +121,24 @@ export function buildWarningSlip(result, opts) {
     other.set(type, (other.get(type) ?? 0) + 1);
   }
 
+  const nearText = fractionText(result.meta?.near);
+  const periodText = periodsText(result.meta?.countedPeriods);
   const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
     : `「${s.subject}」再缺 ${s.left} 節就達三分之一`);
   const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near');
-  const headline = urgent.length ? `提醒您：貴子弟${urgent.slice(0, 4).map(say).join('；')}${urgent.length > 4 ? `；另有 ${urgent.length - 4} 科也達四分之一，見下表` : ''}。`
-    : subjects.length ? '貴子弟目前各科缺課都未達四分之一，請留意出席。' : '目前沒有計入缺課的紀錄。';
+  const headline = urgent.length ? `提醒您：貴子弟${urgent.slice(0, 4).map(say).join('；')}${urgent.length > 4 ? `；另有 ${urgent.length - 4} 科缺課也達${nearText}以上，見下表` : ''}。`
+    : subjects.length ? `貴子弟目前各科缺課都未達${nearText}，請留意出席。` : '目前沒有計入缺課的紀錄。';
 
   return {
     student: { name: st.student.name ?? '', seat: st.student.seat ?? '' },
     className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
-    through: opts.through ?? '', generatedAt: opts.generatedAt ?? new Date().toISOString().slice(0, 10),
+    through: opts.through ?? '', generatedAt: opts.generatedAt ?? taiwanDate(),
     mode, modeLabel: MODE_LABELS[mode],
+    nearText, periodText,
     headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length)),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
-      `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算第 1～7 節${excludeMajor ? '；重大變故事假不計' : ''}。`,
+      `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}。`,
       `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
     ],
   };
@@ -134,7 +176,7 @@ export function renderWarningDocx(m) {
         [1700, 800, 6300, 800], { headerRows: 1, sz: 16, padV: tight ? 0 : 10, borderColor: '666666' }),
     );
   }
-  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：${m.other}。`, { sz: 17, before: 60, after: 40 }));
+  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`, { sz: 17, before: 60, after: 40 }));
   body.push(para('三、說明', { b: true, sz: 20, before: 120, after: 40 }), ...m.notes.map((n) => para(n, { sz: 16, after: 10, line: 240 })));
   const [title, ...rest] = slipLines(m);
   body.push(para(`－－－－－－－－－－－－－－－－－－－－－－－－－－－－－－`, { sz: 16, before: 120, after: 40, align: 'center' }),
@@ -164,7 +206,7 @@ export function renderWarningXlsx(m) {
       r++;
     }
   }
-  if (m.other) full(`另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：${m.other}。`, 'note', 18);
+  if (m.other) full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`, 'note', 18);
   for (const n of m.notes) full(n, 'note', Math.max(18, Math.ceil(n.length / 40) * 16));
   r++;
   for (const t of slipLines(m)) full(t, 'note', 24);

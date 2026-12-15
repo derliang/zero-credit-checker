@@ -127,3 +127,18 @@ export function movesTable({ className, sheetNo, rows, range, issued = [10, 1] }
   const rangeRow = [{ text: '※調動日期自', span: 2 }, String(range[0]), { text: '年', span: 2 }, String(range[1]), '月', String(range[2]), { text: '日至', span: 2 }, String(range[3]), '月', String(range[4]), { text: '日止。', span: 2 }, { text: '', span: 7 }];
   return p('調　課　通　知　單') + tbl([header, ...data, blank, ['此　致', ...Array(20).fill('')], footer1, footer2, rangeRow]);
 }
+
+/**
+ * 文字方塊（放在段落的 run 裡）。Word 會同時寫在 mc:Choice（wps）與 mc:Fallback（VML），兩邊內容相同。
+ * 用法：pWith(['標題文字', textBox('導師：王')])
+ */
+export function textBox(text) {
+  const inner = `<w:txbxContent>${p(text)}</w:txbxContent>`;
+  return `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:wsp><wps:txbx>${inner}</wps:txbx></wps:wsp></w:drawing></mc:Choice>`
+    + `<mc:Fallback><w:pict><v:shape><v:textbox>${inner}</v:textbox></v:shape></w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+}
+
+/** 一個段落，內容依序為文字（字串）或已組好的 run（以 <w:r 開頭的 XML） */
+export function pWith(parts) {
+  return `<w:p>${parts.map((x) => (x.startsWith('<w:r') ? x : `<w:r><w:t xml:space="preserve">${esc(x)}</w:t></w:r>`)).join('')}</w:p>`;
+}

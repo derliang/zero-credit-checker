@@ -34,10 +34,10 @@ function split(x) {
 
 const attButton = (primary = false) => fileButton('att', '匯入缺曠 .xls…', '.xls', primary);
 
-function tiles(x, through) {
+function tiles(x, through, near = { numerator: 1, denominator: 4 }) {
   return html`<section class="dash-tiles" aria-label="摘要">
     <div class="tile all"><span class="t">✕ 有科目已達 1/3</span><span class="n">${x.reached} 人</span><span class="d">該科缺課節數到門檻</span></div>
-    <div class="tile near"><span class="t">! 接近（≥ 1/4）</span><span class="n">${x.near} 人</span><span class="d">還沒到 1/3</span></div>
+    <div class="tile near"><span class="t">! 接近（≥ ${near.numerator}/${near.denominator}）</span><span class="n">${x.near} 人</span><span class="d">還沒到 1/3</span></div>
     <div class="tile plain"><span class="t">有計入缺曠</span><span class="n">${x.any} 人</span><span class="d">共 ${x.sum} 節</span></div>
     <div class="tile plain"><span class="t">統計學生</span><span class="n">${x.n} 人</span><span class="d">${x.noData ? `! ${x.noData} 人沒有缺曠資料` : through ? `缺曠紀錄到 ${md(through)}` : '還沒有缺曠紀錄'}${x.pending ? `・✕ ${x.pending} 人待驗算` : ''}</span></div>
   </section>`;
@@ -125,7 +125,7 @@ function classBody(app, c) {
   if (!c.hasData) return html`<section class="card empty-state"><h2>${c.name}還沒有缺曠紀錄</h2><p class="small">匯入這班學校系統的缺曠 .xls 後，這裡會列出每位學生的缺曠情形。沒有資料不代表沒有缺課。</p><div class="actions">${attButton(true)}</div></section>`;
   const only = app.ui.dashOnly === '1';
   const list = c.students.filter((s) => !only || s.pending || s.level === 'reached' || s.level === 'near');
-  return html`${tiles(tally([c]), c.through)}<section class="card">
+  return html`${tiles(tally([c]), c.through, app.data.settings.near)}<section class="card">
     <div class="card-head"><h2>學生</h2><div class="seg no-print"><button data-action="ui" data-key="dashOnly" data-value="" aria-pressed="${!only}">全班 ${c.students.length} 人</button><button data-action="ui" data-key="dashOnly" data-value="1" aria-pressed="${only}">只看已達與接近</button></div></div>
     <div class="scroll dash-wide"><table class="t"><thead><tr><th>座號</th><th>姓名</th><th class="num">全部缺曠</th><th class="num">計入 1/3</th><th>最接近門檻的科目</th><th style="width:160px">缺課比例</th><th class="num">還差</th><th>狀態</th></tr></thead>
       <tbody>${list.map((s) => (s.pending
@@ -167,7 +167,7 @@ function studentBody(app, c, s) {
         <tbody>${m.detail.map((d) => html`<tr><td class="strong dash-nw">${d.subject}</td><td class="dash-nw">${d.type}</td><td>${d.dates}</td><td class="num">${d.count}</td></tr>`)}</tbody></table></div>
       <div class="dash-cards">${m.detail.map((d) => html`<div class="dash-stu"><b>${d.subject}・${d.type} ${d.count} 節</b><span class="small">${d.dates}</span></div>`)}</div>
     </section>` : ''}
-    <section class="card">${m.other ? html`<p class="small">另有未列入上表的紀錄（假別不計入、第 1～7 節以外、該節沒課或該日已扣除）：${m.other}。</p>` : ''}<h2>三、說明</h2>${m.notes.map((n) => html`<p class="small muted">${n}</p>`)}</section>`;
+    <section class="card">${m.other ? html`<p class="small">另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。</p>` : ''}<h2>三、說明</h2>${m.notes.map((n) => html`<p class="small muted">${n}</p>`)}</section>`;
 }
 
 // ---------- 目前計算基準 ----------
@@ -313,7 +313,7 @@ export function dashboardView(app, args = []) {
     ${strip(gapsInScope(gaps, inGrade ? { grade } : {}))}
     ${searchResult(app, scope)}
     ${noData ? html`<section class="card empty-state"><h2>還沒有缺曠紀錄</h2><p class="small">匯入學校系統的缺曠 .xls 後，這裡會列出各年級、各班的缺曠情形。下面可以先看目前計算基準。</p><div class="actions">${attButton(true)}</div></section>`
-      : html`${tiles(tally(scope), throughOf(scope))}${inGrade ? classTable(scope, gaps) : gradeCards(scope)}${attention(scope)}`}
+      : html`${tiles(tally(scope), throughOf(scope), app.data.settings.near)}${inGrade ? classTable(scope, gaps) : gradeCards(scope)}${attention(scope)}`}
     ${basis(app, classes, gaps)}
   </div>`;
 }

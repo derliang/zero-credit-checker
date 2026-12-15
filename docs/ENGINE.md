@@ -68,7 +68,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 - 一節缺席只有在該節屬於某模式的分母時，才計入該模式的分子。
 - 重大變故：只排除勾了 `majorEvent` 的「事假」；結果同時給 `noExclusion`（不排除）與 `majorExcluded`（排除）。
-- 曠課 42 節：全部節次、全部科目的曠課（同節去重、學期內）。
+- 曠課 42 節（`absentTotal`）：**曠課＋缺**（使用者 2026-12-11「缺就是曠」；假別集中在 `ABSENT_TALLY_TYPES`），全部節次（第 0～9 節、課後輔導）、全部科目，含沒有對到科目的節次（同節去重、學期內）。與計入 1/3 無關，1/3 的分子不受影響。畫面與報表沿用「曠課累計」字樣。
 
 ## 實際課表還原順序
 
@@ -163,7 +163,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | move_to_non_school_day / move_on_marked_day | warning | 調課到非上課日／假日考試日 |
 | move_outside_semester / move_invalid | error | 調課日期不在學期內／資料不完整 |
 | absence_duplicate | warning/error | 同節重複登記（假別相同/不同），以第一筆為準 |
-| absence_no_class | warning | 該節實際課表沒課 |
+| absence_no_class | warning | 該節實際課表沒課（只限計入 1/3 的節次；第 0、8、9 節等不計入節次沒課是常態，判為 `non_counted_period`、不列異常，照樣進曠課累計） |
 | absence_on_holiday / _exam / _mock / _activity | warning | 缺席落在不上課的日子或節次 |
 | absence_on_conflict | error | 缺席節次有同節多課 |
 | absence_outside_semester / absence_unknown_type / absence_invalid | warning/error | 學期外／假別無法辨識／資料錯誤 |

@@ -75,8 +75,9 @@ export function renderDocx(model) {
         const tone = r.reached ? [C.red, C.redBg] : r.level === 'near' ? [C.amber, C.amberBg] : [C.green, C.greenBg];
         rows.push([
           td(r.modeLabel, { b: true, fill: C.head, align: 'center' }), tc(r.total), tc(r.absent), tc(r.personal), tc(r.missing), tc(r.numerator, { b: true }),
-          tc(r.percentText), tc(`${r.threshold} 節`), tc(r.reached ? '已達 1/3' : '未達', { b: true, color: tone[0], fill: tone[1] }),
-          tc(r.reached ? '—' : `${r.remaining} 節`, { color: r.level === 'near' ? C.amber : undefined }),
+          tc(r.percentText), tc(r.noSessions ? '—' : `${r.threshold} 節`),
+          r.noSessions ? tc('無上課節數', { b: true, color: C.mute, fill: C.head }) : tc(r.reached ? '已達 1/3' : '未達', { b: true, color: tone[0], fill: tone[1] }),
+          tc(r.reached || r.noSessions ? '—' : `${r.remaining} 節`, { color: r.level === 'near' ? C.amber : undefined }),
         ]);
       }
       body.push(table(rows, [1000, 1150, 760, 760, 760, 860, 960, 1106, 1450, 1060], { headerRows: 1 })); // 寬度總和與原本相同（9866）
@@ -96,7 +97,9 @@ export function renderDocx(model) {
         const label = model.hasMajor ? `${r.modeLabel}（${block.variant === 'noExclusion' ? '不排除' : '排除'}）` : r.modeLabel;
         crossRows.push(r.crossing
           ? [td(label, { b: true }), tc(`${r.crossing.dateText} 第${r.crossing.period}節`, { b: true, color: C.red }), td(`第 ${r.crossing.cumulative} 節計入缺課（${r.crossing.typeLabel}），${r.crossing.cumulative} × 3 = ${r.crossing.cumulative * 3} ≥ ${r.total}`)]
-          : [td(label, { b: true }), tc('未達標', { color: C.green }), td(`目前 ${r.numerator} 節，達 ${r.threshold} 節才達 1/3`)]);
+          : r.noSessions
+            ? [td(label, { b: true }), tc('無上課節數', { color: C.mute }), td('這種算法的總修習節數為 0，不判定是否達 1/3')]
+            : [td(label, { b: true }), tc('未達標', { color: C.green }), td(`目前 ${r.numerator} 節，達 ${r.threshold} 節才達 1/3`)]);
       }
     }
     body.push(table(crossRows, [2300, 2800, 4766], { headerRows: 1 }));

@@ -1,7 +1,7 @@
 // 課表 docx 匯入：每班一張表 → 課表版本（待確認預覽）。
 import { readDocx, tableGrid } from './docx.js';
 import {
-  toHalfWidth, parseChineseNumber, parseWeekday, termYearFor, ymd, addDaysIso,
+  toHalfWidth, parseChineseNumber, parseWeekday, termYearFor, ymd, addDaysIso, nearestYearDate,
   classKey, gradeOfClass, isJuniorClassName, warn,
 } from './common.js';
 
@@ -14,7 +14,8 @@ export const SPECIAL_PERIOD_ROWS = Object.freeze([
 /** 第二個以後的詞若符合這些結尾，視為「另一科」而不是教師 */
 const SUBJECT_SUFFIX = /(語|語文|學群|科學|探究|彈性|活動|教育|課程|社團|選修|補強|科技|文學|\))$/;
 
-const TITLE_RE = /(\S+?)學年度\s*第\s*(\S)\s*學期.*?課程表\s*(\S+?班)\s*(?:導師\s*[:：]\s*(\S+))?\s*$/;
+// 學年度只取 2～3 位數字或國字（標題前面可能緊接校名，例如「○○高中一一五學年度…」）
+const TITLE_RE = /(\d{2,3}|[〇零一二三四五六七八九十]{2,3})學年度\s*第\s*(\S)\s*學期.*?課程表\s*(\S+?班)\s*(?:導師\s*[:：]\s*(\S+))?\s*$/;
 const TITLE_LOOSE_RE = /課程表|課表/;
 const SEPARATOR_RE = /^[／/＼\\]$/;
 
@@ -92,21 +93,31 @@ function parseTimes(text) {
 }
 
 /**
- * 備註中的版本生效日：「自11/23開始調課至期末」「9/7調課至期末」「自10月5日起至11月20日」
+ * 備註中的版本生效日：「自11/23開始調課至期末」「9/7調課至期末」「自10月5日起至11月20日」「自115/11/23起」
+ * 年份：備註有寫（民國或西元）就用；否則依學年度＋學期推算；學年度未知時用學期起訖推算。
+ * 有日期但推不出年份或日期不存在時，startDate 為 null（呼叫端列為錯誤）。
  */
 export function parseVersionRemark(text, ctx) {
   const t = toHalfWidth(text).replace(/\s/g, '');
-  const md = '(\\d{1,2})[/月](\\d{1,2})日?';
+  const md = '(?<!\\d)(?:(\\d{2,4})[/年.\\-])?(\\d{1,2})[/月](\\d{1,2})(?!\\d)日?';
   const re = new RegExp(`${md}(?:起|開始)?.*?(?:至|到)(期末|學期末|學期結束|${md})`);
   const m = re.exec(t);
   const single = m ? null : new RegExp(`${md}(?:起|開始)`).exec(t);
   if (!m && !single) return null;
-  const mk = (mo, d) => (ctx.academicYear ? ymd(termYearFor(ctx.academicYear, ctx.term, Number(mo)), Number(mo), Number(d)) : null);
+  const mk = (y, mo, d) => {
+    if (y) { const n = Number(y); return ymd(n > 1911 ? n : n + 1911, Number(mo), Number(d)); }
+    if (ctx.academicYear) return ymd(termYearFor(ctx.academicYear, ctx.term, Number(mo)), Number(mo), Number(d));
+    if (ctx.semester?.startDate) return nearestYearDate(Number(mo), Number(d), ctx.semester.startDate);
+    return null;
+  };
   if (m) {
-    const toEnd = /期末|學期/.test(m[3]);
-    return { startDate: mk(m[1], m[2]), endDate: toEnd ? null : mk(m[4], m[5]), toSemesterEnd: toEnd, text };
+    const toEnd = /期末|學期/.test(m[4]);
+    const startDate = mk(m[1], m[2], m[3]);
+    // 迄日沒寫年份但起日有：取最接近起日的年份（跨年也對）
+    const endDate = toEnd ? null : (!m[5] && m[1] && startDate ? nearestYearDate(Number(m[6]), Number(m[7]), startDate) : mk(m[5], m[6], m[7]));
+    return { startDate, endDate, toSemesterEnd: toEnd, text };
   }
-  return { startDate: mk(single[1], single[2]), endDate: null, toSemesterEnd: true, text };
+  return { startDate: mk(single[1], single[2], single[3]), endDate: null, toSemesterEnd: true, text };
 }
 
 /** 先掃一次所有格子，建立「科目詞」與「教師詞」字典，幫助判斷同格兩科 */
@@ -243,10 +254,18 @@ function parseClassTable(grid, ctx) {
   if (headerRow < 0) {
     warn(warnings, 'error', 'timetable_no_header', `${ctx.className}：找不到「週一～週五」標頭列`);
   } else {
+    // 節次欄：第一個星期欄左邊、能判讀成節次的格子（左邊可能還有合併的「上午／下午」欄）
+    const firstDayCol = Math.min(...dayCols.keys());
     for (let r = headerRow + 1; r < grid.length; r++) {
       const row = grid[r];
-      const first = row.find(Boolean);
-      const pl = first ? parsePeriodLabel(first.paragraphs[0] ?? first.text) : null;
+      let first = null;
+      let pl = null;
+      for (let c = 0; c < Math.min(firstDayCol, row.length) && !pl; c++) {
+        const cell = row[c];
+        if (!cell || cell === first) continue;
+        first = cell;
+        pl = parsePeriodLabel(cell.paragraphs[0] ?? cell.text);
+      }
       if (!pl) continue;
       const times = parseTimes(first.text);
       if (times) periodTimes[pl.period] = times;
@@ -325,7 +344,8 @@ function parseClassTable(grid, ctx) {
         }
       }
     }
-    if (!Object.keys(periodTimes).length) warn(warnings, 'info', 'timetable_no_times', `${ctx.className}：沒有讀到各節時間`);
+    if (!cellCount) warn(warnings, 'error', 'timetable_no_cells', `${ctx.className}：有「週一～週五」標頭列，但一格課都沒讀到，請確認節次欄（第1節、第2節…）的格式`);
+    else if (!Object.keys(periodTimes).length) warn(warnings, 'info', 'timetable_no_times', `${ctx.className}：沒有讀到各節時間`);
   }
 
   // 版本起訖
@@ -335,13 +355,17 @@ function parseClassTable(grid, ctx) {
   for (const rm of ctx.remarks) {
     if (/單週|雙週/.test(rm)) continue;
     const v = parseVersionRemark(rm, ctx);
-    if (v) {
+    if (v && !v.startDate) {
+      warn(warnings, 'error', 'timetable_remark_bad_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」有生效日期，但推不出正確的年月日（日期不存在，或缺學年度且尚未設定學期起訖），請確認這份課表的生效期間`);
+    } else if (v) {
       effective = v;
       if (v.startDate) startDate = v.startDate;
       if (v.endDate) endDate = v.endDate;
       warn(warnings, 'warning', 'timetable_version_from_remark',
         `${ctx.className}：備註「${rm.replace(/^※/, '')}」→ 這份課表自 ${v.startDate ?? '?'} 起生效${v.endDate ? `至 ${v.endDate}` : '至學期末'}。${v.startDate && ctx.semester && v.startDate > ctx.semester.startDate ? `${ctx.semester.startDate}～${addDaysIso(v.startDate, -1)} 需要另一份（調整前的）課表。` : ''}`,
         { startDate: v.startDate });
+    } else if (/調課|調整|異動|更動|變更/.test(rm) && /\d{1,2}[/月]\d{1,2}/.test(toHalfWidth(rm))) {
+      warn(warnings, 'error', 'timetable_remark_bad_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」有日期，但看不出生效期間（需要「自○/○起」或「○/○…至期末」），請確認這份課表的生效期間`);
     } else if (/調課|調整|異動|更動|變更/.test(rm)) {
       warn(warnings, 'warning', 'timetable_remark_no_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」提到調整但沒有日期，請確認這份課表的生效期間`);
     }
@@ -395,16 +419,23 @@ function combineGroup(entries) {
 export function assembleVersions(versions, semester) {
   const warnings = [];
   const startOf = (v) => v.startDate ?? semester?.startDate ?? '';
-  // 內容完全相同的版本（例如同一份課表匯入兩次、新舊檔中沒變的班）只留生效最早的一份
-  const byCells = new Map();
+  // 內容相同且生效日相同（沒標日期＝開學日）的版本只留第一份（例如同一份課表匯入兩次）；
+  // 排序後只合併「相鄰」且內容相同的版本。中間隔著別的版本時（X → Y → 改回 X）要保留，不能併掉。
+  const cellsKey = (v) => JSON.stringify(v.cells ?? {});
+  const seen = new Set();
+  const uniq = [];
   versions.forEach((v, i) => {
-    const key = JSON.stringify(v.cells ?? {});
-    const prev = byCells.get(key);
-    if (!prev || startOf(v) < startOf(prev.v)) byCells.set(key, { v, i });
+    const k = `${cellsKey(v)}@${startOf(v)}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    uniq.push({ v, i });
   });
-  const list = [...byCells.values()]
-    .sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)
-    .map(({ v }) => ({ ...v }));
+  const list = [];
+  for (const { v } of uniq.sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)) {
+    const prev = list[list.length - 1];
+    if (prev && cellsKey(prev) === cellsKey(v) && (prev.endsAtSemesterEnd ?? true)) continue;
+    list.push({ ...v });
+  }
   if (semester) {
     const unknown = list.filter((v) => !v.startDate);
     if (unknown.length > 1) {

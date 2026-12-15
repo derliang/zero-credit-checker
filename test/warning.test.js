@@ -43,3 +43,32 @@ test('明細太長時省略較早日期並註明天數', () => {
   assert.equal(row.omitted + row.items.length, 300);
   assert.match(row.dates, /較早 \d+ 天未列/);
 });
+
+test('預警單文字依計算設定的接近門檻與計入節次產生，不寫死四分之一、第 1～7 節', async () => {
+  const { fractionText, periodsText } = await import('../src/report/warning.js');
+  assert.equal(fractionText({ numerator: 1, denominator: 4 }), '四分之一');
+  assert.equal(fractionText({ numerator: 1, denominator: 5 }), '五分之一');
+  assert.equal(fractionText({ numerator: 1, denominator: 6 }), '六分之一');
+  assert.equal(fractionText({ numerator: 2, denominator: 9 }), '九分之二');
+  assert.equal(fractionText({ numerator: 1, denominator: 12 }), '十二分之一');
+  assert.equal(fractionText({ numerator: 3, denominator: 200 }), '3/200');
+  assert.equal(fractionText(undefined), '四分之一');
+  assert.equal(periodsText(['1', '2', '3', '4', '5', '6', '7']), '第 1～7 節');
+  assert.equal(periodsText([1, 2, 4]), '第 1、2、4 節');
+  assert.equal(periodsText(['1', '2', '3', '5', '6', '7']), '第 1～3、5～7 節');
+
+  const meta = { ...result.meta, near: { numerator: 1, denominator: 6 }, countedPeriods: ['1', '2', '3', '4', '5', '6'] };
+  const st = result.students.find((s) => !s.pendingVerify);
+  const m = buildWarningSlip({ ...result, meta }, { studentId: st.student.id });
+  assert.equal(m.nearText, '六分之一');
+  assert.match(m.notes[0], /只算第 1～6 節/);
+  assert.doesNotMatch(m.headline, /四分之一/);
+  const text = unzipText(renderWarningDocx({ ...m, other: '病假 1 節' }));
+  assert.match(text, /第 1～6 節以外/);
+  assert.doesNotMatch(text, /第 1～7 節/);
+  // 都沒到接近門檻時的句子
+  const calmSt = result.students.find((s) => !s.pendingVerify && s.subjects.some((x) => x.modes.narrow.noExclusion.numerator > 0)
+    && s.subjects.every((x) => !['reached', 'near'].includes(x.modes.narrow.noExclusion.level)));
+  const calm = buildWarningSlip({ ...result, meta: { ...meta, near: { numerator: 1, denominator: 5 } } }, { studentId: calmSt.student.id });
+  assert.equal(calm.headline, '貴子弟目前各科缺課都未達五分之一，請留意出席。');
+});

@@ -4,7 +4,9 @@
 // 不改存下來的資料：每次由各份的解析結果推導。對名單由呼叫端給（who），這裡不碰名單。
 //
 // source：{ preview（含 rowDates）, attendance, who: Map<缺曠檔學生鍵, { sid, ownerClass, coverClass }> }
-//   sid：名單上的學生 id（對不到＝null，不匯入）；ownerClass：舊紀錄歸哪一班；coverClass：這份檔案蓋掉哪一班的日期範圍。
+//   sid：名單上的學生 id（對不到＝null，不匯入）；ownerClass：學生目前在名單上的班（顯示用）；
+//   coverClass：這筆紀錄當初匯出檔所屬的班。新檔蓋掉哪一班的日期範圍、舊紀錄會被哪一班的範圍蓋掉，都看 coverClass
+//   （轉班生：甲班檔裡的舊紀錄只會被之後的甲班檔取代，不會被乙班檔取代；與匯入先後無關）。
 
 export const inRange = (range, date) => !!range && date >= range.from && date <= range.to;
 
@@ -44,8 +46,8 @@ export function mergeSources(sources) {
       const w = src.who.get(r.studentKey);
       if (!w?.sid) continue;
       const coveredBy = [];
-      for (let j = i + 1; j < sources.length; j++) if (inRange(ranges[j].get(w.ownerClass), r.date)) coveredBy.push(j);
-      const rec = { ...r, sid: w.sid, classId: w.ownerClass, sourceIndex: i };
+      for (let j = i + 1; j < sources.length; j++) if (inRange(ranges[j].get(w.coverClass), r.date)) coveredBy.push(j);
+      const rec = { ...r, sid: w.sid, classId: w.ownerClass, coverClass: w.coverClass, sourceIndex: i };
       if (coveredBy.length) { removed.push({ ...rec, coveredBy }); continue; }
       const k = cellKey(w.sid, r.date, r.period);
       const had = records.get(k);

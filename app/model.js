@@ -283,6 +283,11 @@ export function classView(data, cls) {
 
 /** 某班的計算引擎輸入（只帶被統計的學生與他們的請假紀錄） */
 export function engineInput(data, clsOrView) {
+  return buildInput(data, clsOrView).input;
+}
+
+/** 組引擎輸入，同時回傳這班的缺曠匯入狀態（compute 共用，不必再合併一次全校缺曠） */
+function buildInput(data, clsOrView) {
   // 檢視用物件的標記已合併過，改用原始班級資料，避免重複
   const cls = clsOrView?.isView ? data.classes.find((c) => c.id === clsOrView.id) ?? clsOrView : clsOrView;
   const s = data.settings;
@@ -292,7 +297,7 @@ export function engineInput(data, clsOrView) {
   const students = trackedStudents(cls);
   const ids = new Set(students.map((x) => x.id));
   const { att, manual } = absencesOf(data, cls, ids);
-  return {
+  const input = {
     semester,
     weekRule: 'whole',   // 表定上課節數：零星週算整週（2026-12-11 定案）；指定週數時由 semester.weekCount 決定
     timetableVersions: timetableOf(data, cls),
@@ -306,6 +311,7 @@ export function engineInput(data, clsOrView) {
     students,
     absences: [...manual, ...att.absences],
   };
+  return { input, att };
 }
 
 /** engineInput 用的請假：手動登記＋缺曠匯入。同一節兩邊都有時以匯入檔為準 */
@@ -327,6 +333,22 @@ export function canCompute(data, cls) {
   return !!(cls && data.semester.startDate && data.semester.endDate && data.semester.startDate <= data.semester.endDate);
 }
 
+/**
+ * 套用請假貼上預覽的紀錄：有 classId 的寫到那一班（班級不存在就略過，不會改套到目前班級）；
+ * 沒有 classId 的（只寫座號）寫到目前班級。學生不在該班名單裡也略過。
+ * @returns {{ added: number, skipped: number }}
+ */
+export function applyLeaveRecords(data, list, currentClassId) {
+  let added = 0, skipped = 0;
+  for (const { classId, ...a } of list) {
+    const k = data.classes.find((x) => x.id === (classId ?? currentClassId));
+    if (!k || !(k.students ?? []).some((s) => s.id === a.studentId)) { skipped++; continue; }
+    k.absences = [...(k.absences ?? []), { id: uid('a'), ...a }];
+    added++;
+  }
+  return { added, skipped };
+}
+
 /** 計算（同一班、同一資料版本只算一次） */
 const cache = new Map();
 export function compute(data, cls, rev) {
@@ -335,10 +357,10 @@ export function compute(data, cls, rev) {
   if (hit && hit.rev === rev) return hit.result;
   let result;
   try {
-    const input = engineInput(data, cls);
+    // 引擎輸入與缺曠匯入狀態一起組，全校缺曠只合併一次
+    const { input, att } = buildInput(data, data.classes.find((c) => c.id === cls.id) ?? cls);
     result = computeClass(input);
     // 缺曠匯入：核對每科計算收到全部計入缺席；驗算不一致的學生標「待驗算」，畫面不顯示數字、不出報告
-    const att = attendanceState(data, cls);
     att.reconcile = reconcileAttendance(att, result);
     for (const st of result.students ?? []) if (att.pending.has(st.student.id)) st.pendingVerify = att.pending.get(st.student.id);
     result.attendance = att;

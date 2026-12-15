@@ -14,6 +14,13 @@ export const subjHref = (st, subject) => `#/subject/${encodeURIComponent(st.stud
  * 班級總覽。cross＝true 時是跨班總覽（Issue #9 最小版）：所有被統計的學生一張表，多一欄「班級」；
  * result 由 computeAll 合併而來，學生各帶 classId、className。
  */
+/** 主動警示：有科目缺課達 1/4 的學生（以實際上課節數計，最早提醒） */
+function quarterNote(result, variant) {
+  const hit = (result.students ?? []).filter((st) => !st.pendingVerify && st.subjects.some((s) => ['reached', 'near'].includes(s.modes.narrow[variant].level)));
+  if (!hit.length) return '';
+  return html`<div class="note warn">! ${hit.length} 位學生有科目缺課達 1/4 以上，可到學生頁下載預警單：${hit.map((st, i) => html`${i ? '、' : ''}<a href="#/student/${encodeURIComponent(st.student.id)}">${st.student.name}</a>`)}</div>`;
+}
+
 export function overviewView(app, cls, result, { cross = false } = {}) {
   const ui = app.ui;
   const variant = ui.variant;
@@ -52,6 +59,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         </div></details>
         ${cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary" data-action="report-bundle" data-scope="flagged" ${all.length + partial.length ? '' : 'disabled'} title="已達 1/3 與有爭議的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length + partial.length} 科）</button>`}`)}
 
+    ${quarterNote(result, variant)}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${moveNote(app, cls)}
     ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到請假紀錄查看</a></div>` : ''}

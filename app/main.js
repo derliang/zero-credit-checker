@@ -25,7 +25,7 @@ import { readAttendanceFile, importSummary, applyAttendanceImport } from './atte
 import { subjectReport, bundleReports } from './report.js';
 import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
-import { downloadFile } from '../src/report/index.js';
+import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME } from '../src/report/index.js';
 import { daySlots } from '../src/index.js';
 
 const root = document.getElementById('app');
@@ -255,6 +255,21 @@ const calRef = (d) => ({ store: d.store, i: Number(d.i), ...(d.class ? { classId
 const calValues = (e) => ({ date: e?.date ?? '', endDate: e?.endDate ?? '', type: e?.type ?? 'holiday', followWeekday: e?.followWeekday ?? null, label: e?.label ?? '', periods: e?.periods ?? [], grades: e?.grades ?? [], classes: e?.classes ?? [] });
 
 /** 打包下載（學生頁：本生全部科目；總覽：已達與有爭議）。回傳是否有產生 */
+function downloadSlip(cls, studentId, kind) {
+  const result = compute(app.data, cls, app.rev);
+  if (!result || result.error) { toast('還不能計算，無法產生預警單'); return; }
+  const dates = result.students.flatMap((s) => s.absences.map((a) => a.date)).sort();   // 含缺曠檔匯入的
+  const model = buildWarningSlip(result, {
+    studentId, mode: app.ui.slipMode ?? 'narrow', variant: app.ui.variant,
+    className: cls.name, termLabel: app.data.semester.label ?? '',
+    homeroom: app.data.school?.classes?.[cls.classKey]?.homeroomTeacher ?? cls.homeroomTeacher ?? '',
+    through: dates.at(-1) ?? '', generatedAt: todayIso(),
+  });
+  const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
+  const clean = (s) => String(s ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
+  downloadFile({ bytes, mime: MIME[kind], fileName: `缺曠預警單_${clean(cls.name)}_${clean(model.student.seat)}_${clean(model.student.name)}_${todayIso().replace(/-/g, '')}.${kind}` });
+}
+
 function downloadBundle(c, result, scope, studentId, kinds, sections) {
   const variant = app.ui.variant;
   const items = [];
@@ -379,6 +394,9 @@ root.addEventListener('click', async (e) => {
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-del': change(() => { const s = sch(c); s.moves = s.moves.filter((m) => m.id !== d.id); }); break;
       case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
+      // 學生缺曠預警單
+      case 'slip-dl': downloadSlip(c, d.student, d.kind); break;
+
       // 行事曆清單
       case 'cal-new': app.ui.calDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues() }; render(); break;
       case 'cal-edit': {
@@ -689,6 +707,7 @@ root.addEventListener('change', async (e) => {
     switch (a) {
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
       case 'cal-filter': app.ui[d.key] = t.value; app.ui.calDel = ''; render(); break;
+      case 'slip-mode': app.ui.slipMode = t.value; render(); break;
       case 'scope-stu': draftToggleStudent(app.ui.scopeDraft, d.key, d.id, t.checked); render(); break;
       case 'scope-filter': if (d.key === 'grade') app.ui.scopeGrade = t.value; else app.ui.scopeOnlySel = t.value === '1'; render(); break;
       case 'pick-format': app.ui[d.key] = t.checked; render(); break;

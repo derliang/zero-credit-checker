@@ -37,11 +37,11 @@ export function flowNav(flow, current, { prepOpen = false } = {}) {
 }
 
 /** 手機（< 720px）：第二列改成一顆按鈕，點開為底部步驟選單 */
-export function flowMobileButton(flow, current, open) {
+export function flowMobileButton(flow, current, open, here = false) {
   const s = flow.steps.find((x) => x.key === current);
   const phase = s ? (s.phase === 'prep' ? '一次準備' : '每週例行') : '設定';
   const right = flow.attention ? `! ${flow.attention} 項待處理` : !flow.prepDone ? `${flow.prepCount}／3` : '';
-  return html`<button class="btn sm flow-m" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog">${phase}・${s ? (s.phase === 'prep' ? `第 ${s.num} 步，共 6 步` : s.label) : '計算設定與備份'}<span class="small">${right} ${open ? '▴' : '▾'}</span></button>`;
+  return html`<button class="btn sm flow-m" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog">${here ? '工作流程' : html`${phase}・${s ? (s.phase === 'prep' ? `第 ${s.num} 步，共 6 步` : s.label) : '計算設定與備份'}`}<span class="small">${right} ${open ? '▴' : '▾'}</span></button>`;
 }
 
 export function stepMenu(flow, current) {

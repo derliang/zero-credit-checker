@@ -1,8 +1,9 @@
 // 匯入解析層的回歸測試（v0.9.1 審查發現的問題）。全部為程式合成的虛構樣本。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { docx, movesTable } from './helpers/docx-builder.js';
+import { docx, movesTable, p, tbl } from './helpers/docx-builder.js';
 import { parseMovesDocx, parseMovesBlocks } from '../src/import/moves.js';
+import { parseTimetableDocx } from '../src/import/timetable.js';
 import { toHalfWidth } from '../src/import/common.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
@@ -49,4 +50,29 @@ test('#49 調課單 docx：星期空白、節次空白', async () => {
   assert.deepEqual(a.from, { date: '2026-10-27', weekday: null, period: '3' });
   assert.equal(b.from, null);
   assert.ok(b.warnings.some((w) => w.code === 'move_row_incomplete'));
+});
+
+// ───────────── #50 課表節次欄 ─────────────
+
+test('#50 課表：最左欄是合併的「上午／下午」時，仍以星期欄左邊的節次欄讀出每一格', async () => {
+  const rows = [
+    ['', '節次', '週一', '週二', '週三', '週四', '週五'],
+    [{ text: '上午', vMerge: 'restart' }, '第1節|08:00|08:50', '國文|甲老師', '數學|乙老師', '英文|丙老師', '物理|丁老師', '化學|戊老師'],
+    [{ text: '', vMerge: 'continue' }, '第2節|09:00|09:50', '國文|甲老師', '數學|乙老師', '英文|丙老師', '物理|丁老師', '化學|戊老師'],
+    [{ text: '下午', vMerge: 'restart' }, '第5節|13:00|13:50', '體育|己老師', '', '', '', ''],
+  ];
+  const r = await parseTimetableDocx(docx(p('一一五學年度第一學期領域課程表　高一甲班') + tbl(rows)));
+  const c = r.classes[0];
+  assert.equal(c.stats.cells, 11);
+  assert.deepEqual(c.version.cells[1]['1'], { subject: '國文', teacher: '甲老師' });
+  assert.deepEqual(c.version.cells[1]['5'], { subject: '體育', teacher: '己老師' });
+  assert.deepEqual(c.periodTimes['2'], { start: '09:00', end: '09:50' });
+  assert.ok(!r.warnings.some((w) => w.severity === 'error'));
+});
+
+test('#50 課表：找到星期標頭卻一格都讀不到 → 錯誤，不是只有提示', async () => {
+  const rows = [['', '週一', '週二', '週三'], ['甲', '國文|甲老師', '數學|乙老師', '英文|丙老師']];
+  const r = await parseTimetableDocx(docx(p('一一五學年度第一學期領域課程表　高一甲班') + tbl(rows)));
+  assert.equal(r.classes[0].stats.cells, 0);
+  assert.ok(r.warnings.some((w) => w.code === 'timetable_no_cells' && w.severity === 'error'));
 });

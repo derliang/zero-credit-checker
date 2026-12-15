@@ -411,3 +411,31 @@ test('整批打包：同名報告不互相覆蓋', async () => {
   assert.notEqual(names[0], names[1]);
   assert.match(names[1], /\(2\)\.docx$/);
 });
+
+test('整批報告共用一次資料指紋：傳入 fingerprint 就不重算，且與單份報告算出的相同', async () => {
+  const { dataFingerprint } = await import('../src/report/index.js');
+  const result = computeClass(demoInput);
+  const fp = dataFingerprint(demoInput);
+  assert.equal(fp, sha256Hex(stableStringify(demoInput)));
+  assert.equal(dataFingerprint(undefined), null);
+  // 傳入的 fingerprint 直接採用（不再對 input 做 SHA-256）
+  const given = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, fingerprint: 'f'.repeat(64), generatedAt: GEN, ...demoOptions });
+  assert.equal(given.header.fingerprint, 'f'.repeat(64));
+  const own = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions });
+  assert.equal(own.header.fingerprint, fp);
+
+  // 整批打包：每份報告頁尾的指紋都等於整批共用的那一個
+  const { bundleReports } = await import('../app/report.js');
+  const { demoData } = await import('../app/demo.js');
+  const { compute, engineInput } = await import('../app/model.js');
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 1);
+  const items = r.students.filter((s) => !s.pendingVerify).flatMap((s) => s.subjects.slice(0, 1).map((x) => ({ studentId: s.student.id, subject: x.subject }))).slice(0, 3);
+  const out = bundleReports(d, cls, r, items, ['docx'], '證據報告', undefined, new Date(GEN));
+  const short = dataFingerprint(engineInput(d, cls)).slice(0, 16);
+  for (const [, bytes] of readZip(out.file.bytes)) {
+    const footer = dec.decode(readZip(bytes).get('word/footer1.xml'));
+    assert.match(footer, new RegExp(`資料指紋 ${short}`));
+  }
+});

@@ -97,6 +97,11 @@ function reportVerdict(v) {
   return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
 }
 
+/** 輸入資料指紋（SHA-256，鍵排序後序列化）；沒有輸入資料時為 null */
+export function dataFingerprint(input) {
+  return input ? sha256Hex(stableStringify(input)) : null;
+}
+
 /**
  * 組出單科證據報告資料模型。
  * @param {object} result computeClass(input) 的結果
@@ -104,6 +109,7 @@ function reportVerdict(v) {
  * @param {string} opts.studentId
  * @param {string} opts.subject
  * @param {object} [opts.input] 原始輸入資料（計算資料指紋、列出行事曆依據）
+ * @param {string} [opts.fingerprint] 已算好的 dataFingerprint(opts.input)（整批輸出時共用；省略則由 input 計算）
  * @param {string} [opts.generatedAt] ISO 時間；預設現在
  * @param {string} [opts.schoolName] @param {string} [opts.termLabel] @param {string} [opts.className]
  * @param {'roc'|'iso'} [opts.dateStyle] 預設 roc（民國）
@@ -336,7 +342,8 @@ export function buildSubjectReport(result, opts) {
 
   // ---- 版本與指紋 ----
   const generatedAt = opts.generatedAt ?? new Date().toISOString();
-  const fingerprint = opts.input ? sha256Hex(stableStringify(opts.input)) : null;
+  // 整批報告可先算好一次指紋傳進來（opts.fingerprint），不必每份報告都重算整班資料的 SHA-256
+  const fingerprint = opts.fingerprint ?? dataFingerprint(opts.input);
 
   // 自我核對：週次表總計必須等於判定用總節數與分子；不符就是報表或引擎錯誤，不可輸出
   const checks = [];

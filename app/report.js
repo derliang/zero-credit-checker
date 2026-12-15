@@ -1,14 +1,14 @@
 // 證據報告下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
-import { exportSubjectReport, createZip, taiwanDate, fileNamePart, uniqueFileNames, MIME } from '../src/report/index.js';
+import { exportSubjectReport, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME } from '../src/report/index.js';
 import { engineInput } from './model.js';
 
 /** 報表共用選項 */
-export function reportOptions(data, cls, studentId, subject, sections) {
+export function reportOptions(data, cls, studentId, subject, sections, input = engineInput(data, cls)) {
   const s = data.settings ?? {};
   const signers = String(s.signers ?? '').split(/[、,，\s]+/).map((x) => x.trim()).filter(Boolean);
   return {
     studentId, subject,
-    input: engineInput(data, cls),
+    input,
     schoolName: s.schoolName ?? '',
     termLabel: data.semester?.label ?? '',
     className: cls.name,
@@ -22,7 +22,7 @@ export function reportOptions(data, cls, studentId, subject, sections) {
 export function subjectReport(data, cls, result, studentId, subject, sections, extra = {}) {
   const st = (result.students ?? []).find((x) => x.student.id === studentId);
   if (st?.pendingVerify) throw new Error(`${st.student.name ?? ''}的缺曠待驗算（${st.pendingVerify}），先不出報告`);
-  return exportSubjectReport(result, { ...reportOptions(data, cls, studentId, subject, sections), ...extra });
+  return exportSubjectReport(result, { ...reportOptions(data, cls, studentId, subject, sections, extra.input), ...extra });
 }
 
 /**
@@ -32,9 +32,12 @@ export function subjectReport(data, cls, result, studentId, subject, sections, e
 export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '證據報告', sections, now = new Date()) {
   const files = [];
   const failed = [];
+  // 同一批共用：輸入資料與資料指紋只算一次（每份都重算 SHA-256 在整班打包時很慢）、同一個產生時間
+  const input = engineInput(data, cls);
+  const shared = { input, fingerprint: dataFingerprint(input), generatedAt: now.toISOString() };
   for (const it of items) {
     try {
-      const out = subjectReport(data, cls, result, it.studentId, it.subject, sections, { generatedAt: now.toISOString() }); // 同一批同一個產生時間
+      const out = subjectReport(data, cls, result, it.studentId, it.subject, sections, shared);
       for (const k of kinds) files.push({ name: out[k].fileName, data: out[k].bytes });
     } catch (err) {
       failed.push({ ...it, message: err.message });

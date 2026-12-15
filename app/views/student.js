@@ -1,11 +1,31 @@
 // 單一學生（DESIGN.md §5「學生」、mockups/學生.html）：三個分頁——各科判定、缺曠統計、請假紀錄
-import { daySlots, LEAVE_TYPES } from '../../src/index.js';
-import { html, fmtDate, periodLabel, verdictView, todayIso } from '../ui.js';
+import { daySlots, LEAVE_TYPES, MODE_LABELS } from '../../src/index.js';
+import { html, raw, fmtDate, periodLabel, verdictView, todayIso } from '../ui.js';
 import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg } from './overview.js';
 import { attendanceTab } from './attendance.js';
 
 const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', unknown_type: '假別無法辨識', invalid: '資料有誤' };
+
+/** 缺課達 1/4 的科目（依選定的節數算法） */
+export function warnedSubjects(st, mode, variant) {
+  return st.subjects.filter((s) => ['reached', 'near'].includes(s.modes[mode][variant].level));
+}
+
+function warningCard(app, st, subs, variant, pend) {
+  const mode = app.ui.slipMode ?? 'narrow';
+  const hit = pend ? [] : warnedSubjects(st, mode, variant);
+  return html`<section class="card no-print">
+    ${hit.length ? html`<div class="note warn">! ${st.student.name}：${hit.length} 科缺課達 1/4 以上（${hit.map((s) => `${s.subject}${s.modes[mode][variant].level === 'reached' ? '已達 1/3' : '接近'}`).join('、')}）。</div>` : ''}
+    <div class="toolbar">
+      <label class="field">預警單節數算法<select data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}</option>`)}</select></label>
+      <div class="actions">
+        <button class="btn" data-action="slip-dl" data-kind="docx" data-student="${st.student.id}" ${pend ? 'disabled' : ''}>下載預警單 Word</button>
+        <button class="btn" data-action="slip-dl" data-kind="xlsx" data-student="${st.student.id}" ${pend ? 'disabled' : ''}>下載預警單 Excel</button>
+      </div>
+    </div>
+  </section>`;
+}
 
 export function studentView(app, cls, result, studentId) {
   const st = result.students.find((s) => s.student.id === studentId);
@@ -34,6 +54,7 @@ export function studentView(app, cls, result, studentId) {
         ${next ? html`<a class="btn" href="#/student/${encodeURIComponent(next.student.id)}">${next.student.name} ›</a>` : ''}
       </div>
     </div>
+    ${warningCard(app, st, subs, variant, pend)}
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
     ${tab === 'subjects' ? html`

@@ -1,5 +1,5 @@
 // 合併後的驗算（路徑 B）：不用 merge.js 的結果與各份的解析紀錄，直接從每份的工作表原始格子，
-// 照匯入先後一份一份重放（先清掉新檔日期範圍內的舊格，再放入新檔的格），再和路徑 A 逐格比對。
+// 照匯入先後一份一份重放（先清掉新檔日期範圍內、同一個匯出班級的舊格，再放入新檔的格），再和路徑 A 逐格比對。
 // 與路徑 A 共用的只有：規則、假別代碼表、對名單結果（who）、解析出的無效列清單。
 import { classifyCode } from './engine.js';
 import { parseAttendanceDate } from './import.js';
@@ -84,7 +84,7 @@ export function verifyMerged(sources, merged, rules) {
       span.set(cls, [r.date < s[0] ? r.date : s[0], r.date > s[1] ? r.date : s[1]]);
     }
     for (const [k, v] of state) {
-      const s = span.get(v.classId);
+      const s = span.get(v.fileClass);
       if (s && v.date >= s[0] && v.date <= s[1]) state.delete(k);
     }
     const seen = new Set();
@@ -95,7 +95,7 @@ export function verifyMerged(sources, merged, rules) {
         const k = `${w.sid}|${r.date}|${period}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        state.set(k, { sid: w.sid, date: r.date, period, code, classId: w.ownerClass });
+        state.set(k, { sid: w.sid, date: r.date, period, code, fileClass: w.coverClass });   // 記下匯出檔所屬班：之後只有同班的檔案範圍能清掉它
       }
     }
   }

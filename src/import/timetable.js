@@ -419,16 +419,23 @@ function combineGroup(entries) {
 export function assembleVersions(versions, semester) {
   const warnings = [];
   const startOf = (v) => v.startDate ?? semester?.startDate ?? '';
-  // 內容完全相同的版本（例如同一份課表匯入兩次、新舊檔中沒變的班）只留生效最早的一份
-  const byCells = new Map();
+  // 內容相同且生效日相同（沒標日期＝開學日）的版本只留第一份（例如同一份課表匯入兩次）；
+  // 排序後只合併「相鄰」且內容相同的版本。中間隔著別的版本時（X → Y → 改回 X）要保留，不能併掉。
+  const cellsKey = (v) => JSON.stringify(v.cells ?? {});
+  const seen = new Set();
+  const uniq = [];
   versions.forEach((v, i) => {
-    const key = JSON.stringify(v.cells ?? {});
-    const prev = byCells.get(key);
-    if (!prev || startOf(v) < startOf(prev.v)) byCells.set(key, { v, i });
+    const k = `${cellsKey(v)}@${startOf(v)}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    uniq.push({ v, i });
   });
-  const list = [...byCells.values()]
-    .sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)
-    .map(({ v }) => ({ ...v }));
+  const list = [];
+  for (const { v } of uniq.sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)) {
+    const prev = list[list.length - 1];
+    if (prev && cellsKey(prev) === cellsKey(v) && (prev.endsAtSemesterEnd ?? true)) continue;
+    list.push({ ...v });
+  }
   if (semester) {
     const unknown = list.filter((v) => !v.startDate);
     if (unknown.length > 1) {

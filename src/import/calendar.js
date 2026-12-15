@@ -225,6 +225,12 @@ export function classifyCalendar(events, options = {}) {
     }
   }
 
+  // 檔案本身涵蓋的日期（所有事件最早～最晚），儀表板用來看行事曆有沒有蓋到整個學期
+  const coverage = events.length ? {
+    from: events.reduce((m, e) => (e.startDate < m ? e.startDate : m), events[0].startDate),
+    to: events.reduce((m, e) => (e.endDate > m ? e.endDate : m), events[0].endDate),
+  } : null;
+
   const inTerm = semester ? items.filter((i) => i.endDate >= semester.startDate && i.startDate <= semester.endDate) : [];
   const dayMarks = [];
   const periodMarks = [];
@@ -255,6 +261,7 @@ export function classifyCalendar(events, options = {}) {
     kind: 'calendar',
     calendarName: options.calendarName ?? null,
     semester, semesterSource, semesterCandidates: candidates,
+    coverage,
     items: inTerm,
     dayMarks, periodMarks,
     reviewItems,

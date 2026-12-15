@@ -78,15 +78,20 @@ export function trackedKeys(data) {
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
+ * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
  * @returns {{ applied: number, pending: number, cancelled: number }}
  */
 export function applyMovesImport(data, preview, check, { confirmedIds = [], fileName = '' } = {}) {
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const ok = new Set([...check.results.filter((r) => r.accepted).map((r) => r.moveId), ...confirmedIds]);
   const n = { applied: 0, pending: 0, cancelled: 0 };
+  const unapplied = [];
+  const skip = (sheet, mv, reason) => {
+    if (!mv.cancelled) unapplied.push({ className: sheet.className ?? '', subject: mv.subject ?? '', from: mv.from ? { date: mv.from.date, period: mv.from.period } : null, to: mv.to ? { date: mv.to.date, period: mv.to.period } : null, reason });
+  };
   for (const sheet of preview.sheets) {
     const sc = data.school?.classes?.[sheet.classKey];
-    if (!sc) continue;
+    if (!sc) { for (const mv of sheet.moves) skip(sheet, mv, '沒有這班的課表'); continue; }
     const add = [];
     // 不同檔案的單可能算出同一個單號：內容不同就另給單號，不可蓋掉先前的調課
     const content = (m) => `${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}`;
@@ -98,19 +103,20 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
       return { ...m, id: `${m.id}~${k}` };
     };
     for (const mv of sheet.moves) {
-      if (!mv.from || !mv.to) continue;
+      if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName };
       if (mv.cancelled) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
       else if (ok.has(mv.id)) { add.push(unique(base)); n.applied++; }
       else if (byId.get(mv.id)?.status === 'mismatch') {
         add.push(unique({ ...base, pending: true, pendingReason: byId.get(mv.id).message })); n.pending++;
-      }
+      } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
     }
     if (!add.length) continue;
     const ids = new Set(add.map((m) => m.id));
     sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add];
   }
-  data.school.sources = [...(data.school.sources ?? []), { kind: 'moves', fileName, importedAt: new Date().toISOString() }];
+  const unreadable = (preview.skipped ?? []).filter((s) => s.reason !== '國中部班級').length;
+  data.school.sources = [...(data.school.sources ?? []), { kind: 'moves', fileName, importedAt: new Date().toISOString(), unapplied, unreadable }];
   return n;
 }
 
@@ -146,7 +152,7 @@ export function applyCalendarImport(data, cal, { acceptedSources = [], startDate
   // 舊版留在班級裡的行事曆標記（理論上遷移時已搬走）一併清掉，避免重複
   const keep = (x) => !String(x.source ?? '').startsWith('ics:');
   data.classes = data.classes.map((c) => ({ ...c, dayMarks: c.dayMarks.filter(keep), periodMarks: c.periodMarks.filter(keep) }));
-  data.school.sources = [...(data.school.sources ?? []), { kind: 'calendar', fileName, importedAt: new Date().toISOString() }];
+  data.school.sources = [...(data.school.sources ?? []), { kind: 'calendar', fileName, importedAt: new Date().toISOString(), ...(cal.coverage ? { covers: cal.coverage } : {}) }];
 }
 
 /** 取得（必要時建立）某個 classKey 的班級資料；新建的預設「不統計」，只用來看課表或掛手動標記 */

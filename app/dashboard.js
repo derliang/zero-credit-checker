@@ -1,0 +1,285 @@
+// 缺曠儀表板與「目前計算基準」的計算（DESIGN.md §5〈缺曠儀表板〉）。純函式，畫面與測試共用。
+// 學生的缺課數字一律取自預警單的 buildWarningSlip，不另外算，所以和預警單一致。
+import { buildWarningSlip } from '../src/report/warning.js';
+import { coverRanges } from '../src/attendance/index.js';
+import { compute, canCompute, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, movesOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
+import { mergedAttendance } from './attendance.js';
+import { listEntries, gradeOfName, isImported } from './calendar-list.js';
+
+/** 缺曠區間中間缺幾個上課日以上才算「中斷」：匯入區間由每班最早、最晚的紀錄推得，1～2 天沒人缺曠很常見 */
+export const ATT_BREAK_DAYS = 3;
+/** 開學到第一筆、或比其他班少匯幾個上課日以上才提醒 */
+export const ATT_EDGE_DAYS = 5;
+
+export const GRADE_NAMES = Object.freeze({ 1: '高一', 2: '高二', 3: '高三', 0: '未分年級' });
+
+const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
+export const mdRange = (a, b) => (a === b ? md(a) : `${md(a)}～${md(b)}`);
+/** ISO 時間戳 → 本地日期 */
+export const localDate = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+export const gradeOfClass = (data, c) => normGrade(c.grade ?? schoolClassOf(data, c)?.grade) ?? gradeOfName(data, c.name) ?? 0;
+
+/** 學期裡這班的上課日（週一到週五，扣掉整天放假、天災停課） */
+export function schoolDays(data, cls) {
+  const { startDate, endDate } = data.semester ?? {};
+  if (!startDate || !endDate || startDate > endDate) return [];
+  const off = new Set();
+  for (const m of marksOf(data, cls).dayMarks) {
+    if (m.type === 'holiday' || m.type === 'typhoon') for (const d of eachDay(m.date, m.endDate ?? m.date)) off.add(d);
+  }
+  return eachDay(startDate, endDate).filter((d) => weekdayOf(d) <= 5 && !off.has(d));
+}
+
+/** 上課日清單裡沒被涵蓋的連續段 → [{ from, to, days }] */
+export function uncoveredRuns(days, isCovered) {
+  const out = [];
+  let run = null;
+  for (const d of days) {
+    if (isCovered(d)) { run = null; continue; }
+    if (!run) { run = { from: d, to: d, days: 0 }; out.push(run); }
+    run.to = d;
+    run.days++;
+  }
+  return out;
+}
+
+/** 重疊或相鄰的區間併起來 */
+export function mergeIntervals(list) {
+  const out = [];
+  for (const r of [...list].sort((a, b) => a.from.localeCompare(b.from))) {
+    const last = out.at(-1);
+    if (last && r.from <= addDays(last.to, 1)) { if (r.to > last.to) last.to = r.to; }
+    else out.push({ from: r.from, to: r.to });
+  }
+  return out;
+}
+
+/** 缺曠匯入區間：Map<classId, { ranges: [{from,to}], lastImport: ISO }> */
+export function attendanceCoverage(data) {
+  const out = new Map();
+  if (!(data.attendance?.imports ?? []).length) return out;
+  for (const src of mergedAttendance(data).sources) {
+    for (const [id, range] of coverRanges(src)) {
+      const hit = out.get(id) ?? { ranges: [], lastImport: '' };
+      hit.ranges.push({ from: range.from, to: range.to });
+      const at = String(src.imp.importedAt ?? '');
+      if (at > hit.lastImport) hit.lastImport = at;
+      out.set(id, hit);
+    }
+  }
+  for (const v of out.values()) v.ranges = mergeIntervals(v.ranges);
+  return out;
+}
+
+const RANK = { reached: 0, near: 1, safe: 2, no_sessions: 3, none: 4 };
+
+/** 一班的儀表板資料 */
+function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
+  const result = compute(data, c, rev);
+  const roster = trackedStudents(c);
+  const ids = new Set(roster.map((s) => s.id));
+  const manual = (c.absences ?? []).filter((a) => ids.has(a.studentId));
+  const cov = coverage.get(c.id) ?? null;
+  const ok = !!result && !result.error;
+  const imported = !!cov || (ok && (result.attendance?.students.length ?? 0) > 0);
+  const hasData = imported || manual.length > 0;
+  const through = ok ? result.students.flatMap((s) => s.absences.map((a) => a.date)).reduce((m, d) => (d > m ? d : m), '') : '';
+  const lastCovered = cov?.ranges.at(-1)?.to ?? '';
+
+  const students = roster.map((s) => {
+    const row = { student: s, classId: c.id, className: c.name, pending: false, problem: '', model: null, level: 'none', top: null, counted: 0, all: 0 };
+    const st = ok ? result.students.find((x) => x.student.id === s.id) : null;
+    if (!st) { row.problem = result?.error ? `計算發生錯誤：${result.error.message}` : '還不能計算'; return row; }
+    const arow = result.attendance?.students.find((x) => x.student.id === s.id)?.att;
+    row.all = (arow?.total ?? 0) + st.absences.filter((a) => a.source !== '缺曠匯入' && a.status !== 'duplicate').length;
+    if (st.pendingVerify) { row.pending = true; row.problem = st.pendingVerify; return row; }
+    try {
+      row.model = buildWarningSlip(result, {
+        studentId: s.id, mode, variant, className: c.name, termLabel: data.semester.label ?? '',
+        homeroom: schoolClassOf(data, c)?.homeroomTeacher || c.homeroomTeacher || '',
+        through, generatedAt, detailLines: Infinity,
+      });
+    } catch (e) { row.pending = true; row.problem = e.message; return row; }
+    row.top = row.model.subjects[0] ?? null;
+    row.level = row.top?.level ?? 'none';
+    row.counted = row.model.subjects.reduce((n, x) => n + x.counted, 0);
+    return row;
+  }).sort((a, b) => (a.student.seat ?? 999) - (b.student.seat ?? 999));
+
+  return {
+    cls: c, id: c.id, name: c.name, grade: gradeOfClass(data, c), students,
+    error: result?.error?.message ?? '', hasData, imported, manualCount: manual.length,
+    ranges: cov?.ranges ?? [], lastImport: cov?.lastImport ?? '',
+    through: [through, lastCovered].reduce((m, d) => (d > m ? d : m), ''),
+  };
+}
+
+/** 全部統計班級。學期未設定或沒有統計對象時 ready=false */
+export function dashboardData(data, rev, { mode = 'narrow', variant = 'noExclusion', generatedAt } = {}) {
+  const list = trackedClasses(data);
+  if (!list.length || !canCompute(data, list[0])) return { ready: false, classes: [] };
+  const coverage = attendanceCoverage(data);
+  const classes = list.map((c) => classData(data, c, rev, coverage, { mode, variant, generatedAt }))
+    .sort((a, b) => (a.grade || 9) - (b.grade || 9) || a.name.localeCompare(b.name, 'zh-Hant'));
+  return { ready: true, classes };
+}
+
+/** 摘要格：沒有缺曠資料的班不算人數在已達／接近裡 */
+export function tally(classes) {
+  const x = { n: 0, reached: 0, near: 0, any: 0, sum: 0, pending: 0, noData: 0 };
+  for (const c of classes) for (const s of c.students) {
+    x.n++;
+    if (!c.hasData) { x.noData++; continue; }
+    if (s.pending) { x.pending++; continue; }
+    if (s.counted) { x.any++; x.sum += s.counted; }
+    if (s.level === 'reached') x.reached++; else if (s.level === 'near') x.near++;
+  }
+  return x;
+}
+
+/** 已達與接近的學生：已達在前，再依還差幾節由少到多 */
+export function attentionList(classes) {
+  return classes.filter((c) => c.hasData).flatMap((c) => c.students)
+    .filter((s) => !s.pending && (s.level === 'reached' || s.level === 'near'))
+    .sort((a, b) => RANK[a.level] - RANK[b.level] || (a.top.left ?? 0) - (b.top.left ?? 0) || a.className.localeCompare(b.className, 'zh-Hant') || (a.student.seat ?? 999) - (b.student.seat ?? 999));
+}
+
+/** 找學生：姓名、學號或座號 */
+export function searchStudents(classes, query) {
+  const q = String(query ?? '').trim();
+  if (!q) return [];
+  return classes.flatMap((c) => c.students).filter((s) => String(s.student.name ?? '').includes(q)
+    || (q.length >= 3 && String(s.student.studentNo ?? '').includes(q)) || String(s.student.seat ?? '') === q);
+}
+
+// ---------- 目前計算基準 ----------
+
+/** 同一個檔名以最後一次匯入為準 */
+function latestSources(data, kind) {
+  const out = new Map();
+  for (const s of data.school?.sources ?? []) {
+    if (s.kind !== kind) continue;
+    const hit = out.get(s.fileName);
+    if (!hit || String(s.importedAt) >= String(hit.importedAt)) out.set(s.fileName, s);
+  }
+  return [...out.values()].sort((a, b) => String(a.importedAt).localeCompare(String(b.importedAt)));
+}
+
+export function calendarBasis(data) {
+  const entries = listEntries(data);
+  const source = latestSources(data, 'calendar').at(-1) ?? null;
+  return {
+    fileName: source?.fileName ?? '', importedAt: localDate(source?.importedAt),
+    // null＝舊存檔或沒匯入過：不知道檔案涵蓋到哪天
+    covers: source?.covers ?? null,
+    imported: !!source || entries.some((e) => isImported(e)),
+    adopted: entries.filter((e) => !e.pending && isImported(e)).length,
+    manual: entries.filter((e) => !e.pending && (!isImported(e) || e.edited)).length,
+    pending: entries.filter((e) => e.pending).length,
+  };
+}
+
+export function movesBasis(data) {
+  const sources = latestSources(data, 'moves');
+  const files = new Map();
+  const fileOf = (name) => {
+    if (!files.has(name)) files.set(name, { fileName: name, importedAt: '', sheets: new Set(), from: '', to: '', count: 0, pending: 0, unapplied: null, unreadable: 0, items: [] });
+    return files.get(name);
+  };
+  for (const s of sources) {
+    const f = fileOf(s.fileName);
+    f.importedAt = localDate(s.importedAt);
+    // 舊存檔沒有這一項：保持 null（畫面寫「重新匯入後才有」），不可當成 0
+    if (Array.isArray(s.unapplied)) { f.unapplied = s.unapplied.length; f.items = s.unapplied; f.unreadable = s.unreadable ?? 0; }
+  }
+  const dates = new Map();   // 有調課的日期 → 是否有待確認
+  for (const sc of Object.values(data.school?.classes ?? {})) {
+    for (const m of sc.moves ?? []) {
+      const f = fileOf(m.source ?? '人工登記');
+      f.sheets.add(`${sc.className}|${m.sheetId ?? ''}`);
+      f.count++;
+      if (m.pending) f.pending++;
+      for (const d of [m.from?.date, m.to?.date]) {
+        if (!d) continue;
+        if (!f.from || d < f.from) f.from = d;
+        if (d > f.to) f.to = d;
+        if (!m.cancelled) dates.set(d, dates.get(d) || !!m.pending);
+      }
+    }
+  }
+  const list = [...files.values()].map((f) => ({ ...f, sheets: f.sheets.size }));
+  const known = list.filter((f) => f.unapplied != null);
+  return {
+    files: list,
+    dates: [...dates].sort(([a], [b]) => a.localeCompare(b)).map(([date, pending]) => ({ date, pending })),
+    unapplied: known.reduce((n, f) => n + f.unapplied, 0),
+    unknownFiles: sources.filter((s) => files.get(s.fileName).unapplied == null).length,
+  };
+}
+
+/**
+ * 缺口與待處理。
+ * 回傳 [{ kind: 'danger'|'warn', text, action: 'att'|'timetable'|'moves'|'moves-list'|'calendar'|'leave', actionLabel, classId?, grade? }]
+ */
+export function findGaps(data, classes) {
+  const out = [];
+  const add = (kind, text, action, actionLabel, c) => out.push({ kind, text, action, actionLabel, ...(c ? { classId: c.id, grade: c.grade } : {}) });
+  const latest = classes.reduce((m, c) => (c.ranges.at(-1)?.to > m ? c.ranges.at(-1).to : m), '');
+
+  for (const c of classes) {
+    const days = schoolDays(data, c.cls);
+    if (c.error) add('danger', `${c.name}：計算發生錯誤（${c.error}）`, 'timetable', '到課表', c);
+
+    const versions = timetableOf(data, c.cls);
+    if (!versions.length) add('danger', `${c.name}：沒有課表`, 'timetable', '到課表', c);
+    else {
+      for (const r of uncoveredRuns(days, (d) => versions.some((v) => v.startDate <= d && d <= v.endDate))) {
+        add('danger', `${c.name}：${mdRange(r.from, r.to)} 沒有課表版本（${r.days} 個上課日）`, 'timetable', '到課表', c);
+      }
+    }
+
+    if (!c.hasData) add('danger', `${c.name}：沒有任何缺曠資料`, 'att', '匯入缺曠 .xls…', c);
+    else if (!c.imported) add('warn', `${c.name}：沒有匯入缺曠 .xls，只有手動登記或貼上的 ${c.manualCount} 節`, 'att', '匯入缺曠 .xls…', c);
+    else if (c.ranges.length) {
+      const first = c.ranges[0].from;
+      const last = c.ranges.at(-1).to;
+      const head = days.filter((d) => d < first);
+      if (head.length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠紀錄從 ${md(first)} 起，${mdRange(head[0], head.at(-1))} 沒有紀錄`, 'att', '補匯這段', c);
+      const inner = days.filter((d) => d > first && d < last);
+      for (const r of uncoveredRuns(inner, (d) => c.ranges.some((x) => x.from <= d && d <= x.to))) {
+        if (r.days >= ATT_BREAK_DAYS) add('danger', `${c.name}：缺曠 ${mdRange(r.from, r.to)} 中斷（${r.days} 個上課日）`, 'att', '補匯這段', c);
+      }
+      if (days.filter((d) => d > last && d <= latest).length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠只到 ${md(last)}，其他班到 ${md(latest)}`, 'att', '匯入缺曠 .xls…', c);
+    }
+    const bad = c.students.filter((s) => s.pending).length;
+    if (bad) add('danger', `${c.name}：${bad} 位學生缺曠驗算不一致`, 'leave', '到缺曠清單', c);
+  }
+
+  // 調課單、行事曆是全校一份
+  const pendingMoves = classes.reduce((n, c) => n + movesOf(data, c.cls, { withPending: true }).filter((m) => m.pending).length, 0);
+  if (pendingMoves) add('warn', `調課單：${pendingMoves} 筆待確認，確認前不計入`, 'moves', '去確認');
+  const mv = movesBasis(data);
+  if (mv.unapplied) add('warn', `調課單：${mv.unapplied} 筆未能套用`, 'moves-list', '看清單');
+
+  const cal = calendarBasis(data);
+  if (!cal.imported) add('warn', '行事曆：沒有匯入行事曆檔', 'calendar', '到行事曆');
+  if (cal.pending) add('warn', `行事曆：${cal.pending} 項待確認，尚未採用`, 'calendar', '到行事曆清單');
+  const { startDate, endDate } = data.semester;
+  if (cal.covers && (cal.covers.from > startDate || cal.covers.to < endDate)) {
+    add('warn', `行事曆：檔案只涵蓋 ${mdRange(cal.covers.from, cal.covers.to)}，學期是 ${mdRange(startDate, endDate)}`, 'calendar', '到行事曆');
+  }
+  return out.sort((a, b) => (a.kind === 'danger' ? 0 : 1) - (b.kind === 'danger' ? 0 : 1));
+}
+
+/** 只留和這個範圍有關的缺口（全校性的一律保留） */
+export function gapsInScope(gaps, { classId = '', grade = null } = {}) {
+  return gaps.filter((g) => !g.classId || (classId ? g.classId === classId : grade == null || g.grade === grade));
+}
+
+/** 調課反映到哪一天（統計班級） */
+export const movesReach = (data, rev) => moveSummary(data, trackedClasses(data), rev);

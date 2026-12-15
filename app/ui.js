@@ -138,3 +138,23 @@ export function tabTarget(list, active, back, inside = (el) => list.includes(el)
   if (!back && active === last) return first;
   return null;
 }
+
+// ---------- 畫面暫存 ----------
+
+/** 畫面暫存的預設值 */
+export function freshUi() {
+  return {
+    mode: 'combined', variant: 'noExclusion', overviewView: 'matrix', onlyAlerts: false, showAnomalies: false,
+    ttTab: 'actual', ttDate: '', ttTool: '', ttLabel: '', ttSel: '', ttVersion: '', ttVCell: '',
+    absDate: '', selAbs: '', imp: {},
+    pick: null, pickMode: 'full', pickWord: true, pickExcel: true,
+  };
+}
+
+/** 換整份資料時保留的顯示偏好（不指向任何一筆資料）；其餘暫存（預覽、表單、草稿、日期、選取）一律清掉 */
+const UI_PREFS = ['mode', 'variant', 'overviewView', 'onlyAlerts', 'slipMode', 'pickMode', 'pickModeSet', 'pickWord', 'pickExcel', 'attSort', 'attDir', 'prepOpen'];
+export function resetUi(ui = {}) {
+  const out = freshUi();
+  for (const k of UI_PREFS) if (k in ui) out[k] = ui[k];
+  return out;
+}

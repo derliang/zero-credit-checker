@@ -333,6 +333,22 @@ export function canCompute(data, cls) {
   return !!(cls && data.semester.startDate && data.semester.endDate && data.semester.startDate <= data.semester.endDate);
 }
 
+/**
+ * 套用請假貼上預覽的紀錄：有 classId 的寫到那一班（班級不存在就略過，不會改套到目前班級）；
+ * 沒有 classId 的（只寫座號）寫到目前班級。學生不在該班名單裡也略過。
+ * @returns {{ added: number, skipped: number }}
+ */
+export function applyLeaveRecords(data, list, currentClassId) {
+  let added = 0, skipped = 0;
+  for (const { classId, ...a } of list) {
+    const k = data.classes.find((x) => x.id === (classId ?? currentClassId));
+    if (!k || !(k.students ?? []).some((s) => s.id === a.studentId)) { skipped++; continue; }
+    k.absences = [...(k.absences ?? []), { id: uid('a'), ...a }];
+    added++;
+  }
+  return { added, skipped };
+}
+
 /** 計算（同一班、同一資料版本只算一次） */
 const cache = new Map();
 export function compute(data, cls, rev) {

@@ -14,14 +14,17 @@ export function warnedSubjects(st, mode, variant) {
 
 function warningCard(app, st, subs, variant, pend) {
   const mode = app.ui.slipMode ?? 'narrow';
-  const hit = pend ? [] : warnedSubjects(st, mode, variant);
+  const hit = pend ? [] : warnedSubjects(st, mode, variant).filter((s) => !s.hold?.length);
+  const held = st.subjects.filter((s) => s.hold?.length);
+  const off = pend || held.length > 0;
   return html`<section class="card no-print">
     ${hit.length ? html`<div class="note warn">! ${st.student.name}：${hit.length} 科缺課達 1/4 以上（${hit.map((s) => `${s.subject}${s.modes[mode][variant].level === 'reached' ? '已達 1/3' : '接近'}`).join('、')}）。</div>` : ''}
+    ${!pend && held.length ? html`<div class="note danger">✕ ${held.map((s) => s.subject).join('、')}暫停判定，處理好之前不能下載預警單。</div>` : ''}
     <div class="toolbar">
       <label class="field">預警單節數算法<select data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}</option>`)}</select></label>
       <div class="actions">
-        <button class="btn" data-action="slip-dl" data-kind="docx" data-student="${st.student.id}" ${pend ? 'disabled' : ''}>下載預警單 Word</button>
-        <button class="btn" data-action="slip-dl" data-kind="xlsx" data-student="${st.student.id}" ${pend ? 'disabled' : ''}>下載預警單 Excel</button>
+        <button class="btn" data-action="slip-dl" data-kind="docx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>下載預警單 Word</button>
+        <button class="btn" data-action="slip-dl" data-kind="xlsx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>下載預警單 Excel</button>
       </div>
     </div>
   </section>`;
@@ -65,6 +68,8 @@ export function studentView(app, cls, result, studentId) {
         <thead><tr><th>科目</th><th>綜合判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能缺（實際）</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
           if (pend) return html`<tr><td class="strong">${sr.subject}</td><td><span class="pill danger">✕ 待驗算</span></td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td></td></tr>`;
+          if (v.cls === 'held') return html`<tr><td class="strong">${sr.subject}</td><td><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td>
+            <td><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`;
           return html`<tr><td class="strong">${sr.subject}</td><td><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
             ${['narrow', 'broad', 'loose'].map((k) => html`<td class="num" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}
             <td class="num">${m('narrow').reached ? '已達' : m('narrow').remaining}</td>

@@ -319,6 +319,7 @@ function downloadBundle(c, result, scope, studentId, kinds, sections) {
     if (scope === 'student' && st.student.id !== studentId) continue;
     for (const sr of st.subjects) {
       const v = verdictView(sr, variant);
+      if (v.cls === 'held') continue;   // 暫停判定的科目不出報告
       if (scope === 'student' || v.cls === 'all' || v.cls === 'partial') items.push({ studentId: st.student.id, subject: sr.subject });
     }
   }

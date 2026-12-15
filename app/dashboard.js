@@ -103,6 +103,8 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
     const arow = result.attendance?.students.find((x) => x.student.id === s.id)?.att;
     row.all = (arow?.total ?? 0) + st.absences.filter((a) => a.source !== '缺曠匯入' && a.status !== 'duplicate').length;
     if (st.pendingVerify) { row.pending = true; row.problem = st.pendingVerify; return row; }
+    const held = st.subjects.filter((x) => x.hold?.length);
+    if (held.length) { row.pending = true; row.problem = `${held.map((x) => x.subject).join('、')}暫停判定：${held[0].hold[0].message}`; return row; }
     try {
       row.model = buildWarningSlip(result, {
         studentId: s.id, mode, variant, className: c.name, termLabel: data.semester.label ?? '',

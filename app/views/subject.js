@@ -22,6 +22,7 @@ export function subjectView(app, cls, result, studentId, subject) {
   const majorCount = st.absences.filter((a) => a.subject === subject && a.majorEvent && a.type === 'personal').length;
   const absById = new Map(st.absences.map((a) => [a.id, a]));
 
+  const held = sr.hold?.length ? sr.hold : null;
   const cards = MODES.map((m) => {
     const r = sr.modes[m][variant];
     const ded = s.deductedByType?.[m] ?? {};
@@ -30,11 +31,11 @@ export function subjectView(app, cls, result, studentId, subject) {
     const cross = r.crossing ? `${fmtDate(r.crossing.date)} ${periodLabel(r.crossing.period)}，累計第 ${r.crossing.cumulative} 節` : '尚未達標';
     return html`<div class="mode-card">
       <div class="card-head"><h3>${modeLabel(m)}（${MODE_DESC[m]}）</h3>
-        <span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : 'v-safe'}">${r.reached ? '✕ 已達' : r.level === 'near' ? '! 接近' : '未達'}</span></div>
+        ${held ? html`<span class="pill danger">✕ 暫停判定</span>` : html`<span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : 'v-safe'}">${r.reached ? '✕ 已達' : r.level === 'near' ? '! 接近' : '未達'}</span>`}</div>
       <div class="big">${r.numerator} <span class="muted" style="font-size:15px;font-weight:400">／ ${r.total} 節</span></div>
       <div class="small">${r.formula}</div>
       <div class="small">總節數：${base}${s.basis === 'credits' ? `${dedText ? ` − 扣除 ${s.deducted[m]}（${dedText}）` : ''} ＝ ${r.total}` : ` ＝ ${r.total}`}</div>
-      <div class="small">${r.reached ? `達標時間點：${cross}` : `還能缺 ${r.remaining} 節`}</div>
+      ${held ? '' : html`<div class="small">${r.reached ? `達標時間點：${cross}` : `還能缺 ${r.remaining} 節`}</div>`}
       ${r.excludedMajor ? html`<div class="small muted">已排除重大變故事假 ${r.excludedMajor} 節</div>` : ''}
     </div>`;
   });
@@ -77,16 +78,18 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
         <button class="btn" data-action="pick-open" data-scope="subject" data-student="${studentId}" data-subject="${subject}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
-        <button class="btn" data-action="report" data-kind="xlsx" data-student="${studentId}" data-subject="${subject}">下載 Excel</button>
-        <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}">下載 Word 證據報告</button>
+        <button class="btn" data-action="report" data-kind="xlsx" data-student="${studentId}" data-subject="${subject}" ${held ? 'disabled' : ''}>下載 Excel</button>
+        <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}" ${held ? 'disabled' : ''}>下載 Word 證據報告</button>
       </div>
     </div>
 
+    ${held ? html`<div class="note danger">✕ 這一科暫停判定，不顯示是否達 1/3，也不出證據報告。下面的數字只供核對，處理好以下問題後會自動重新判定：
+      <ul style="margin:4px 0 0;padding-left:20px">${held.map((h) => html`<li>${h.message}</li>`)}</ul></div>` : ''}
     <section class="card">
       <div class="toolbar">
-        <span class="badge v-${v.cls}" style="font-size:16px;line-height:24px;padding:6px 14px">${v.cls === 'all' ? '✕ 綜合判定：三種模式皆達 1/3' : v.cls === 'partial' ? `◐ 綜合判定：有爭議（${v.text}）` : v.cls === 'near' ? '! 綜合判定：未達，接近門檻' : '綜合判定：三種模式皆未達'}</span>
+        ${held ? html`<span class="pill danger" style="font-size:16px;line-height:24px;padding:6px 14px">✕ 綜合判定：暫停判定</span>` : html`<span class="badge v-${v.cls}" style="font-size:16px;line-height:24px;padding:6px 14px">${v.cls === 'all' ? '✕ 綜合判定：三種模式皆達 1/3' : v.cls === 'partial' ? `◐ 綜合判定：有爭議（${v.text}）` : v.cls === 'near' ? '! 綜合判定：未達，接近門檻' : '綜合判定：三種模式皆未達'}</span>`}
         <span class="no-print">${variantSeg(app.ui)}</span>
-        ${majorCount ? html`<span class="small">本科重大變故事假 ${majorCount} 節；${variant === 'noExclusion' ? '排除' : '不排除'}時：${vo.cls === 'all' ? '三種皆達' : vo.cls === 'partial' ? `有爭議（${vo.text}）` : '未達'}</span>` : ''}
+        ${majorCount && !held ? html`<span class="small">本科重大變故事假 ${majorCount} 節；${variant === 'noExclusion' ? '排除' : '不排除'}時：${vo.cls === 'all' ? '三種皆達' : vo.cls === 'partial' ? `有爭議（${vo.text}）` : '未達'}</span>` : ''}
       </div>
       <div class="mode-cards">${cards}</div>
     </section>

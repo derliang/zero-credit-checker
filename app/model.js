@@ -2,6 +2,8 @@
 import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
 import { attendanceFor, reconcileAttendance } from './attendance.js';
 import { issuedDateOf } from '../src/schedule.js';
+import { crossCheck } from '../src/crosscheck.js';
+import { applyHolds } from '../src/gate.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
@@ -349,6 +351,61 @@ export function applyLeaveRecords(data, list, currentClassId) {
   return { added, skipped };
 }
 
+/**
+ * 判定前檢查（驗算機制 D）。每一項 { code, label, ok, blocking, message }；
+ * blocking 且沒過的項目會讓整班暫停判定（見 src/gate.js）。
+ */
+export function readinessChecks(data, cls, result) {
+  const out = [];
+  const item = (code, label, ok, blocking, message) => out.push({ code, label, ok, blocking, message: ok ? '' : message });
+  const errors = (code) => (result.anomalies ?? []).filter((a) => a.code === code);
+
+  const versions = timetableOf(data, cls);
+  const gaps = errors('no_timetable_version');
+  item('timetable', '課表涵蓋整學期', versions.length > 0 && gaps.length === 0, true,
+    versions.length ? `${gaps.length} 個上課日沒有課表（例如 ${gaps[0]?.date}）` : '這班還沒有課表');
+
+  const marks = marksOf(data, cls);
+  const offDays = [...marks.dayMarks, ...marks.periodMarks].filter((m) => (m.type ?? m.kind) !== 'makeup');
+  item('calendar', '已匯入行事曆', offDays.length > 0, true, '沒有任何假期或停課標記，應上課節數與實際上課節數會算多');
+
+  const cal = data.school?.calendar ?? { dayMarks: [], periodMarks: [] };
+  const gradeScoped = [...cal.dayMarks, ...cal.periodMarks].filter((m) => m.grades?.length && !m.classes?.length).length;
+  const grade = normGrade(cls.grade ?? schoolClassOf(data, cls)?.grade);
+  item('grade', '班級年級已設定', !(gradeScoped > 0 && grade == null), true,
+    `行事曆有 ${gradeScoped} 筆只適用某些年級的標記，這班沒有設定年級，這些標記都沒有扣除`);
+
+  // 待確認的調課只擋相關的科目（原訂節次的科目、改訂節次原本的科目）；對不到科目時擋整班
+  const pendingMoves = movesOf(data, cls, { withPending: true }).filter((m) => m.pending);
+  const touched = new Set();
+  let unknown = false;
+  for (const m of pendingMoves) {
+    let from = null;
+    try { from = result.schedule?.baseDay?.(m.from?.date)?.get(String(m.from?.period ?? '').trim())?.subject ?? null; } catch { /* 日期錯誤：對不到科目 */ }
+    const to = result.schedule?.days?.get(m.to?.date)?.get(String(m.to?.period ?? '').trim())?.subject;
+    if (!from) unknown = true;
+    for (const s of [from, to]) if (s) touched.add(s);
+  }
+  item('moves', '調課都已確認', pendingMoves.length === 0, true,
+    `有 ${pendingMoves.length} 筆調課待確認，還沒套用到課表${unknown ? '' : `（影響${[...touched].join('、')}）`}`);
+  if (!unknown && pendingMoves.length) out.at(-1).subjects = [...touched];
+
+  const students = trackedStudents(cls);
+  const hasLeave = (result.attendance?.absences?.length ?? 0) + (cls.absences ?? []).length > 0;
+  item('leave', '已有請假或缺曠資料', students.length === 0 || hasLeave, false, '還沒有任何請假或缺曠資料，每位學生都會是 0 節');
+
+  const pend = (result.students ?? []).filter((st) => st.pendingVerify).length;
+  item('attendance', '缺曠匯入驗算通過', pend === 0, false, `${pend} 位學生缺曠驗算不一致（這些學生各自暫停判定）`);
+
+  const cc = result.crosscheck;
+  item('crosscheck', '第二套算法驗算一致', !!cc && cc.ok, false,
+    cc?.mismatches?.length ? `${cc.mismatches.length} 處不一致（相關科目暫停判定）` : '沒有執行驗算');
+
+  const errs = [...(result.anomalies ?? []), ...(result.students ?? []).flatMap((st) => st.anomalies)].filter((a) => a.severity === 'error').length;
+  item('errors', '沒有待處理的錯誤', errs === 0, false, `${errs} 筆錯誤，相關科目暫停判定，處理後才會顯示結果`);
+  return out;
+}
+
 /** 計算（同一班、同一資料版本只算一次） */
 const cache = new Map();
 export function compute(data, cls, rev) {
@@ -364,6 +421,13 @@ export function compute(data, cls, rev) {
     att.reconcile = reconcileAttendance(att, result);
     for (const st of result.students ?? []) if (att.pending.has(st.student.id)) st.pendingVerify = att.pending.get(st.student.id);
     result.attendance = att;
+    // 驗算機制 B：第二套算法獨立重算總節數與分子，逐項比對
+    try { result.crosscheck = crossCheck(input, result); }
+    catch (e) { result.crosscheck = { skipped: null, ok: false, checked: 0, mismatches: [{ kind: 'failed', message: `第二套算法執行失敗（${e.message}）` }] }; }
+    // 驗算機制 D：判定前檢查資料是否齊全
+    result.readiness = readinessChecks(data, data.classes.find((c) => c.id === cls.id) ?? cls, result);
+    // 驗算機制 A：有錯誤、驗算不一致或檢查沒過時，受影響的科目暫停判定
+    applyHolds(result, { crosscheck: result.crosscheck, classIssues: result.readiness.filter((c) => c.blocking && !c.ok) });
   } catch (e) { result = { error: e }; }
   cache.set(cls.id, { rev, result });
   return result;

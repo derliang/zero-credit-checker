@@ -401,11 +401,20 @@ export function buildSubjectReport(result, opts) {
   };
 }
 
+/** 台灣時間（固定 UTC+8，不看執行環境的時區，輸出才可重現）的 ISO 字串：2026-12-22T07:30:00.000 */
+function taiwanIso(when) {
+  const d = when instanceof Date ? when : new Date(when ?? Date.now());
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + TAIWAN_OFFSET_MS).toISOString().slice(0, 23);
+}
+export const TAIWAN_OFFSET_MS = 8 * 3600 * 1000;
+/** 台灣日期 YYYY-MM-DD；when 可為 Date、ISO 字串或省略（現在） */
+export function taiwanDate(when) {
+  return taiwanIso(when)?.slice(0, 10) ?? String(when ?? '').slice(0, 10);
+}
+
 function formatDateTime(iso, ds) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  // 以台灣時間（UTC+8）顯示
-  const t = new Date(d.getTime() + 8 * 3600 * 1000);
-  const ymd = t.toISOString().slice(0, 10);
-  return `${formatDate(ymd, ds, false)} ${t.toISOString().slice(11, 16)}`;
+  const t = taiwanIso(iso);
+  if (!t) return iso;
+  return `${formatDate(t.slice(0, 10), ds, false)} ${t.slice(11, 16)}`;
 }

@@ -1,5 +1,5 @@
 // 證據報告下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
-import { exportSubjectReport, createZip, MIME } from '../src/report/index.js';
+import { exportSubjectReport, createZip, taiwanDate, MIME } from '../src/report/index.js';
 import { engineInput } from './model.js';
 
 /** 報表共用選項 */
@@ -19,31 +19,31 @@ export function reportOptions(data, cls, studentId, subject, sections) {
 }
 
 /** 單科報告 → { docx, xlsx, model } */
-export function subjectReport(data, cls, result, studentId, subject, sections) {
+export function subjectReport(data, cls, result, studentId, subject, sections, extra = {}) {
   const st = (result.students ?? []).find((x) => x.student.id === studentId);
   if (st?.pendingVerify) throw new Error(`${st.student.name ?? ''}的缺曠待驗算（${st.pendingVerify}），先不出報告`);
-  return exportSubjectReport(result, reportOptions(data, cls, studentId, subject, sections));
+  return exportSubjectReport(result, { ...reportOptions(data, cls, studentId, subject, sections), ...extra });
 }
 
 /**
  * 多科報告打包。items: [{studentId, subject}]，kinds: ['docx','xlsx']，sections 省略＝完整版。
  * 回傳 { file: {bytes, fileName, mime}, count, failed: [{studentId, subject, message}] }
  */
-export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '證據報告', sections) {
+export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '證據報告', sections, now = new Date()) {
   const files = [];
   const failed = [];
   for (const it of items) {
     try {
-      const out = subjectReport(data, cls, result, it.studentId, it.subject, sections);
+      const out = subjectReport(data, cls, result, it.studentId, it.subject, sections, { generatedAt: now.toISOString() }); // 同一批同一個產生時間
       for (const k of kinds) files.push({ name: out[k].fileName, data: out[k].bytes });
     } catch (err) {
       failed.push({ ...it, message: err.message });
     }
   }
   const clean = (x) => String(x ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
-  const day = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const day = taiwanDate(now).replace(/-/g, ''); // 台灣日期（UTC+8），與報告內文一致
   return {
-    file: { bytes: createZip(files, new Date()), fileName: `${clean(label)}_${clean(cls.name)}_${day}.zip`, mime: 'application/zip' },
+    file: { bytes: createZip(files, now), fileName: `${clean(label)}_${clean(cls.name)}_${day}.zip`, mime: 'application/zip' },
     count: items.length - failed.length,
     failed,
   };

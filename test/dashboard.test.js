@@ -52,6 +52,7 @@ test('摘要格與需要注意的學生：只含統計對象，已達排在接�
   assert.equal(x.noData, 0);
   const list = attentionList(data.classes);
   assert.equal(list.length, x.reached + x.near);
+  assert.deepEqual(data.classes.map((c) => c.name), ['高一甲班', '高一乙班']);
   assert.ok(x.reached > 0);
   const firstNear = list.findIndex((s) => s.level === 'near');
   if (firstNear >= 0) assert.ok(list.slice(firstNear).every((s) => s.level === 'near'));

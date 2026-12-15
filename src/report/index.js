@@ -1,9 +1,9 @@
 // 單科證據報告：公開介面（瀏覽器與 Node 皆可用，無相依套件）
-import { buildSubjectReport } from './model.js';
+import { buildSubjectReport, taiwanDate } from './model.js';
 import { renderDocx } from './docx.js';
 import { renderXlsx } from './xlsx.js';
 
-export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate } from './model.js';
+export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate, taiwanDate } from './model.js';
 export { renderDocx } from './docx.js';
 export { buildWarningSlip, renderWarningDocx, renderWarningXlsx } from './warning.js';
 export { renderXlsx } from './xlsx.js';
@@ -15,11 +15,11 @@ export const MIME = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
 
-/** 建議檔名：證據報告_座號_姓名_科目_產生日期.docx */
+/** 建議檔名：證據報告_班級_座號_姓名_科目_產生日期（台灣時間）.docx */
 export function reportFileName(model, ext) {
   const h = model.header;
   const clean = (s) => String(s ?? '').replace(/[\\/:*?"<>|\s]+/g, '');
-  const day = h.generatedAt.slice(0, 10).replace(/-/g, '');
+  const day = taiwanDate(h.generatedAt).replace(/-/g, ''); // 與內文「產生時間」同為台灣日期
   return `證據報告${model.edition.full ? '' : '(選擇版)'}_${clean(h.className)}_${clean(h.student.seat)}_${clean(h.student.name)}_${clean(h.subject)}_${day}.${ext}`;
 }
 

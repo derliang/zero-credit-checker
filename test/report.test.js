@@ -316,3 +316,39 @@ test('某種算法總修習節數為 0：Excel 判定公式與引擎一致（無
   assert.doesNotMatch(doc, /達 0 節才達/);
   assert.match(doc, /無上課節數/);
 });
+
+test('檔名日期與壓縮檔內檔案時間一律用台灣時間（UTC+8），台灣早上 8 點前不會差一天', async () => {
+  const { bundleReports } = await import('../app/report.js');
+  const { demoData } = await import('../app/demo.js');
+  const { compute } = await import('../app/model.js');
+  const { taiwanDate, buildWarningSlip } = await import('../src/report/index.js');
+  const at = '2026-12-21T23:30:00Z'; // 台灣 2026-12-22 07:30
+  assert.equal(taiwanDate(at), '2026-12-22');
+  assert.equal(taiwanDate(new Date(at)), '2026-12-22');
+  const result = computeClass(demoInput);
+  const model = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: at, ...demoOptions });
+  assert.match(model.header.generatedAtText, /^115\/12\/22 07:30$/);
+  assert.match(reportFileName(model, 'docx'), /_20261222\.docx$/);
+
+  const dos = (zip) => {
+    const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    const t = dv.getUint16(10, true);
+    const d = dv.getUint16(12, true);
+    return `${(d >> 9) + 1980}-${(d >> 5) & 15}-${d & 31} ${t >> 11}:${(t >> 5) & 63}`;
+  };
+  assert.equal(dos(createZip([{ name: 'a', data: 'x' }], new Date(at))), '2026-12-22 7:30');
+  assert.equal(dos(createZip([{ name: 'a', data: 'x' }])), '2026-1-1 0:0'); // 預設固定時間（台灣 2026-01-01 00:00）
+
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 1);
+  const st = r.students.find((s) => !s.pendingVerify && s.subjects.length);
+  const out = bundleReports(d, cls, r, [{ studentId: st.student.id, subject: st.subjects[0].subject }], ['docx'], '證據報告', undefined, new Date(at));
+  assert.match(out.file.fileName, /_20261222\.zip$/);
+  assert.equal(dos(out.file.bytes), '2026-12-22 7:30');
+  assert.match([...readZip(out.file.bytes).keys()][0], /_20261222\.docx$/);
+
+  // 預警單未給製表日期時用台灣今天
+  const slip = buildWarningSlip(r, { studentId: st.student.id });
+  assert.equal(slip.generatedAt, taiwanDate());
+});

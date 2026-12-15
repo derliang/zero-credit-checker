@@ -3,7 +3,7 @@
 import { para, table, buildDocx } from './docx-writer.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
 import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
-import { REGULATIONS, formatShortDate } from './model.js';
+import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
 
 const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
 const STATUS_TEXT = { reached: '✕ 已達', near: '! 接近', safe: '注意', no_sessions: '無上課節數' };
@@ -132,7 +132,7 @@ export function buildWarningSlip(result, opts) {
   return {
     student: { name: st.student.name ?? '', seat: st.student.seat ?? '' },
     className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
-    through: opts.through ?? '', generatedAt: opts.generatedAt ?? new Date().toISOString().slice(0, 10),
+    through: opts.through ?? '', generatedAt: opts.generatedAt ?? taiwanDate(),
     mode, modeLabel: MODE_LABELS[mode],
     nearText, periodText,
     headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length)),

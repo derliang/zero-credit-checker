@@ -87,6 +87,8 @@ export function buildWarningSlip(result, opts) {
   const st = result.students.find((s) => s.student.id === studentId);
   if (!st) throw new Error('找不到這位學生');
   if (st.pendingVerify) throw new Error('缺曠驗算不一致，請先處理後再下載');
+  const held = st.subjects.filter((s) => s.hold?.length);
+  if (held.length) throw new Error(`${held.map((s) => s.subject).join('、')}暫停判定（${held[0].hold[0].message}），請先處理後再下載`);
   const excludeMajor = variant === 'majorExcluded';
   const isCounted = (a) => a.status === 'counted' && a.counted?.[mode] && !(excludeMajor && a.majorEvent);
 

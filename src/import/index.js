@@ -8,7 +8,7 @@ import { classKey } from './common.js';
 export { parseTimetableDocx, parseTimetableBlocks, assembleVersions, splitCellEntries, parseVersionRemark, SPECIAL_PERIOD_ROWS } from './timetable.js';
 export { parseMovesDocx, parseMovesBlocks, checkMovesAgainstTimetable, toEngineMoves } from './moves.js';
 export { parseIcs, parseIcsDateTime } from './ics.js';
-export { importCalendar, classifyCalendar, classifyEvent, marksForClass, scopeOf, classesOf, periodsFromTitle, periodsFromTime, DEFAULT_PERIOD_TIMES } from './calendar.js';
+export { importCalendar, classifyCalendar, classifyEvent, marksForClass, sourceIdOf, scopeOf, classesOf, periodsFromTitle, periodsFromTime, DEFAULT_PERIOD_TIMES } from './calendar.js';
 export { readDocx, parseDocumentXml, tableGrid } from './docx.js';
 export { openZip } from './zip.js';
 export { classKey, gradeOfClass } from './common.js';

@@ -5,7 +5,7 @@ import { docx, movesTable, p, tbl } from './helpers/docx-builder.js';
 import { parseMovesDocx, parseMovesBlocks } from '../src/import/moves.js';
 import { parseTimetableDocx, parseTimetableBlocks, parseVersionRemark } from '../src/import/timetable.js';
 import { toHalfWidth } from '../src/import/common.js';
-import { classifyEvent, importCalendar } from '../src/import/calendar.js';
+import { classifyEvent, importCalendar, periodsFromTitle, classesOf, marksForClass, sourceIdOf } from '../src/import/calendar.js';
 import { parseIcs } from '../src/import/ics.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
@@ -173,4 +173,43 @@ test('#53 RRULE：不支援的部分一律列警告', () => {
   const r2 = parseIcs(vcal(['UID:p2', 'SUMMARY:x', 'DTSTART;VALUE=DATE:20260901', 'RRULE:FREQ=HOURLY;COUNT=3']));
   assert.ok(r2.warnings.some((w) => w.code === 'ics_rrule_unsupported'));
   assert.equal(r2.events.length, 1);
+});
+
+// ───────────── #54 行事曆標題判讀 ─────────────
+
+test('#54 行事曆：國字節次（第七節、第六、七節、五到九節）讀得到，不再當整天停課；年級「高一」不受影響', () => {
+  assert.deepEqual(periodsFromTitle('高三第七節停課'), [7]);
+  assert.deepEqual(periodsFromTitle('第六、七節停課'), [6, 7]);
+  assert.deepEqual(periodsFromTitle('高一、高二第五至七節停課'), [5, 6, 7]);
+  assert.deepEqual(periodsFromTitle('五到九節停課'), [5, 6, 7, 8, 9]);
+  assert.deepEqual(periodsFromTitle('高一二第三節'), [3]);
+  const c = classifyEvent({ uid: 'x', summary: '高三第七節停課', allDay: true, startDate: '2026-10-14', endDate: '2026-10-14' });
+  assert.deepEqual([c.decision, c.confidence, c.periods], ['activity', 'high', [7]]);
+});
+
+test('#54 行事曆：班名比對後面緊接數字不算（「高一10」不配到「高一1班」），同位置取較長的班名', () => {
+  assert.deepEqual(classesOf('戶外教學-高一10', ['高一1班', '高一10班']), ['高一10班']);
+  assert.deepEqual(classesOf('戶外教學-高一1', ['高一1班', '高一10班']), ['高一1班']);
+  assert.deepEqual(classesOf('高一甲乙戶外教學', ['高一甲班', '高一甲乙班']), ['高一甲乙班']);
+  assert.deepEqual(classesOf('高一甲、高一甲乙戶外教學', ['高一甲班', '高一甲乙班']), ['高一甲班', '高一甲乙班']);
+});
+
+test('#54 行事曆：沒有 UID 的事件來源代碼不再互撞', () => {
+  const ics = vcal(
+    ['SUMMARY:開學日', 'DTSTART;VALUE=DATE:20260831'],
+    ['SUMMARY:休業式', 'DTSTART;VALUE=DATE:20270120'],
+    ['SUMMARY:高一戶外教學', 'DTSTART;VALUE=DATE:20261014'],
+    ['SUMMARY:高三全天活動', 'DTSTART;VALUE=DATE:20261014'],
+  );
+  const c = importCalendar(ics, { referenceDate: '2026-10-01' });
+  const srcs = c.dayMarks.map((m) => m.source);
+  assert.equal(srcs.length, 2);
+  assert.notEqual(srcs[0], srcs[1]);
+  assert.ok(srcs.every((x) => /^ics:h[0-9a-f]{8}:2026-10-14$/.test(x)));
+  // 預覽項目帶同一個代碼（畫面勾選採用用這個）
+  assert.deepEqual(c.reviewItems.map((i) => i.source).sort(), [...srcs].sort());
+  // 只採用其中一個：另一個不會跟著套用
+  const marks = marksForClass(c, { className: '高一甲班', grade: 1, acceptedSources: [c.reviewItems.find((i) => i.event.summary === '高三全天活動').source] });
+  assert.equal(marks.dayMarks.length, 0);
+  assert.equal(sourceIdOf({ uid: 'abc', startDate: '2026-10-14' }), 'ics:abc:2026-10-14');
 });

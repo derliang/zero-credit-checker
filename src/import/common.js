@@ -66,6 +66,14 @@ export function classKey(name) {
   return toHalfWidth(name).replace(/\s/g, '').replace(/班$/, '');
 }
 
+/**
+ * 班名關鍵字後面接的文字是否算「到此為止」：班名以數字結尾時，後面緊接數字不算（「高一1」不是「高一10」）。
+ * 調課單班級欄（matchOfficialClass）與行事曆標題（classesOf）共用這條規則。
+ */
+export function classKeyBoundaryOk(key, rest) {
+  return !(/\d$/.test(key) && /^\d/.test(rest));
+}
+
 /** 年級：高一=1、高二=2、高三=3；國中部回傳 null */
 export function gradeOfClass(name) {
   const m = /^高([一二三])/.exec(classKey(name));

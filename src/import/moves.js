@@ -1,6 +1,6 @@
 // 調課單 docx 匯入：每張表一張單 → 調課預覽；並以「日期＋節次」對照課表檢查科目簡稱。
 import { readDocx, tableGrid } from './docx.js';
-import { toHalfWidth, parseChineseNumber, parseWeekday, ymd, nearestYearDate, classKey, gradeOfClass, isJuniorClassName, warn } from './common.js';
+import { toHalfWidth, parseChineseNumber, parseWeekday, ymd, nearestYearDate, classKey, classKeyBoundaryOk, gradeOfClass, isJuniorClassName, warn } from './common.js';
 import { weekdayOf, weekIndex, mondayOf } from '../date.js';
 import { abbreviationMatches, periodKey } from '../schedule.js';
 
@@ -68,7 +68,7 @@ export function matchOfficialClass(text, classNames = []) {
   let best = null;
   for (const name of classNames) {
     const k = classKey(name);
-    if (!k || !t.startsWith(k) || (/\d$/.test(k) && /^\d/.test(t.slice(k.length)))) continue;
+    if (!k || !t.startsWith(k) || !classKeyBoundaryOk(k, t.slice(k.length))) continue;
     if (!best || k.length > classKey(best).length) best = name;
   }
   return best;

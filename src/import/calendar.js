@@ -1,7 +1,7 @@
 // 行事曆事件 → 學期起訖、不上課日（假日／考試／模擬考／活動停課）的待確認預覽。
 // 每一筆判讀都附來源事件、理由與信心度；信心度不是 high 的，預設不採用（標黃待確認）。
 import { parseIcs } from './ics.js';
-import { toHalfWidth, classKey, warn, addDaysIso } from './common.js';
+import { toHalfWidth, classKey, classKeyBoundaryOk, warn, addDaysIso } from './common.js';
 import { toDayNumber, weekdayOf, eachDay } from '../date.js';
 
 /** 預設各節時間（可由課表匯入的 periodTimes 取代） */
@@ -54,7 +54,15 @@ export function scopeOf(summary) {
 export function classesOf(summary, classNames = null) {
   const s = toHalfWidth(summary).replace(/\s/g, '');
   if (classNames?.length) {
-    return classNames.filter((n) => s.includes(classKey(n)));
+    // 班名出現的位置（後面緊接數字不算，和調課單班級欄同一條規則）
+    const hits = classNames.map((n) => {
+      const k = classKey(n);
+      const at = [];
+      for (let i = k ? s.indexOf(k) : -1; i >= 0; i = s.indexOf(k, i + 1)) if (classKeyBoundaryOk(k, s.slice(i + k.length))) at.push(i);
+      return { n, k, at };
+    }).filter((h) => h.at.length);
+    // 同一位置有更長的班名也符合（「高一甲乙」與「高一甲」）→ 只算長的
+    return hits.filter((h) => h.at.some((i) => !hits.some((o) => o.k.length > h.k.length && o.at.includes(i)))).map((h) => h.n);
   }
   const out = [];
   for (const m of s.matchAll(/高([一二三])([^\x00-\x7f一二三初中高、，（）\s])班?(?=$|[、，,()（）\-－—\s]|班)/g)) out.push(`高${m[1]}${m[2]}班`);
@@ -62,8 +70,14 @@ export function classesOf(summary, classNames = null) {
 }
 
 /** 從標題抓節次：「(第6、7節)」「第6~9節」「5到9節停課」「第6.7節」 */
+const CN_PERIOD = { 〇: '0', 零: '0', 一: '1', 二: '2', 三: '3', 四: '4', 五: '5', 六: '6', 七: '7', 八: '8', 九: '9' };
+const cnDigits = (t) => t.replace(/[〇零一二三四五六七八九]/g, (c) => CN_PERIOD[c]);
+
 export function periodsFromTitle(summary) {
-  const s = toHalfWidth(summary).replace(/\s/g, '');
+  // 國字節次先換成數字：「第七節」「第六、七節」「第六到九節」「五到九節」（不動「高一」這類年級）
+  const s = toHalfWidth(summary).replace(/\s/g, '')
+    .replace(/第[〇零一二三四五六七八九、,.~\-到至第]+節/g, cnDigits)
+    .replace(/(?<![高初國〇零一二三四五六七八九])[〇零一二三四五六七八九](?:到|至|~|-)第?[〇零一二三四五六七八九]節/g, cnDigits);
   const out = new Set();
   const range = (a, b) => { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) out.add(i); };
   for (const m of s.matchAll(/第?(\d)(?:節)?(?:到|至|~|～|-|－)第?(\d)節/g)) range(Number(m[1]), Number(m[2]));
@@ -182,6 +196,22 @@ export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNam
   return r('activity', 'low', `活動占用第${countedPeriods.join('、')}節，請確認這些節次是否停課`, { periods: countedPeriods });
 }
 
+/** 32 位元 FNV-1a 雜湊（十六進位），只用來產生穩定的來源代碼 */
+function hash32(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+
+/**
+ * 行事曆標記的來源代碼：`ics:UID:開始日`。沒有 UID 時以「標題＋起訖時間」的雜湊代替，
+ * 避免同一天兩個沒有 UID 的事件代碼相同（採用一個、另一個也被採用）。
+ */
+export function sourceIdOf(ev) {
+  const id = ev.uid || `h${hash32([ev.summary, ev.startDate, ev.startTime ?? '', ev.endDate, ev.endTime ?? '', ev.allDay ? 1 : 0].join('|'))}`;
+  return `ics:${id}:${ev.startDate}`;
+}
+
 function semesterLabel(startDate) {
   const y = Number(startDate.slice(0, 4));
   const m = Number(startDate.slice(5, 7));
@@ -250,12 +280,13 @@ export function classifyCalendar(events, options = {}) {
   const periodMarks = [];
   const reviewItems = [];
   for (const it of inTerm) {
+    it.source = sourceIdOf(it.event);
     it.accepted = it.confidence === 'high' && !['ignore', 'semesterStart', 'semesterEnd'].includes(it.decision);
     it.needsReview = it.confidence !== 'high' && it.decision !== 'ignore';
     if (it.needsReview) reviewItems.push(it);
     if (!['holiday', 'typhoon', 'exam', 'mock', 'activity', 'makeup', 'opening'].includes(it.decision)) continue;
     const meta = {
-      label: it.event.summary, source: `ics:${it.event.uid ?? ''}:${it.event.startDate}`,
+      label: it.event.summary, source: it.source,
       confidence: it.confidence, reason: it.reason, grades: it.grades, classes: it.classes,
       needsReview: it.needsReview, accepted: it.accepted,
     };

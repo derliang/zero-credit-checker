@@ -9,6 +9,9 @@ import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
 export const ENGINE_VERSION = '0.9.1';
 
+/** 曠課累計（42 節提示）算哪些假別：曠課＋缺（使用者 2026-12-11：「缺就是曠」）。與計入 1/3 的假別無關 */
+export const ABSENT_TALLY_TYPES = Object.freeze(['absent', 'missing']);
+
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {
   const s = subjectSettings[subject];
@@ -403,6 +406,8 @@ function computeStudent(student, rawAbsences, ctx) {
       flag(`absence_on_${d.type}`, 'warning', `${a.date} 第${period}節 是「${d.label}」，卻登記${rec.typeLabel}`);
     }
     const slot = schedule.days.get(a.date)?.get(period);
+    // 不計入 1/3 的節次（第 0、8、9 節）沒課是常態：只記錄（曠課累計照算），不列「沒課」異常
+    if (!slot && !countedPeriods.has(period)) { rec.status = 'non_counted_period'; continue; }
     if (!slot) {
       rec.status = 'no_class';
       flag('absence_no_class', 'warning', `${a.date} 第${period}節 實際課表沒有課，無法對應科目`);
@@ -421,8 +426,8 @@ function computeStudent(student, rawAbsences, ctx) {
     for (const mode of MODES) rec.counted[mode] = session.inMode[mode];
   }
 
-  // 曠課累計（全部節次、全部科目，去重後、學期內）
-  const absentTotal = mapped.filter((r) => r.type === 'absent' && r.status !== 'duplicate' && r.status !== 'invalid' && r.status !== 'outside_semester').length;
+  // 曠課累計（曠課＋缺：使用者 2026-12-11「缺就是曠」；全部節次 0～9、全部科目含沒對到科目的節次，去重後、學期內）
+  const absentTotal = mapped.filter((r) => ABSENT_TALLY_TYPES.includes(r.type) && r.status !== 'duplicate' && r.status !== 'invalid' && r.status !== 'outside_semester').length;
 
   // 各科結果
   const subjectsOut = subjectList.map((s) => {

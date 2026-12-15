@@ -270,11 +270,13 @@ test('銜接：計入的缺席（含「缺」）交給 computeClass，逐筆核�
   assert.equal(a.verification.ok, true);
   assert.equal(stu(a, '900001').counted, 6); // 9/7 1,2,3；9/8 2,3；9/14 1
   const absences = toEngineAbsences(a);
-  assert.equal(absences.length, 6);
+  assert.equal(absences.length, 8); // 計入 6 節＋曠課累計要算的第 0、8 節曠課（#44）
   const result = computeClass(baseInput({ students: toEngineStudents(a), absences }));
   const rec = reconcileWithEngine(absences, result);
   assert.equal(rec.ok, true, JSON.stringify(rec.issues));
-  assert.deepEqual(rec.statusCount, { counted: 5, non_credit: 1 }); // 9/8 第3節是自主學習（無學分）
+  assert.deepEqual(rec.statusCount, { counted: 5, non_credit: 1, non_counted_period: 2 }); // 9/8 第3節是自主學習（無學分）
+  assert.equal(result.students[0].absentTotal, 6); // 曠 9/7 0、1、8；9/8 2；缺 9/7 2；9/14 1
+  assert.deepEqual(result.students[0].anomalies, [], '第 0、8 節沒課是常態，不列異常');
   const math = result.students[0].subjects.find((s) => s.subject === '數學').modes.loose.noExclusion;
   assert.deepEqual([math.absent, math.personal, math.missing, math.numerator], [1, 0, 2, 3]);
   assert.match(math.formula, /^\(1 \+ 0 \+ 2\) × 3 = 9/);

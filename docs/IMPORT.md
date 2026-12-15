@@ -170,7 +170,7 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 
 ### 6.6 銜接每科計算
 
-- `toEngineStudents(a)`、`toEngineAbsences(a)` → `computeClass` 的 `students`、`absences`（預設只送計入的；`{ include: 'all' }` 連不計入的也送）；`reconcileWithEngine(absences, result)` 逐筆核對每科計算有收到、沒有判為「假別不計入」，也**沒有落在學期外**（學期外多半是日期讀錯或匯錯學期的檔；列為不一致 `code: 'outside_semester'`，網頁上該生「待驗算」並寫出是哪幾天，不默默少算）。沒課、無學分科目只列出、不算不一致。
+- `toEngineStudents(a)`、`toEngineAbsences(a)` → `computeClass` 的 `students`、`absences`（預設送計入的，加上第 0～9 節所有的「曠」「缺」——曠課累計要算，不計入節次由每科計算判為不計入、不影響 1/3；`{ include: 'all' }` 連其他不計入的也送）；`reconcileWithEngine(absences, result)` 逐筆核對每科計算有收到、沒有判為「假別不計入」，也**沒有落在學期外**（學期外多半是日期讀錯或匯錯學期的檔；列為不一致 `code: 'outside_semester'`，網頁上該生「待驗算」並寫出是哪幾天，不默默少算）。沒課、無學分科目只列出、不算不一致。
 - 既有判定（`COUNTED_LEAVE_TYPES`）與缺曠規則一致：曠、事、缺都計入分子（2026-12-11 放行後完成）。`engineSupport(rules)` 檢查缺曠規則要計入的假別每科計算是否都會計入；若有不一致（例如自訂規則把病假也算進去），`toEngineAbsences` **整批拒絕**，不給少算的結果。
 
 ### 6.7 再匯入一次：依日期範圍合併（使用者 2026-12-14 裁示）

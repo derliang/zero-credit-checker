@@ -341,6 +341,28 @@ test('曠課累計 42 節提示（41 節不提示，重複登記不重算）', (
   assert.equal(mk(42).absentTotal, 42);
 });
 
+test('曠課累計（#44）：曠課＋缺都算（缺就是曠），第 8、9 節沒課也算且不列異常；病、事、遲不算；1/3 分子不變', () => {
+  const input = baseInput({
+    absences: [
+      { id: 'k1', studentId: 's1', date: '2026-09-07', period: 1, type: '缺' },     // 數學，計入
+      { id: 'k2', studentId: 's1', date: '2026-09-07', period: 8, type: '曠課' },   // 第 8 節沒課
+      { id: 'k3', studentId: 's1', date: '2026-09-07', period: 9, type: '缺' },     // 第 9 節沒課
+      { id: 'k4', studentId: 's1', date: '2026-09-08', period: 1, type: '事假' },
+      { id: 'k5', studentId: 's1', date: '2026-09-08', period: 2, type: '病假' },
+      { id: 'k6', studentId: 's1', date: '2026-09-07', period: 2, type: '遲到' },
+      { id: 'k7', studentId: 's1', date: '2026-11-02', period: 1, type: '缺' },     // 學期外：不算
+    ],
+  });
+  const r = computeClass(input);
+  const st = r.students[0];
+  assert.equal(st.absentTotal, 3);
+  const status = Object.fromEntries(st.absences.map((a) => [a.id, a.status]));
+  assert.equal(status.k2, 'non_counted_period');
+  assert.equal(status.k3, 'non_counted_period');
+  assert.deepEqual(codes(st.anomalies), ['absence_outside_semester']);
+  assert.equal(allModes(studentSubject(r, '數學'), 'narrow').numerator, 1);
+});
+
 // ───────────── 異常偵測 ─────────────
 test('異常：重複請假（同假別警告、不同假別錯誤），以第一筆為準', () => {
   const input = baseInput({

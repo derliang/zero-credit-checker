@@ -6,10 +6,10 @@ import { normalizeLeaveType, LEAVE_TYPES } from '../src/index.js';
 
 const FULL_DAY = /^(全天|整天|全日|1-7|1~7)$/;
 
-/** 把貼上的文字切成列與欄（Tab 優先，否則以連續空白或逗號分隔） */
+/** 把貼上的文字切成列與欄（Tab 優先，否則以逗號（前後可有空白）或連續空白分隔） */
 export function splitRows(text) {
   return String(text ?? '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
-    const cells = l.includes('\t') ? l.split('\t') : l.split(/\s{1,}|[,，](?=\S)/);
+    const cells = l.includes('\t') ? l.split('\t') : l.split(/\s*[,，]\s*|\s+/);   // 逗號前後可有空白（「1, 2026/9/1, 3, 曠」）
     return cells.map((c) => c.trim());
   });
 }

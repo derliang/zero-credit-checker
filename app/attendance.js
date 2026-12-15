@@ -24,14 +24,26 @@ export function analysisOf(imp) {
   let a = memo.get(imp);
   if (!a) {
     const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName });
-    a = analyzeAttendance({ rows: imp.rows, preview });
+    a = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904 });
     memo.set(imp, a);
   }
   return a;
 }
 
 const norm = (s) => String(s ?? '').replace(/\s+/g, '');
-const sameClass = (c, st) => [st.className, st.classCode].filter(Boolean).some((n) => norm(n) === norm(c.name) || norm(n) === norm(c.classKey) || norm(c.name).startsWith(norm(n)) && norm(n).length >= 3);
+/**
+ * 缺曠檔寫的班級 → 名單上的班。先找班名（或班級代號）完全相同的；沒有才用開頭比對，
+ * 而且名單班名在檔案班名後面的那個字不能是數字（「高一1」不會對到「高一10」，與調課單 matchOfficialClass 同一規則）。
+ */
+export function classesOfFile(classes, st) {
+  const names = [st.className, st.classCode].filter(Boolean).map(norm).filter(Boolean);
+  const exact = classes.filter((c) => names.some((n) => n === norm(c.name) || n === norm(c.classKey)));
+  if (exact.length) return exact;
+  return classes.filter((c) => names.some((n) => {
+    const full = norm(c.name);
+    return n.length >= 3 && full.startsWith(n) && !/^\d/.test(full.slice(n.length));
+  }));
+}
 
 /**
  * 缺曠檔的學生 → 名單上的學生。先用學號（全校唯一才算），再用班級＋座號。
@@ -41,13 +53,14 @@ export function matchStudents(data, analysis) {
   const out = new Map();
   const all = data.classes.flatMap((c) => (c.students ?? []).map((s) => ({ c, s })));
   for (const { student: st } of analysis.attendance.students) {
+    const inFile = new Set(classesOfFile(data.classes, st));
     let hit = null;
     if (st.studentNo) {
       const h = all.filter(({ s }) => String(s.studentNo ?? '') === String(st.studentNo));
       if (h.length === 1) hit = h[0];
     }
     if (!hit && st.seat) {
-      const h = all.filter(({ c, s }) => sameClass(c, st) && Number(s.seat) === Number(st.seat));
+      const h = all.filter(({ c, s }) => inFile.has(c) && Number(s.seat) === Number(st.seat));
       if (h.length === 1) hit = h[0];
     }
     if (hit) out.set(st.key, { cls: hit.c, student: hit.s, nameDiffers: !!st.name && !!hit.s.name && norm(st.name) !== norm(hit.s.name) });
@@ -61,7 +74,7 @@ function whoOf(data, analysis) {
   const who = new Map();
   for (const { student: st } of analysis.attendance.students) {
     const m = matched.get(st.key);
-    const inFile = data.classes.filter((c) => sameClass(c, st));
+    const inFile = classesOfFile(data.classes, st);
     const fileClass = inFile.length === 1 ? inFile[0].id : null;
     who.set(st.key, {
       sid: m?.student.id ?? null,
@@ -77,11 +90,30 @@ function sourceOf(data, imp, analysis) {
   return { imp, analysis, preview: analysis.preview, attendance: analysis.attendance, rows: imp?.rows, date1904: !!imp?.date1904, who: whoOf(data, analysis) };
 }
 
-/** 全部匯入合併後的結果＋合併驗算 */
+// 合併結果快取（Issue #62）：全校合併＋驗算很重，計算、畫面、流程導覽每次都會呼叫。
+// 以匯入清單陣列為鍵；另核對「每份匯入的物件」與「名單上影響對名單的欄位（班 id、班名、班級代號、學生 id、座號、學號）」，
+// 任何一項變了（換掉陣列、陣列內增刪、改名單）就重算。每份匯入的原始格子視為存入後不再改（analysisOf 同樣假設）。
+// 結果是共用的：呼叫端只能讀，不能改。
+const mergedMemo = new WeakMap();   // imports 陣列 → { sig, result }
+const impSerial = new WeakMap();
+let impSeq = 0;
+const impId = (imp) => impSerial.get(imp) ?? (impSerial.set(imp, ++impSeq), impSeq);
+function mergeSignature(data, imports) {
+  const roster = (data.classes ?? []).map((c) => [c.id, c.name, c.classKey, ...(c.students ?? []).map((s) => `${s.id}:${s.seat ?? ''}:${s.studentNo ?? ''}`)].join('\u0001'));
+  return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}`;
+}
+
+/** 全部匯入合併後的結果＋合併驗算（同一份資料只算一次，見上方快取說明） */
 export function mergedAttendance(data) {
-  const sources = (data.attendance?.imports ?? []).map((imp) => sourceOf(data, imp, analysisOf(imp)));
+  const imports = data.attendance?.imports ?? [];
+  const sig = mergeSignature(data, imports);
+  const hit = mergedMemo.get(imports);
+  if (hit && hit.sig === sig) return hit.result;
+  const sources = imports.map((imp) => sourceOf(data, imp, analysisOf(imp)));
   const merged = mergeSources(sources);
-  return { sources, merged, check: verifyMerged(sources, merged, normalizeRules()) };
+  const result = { sources, merged, check: verifyMerged(sources, merged, normalizeRules()) };
+  if (data.attendance?.imports) mergedMemo.set(imports, { sig, result });
+  return result;
 }
 
 /**
@@ -105,7 +137,7 @@ export function importSummary(data, analysis, imp) {
   // 依日期範圍取代的明細（只算對得到名單、目前生效的舊紀錄）
   const plan = data.classes.filter((c) => ranges.has(c.id)).map((c) => {
     const range = ranges.get(c.id);
-    const old = [...before.merged.records.values()].filter((r) => r.classId === c.id);
+    const old = [...before.merged.records.values()].filter((r) => r.coverClass === c.id);
     const inside = old.filter((r) => inRange(range, r.date));
     const now = (r) => after.records.get(cellKey(r.sid, r.date, r.period));
     const absent = new Map();
@@ -116,11 +148,11 @@ export function importSummary(data, analysis, imp) {
       replaced: inside.length,
       removed: inside.filter((r) => !now(r)).length,
       changed: inside.filter((r) => now(r) && now(r).code !== r.code).length,
-      added: [...after.records.values()].filter((r) => r.classId === c.id && inRange(range, r.date) && !before.merged.records.has(cellKey(r.sid, r.date, r.period))).length,
+      added: [...after.records.values()].filter((r) => r.coverClass === c.id && inRange(range, r.date) && !before.merged.records.has(cellKey(r.sid, r.date, r.period))).length,
       absent: [...absent].map(([sid, count]) => ({ student: roster.get(sid), count })),
     };
   });
-  const replaces = before.sources.filter((src) => src.preview.rowDates.some((r) => inRange(ranges.get(src.who.get(r.studentKey)?.ownerClass), r.date))).map((src) => src.imp);
+  const replaces = before.sources.filter((src) => src.preview.rowDates.some((r) => inRange(ranges.get(src.who.get(r.studentKey)?.coverClass), r.date))).map((src) => src.imp);
   const mergedCheck = imp?.rows ? verifyMerged(sources, after, normalizeRules()) : null;
   return { matched: m.size, unmatched, nameDiffers, classes: data.classes.filter((c) => ids.has(c.id)), replaces, plan, mergedCheck };
 }
@@ -129,17 +161,22 @@ export function importSummary(data, analysis, imp) {
 function fullyCovered(old, ranges) {
   const rows = old.preview.rowDates;
   if (!rows.length) return false;
-  if (!rows.every((r) => inRange(ranges.get(old.who.get(r.studentKey)?.ownerClass), r.date))) return false;
+  if (!rows.every((r) => inRange(ranges.get(old.who.get(r.studentKey)?.coverClass), r.date))) return false;
   // 舊檔自己蓋掉更舊紀錄的範圍也要在新範圍內，否則拿掉它會讓更舊的紀錄跑回來
   return [...coverRanges(old)].every(([cls, r]) => inRange(ranges.get(cls), r.from) && inRange(ranges.get(cls), r.to));
 }
 
-/** 存入一份缺曠匯入；整份被新範圍蓋掉的舊匯入移除，其餘保留（合併時只略過範圍內的紀錄） */
+/**
+ * 存入一份缺曠匯入；整份被新範圍蓋掉的舊匯入移除，其餘保留（合併時只略過範圍內的紀錄）。
+ * 新檔驗算沒過（自己的兩條路徑或合併後驗算）時不移除任何舊匯入：舊資料仍被新檔範圍遮住、相關學生待驗算，
+ * 但刪掉新檔就能復原。
+ */
 export function applyAttendanceImport(data, imp, analysis, { now = new Date().toISOString(), id = uid('att') } = {}) {
-  const { plan } = importSummary(data, analysis, imp);
+  const { plan, mergedCheck } = importSummary(data, analysis, imp);
   const { sources } = mergedAttendance(data);
   const ranges = coverRanges(sourceOf(data, imp, analysis));
-  const drop = new Set(sources.filter((src) => fullyCovered(src, ranges)).map((src) => src.imp.id));
+  const trusted = analysis.verification?.ok === true && mergedCheck?.ok !== false;
+  const drop = new Set(trusted ? sources.filter((src) => fullyCovered(src, ranges)).map((src) => src.imp.id) : []);
   const saved = { ...imp, id, importedAt: now };
   memo.set(saved, analysis);   // 預覽已解析過，不用再算
   data.attendance = { ...(data.attendance ?? {}), imports: [...(data.attendance?.imports ?? []).filter((x) => !drop.has(x.id)), saved] };
@@ -182,9 +219,9 @@ export function attendanceFor(data, cls, trackedIds) {
       if (!bySid.has(sid)) bySid.set(sid, { info: st, live: new Set() });
       const e = bySid.get(sid);
       e.info = st;
-      // 這份對這位學生還有效：有任何一列沒被更新的匯入蓋掉
-      const owner = src.who.get(st.key).ownerClass;
-      if ((datesOf.get(st.key) ?? []).some((date) => !merged.ranges.slice(i + 1).some((m) => inRange(m.get(owner), date)))) e.live.add(i);
+      // 這份對這位學生還有效：有任何一列沒被更新的匯入蓋掉（看這份檔案所屬的班，見 merge.js）
+      const fileClass = src.who.get(st.key).coverClass;
+      if ((datesOf.get(st.key) ?? []).some((date) => !merged.ranges.slice(i + 1).some((m) => inRange(m.get(fileClass), date)))) e.live.add(i);
     }
     if (mine) res.imports.push({ imp: src.imp, analysis: src.analysis });
   });
@@ -223,11 +260,17 @@ export function attendanceFor(data, cls, trackedIds) {
 }
 /** 計算後核對：交出去的計入缺席，每科計算都收到了（reconcileWithEngine）；沒收到的學生改成待驗算 */
 export function reconcileAttendance(att, result) {
-  if (!att.absences.length) return { ok: true, issues: [] };
+  if (!att.absences.length) return { ok: true, issues: [], notices: [] };
   const r = reconcileWithEngine(att.absences, result);
+  const sidOf = (i) => att.absences.find((a) => a.id === i.id)?.studentId;
   if (!r.ok) {
-    const bad = new Set(r.issues.map((i) => att.absences.find((a) => a.id === i.id)?.studentId).filter(Boolean));
-    for (const id of bad) att.pending.set(id, '每科計算沒有收到全部的計入缺席');
+    for (const id of new Set(r.issues.map(sidOf).filter(Boolean))) att.pending.set(id, '每科計算沒有收到全部的計入缺席');
+  }
+  // 學期外的計入缺曠：不擋（整學年匯出檔會有其他學期的紀錄），記下日期供畫面提示；每科計算另有「absence_outside_semester」異常
+  att.outsideSemester = new Map();
+  for (const i of r.notices ?? []) {
+    const a = att.absences.find((x) => x.id === i.id);
+    if (a) (att.outsideSemester.get(a.studentId) ?? att.outsideSemester.set(a.studentId, new Set()).get(a.studentId)).add(a.date);
   }
   return r;
 }

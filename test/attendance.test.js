@@ -9,6 +9,7 @@ import {
   DEFAULT_ATTENDANCE_RULES, verifyAttendance, buildAttendance,
 } from '../src/attendance/index.js';
 import { computeClass, COUNTED_LEAVE_TYPES, normalizeLeaveType } from '../src/index.js';
+import { isoOfCell, locateColumns } from '../src/attendance/verify.js';
 
 // ───────────── 虛構樣本 ─────────────
 // 甲生（座號1）：涵蓋所有假別、第 0／8／9 節、同日多節
@@ -80,6 +81,62 @@ test('日期與欄名：Excel 序號、民國、西元；o／一～九／第N節
   assert.deepEqual(['o', 'O', '0', '早自習', '一', '五', '九', '第3節', '７'].map(periodFromHeader), [0, 0, 0, 0, 1, 5, 9, 3, 7]);
   assert.equal(periodFromHeader('週別'), null);
   assert.equal(periodFromHeader('十'), null);
+});
+
+test('日期欄是數字（#42）：7 位民國、8 位西元先判斷，其餘才當序號；序號超出合理年份＝看不懂', () => {
+  assert.equal(parseAttendanceDate(1150907), '2026-09-07');
+  assert.equal(parseAttendanceDate(20260908), '2026-09-08');
+  assert.equal(parseAttendanceDate(1150230), null);           // 民國 115/2/30 不存在
+  assert.equal(parseAttendanceDate(isoToSerial('2026-09-07')), '2026-09-07');
+  assert.equal(excelSerialToIso(1150907), null);               // 當序號是 5051 年 → 不合理
+  assert.equal(excelSerialToIso(200000), null);
+  // 整份檔：日期欄是數字，讀成正確日期；超出範圍的序號列為日期無效（不靜默丟格）
+  const rows = [ATTENDANCE_HEADER,
+    attendanceRow({ ...A, date: '2026-09-07', cells: { 1: '曠' } }),
+    attendanceRow({ ...A, date: '2026-09-08', cells: { 2: '曠' } }),
+    attendanceRow({ ...A, date: '2026-09-09', cells: { 3: '曠' } })];
+  rows[1][6] = 1150907;
+  rows[2][6] = 20260908;
+  rows[3][6] = 500000;
+  const a = analyzeAttendance(parseAttendanceXls(buildXls([{ name: 's', rows }])));
+  assert.deepEqual(a.preview.records.map((r) => r.date), ['2026-09-07', '2026-09-08']);
+  assert.deepEqual(a.preview.anomalies.filter((x) => x.code === 'invalid_date').map((x) => x.row), [4]);
+  assert.deepEqual(a.preview.dateRange, { from: '2026-09-07', to: '2026-09-08' });
+  assert.ok(a.verification.ok);
+});
+
+test('核對（#42）：計入缺席落在學期外，另列在 notices，不算不一致', () => {
+  const rows = [ATTENDANCE_HEADER, attendanceRow({ ...A, date: '2026-08-24', cells: { 1: '曠' } })];
+  const a = analyze(rows);
+  const absences = toEngineAbsences(a);
+  const input = baseInput({ students: toEngineStudents(a), absences });
+  const r = reconcileWithEngine(absences, computeClass(input));
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.notices.map((i) => i.code), ['outside_semester']);
+});
+
+test('驗算路徑 B（#47）：標題列有「日期」、同一天寫成序號與文字、全形欄名，兩條路徑一致', () => {
+  const title = ['115學年度第1學期 缺曠明細', null, null, null, null, null, '日期', '115/09/01~115/09/30'];
+  const head = ATTENDANCE_HEADER.map((h) => (h === 'o' ? 'ｏ' : h === '三' ? '第３節' : h));
+  const r1 = attendanceRow({ ...A, date: '2026-09-07', cells: { 0: '曠', 1: '曠', 3: '事' } });
+  const r2 = attendanceRow({ ...A, date: '2026-09-07', cells: { 1: '曠', 2: '事' } });
+  r2[6] = '115/09/07';                                              // 同一天，寫成文字
+  const r3 = attendanceRow({ ...A, date: '2026-09-08', cells: { 4: '曠' } });
+  r3[6] = 1150908;                                                  // 民國數字
+  const a = analyzeAttendance(parseAttendanceXls(buildXls([{ name: 's', rows: [title, head, r1, r2, r3] }])));
+  assert.equal(a.preview.headerRow, 2);
+  assert.equal(a.attendance.totals.duplicates, 1);
+  assert.equal(stu(a, A.no).total, 5);
+  assert.ok(a.verification.ok, JSON.stringify(a.verification.checks.filter((c) => !c.ok)));
+});
+
+test('驗算路徑 B 的日期與表頭判讀（獨立實作）與匯入判讀結果一致（#47）', () => {
+  const samples = [isoToSerial('2026-09-07'), isoToSerial('2026-09-07') + 0.4, 1150907, 20260908, 1150230, 500000, 30,
+    '115/9/7', '115/09/07', '2026-09-07', '2026/9/7', '115年9月7日', '115.9.7', '1150907', '20260907', '１１５/９/７', '115/2/30', '明天', ''];
+  for (const v of samples) assert.equal(isoOfCell(v), parseAttendanceDate(v), `日期 ${JSON.stringify(v)}`);
+  const title = ['標題', '日期'];
+  assert.equal(locateColumns([title, ATTENDANCE_HEADER]).hi, 1);
+  assert.equal(locateColumns([['日期', '學號']]), null, '沒有節次欄不是表頭');
 });
 
 // ───────────── 假別代碼 ─────────────
@@ -238,11 +295,13 @@ test('銜接：計入的缺席（含「缺」）交給 computeClass，逐筆核�
   assert.equal(a.verification.ok, true);
   assert.equal(stu(a, '900001').counted, 6); // 9/7 1,2,3；9/8 2,3；9/14 1
   const absences = toEngineAbsences(a);
-  assert.equal(absences.length, 6);
+  assert.equal(absences.length, 8); // 計入 6 節＋曠課累計要算的第 0、8 節曠課（#44）
   const result = computeClass(baseInput({ students: toEngineStudents(a), absences }));
   const rec = reconcileWithEngine(absences, result);
   assert.equal(rec.ok, true, JSON.stringify(rec.issues));
-  assert.deepEqual(rec.statusCount, { counted: 5, non_credit: 1 }); // 9/8 第3節是自主學習（無學分）
+  assert.deepEqual(rec.statusCount, { counted: 5, non_credit: 1, non_counted_period: 2 }); // 9/8 第3節是自主學習（無學分）
+  assert.equal(result.students[0].absentTotal, 6); // 曠 9/7 0、1、8；9/8 2；缺 9/7 2；9/14 1
+  assert.deepEqual(result.students[0].anomalies, [], '第 0、8 節沒課是常態，不列異常');
   const math = result.students[0].subjects.find((s) => s.subject === '數學').modes.loose.noExclusion;
   assert.deepEqual([math.absent, math.personal, math.missing, math.numerator], [1, 0, 2, 3]);
   assert.match(math.formula, /^\(1 \+ 0 \+ 2\) × 3 = 9/);

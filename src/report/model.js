@@ -97,6 +97,11 @@ function reportVerdict(v) {
   return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
 }
 
+/** 輸入資料指紋（SHA-256，鍵排序後序列化）；沒有輸入資料時為 null */
+export function dataFingerprint(input) {
+  return input ? sha256Hex(stableStringify(input)) : null;
+}
+
 /**
  * 組出單科證據報告資料模型。
  * @param {object} result computeClass(input) 的結果
@@ -104,6 +109,7 @@ function reportVerdict(v) {
  * @param {string} opts.studentId
  * @param {string} opts.subject
  * @param {object} [opts.input] 原始輸入資料（計算資料指紋、列出行事曆依據）
+ * @param {string} [opts.fingerprint] 已算好的 dataFingerprint(opts.input)（整批輸出時共用；省略則由 input 計算）
  * @param {string} [opts.generatedAt] ISO 時間；預設現在
  * @param {string} [opts.schoolName] @param {string} [opts.termLabel] @param {string} [opts.className]
  * @param {'roc'|'iso'} [opts.dateStyle] 預設 roc（民國）
@@ -168,9 +174,10 @@ export function buildSubjectReport(result, opts) {
         mode, modeLabel: MODE_LABELS[mode],
         total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator, excludedMajor: r.excludedMajor,
         threshold, reached: r.reached, remaining: r.remaining, level: r.level, levelLabel: LEVEL_LABELS[r.level] ?? r.level,
+        noSessions: r.level === 'no_sessions', // 總修習節數為 0：不判定（不算達標，也沒有「還能再缺」）
         percentText: r.total > 0 ? `${((r.numerator * 100) / r.total).toFixed(1)}%` : '—',
         fractionText: `${r.numerator}／${r.total}`,
-        formula: r.formula,
+        formula: r.level === 'no_sessions' ? `總修習節數 ${r.total}，無上課節數，不判定` : r.formula,
         crossing: r.crossing ? { ...r.crossing, dateText: fd(r.crossing.date), typeLabel: absById.get(r.crossing.absenceId)?.typeLabel ?? '' } : null,
       };
     });
@@ -335,7 +342,8 @@ export function buildSubjectReport(result, opts) {
 
   // ---- 版本與指紋 ----
   const generatedAt = opts.generatedAt ?? new Date().toISOString();
-  const fingerprint = opts.input ? sha256Hex(stableStringify(opts.input)) : null;
+  // 整批報告可先算好一次指紋傳進來（opts.fingerprint），不必每份報告都重算整班資料的 SHA-256
+  const fingerprint = opts.fingerprint ?? dataFingerprint(opts.input);
 
   // 自我核對：週次表總計必須等於判定用總節數與分子；不符就是報表或引擎錯誤，不可輸出
   const checks = [];
@@ -400,11 +408,20 @@ export function buildSubjectReport(result, opts) {
   };
 }
 
+/** 台灣時間（固定 UTC+8，不看執行環境的時區，輸出才可重現）的 ISO 字串：2026-12-22T07:30:00.000 */
+function taiwanIso(when) {
+  const d = when instanceof Date ? when : new Date(when ?? Date.now());
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() + TAIWAN_OFFSET_MS).toISOString().slice(0, 23);
+}
+export const TAIWAN_OFFSET_MS = 8 * 3600 * 1000;
+/** 台灣日期 YYYY-MM-DD；when 可為 Date、ISO 字串或省略（現在） */
+export function taiwanDate(when) {
+  return taiwanIso(when)?.slice(0, 10) ?? String(when ?? '').slice(0, 10);
+}
+
 function formatDateTime(iso, ds) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  // 以台灣時間（UTC+8）顯示
-  const t = new Date(d.getTime() + 8 * 3600 * 1000);
-  const ymd = t.toISOString().slice(0, 10);
-  return `${formatDate(ymd, ds, false)} ${t.toISOString().slice(11, 16)}`;
+  const t = taiwanIso(iso);
+  if (!t) return iso;
+  return `${formatDate(t.slice(0, 10), ds, false)} ${t.slice(11, 16)}`;
 }

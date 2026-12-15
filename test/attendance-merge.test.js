@@ -205,3 +205,100 @@ test('範圍內移除後，同一節的手動登記恢復計算；每科計算�
   const r = compute(d, d.classes[0], 99);
   assert.ok(r.attendance.reconcile.ok, JSON.stringify(r.attendance.reconcile.issues));
 });
+
+test('日期欄是數字（#42）：民國／西元數字日期不會把取代範圍拉到幾千年後，合併驗算也讀得一樣', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const rocRow = row('林', '2026-09-15', { 2: '事' });
+  rocRow[6] = 1150915;
+  const adRow = row('陳', '2026-09-16', { 4: '曠' });
+  adRow[6] = 20260916;
+  const { summary } = load(d, [rocRow, adRow], '新.xls');
+  assert.deepEqual(summary.plan.map((p) => [p.from, p.to]), [['2026-09-15', '2026-09-16']]);
+  assert.ok(summary.mergedCheck.ok, JSON.stringify(summary.mergedCheck.mismatches));
+  clean(d);
+  // 9/1、9/30 在新範圍外，保留
+  assert.deepEqual(sent(d), ['s1|2026-09-01|1|absent', 's1|2026-09-15|2|personal', 's1|2026-09-30|5|absent', 's2|2026-09-16|4|absent']);
+});
+
+test('轉班生（#43）：先匯入舊班檔、再匯入新班檔，舊班時期的紀錄保留；與匯入先後無關', () => {
+  // 何小青 9/4 前在甲班、之後轉乙班（名單在乙班）。甲班檔列她 9/1；乙班檔 9/1～9/30（她自 9/7 才出現）
+  const fileA = [attendanceRow({ ...A, seat: 9, no: '915205', name: '何小青', date: '2026-09-01', cells: { 2: '曠' } }), row('林', '2026-09-30')];
+  const fileB = [attendanceRow({ ...B, seat: 18, no: '915218', name: '呂大同', date: '2026-09-01' }), row('何', '2026-09-07', { 1: '曠' }), attendanceRow({ ...B, seat: 18, no: '915218', name: '呂大同', date: '2026-09-30' })];
+  const results = [];
+  for (const order of [[fileA, fileB], [fileB, fileA]]) {
+    const d = demoData();
+    for (const f of order) load(d, f);
+    clean(d, 1);
+    results.push(sent(d, 1).filter((x) => x.startsWith('b1|')));
+    // 合併驗算是獨立重放：路徑 A 若照名單班級把甲班時期那筆刪掉，驗算要抓得到
+    const { sources, merged } = mergedAttendance(d);
+    const bad = new Map(merged.records);
+    bad.delete('b1|2026-09-01|2');
+    assert.equal(verifyMerged(sources, { records: bad }, normalizeRules()).studentOk.get('b1'), false);
+  }
+  assert.deepEqual(results[0], ['b1|2026-09-01|2|absent', 'b1|2026-09-07|1|absent']);
+  assert.deepEqual(results[1], results[0]);
+  // 之後再匯入一份甲班檔（9/1～9/30，她 9/1 沒缺曠）：甲班時期的舊紀錄照常被取代
+  const d = demoData();
+  load(d, fileA); load(d, fileB);
+  load(d, [attendanceRow({ ...A, seat: 9, no: '915205', name: '何小青', date: '2026-09-01' }), row('林', '2026-09-30')]);
+  clean(d, 1);
+  assert.deepEqual(sent(d, 1).filter((x) => x.startsWith('b1|')), ['b1|2026-09-07|1|absent']);
+});
+
+test('新檔驗算沒過（#46）：存入時不刪掉被它整份涵蓋、已驗算通過的舊匯入；刪掉新檔就復原', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const good = sent(d);
+  // 新檔範圍 9/1～9/30 整份涵蓋舊檔，但驗算沒過
+  const { imp, analysis } = read([...OLD], '壞.xls');
+  analysis.verification.ok = false;
+  const out = applyAttendanceImport(d, imp, analysis, { id: '壞.xls' });
+  assert.equal(out.replaced, 0);
+  assert.deepEqual(d.attendance.imports.map((x) => x.id), ['舊.xls', '壞.xls']);
+  assert.ok(attendanceState(d, d.classes[0]).pending.size > 0);
+  d.attendance.imports = d.attendance.imports.filter((x) => x.id !== '壞.xls');
+  clean(d);
+  assert.deepEqual(sent(d), good);
+});
+
+test('合併驗算路徑 B（#47）：標題列有「日期」時也找得到真正的表頭', () => {
+  const d = demoData();
+  const title = ['虛構學校 缺曠明細', null, null, null, null, null, '日期', '115/09/01~115/09/30'];
+  const { imp, analysis } = readAttendanceFile(buildXls([{ name: '缺曠', rows: [title, ATTENDANCE_HEADER, ...OLD] }]), '標題.xls');
+  assert.ok(analysis.verification.ok);
+  const summary = importSummary(d, analysis, imp);
+  assert.ok(summary.mergedCheck.ok, JSON.stringify(summary.mergedCheck.mismatches));
+  applyAttendanceImport(d, imp, analysis, { id: '標題.xls' });
+  clean(d);
+});
+
+test('合併結果快取（#62）：資料沒變就共用同一份結果；換匯入、陣列內增刪、改名單就重算', () => {
+  const d = demoData();
+  load(d, OLD, '舊.xls');
+  const m1 = mergedAttendance(d);
+  assert.equal(mergedAttendance(d), m1, '同一份資料第二次呼叫直接取用');
+  attendanceState(d, d.classes[0]);
+  assert.equal(mergedAttendance(d), m1);
+  // 存入新的一份（匯入清單換成新陣列）
+  load(d, [row('林', '2026-09-15', { 2: '事' })], '新.xls');
+  const m2 = mergedAttendance(d);
+  assert.notEqual(m2, m1);
+  assert.equal(m2.sources.length, 2);
+  // 同一個陣列內刪掉一份
+  d.attendance.imports.splice(1, 1);
+  const m3 = mergedAttendance(d);
+  assert.notEqual(m3, m2);
+  assert.equal(m3.sources.length, 1);
+  // 改名單：學號、座號都對不到就不再歸給這位學生
+  const s1 = d.classes[0].students.find((s) => s.id === 's1');
+  Object.assign(s1, { studentNo: '999999', seat: 99 });
+  const m4 = mergedAttendance(d);
+  assert.notEqual(m4, m3);
+  assert.equal(m4.sources[0].who.get('915001').sid, null);
+  assert.deepEqual(sent(d).filter((x) => x.startsWith('s1|')), []);
+  // 名單改回來：結果與原本相同
+  Object.assign(s1, { studentNo: '915001', seat: 1 });
+  assert.deepEqual([...mergedAttendance(d).merged.records.keys()], [...m1.merged.records.keys()]);
+});

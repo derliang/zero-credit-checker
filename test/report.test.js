@@ -286,3 +286,156 @@ test('報表說明文字的計入假別依設定產生，不寫死「曠課、�
   assert.match(xml, /只有曠課、事假、缺計入；病假、[^<]*遲到、早退、自等列出但不計入/);
   assert.doesNotMatch(doc + xml, /只有曠課、事假計入/);
 });
+
+test('某種算法總修習節數為 0：Excel 判定公式與引擎一致（無上課節數），Word 不出現 null 節', () => {
+  // 物理整段停課到只剩表定上課節數有節數 → 實際、應上上課節數為 0
+  const input = baseInput({ dayMarks: [{ date: '2026-08-01', endDate: '2027-02-28', type: 'typhoon', label: '長期停課' }] });
+  const result = computeClass(input);
+  const sr = result.students[0].subjects.find((s) => s.subject === '物理');
+  assert.equal(sr.modes.narrow.noExclusion.level, 'no_sessions');
+  assert.equal(sr.verdict.noExclusion.status, 'none');
+  const model = buildSubjectReport(result, { studentId: 's1', subject: '物理', input, generatedAt: GEN });
+  const row = model.conclusion[0].rows.find((r) => r.mode === 'narrow');
+  assert.equal(row.noSessions, true);
+  assert.doesNotMatch(row.formula, /0 < 0|≥ 0/);
+
+  const sum = dec.decode(readZip(renderXlsx(model)).get('xl/worksheets/sheet1.xml'));
+  const cell = (ref) => new RegExp(`<c r="${ref}"[^>]*>(?:<f>([^<]*)</f>)?<v>([^<]*)</v></c>`).exec(sum);
+  // 結論表第一組：14 列實際、15 列應上、16 列表定；17 列綜合判定
+  const i14 = cell('I14');
+  assert.equal(i14[2], '無上課節數');
+  assert.match(i14[1], /^IF\(B14&lt;=0,(?:"|&quot;)無上課節數(?:"|&quot;),IF\(F14\*3&gt;=B14/);
+  assert.equal(cell('J14')[2], '—');
+  assert.equal(cell('I16')[2], '未達');
+  const b17 = cell('B17');
+  assert.equal(b17[2], '都未達標');
+  assert.match(b17[1], /COUNTIF\(I14:I16,(?:"|&quot;)無上課節數(?:"|&quot;)\)=3/);
+
+  const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml')).replace(/<[^>]+>/g, '');
+  assert.doesNotMatch(doc, /null/);
+  assert.doesNotMatch(doc, /達 0 節才達/);
+  assert.match(doc, /無上課節數/);
+});
+
+test('檔名日期與壓縮檔內檔案時間一律用台灣時間（UTC+8），台灣早上 8 點前不會差一天', async () => {
+  const { bundleReports } = await import('../app/report.js');
+  const { demoData } = await import('../app/demo.js');
+  const { compute } = await import('../app/model.js');
+  const { taiwanDate, buildWarningSlip } = await import('../src/report/index.js');
+  const at = '2026-12-21T23:30:00Z'; // 台灣 2026-12-22 07:30
+  assert.equal(taiwanDate(at), '2026-12-22');
+  assert.equal(taiwanDate(new Date(at)), '2026-12-22');
+  const result = computeClass(demoInput);
+  const model = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: at, ...demoOptions });
+  assert.match(model.header.generatedAtText, /^115\/12\/22 07:30$/);
+  assert.match(reportFileName(model, 'docx'), /_20261222\.docx$/);
+
+  const dos = (zip) => {
+    const dv = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+    const t = dv.getUint16(10, true);
+    const d = dv.getUint16(12, true);
+    return `${(d >> 9) + 1980}-${(d >> 5) & 15}-${d & 31} ${t >> 11}:${(t >> 5) & 63}`;
+  };
+  assert.equal(dos(createZip([{ name: 'a', data: 'x' }], new Date(at))), '2026-12-22 7:30');
+  assert.equal(dos(createZip([{ name: 'a', data: 'x' }])), '2026-1-1 0:0'); // 預設固定時間（台灣 2026-01-01 00:00）
+
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 1);
+  const st = r.students.find((s) => !s.pendingVerify && s.subjects.length);
+  const out = bundleReports(d, cls, r, [{ studentId: st.student.id, subject: st.subjects[0].subject }], ['docx'], '證據報告', undefined, new Date(at));
+  assert.match(out.file.fileName, /_20261222\.zip$/);
+  assert.equal(dos(out.file.bytes), '2026-12-22 7:30');
+  assert.match([...readZip(out.file.bytes).keys()][0], /_20261222\.docx$/);
+
+  // 預警單未給製表日期時用台灣今天
+  const slip = buildWarningSlip(r, { studentId: st.student.id });
+  assert.equal(slip.generatedAt, taiwanDate());
+});
+
+test('報表檔強化：特殊字元、_xHHHH_ 轉義、工作表名稱、檔名、Word 不詢問更新欄位', async () => {
+  const { Sheet, buildXlsx, esc, validateSheetName } = await import('../src/report/xlsx-writer.js');
+  const { fileNamePart, uniqueFileNames } = await import('../src/report/index.js');
+  const NASTY = 'A&B<C>\u0001D￾E￿F\uD800G';
+  assert.equal(esc(NASTY), 'A&amp;B&lt;C&gt;DEFG');
+  assert.equal(esc('😀'), '😀'); // 成對的代理字元保留
+
+  // 1、2：姓名含 U+FFFE／U+FFFF 仍是合法 XML；_x0041_ 寫成 _x005F_x0041_
+  const input = structuredClone(demoInput);
+  input.students[0].name = NASTY;
+  input.absences[0].note = 'code_x0041_';
+  const result = computeClass(input);
+  const model = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input, generatedAt: GEN, ...demoOptions, className: NASTY });
+  for (const bytes of [renderXlsx(model), renderDocx(model)]) {
+    for (const [name, data] of readZip(bytes)) {
+      if (!name.endsWith('.xml')) continue;
+      assert.doesNotMatch(dec.decode(data), /[￾￿\u0001]/, name);
+    }
+  }
+  const absXml = [...readZip(renderXlsx(model))].filter(([n]) => n.startsWith('xl/worksheets/')).map(([, d]) => dec.decode(d)).join('');
+  assert.match(absXml, /code_x005F_x0041_/);
+  assert.doesNotMatch(absXml, /code_x0041_/);
+
+  // 3：工作表名稱驗證、列印標題的單引號
+  for (const bad of ['', '   ', "'a", "a'", 'History', 'history', 'a/b', 'x'.repeat(32)]) assert.throws(() => validateSheetName(bad), /工作表名稱不合法/);
+  assert.throws(() => buildXlsx([new Sheet('表'), new Sheet('表')]), /工作表名稱重複/);
+  const sh = new Sheet("王's 表");
+  sh.set(1, 1, { v: 'x' });
+  sh.printTitleRows = [1, 1];
+  const wb = dec.decode(readZip(buildXlsx([sh])).get('xl/workbook.xml'));
+  assert.match(wb, /<definedName name="_xlnm.Print_Titles" localSheetId="0">'王''s 表'!\$1:\$1<\/definedName>/);
+
+  // 4：檔名去控制字元、結尾句點；壓縮檔內同名檔案去重
+  assert.equal(fileNamePart(' 王\u0001小明.￾'), '王小明');
+  assert.equal(fileNamePart('..a.b..'), 'a.b');
+  assert.doesNotMatch(reportFileName(model, 'docx'), /[\u0000-\u001f￾￿]/);
+  assert.deepEqual(uniqueFileNames(['a.docx', 'A.docx', 'a.docx', 'b.xlsx']), ['a.docx', 'A(2).docx', 'a(3).docx', 'b.xlsx']);
+
+  // 5：Word 不設定 updateFields（開檔不再詢問是否更新欄位）
+  const settings = dec.decode(readZip(renderDocx(model)).get('word/settings.xml'));
+  assert.doesNotMatch(settings, /updateFields/);
+});
+
+test('整批打包：同名報告不互相覆蓋', async () => {
+  const { bundleReports } = await import('../app/report.js');
+  const { demoData } = await import('../app/demo.js');
+  const { compute } = await import('../app/model.js');
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 1);
+  const st = r.students.find((s) => !s.pendingVerify && s.subjects.length);
+  const item = { studentId: st.student.id, subject: st.subjects[0].subject };
+  const out = bundleReports(d, cls, r, [item, item], ['docx'], '證據報告', undefined, new Date(GEN));
+  const names = [...readZip(out.file.bytes).keys()];
+  assert.equal(names.length, 2);
+  assert.notEqual(names[0], names[1]);
+  assert.match(names[1], /\(2\)\.docx$/);
+});
+
+test('整批報告共用一次資料指紋：傳入 fingerprint 就不重算，且與單份報告算出的相同', async () => {
+  const { dataFingerprint } = await import('../src/report/index.js');
+  const result = computeClass(demoInput);
+  const fp = dataFingerprint(demoInput);
+  assert.equal(fp, sha256Hex(stableStringify(demoInput)));
+  assert.equal(dataFingerprint(undefined), null);
+  // 傳入的 fingerprint 直接採用（不再對 input 做 SHA-256）
+  const given = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, fingerprint: 'f'.repeat(64), generatedAt: GEN, ...demoOptions });
+  assert.equal(given.header.fingerprint, 'f'.repeat(64));
+  const own = buildSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions });
+  assert.equal(own.header.fingerprint, fp);
+
+  // 整批打包：每份報告頁尾的指紋都等於整批共用的那一個
+  const { bundleReports } = await import('../app/report.js');
+  const { demoData } = await import('../app/demo.js');
+  const { compute, engineInput } = await import('../app/model.js');
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 1);
+  const items = r.students.filter((s) => !s.pendingVerify).flatMap((s) => s.subjects.slice(0, 1).map((x) => ({ studentId: s.student.id, subject: x.subject }))).slice(0, 3);
+  const out = bundleReports(d, cls, r, items, ['docx'], '證據報告', undefined, new Date(GEN));
+  const short = dataFingerprint(engineInput(d, cls)).slice(0, 16);
+  for (const [, bytes] of readZip(out.file.bytes)) {
+    const footer = dec.decode(readZip(bytes).get('word/footer1.xml'));
+    assert.match(footer, new RegExp(`資料指紋 ${short}`));
+  }
+});

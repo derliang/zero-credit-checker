@@ -18,7 +18,7 @@ const summaryOf = (s, current) => (s.key === current && s.state === 'todo' ? '�
 
 function stepLink(s, current) {
   const cur = s.key === current;
-  return html`<a href="${s.route}" class="st${cur ? ' on' : ''}" ${cur ? 'aria-current="page"' : ''} aria-label="第 ${s.num} 步 ${s.label}：${STATE_WORD[s.state]}，${summaryOf(s, current)}">${numOf(s, current)}<span>${s.label}<small>${summaryOf(s, current)}</small></span></a>`;
+  return html`<a href="${s.route}" class="st${cur ? ' on' : ''}" aria-current="${cur ? 'page' : 'false'}" aria-label="第 ${s.num} 步 ${s.label}：${STATE_WORD[s.state]}，${summaryOf(s, current)}">${numOf(s, current)}<span>${s.label}<small>${summaryOf(s, current)}</small></span></a>`;
 }
 
 /** 桌機流程導覽列：一次準備（完成後收成一顆按鈕）｜每週例行 */
@@ -45,7 +45,7 @@ export function flowMobileButton(flow, current, open, here = false) {
 }
 
 export function stepMenu(flow, current) {
-  const row = (s) => html`<a href="${s.route}" class="sr" ${s.key === current ? 'aria-current="page"' : ''} data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="small muted" style="display:block">${summaryOf(s, current)}</span></span></a>`;
+  const row = (s) => html`<a href="${s.route}" class="sr" aria-current="${s.key === current ? 'page' : 'false'}" data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="small muted" style="display:block">${summaryOf(s, current)}</span></span></a>`;
   const weekly = flow.steps.filter((s) => s.phase === 'weekly');
   const prep = flow.steps.filter((s) => s.phase === 'prep');
   return html`<div class="sheet-back" data-action="close-menu"></div>

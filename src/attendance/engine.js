@@ -6,6 +6,7 @@
 //   計入 1/3：只算 rules.countedPeriods（預設第 1～7 節）且假別 ∈ rules.countedTypes（預設 曠、事、缺）。
 // 規則集中在 DEFAULT_ATTENDANCE_RULES，可由呼叫端覆寫。
 import { LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType } from '../constants.js';
+import { ABSENT_TALLY_TYPES } from '../engine.js';
 
 /** 可設定的規則（預設＝2026-12-11 使用者裁決） */
 export const DEFAULT_ATTENDANCE_RULES = Object.freeze({
@@ -164,10 +165,11 @@ export function toEngineStudents(attendance) {
 }
 
 /**
- * 把計入 1/3 的缺席轉成 computeClass 的 absences。驗算未通過時拒絕轉交。
+ * 把缺席轉成 computeClass 的 absences。驗算未通過時拒絕轉交。
  * @param {object} analysis analyzeAttendance 的結果（含 verification）
  * @param {{ studentIdOf?: (student) => string|null, include?: 'counted'|'all' }} [opts]
- *   include 'all'：連不計入的也帶入（引擎自己判斷，會產生不計入節次的提示），預設只帶計入的。
+ *   預設帶「計入 1/3 的」＋「曠課累計要算的」（曠、缺，第 0～9 節都帶；不計入節次的由每科計算判為不計入，只進曠課累計）。
+ *   include 'all'：連其他不計入的假別也帶入。
  */
 /**
  * 既有每科計算（computeClass）能不能照缺曠規則計入。
@@ -194,7 +196,7 @@ export function toEngineAbsences(analysis, opts = {}) {
   for (const s of analysis.attendance.students) {
     const sid = idOf(s.student);
     for (const r of s.records) {
-      if (opts.include !== 'all' && !r.counted) continue;
+      if (opts.include !== 'all' && !r.counted && !ABSENT_TALLY_TYPES.includes(r.type)) continue;
       if (!r.type || !LEAVE_TYPES[r.type]) continue; // 引擎不認得的假別（自、遲、未知等）不送
       out.push({
         id: `att-${s.student.key}-${r.date}-${r.period}`, studentId: sid, date: r.date, period: r.period, type: r.type,
@@ -206,20 +208,24 @@ export function toEngineAbsences(analysis, opts = {}) {
 }
 
 /**
- * 核對：交給 computeClass 的計入缺席，在計算結果中逐筆找得到，且沒有被判為「假別不計入／無法辨識」。
- * （沒課、學期外、無學分科目等是課表與行事曆層面的狀態，列出但不算不一致。）
+ * 核對：交給 computeClass 的計入缺席，在計算結果中逐筆找得到，且沒有被判為「假別不計入／無法辨識」，
+ * 落在學期外的另列在 notices（整學年匯出檔會含其他學期的紀錄，不能因此擋下；日期讀錯的情形已在匯入時列為日期無效）。
+ * （沒課、無學分科目等是課表層面的狀態，列出但不算不一致。）
+ * issues[].code：missing（沒收到）／type（假別不一致）／status（判為不計入）；notices[].code：outside_semester（學期外）。
  */
 export function reconcileWithEngine(engineAbsences, engineResult) {
   const issues = [];
+  const notices = []; // 學期外：不算不一致（整學年匯出檔會有上學期的紀錄），但列出來，不默默略過
   const statusCount = {};
   const found = new Map();
   for (const st of engineResult.students ?? []) for (const a of st.absences ?? []) found.set(a.id, { ...a, studentId: st.student.id });
   for (const a of engineAbsences) {
     const r = found.get(a.id);
-    if (!r) { issues.push({ id: a.id, message: `${a.date} 第${a.period}節 沒有出現在每科計算結果` }); continue; }
+    if (!r) { issues.push({ id: a.id, code: 'missing', message: `${a.date} 第${a.period}節 沒有出現在每科計算結果` }); continue; }
     statusCount[r.status] = (statusCount[r.status] ?? 0) + 1;
-    if (r.type !== a.type) issues.push({ id: a.id, message: `${a.date} 第${a.period}節 假別不一致（${a.type}／${r.type}）` });
-    if (r.status === 'not_counted_type' || r.status === 'unknown_type') issues.push({ id: a.id, message: `${a.date} 第${a.period}節 每科計算判為「${r.status}」，與缺曠規則不一致` });
+    if (r.type !== a.type) issues.push({ id: a.id, code: 'type', message: `${a.date} 第${a.period}節 假別不一致（${a.type}／${r.type}）` });
+    if (r.status === 'not_counted_type' || r.status === 'unknown_type') issues.push({ id: a.id, code: 'status', message: `${a.date} 第${a.period}節 每科計算判為「${r.status}」，與缺曠規則不一致` });
+    if (r.status === 'outside_semester') notices.push({ id: a.id, code: 'outside_semester', message: `${a.date} 第${a.period}節 不在學期內，沒有計入（請確認匯入檔的日期與學期設定）` });
   }
-  return { ok: issues.length === 0, sent: engineAbsences.length, statusCount, issues };
+  return { ok: issues.length === 0, sent: engineAbsences.length, statusCount, issues, notices };
 }

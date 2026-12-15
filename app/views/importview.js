@@ -68,7 +68,7 @@ function icsPreview(app, cal) {
     apply: html`<button class="btn primary" data-action="ics-apply">套用 ${n} 個標記</button>`,
   };
 }
-const srcOf = (i) => `ics:${i.event.uid ?? ''}:${i.event.startDate}`;
+const srcOf = (i) => i.source;   // 與標記的來源代碼相同（classifyCalendar 產生；沒有 UID 的事件用雜湊）
 const scope = (i) => (i.classes?.length ? i.classes.join('、') : i.grades?.length ? i.grades.map((g) => ({ 10: '高一', 11: '高二', 12: '高三' })[g] ?? g).join('、') : '全部班級');
 
 function ttPreview(app, tt) {

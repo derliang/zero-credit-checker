@@ -90,11 +90,30 @@ function sourceOf(data, imp, analysis) {
   return { imp, analysis, preview: analysis.preview, attendance: analysis.attendance, rows: imp?.rows, date1904: !!imp?.date1904, who: whoOf(data, analysis) };
 }
 
-/** 全部匯入合併後的結果＋合併驗算 */
+// 合併結果快取（Issue #62）：全校合併＋驗算很重，計算、畫面、流程導覽每次都會呼叫。
+// 以匯入清單陣列為鍵；另核對「每份匯入的物件」與「名單上影響對名單的欄位（班 id、班名、班級代號、學生 id、座號、學號）」，
+// 任何一項變了（換掉陣列、陣列內增刪、改名單）就重算。每份匯入的原始格子視為存入後不再改（analysisOf 同樣假設）。
+// 結果是共用的：呼叫端只能讀，不能改。
+const mergedMemo = new WeakMap();   // imports 陣列 → { sig, result }
+const impSerial = new WeakMap();
+let impSeq = 0;
+const impId = (imp) => impSerial.get(imp) ?? (impSerial.set(imp, ++impSeq), impSeq);
+function mergeSignature(data, imports) {
+  const roster = (data.classes ?? []).map((c) => [c.id, c.name, c.classKey, ...(c.students ?? []).map((s) => `${s.id}:${s.seat ?? ''}:${s.studentNo ?? ''}`)].join('\u0001'));
+  return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}`;
+}
+
+/** 全部匯入合併後的結果＋合併驗算（同一份資料只算一次，見上方快取說明） */
 export function mergedAttendance(data) {
-  const sources = (data.attendance?.imports ?? []).map((imp) => sourceOf(data, imp, analysisOf(imp)));
+  const imports = data.attendance?.imports ?? [];
+  const sig = mergeSignature(data, imports);
+  const hit = mergedMemo.get(imports);
+  if (hit && hit.sig === sig) return hit.result;
+  const sources = imports.map((imp) => sourceOf(data, imp, analysisOf(imp)));
   const merged = mergeSources(sources);
-  return { sources, merged, check: verifyMerged(sources, merged, normalizeRules()) };
+  const result = { sources, merged, check: verifyMerged(sources, merged, normalizeRules()) };
+  if (data.attendance?.imports) mergedMemo.set(imports, { sig, result });
+  return result;
 }
 
 /**

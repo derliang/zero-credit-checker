@@ -39,7 +39,8 @@ const isoOf = (n) => new Date(n * DAY).toISOString().slice(0, 10);
 const okDate = (iso) => dayNo(iso) != null;
 /** 1＝週一 … 7＝週日 */
 const isoWeekday = (n) => { const w = new Date(n * DAY).getUTCDay(); return w === 0 ? 7 : w; };
-const pk = (p) => String(p).trim();
+// 節次鍵：全形轉半形、去空白（另外實作，不引用 schedule.js）
+const pk = (p) => String(p).replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' ').trim();
 
 function leaveCode(t) {
   if (t == null) return null;

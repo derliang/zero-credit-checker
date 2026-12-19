@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- 資料只在本機：不允許任何對外連線（connect-src none）與外部資源；範本裡有 style= 屬性，所以 style-src 要 unsafe-inline -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>0 學分檢核</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">

@@ -171,6 +171,9 @@ export function computeClass(input) {
 
   const schedule = buildActualSchedule(input);
   anomalies.push(...schedule.anomalies);
+  // 認得的節次：數字節次，加上課表裡出現過的節次（課後輔導等）；缺曠的節次不在其中就是無法辨識（全形、夾字等）
+  const knownPeriods = new Set();
+  for (const v of input.timetableVersions ?? []) for (const row of Object.values(v.cells ?? {})) for (const p of Object.keys(row ?? {})) knownPeriods.add(periodKey(p));
   const markTypes = { ...BUILTIN_MARK_TYPES, ...(input.markTypes ?? {}) };
   for (const mode of MODES) {
     for (const t of modeRules[mode]) {
@@ -339,7 +342,7 @@ export function computeClass(input) {
   }
 
   const studentResults = students.map((st) =>
-    computeStudent(st, absencesByStudent.get(st.id), { semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near }),
+    computeStudent(st, absencesByStudent.get(st.id), { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near }),
   );
 
   return {
@@ -359,7 +362,7 @@ export function computeClass(input) {
 }
 
 function computeStudent(student, rawAbsences, ctx) {
-  const { semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near } = ctx;
+  const { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near } = ctx;
   const anomalies = [];
   const seen = new Map();
   const mapped = [];
@@ -407,7 +410,13 @@ function computeStudent(student, rawAbsences, ctx) {
     }
     const slot = schedule.days.get(a.date)?.get(period);
     // 不計入 1/3 的節次（第 0、8、9 節）沒課是常態：只記錄（曠課累計照算），不列「沒課」異常
-    if (!slot && !countedPeriods.has(period)) { rec.status = 'non_counted_period'; continue; }
+    if (!slot && !countedPeriods.has(period)) {
+      if (!/^\d+$/.test(period) && !knownPeriods.has(period)) {
+        rec.status = 'unknown_period';
+        flag('absence_period_unrecognized', 'error', `${a.date} 節次「${a.period}」無法辨識（不是數字節次，課表也沒有這個節次），未計入，請修正節次`);
+      } else rec.status = 'non_counted_period';
+      continue;
+    }
     if (!slot) {
       rec.status = 'no_class';
       flag('absence_no_class', 'warning', `${a.date} 第${period}節 實際課表沒有課，無法對應科目`);

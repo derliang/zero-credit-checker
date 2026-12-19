@@ -108,14 +108,24 @@ export function recompute(input) {
   const actual = new Map();
   for (let n = s0; n <= s1; n++) actual.set(isoOf(n), plain(n));
 
-  // 調課：待確認不套用；手動取消不套用；同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋
+  // 調課：待確認不套用；手動取消不套用；同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋。
+  // 但中間若有別的單把課調進這一節（發單日較早），之後的單調的是「調進來的那一科」，不算覆蓋（分開比較）。
   const live = (input.moves ?? []).filter((m) => !m.pending);
+  const arrivals = new Map();   // 'date|p' -> 調入這一節的單的發單日
+  for (const m of live) {
+    if (m.cancelled || !issuedOf(m) || !okDate(m.to?.date) || m.to.period == null) continue;
+    const k = `${m.to.date}|${pk(m.to.period)}`;
+    arrivals.set(k, [...(arrivals.get(k) ?? []), issuedOf(m)]);
+  }
   const dropped = new Set();
   const groups = new Map();
   for (const m of live) {
     if (m.cancelled && !cancelledBySlip(m)) continue;
     if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from.period == null || m.to.period == null) continue;
-    const k = `${m.from.date}|${pk(m.from.period)}`;
+    const slot = `${m.from.date}|${pk(m.from.period)}`;
+    const d = issuedOf(m);
+    const era = d ? (arrivals.get(slot) ?? []).filter((x) => x < d).length : 0;
+    const k = `${slot}|${era}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
@@ -136,18 +146,59 @@ export function recompute(input) {
     for (const m of left) if (issuedOf(m) > issuedOf(top)) top = m;
     for (const m of left) if (issuedOf(top) > issuedOf(m)) dropped.add(m);
   }
-  const moves = [];
+  // 依發單日一批一批套用（沒有發單日的最後）；同一批先全部移出再全部移入。
+  // 每節記下「在這一節的科目」清單（通常一科），每一科帶著它原本排課的日期（追週末補課用）
+  const here = new Map();   // 'date|p' -> [{subject, root}]
+  const at = (iso, p) => {
+    const k = `${iso}|${p}`;
+    if (!here.has(k)) {
+      const s = actual.get(iso).get(p);
+      here.set(k, s ? [{ subject: s, root: iso }] : []);
+    }
+    return here.get(k);
+  };
+  const looksLike = (hint, name) => {
+    const h = String(hint).replace(/\s/g, '');
+    if (h === name) return true;
+    let i = 0;
+    for (const ch of name) if (ch === h[i]) i++;
+    return i === h.length;
+  };
+  const queue = [];
   for (const m of live) {
     if (dropped.has(m) || m.cancelled) continue;
     if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from?.period == null || m.to?.period == null) continue;
     const fd = dayNo(m.from.date), td = dayNo(m.to.date);
     if (fd < s0 || fd > s1 || td < s0 || td > s1) continue;
-    const subject = plain(fd).get(pk(m.from.period));
-    if (!subject) continue;
-    moves.push({ fromDate: m.from.date, fromP: pk(m.from.period), toDate: m.to.date, toP: pk(m.to.period), subject });
+    queue.push(m);
   }
-  for (const m of moves) actual.get(m.fromDate).delete(m.fromP);
-  for (const m of moves) actual.get(m.toDate).set(m.toP, m.subject);
+  const batchKey = (m) => issuedOf(m) ?? '￿';
+  for (const b of [...new Set(queue.map(batchKey))].sort()) {
+    const moving = [];
+    for (const m of queue.filter((x) => batchKey(x) === b)) {
+      const list = at(m.from.date, pk(m.from.period));
+      if (!list.length) continue;
+      let i = list.length - 1;
+      if (list.length > 1 && m.subject) {
+        const j = list.findIndex((x) => looksLike(m.subject, x.subject));
+        if (j >= 0) i = j;
+      }
+      moving.push({ m, item: list.splice(i, 1)[0] });
+    }
+    for (const { m, item } of moving) at(m.to.date, pk(m.to.period)).push(item);
+  }
+  /** 週末補課：這一節的課原本排在週六、週日 */
+  const makeupAt = new Set();
+  for (const [k, list] of here) {
+    const [iso, p] = k.split('|');
+    if (!list.length) { actual.get(iso).delete(p); continue; }
+    const top = list[list.length - 1];
+    actual.get(iso).set(p, top.subject);
+    if (isoWeekday(dayNo(top.root)) >= 6) makeupAt.add(k);
+  }
+  for (const [iso, day] of actual) {
+    for (const p of day.keys()) if (!here.has(`${iso}|${p}`) && isoWeekday(dayNo(iso)) >= 6) makeupAt.add(`${iso}|${p}`);
+  }
 
   // 扣除標記（含始業式、休業式）
   const known = new Set([...BUILTIN_MARKS, ...Object.keys(input.markTypes ?? {})]);
@@ -185,6 +236,7 @@ export function recompute(input) {
       const inMode = {};
       for (const mode of MODES) inMode[mode] = !rules[mode].some((t) => ts.has(t));
       if (!sessions.has(subject)) sessions.set(subject, new Map());
+      inMode.makeup = makeupAt.has(`${iso}|${p}`);
       sessions.get(subject).set(`${iso}|${p}`, inMode);
     }
   }
@@ -216,9 +268,11 @@ export function recompute(input) {
   for (const [subject, list] of sessions) {
     const cr = bySlots ? null : creditsOf(subject);
     const t = {};
+    // 學分制：學分×週數 − 被扣掉的節 ＋ 週末補課節（只在有扣除項目的模式加回；使用者 2026-12-15 定案）
+    const extra = [...list.values()].filter((x) => x.makeup).length;
     for (const mode of MODES) {
       const held = [...list.values()].filter((x) => x[mode]).length;
-      t[mode] = cr == null ? held : cr * weeks - (list.size - held);
+      t[mode] = cr == null ? held : cr * weeks - (list.size - held) + (rules[mode].length ? extra : 0);
     }
     totals.set(subject, t);
   }
@@ -229,7 +283,7 @@ export function recompute(input) {
     const n = new Map([...sessions.keys()].map((s) => [s, Object.fromEntries(MODES.map((m) => [m, { noExclusion: 0, majorExcluded: 0 }]))]));
     const seen = new Set();
     for (const a of input.absences ?? []) {
-      if (a.studentId !== st.id) continue;
+      if (a.studentId !== st.id || a.superseded) continue;   // 被缺曠檔取代的手動登記不算
       const type = leaveCode(a.type);
       const p = a.period == null ? null : pk(a.period);
       if (!okDate(a.date) || p == null || p === '' || !type) continue;

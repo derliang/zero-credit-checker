@@ -5,7 +5,7 @@ import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg } from './overview.js';
 import { attendanceTab } from './attendance.js';
 
-const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', unknown_type: '假別無法辨識', invalid: '資料有誤' };
+const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
 /** 缺課達 1/4 的科目（依選定的節數算法） */
 export function warnedSubjects(st, mode, variant) {
@@ -65,7 +65,7 @@ export function studentView(app, cls, result, studentId) {
     <section class="card">
       <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>選擇項目…</button><button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>下載本生各科證據報告</button></span></div>
       <div class="scroll"><table class="t">
-        <thead><tr><th>科目</th><th>綜合判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能缺（實際）</th><th></th></tr></thead>
+        <thead><tr><th>科目</th><th>正式判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能缺（實際）</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
           if (pend) return html`<tr><td class="strong">${sr.subject}</td><td><span class="pill danger">✕ 待驗算</span></td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td></td></tr>`;
           if (v.cls === 'held') return html`<tr><td class="strong">${sr.subject}</td><td><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td><td class="num muted">—</td>
@@ -92,14 +92,15 @@ export function studentView(app, cls, result, studentId) {
         <button class="btn primary" data-action="add-absence" data-student="${studentId}" ${slots.length ? '' : 'disabled'}>加入請假紀錄</button>
       </div>
       <div class="card main">
-        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">只有曠課與事假計入 1/3・<a class="no-print" href="#/leave">從 Excel 批次貼上 →</a></span></div>
+        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">曠課、事假、缺計入 1/3・<a class="no-print" href="#/leave">從 Excel 批次貼上 →</a></span></div>
         ${absences.length ? html`<div class="scroll"><table class="t">
           <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>假別</th><th>狀態</th><th class="no-print"></th></tr></thead>
           <tbody>${absences.map((a) => html`<tr>
             <td>${fmtDate(a.date)}</td><td>${a.period}</td><td>${a.subject ?? '—'}</td>
             <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
             <td class="small ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.narrow ? '計入' : '計入（部分模式）') : STATUS[a.status] ?? a.status}</td>
-            <td class="no-print">${a.source === '缺曠匯入' ? html`<span class="small muted">來自缺曠檔</span>` : html`<div class="actions">
+            <td class="no-print">${a.source === '缺曠匯入' ? html`<div class="actions"><span class="small muted">來自缺曠檔</span>
+              ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major-att" data-student="${studentId}" data-date="${a.date}" data-period="${a.period}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}</div>` : html`<div class="actions">
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major" data-id="${a.id}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}
               <button class="btn sm danger" data-action="del-absence" data-id="${a.id}">刪除</button></div>`}</td>
           </tr>`)}</tbody></table></div>` : html`<div class="empty-state">還沒有請假紀錄。</div>`}

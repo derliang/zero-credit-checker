@@ -344,7 +344,7 @@ root.addEventListener('click', async (e) => {
   const c = cls();
   try {
     switch (a) {
-      case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; render(); break;
+      case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) app.ui.rollMenu = null; render(); break;
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
@@ -377,13 +377,15 @@ root.addEventListener('click', async (e) => {
 
       // 週課表補登（DESIGN.md §5〈週課表補登〉）
       case 'roll-brush': app.ui.rollBrush = d.code; render(); break;
-      case 'roll-stu': app.ui.rollSid = d.id; render(); break;
+      case 'roll-stu': app.ui.rollSid = d.id; app.ui.rollMenu = null; render(); break;
       case 'roll-stu-step': rollStepStudent(Number(d.step)); break;
       case 'roll-week': rollStepWeek(Number(d.step)); break;
       case 'roll-undo': rollUndo(); break;
-      case 'roll-day': rollBulk('day', d.date); break;
-      case 'roll-row': rollBulk('row', d.period); break;
-      case 'roll-cell': { const ctx = rollCtx(); if (ctx) rollCommit(planBrush([{ studentId: d.sid, date: d.date, period: Number(d.period) }], rollBrushCode(), ctx.overlay, ctx.base, strokeMode(cellKey(d.sid, d.date, Number(d.period)), rollBrushCode(), ctx.overlay, ctx.base))); break; }
+      case 'roll-day': rollBulk('day', d.date, t); break;
+      case 'roll-row': rollBulk('row', d.period, t); break;
+      case 'roll-menu-pick': { const m = app.ui.rollMenu; app.ui.rollMenu = null; if (m) rollApplyCells(m.cells, d.code); else render(); break; }
+      case 'roll-menu-close': app.ui.rollMenu = null; render(); break;
+      case 'roll-cell': { if (rollMenuTool()) { rollOpenMenu([rollCellOf(t)], t); break; } const ctx = rollCtx(); if (ctx) rollCommit(planBrush([{ studentId: d.sid, date: d.date, period: Number(d.period) }], rollBrushCode(), ctx.overlay, ctx.base, strokeMode(cellKey(d.sid, d.date, Number(d.period)), rollBrushCode(), ctx.overlay, ctx.base))); break; }
       case 'roll-slot': app.ui.rollSlot = app.ui.rollSlot === d.key ? '' : d.key; render(); if (app.ui.rollSlot) document.getElementById('roll-seats')?.focus({ preventScroll: true }); break;
       case 'roll-seat': { const ctx = rollCtx(); if (ctx) rollCommit(planBrush([{ studentId: d.sid, date: d.date, period: Number(d.period) }], rollBrushCode(), ctx.overlay, ctx.base, strokeMode(cellKey(d.sid, d.date, Number(d.period)), rollBrushCode(), ctx.overlay, ctx.base))); break; }
       case 'roll-seats-apply': rollApplySeats(); break;
@@ -709,6 +711,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (app.ui.rollMenu) { app.ui.rollMenu = null; render(); return; }
   if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
   else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.scopeDraft) closeScope();
@@ -765,6 +768,7 @@ function rollUndo() {
   toast(`已復原 ${undone} 格`);
 }
 function rollStepStudent(step) {
+  app.ui.rollMenu = null;
   const c = cls();
   const list = rollStudents(c);
   if (!list.length) return;
@@ -773,24 +777,44 @@ function rollStepStudent(step) {
   render();
 }
 function rollStepWeek(step) {
+  app.ui.rollMenu = null;
   const ctx = rollCtx();
   if (!ctx) return;
   app.ui.rollDate = addDays(ctx.wk.monday, step);
   render();
 }
 /** 點日期標題＝這天第 1～7 節；點節次標題＝這一週的這一節（只刷有課、沒放假的格子） */
-function rollBulk(kind, v) {
+function rollBulk(kind, v, el) {
   const ctx = rollCtx();
   if (!ctx) return;
   const sid = app.ui.rollSid ?? rollStudents(ctx.c)[0]?.id;
   const cells = (kind === 'day' ? [1, 2, 3, 4, 5, 6, 7].map((p) => [v, p]) : ctx.wk.days.map((d) => [d, Number(v)]))
     .filter(([d, p]) => ctx.wk.usable(d, p)).map(([date, period]) => ({ studentId: sid, date, period }));
   if (!cells.length) { toast('這裡沒有可以補登的課'); return; }
-  const brush = rollBrushCode();
-  const mode = strokeMode(cellKey(sid, cells[0].date, cells[0].period), brush, ctx.overlay, ctx.base);
-  // 整天、整排：全部都已經是這支筆刷才當成「擦掉」，否則一律補滿
-  const allSame = brush !== PRESENT && brush !== RESET && cells.every((x) => effectiveCode(ctx.overlay, ctx.base, cellKey(x.studentId, x.date, x.period)) === brush);
-  rollCommit(planBrush(cells, brush, ctx.overlay, ctx.base, allSame && mode === 'erase' ? 'erase' : 'paint'));
+  if (rollMenuTool() && el) { rollOpenMenu(cells, el); return; }
+  rollApplyCells(cells, app.ui.rollBrush ?? '曠');
+}
+/** 一批格子套用一個類別（code：假別字、到、reset）。全部都已經是這個類別才當成「擦掉」 */
+function rollApplyCells(cells, code) {
+  const ctx = rollCtx();
+  if (!ctx || !cells.length) return;
+  const brush = code === 'reset' ? RESET : code;
+  const keyOf = (x) => cellKey(x.studentId, x.date, x.period);
+  const allSame = brush !== PRESENT && brush !== RESET && cells.every((x) => effectiveCode(ctx.overlay, ctx.base, keyOf(x)) === brush);
+  rollCommit(planBrush(cells, brush, ctx.overlay, ctx.base, allSame ? 'erase' : 'paint'));
+}
+const rollMenuTool = () => app.ui.rollTool !== 'brush' && app.ui.rollMode !== 'period';
+/** 在格子（或標題）旁開類別選單；座標相對 .roll-main */
+function rollOpenMenu(cells, el) {
+  const main = document.querySelector('.roll-main');
+  if (!main || !cells.length) return;
+  const m = main.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const W = 336, H = 270;
+  const x = Math.max(0, Math.min(r.left - m.left, m.width - W));
+  const below = r.bottom + H < innerHeight;
+  app.ui.rollMenu = { cells, x, y: below ? r.bottom - m.top + 4 : Math.max(0, r.top - m.top - H - 4) };
+  render();
 }
 function rollApplySeats() {
   const ctx = rollCtx();
@@ -837,6 +861,8 @@ function rollExport() {
 
 // 拖曳刷格（滑鼠與觸控筆）：一次拖曳＝一批，放開時才寫入並重繪；觸控改用點選（拖曳要留給捲動）
 let stroke = null;
+let hoverCell = null;   // 滑鼠停著的補登格（停著按 1～9 直接套用）
+root.addEventListener('mouseover', (e) => { const b = e.target.closest?.('[data-action="roll-cell"]'); hoverCell = b && !b.disabled ? rollCellOf(b) : null; });
 const rollCellOf = (el) => ({ studentId: el.dataset.sid, date: el.dataset.date, period: Number(el.dataset.period) });
 root.addEventListener('pointerdown', (e) => {
   const b = e.target.closest?.('[data-action="roll-cell"]');
@@ -857,6 +883,7 @@ root.addEventListener('pointermove', (e) => {
   const key = cellKey(cell.studentId, cell.date, cell.period);
   if (stroke.cells.has(key)) return;
   stroke.cells.set(key, cell);
+  stroke.last = el;
   el.classList.add('stroke');
 });
 const endStroke = (commit) => {
@@ -865,10 +892,18 @@ const endStroke = (commit) => {
   stroke = null;
   document.querySelectorAll('.stroke').forEach((x) => x.classList.remove('stroke'));
   // 只有一格＝一般點擊，交給 click 處理（鍵盤的 Enter、空白鍵也走同一條）
-  if (commit && s.cells.size > 1) rollCommit(planBrush([...s.cells.values()], s.brush, s.ctx.overlay, s.ctx.base, s.mode));
+  if (commit && s.cells.size > 1) {
+    if (rollMenuTool()) rollOpenMenu([...s.cells.values()], s.last ?? document.querySelector('.rc.stroke') ?? root);
+    else rollCommit(planBrush([...s.cells.values()], s.brush, s.ctx.overlay, s.ctx.base, s.mode));
+  }
 };
 document.addEventListener('pointerup', () => endStroke(true));
 document.addEventListener('pointercancel', () => endStroke(false));
+
+document.addEventListener('click', (e) => {
+  if (!app.ui.rollMenu || !e.target.isConnected || e.target.closest('.roll-menu, [data-action="roll-cell"], [data-action="roll-day"], [data-action="roll-row"]')) return;
+  app.ui.rollMenu = null; render();
+});
 
 // 補登頁的鍵盤：↑↓ 換學生、←→ 換週、1～9 選筆刷、Ctrl+Z 復原；座號欄 Enter 套用
 document.addEventListener('keydown', (e) => {
@@ -882,7 +917,16 @@ document.addEventListener('keydown', (e) => {
   }
   if (typing || e.ctrlKey || e.metaKey || modalDialog()) return;
   const brushes = [...BRUSHES.map((b) => b.code), PRESENT, 'reset'];
-  if (/^[1-9]$/.test(e.key) && brushes[Number(e.key) - 1]) { app.ui.rollBrush = brushes[Number(e.key) - 1]; render(); return; }
+  if (/^[1-9]$/.test(e.key) && brushes[Number(e.key) - 1]) {
+    const code = brushes[Number(e.key) - 1];
+    if (rollMenuTool()) {
+      // 選單開著＝套用到選取的格子；沒開＝套用到滑鼠停著的那一格（不必移動滑鼠）
+      const m = app.ui.rollMenu;
+      const cells = m ? m.cells : hoverCell ? [hoverCell] : [];
+      if (cells.length) { app.ui.rollMenu = null; rollApplyCells(cells, code); }
+    } else { app.ui.rollBrush = code; render(); }
+    return;
+  }
   if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); rollStepWeek(e.key === 'ArrowLeft' ? -7 : 7); return; }
   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && app.ui.rollMode !== 'period') { e.preventDefault(); rollStepStudent(e.key === 'ArrowUp' ? -1 : 1); }
 });

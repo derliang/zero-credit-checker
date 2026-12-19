@@ -24,7 +24,9 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     if (tc.grade != null) sc.grade = tc.grade;
     if (tc.homeroomTeacher) sc.homeroomTeacher = tc.homeroomTeacher;
     const v = { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
-    const sem = semester ?? { startDate: v.startDate || '', endDate: v.endDate || '' };
+    // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
+    // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
+    const sem = semester ?? { startDate: '', endDate: '' };
     const all = [...sc.timetableVersions.map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
     const { versions } = importers.assembleVersions(all, sem);
     sc.timetableVersions = versions.map(({ id, label, startDate, endDate, cells, source }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}) }));

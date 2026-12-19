@@ -7,7 +7,7 @@ import {
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.10.0';
+export const ENGINE_VERSION = '0.10.1';
 
 /** 曠課累計（42 節提示）算哪些假別：曠課＋缺（使用者 2026-12-11：「缺就是曠」）。與計入 1/3 的假別無關 */
 export const ABSENT_TALLY_TYPES = Object.freeze(['absent', 'missing']);

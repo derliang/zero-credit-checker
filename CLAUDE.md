@@ -2,7 +2,10 @@
 
 - 純前端：`src/` 計算引擎與匯入解析、`app/` 網頁介面（直接開 `app/index.html`，需經由本機伺服器或 GitHub Pages 提供，ES module 不能用 file://）。
 - `npm test` 跑全部測試（Node 18+，無相依套件）。改引擎或匯入必須補測試。
-- 本機 CI：`.githooks/pre-push` 在 push 前自動跑 `npm test`；新 clone 先跑一次 `npm install`（`prepare` 設定 `core.hooksPath`）才生效。
+- 本機 CI（範圍化 pre-push）：新 clone 先跑一次 `npm install`（`prepare` 設定 `core.hooksPath`）才生效。`.githooks/pre-push` 只轉呼叫 `.ci/ci-runner.py`，依這次 push 的變更檔決定範圍（設定在 `.ci/scopes.json`）：只改文件不跑測試；改 `app/styles.css` 只跑讀它的測試；改單一模組只跑「匯入到它」的測試；改 `package.json`、hook、`.ci/`、`app/main.js`、`app/views/*`、測試共用檔或對應不到的檔案，跑全套 `npm test`。同內容測過全綠會命中快取；同一 repo 同時只跑一組測試（機器鎖）。
+  - 不提供跳過旗標，不要用 `--no-verify`。強制全套：`PRE_PUSH_FULL=1`；看會跑什麼：`PRE_PUSH_DRYRUN=1 PRE_PUSH_FILES=檔名 python .ci/ci-runner.py plan`。
+  - **合併前關卡（整合者併 PR 前必跑）**：`python .ci/ci-runner.py gate`（全套 `npm test`）。範圍化全綠不等於全套全綠。新增測試或讀取新資料檔時，同步檢查 `.ci/scopes.json`。
+  - 規則與工具來源：claude-skills 的 `共同記憶/WORKFLOW.md`〈本機 CI：範圍化測試〉。
 - 個資：repo 只放虛構資料。真實課表、調課單、行事曆、請假紀錄、學生名單一律不得提交。
 
 ## 設計規範（改頁面前必讀）

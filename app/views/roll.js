@@ -264,7 +264,7 @@ function diffCard(diff, nEvents) {
         <td>${r.reason ?? ''}</td><td class="small muted">${stamp(r.at)}</td>
         <td><button class="btn sm" data-action="roll-revert" data-sid="${r.studentId}" data-date="${r.date}" data-period="${r.period}">還原</button></td></tr>`)}</tbody></table></div>
       ${diff.length > shown.length ? html`<p class="small muted">只列最近 ${shown.length} 格，完整內容請按上方「匯出差異清單」。</p>` : ''}` : ''}
-    <p class="small muted">補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」仍只顯示學務處匯入的底稿。資料只存在這台電腦的資料夾或存檔，不會上傳。共 ${nEvents} 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
+    <p class="small muted">補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 ${nEvents} 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>`;
 }
 

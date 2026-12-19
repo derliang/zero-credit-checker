@@ -6,6 +6,8 @@
 // - 復原＝把最後一批（同一個 batch）事件拿掉。事件只增不改，所以「補登了什麼、何時、為什麼」都留得下來。
 // - 補登的優先權高於匯入檔與手動登記：同一格有補登時，底稿與手動登記那一筆不送進每科計算（見 model.js absencesOf）。
 
+import { buildAttendance, classifyCode, normalizeRules } from '../src/attendance/index.js';
+
 /** 筆刷：代碼 → 假別。順序＝畫面順序（鍵盤 1～7 選取）。計入 1/3 的是 曠、事、缺（見 src/attendance/engine.js） */
 export const BRUSHES = Object.freeze([
   { code: '曠', type: 'absent', label: '曠課', counted: true },
@@ -184,4 +186,28 @@ export function planCopyWeek(overlay, studentId, fromDates, shiftDays, addDays, 
     plan.push({ studentId, date, period: e.period, code: e.code });
   }
   return { plan, skipped };
+}
+
+/**
+ * 學生頁「缺曠統計」用：把補登疊到這位學生的缺曠統計上，重新彙總（計入規則與匯入時相同，所以和各科判定一致）。
+ * @param {{ att }|undefined} row attendanceState().students 裡這位學生的那一列（沒有匯入紀錄時為 undefined）
+ * @param {{ id, name, seat, studentNo }} student
+ * @returns {{ att, rolled: number, cleared: number, keys: Set<string> }|null} 這位學生沒有補登時回傳 null
+ */
+export function effectiveAttendance(row, student, cls) {
+  const mine = [...overlayOf(cls).values()].filter((e) => e.studentId === student.id);
+  if (!mine.length) return null;
+  const key = student.id;
+  const info = { ...(row?.att?.student ?? { name: student.name, seat: student.seat, studentNo: student.studentNo }), key };
+  const keys = new Set(mine.map((e) => cellKey(e.studentId, e.date, e.period)));
+  const kept = (row?.att?.records ?? []).filter((r) => !keys.has(cellKey(student.id, r.date, r.period)));
+  const cleared = (row?.att?.records ?? []).length - kept.length;
+  const added = mine.filter((e) => e.code !== PRESENT).map((e) => {
+    const c = classifyCode(e.code);
+    return { studentKey: key, date: e.date, period: e.period, code: e.code, type: c.type, typeLabel: c.label, duplicate: false, row: null, file: '週課表補登', roll: true, rollReason: e.reason ?? '', rollAt: e.at };
+  });
+  const rules = row?.att?.rules ?? normalizeRules();
+  const [att] = buildAttendance({ students: [info], records: [...kept.map((r) => ({ ...r, studentKey: key })), ...added] }, rules).students;
+  const rolled = added.length;
+  return { att, rolled, cleared: cleared - 0, keys };
 }

@@ -1,0 +1,207 @@
+// 週課表出缺補登（app/roll.js、model.js 的疊加、app/views/roll.js）。只用虛構資料。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { demoData } from '../app/demo.js';
+import { compute, attendanceState, engineInput, normalizeData, addDays, newClass } from '../app/model.js';
+import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
+import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
+import {
+  PRESENT, RESET, overlayOf, baseCodes, effectiveCode, cellKey, planBrush, strokeMode, toEvents, undoLast, diffRows, diffCsv, parseSeats, planCopyWeek, rollAbsences,
+} from '../app/roll.js';
+import { rollView, weekModel, fullDiff } from '../app/views/roll.js';
+import { classView } from '../app/model.js';
+import { freshUi } from '../app/ui.js';
+
+const A = { cls: '101', clsName: '高一甲班' };
+const file = (rows) => buildXls([{ name: '缺曠', rows: [ATTENDANCE_HEADER, ...rows] }]);
+let n = 0;
+const ev = (o) => ({ id: `e${++n}`, batch: `b${n}`, at: `2026-12-1${n % 9}T08:00:00Z`, ...o });
+const cell = (sid, date, period) => ({ studentId: sid, date, period });
+
+test('疊加層：同一格以最後一筆為準；還原（空字串）拿掉；「到」蓋掉底稿', () => {
+  const cls = { rollEdits: [
+    ev({ ...cell('s1', '2026-11-03', 2), code: '曠' }),
+    ev({ ...cell('s1', '2026-11-03', 2), code: '事' }),
+    ev({ ...cell('s1', '2026-11-03', 3), code: '病' }),
+    ev({ ...cell('s1', '2026-11-03', 3), code: RESET }),
+    ev({ ...cell('s2', '2026-11-03', 2), code: PRESENT }),
+  ] };
+  const o = overlayOf(cls);
+  assert.equal(o.get(cellKey('s1', '2026-11-03', 2)).code, '事');
+  assert.equal(o.has(cellKey('s1', '2026-11-03', 3)), false);
+  assert.equal(o.get(cellKey('s2', '2026-11-03', 2)).code, PRESENT);
+  const base = new Map([[cellKey('s2', '2026-11-03', 2), { code: '曠', src: '匯入' }], [cellKey('s1', '2026-11-03', 3), { code: '遲', src: '匯入' }]]);
+  assert.equal(effectiveCode(o, base, cellKey('s2', '2026-11-03', 2)), PRESENT);
+  assert.equal(effectiveCode(o, base, cellKey('s1', '2026-11-03', 3)), '遲');   // 還原後回到底稿
+  assert.equal(effectiveCode(o, base, cellKey('s9', '2026-11-03', 1)), '');
+});
+
+test('刷格：補上、擦掉、標出席、還原，沒有變化的格子不產生事件', () => {
+  const base = new Map([[cellKey('s1', 'd', 1), { code: '曠', src: '匯入' }]]);
+  const none = new Map();
+  // 補上
+  assert.deepEqual(planBrush([cell('s1', 'd', 2), cell('s1', 'd', 3)], '病', none, base).map((p) => p.code), ['病', '病']);
+  // 和底稿一樣：不用寫
+  assert.deepEqual(planBrush([cell('s1', 'd', 1)], '曠', none, base), []);
+  // 沒有記錄的格子標「到」：不用寫
+  assert.deepEqual(planBrush([cell('s1', 'd', 2)], PRESENT, none, base), []);
+  // 底稿的缺曠標「到」：要寫
+  assert.deepEqual(planBrush([cell('s1', 'd', 1)], PRESENT, none, base).map((p) => p.code), [PRESENT]);
+  // 擦掉：沒有補登但有底稿 → 標出席；有補登 → 還原
+  assert.deepEqual(planBrush([cell('s1', 'd', 1)], '曠', none, base, 'erase').map((p) => p.code), [PRESENT]);
+  const over = overlayOf({ rollEdits: [ev({ ...cell('s1', 'd', 2), code: '事' })] });
+  assert.deepEqual(planBrush([cell('s1', 'd', 2)], '事', over, base, 'erase').map((p) => p.code), [RESET]);
+  assert.deepEqual(planBrush([cell('s1', 'd', 2)], RESET, over, base).map((p) => p.code), [RESET]);
+  assert.deepEqual(planBrush([cell('s1', 'd', 3)], RESET, over, base), []);   // 本來就沒有補登
+  // 起手那格已經是這支筆刷 → 這一筆拖曳是擦掉
+  assert.equal(strokeMode(cellKey('s1', 'd', 2), '事', over, base), 'erase');
+  assert.equal(strokeMode(cellKey('s1', 'd', 3), '事', over, base), 'paint');
+  // 同一格重複只算一次
+  assert.equal(planBrush([cell('s1', 'd', 2), cell('s1', 'd', 2)], '病', none, base).length, 1);
+});
+
+test('復原一次退一批；事件保留時間與原因', () => {
+  const evs = [
+    ...toEvents([cell('s1', 'd', 1)], { newId: () => 'x1', batch: 'B1', reason: '電話請假', now: '2026-12-19T01:00:00Z' }).map((e) => ({ ...e, code: '病' })),
+    ...toEvents([cell('s1', 'd', 2), cell('s1', 'd', 3)], { newId: (() => { let i = 0; return () => `y${++i}`; })(), batch: 'B2', now: '2026-12-19T02:00:00Z' }).map((e) => ({ ...e, code: '曠' })),
+  ];
+  assert.equal(evs[0].reason, '電話請假');
+  assert.equal(evs[0].at, '2026-12-19T01:00:00Z');
+  assert.equal('reason' in evs[1], false);
+  const one = undoLast(evs);
+  assert.equal(one.undone, 2);
+  assert.deepEqual(one.events.map((e) => e.batch), ['B1']);
+  const two = undoLast(one.events);
+  assert.equal(two.undone, 1);
+  assert.equal(undoLast([]).undone, 0);
+});
+
+test('座號輸入：空白、逗號、範圍；看不懂就說哪一段', () => {
+  assert.deepEqual(parseSeats('3 12 25').seats, [3, 12, 25]);
+  assert.deepEqual(parseSeats('3,12、25；3').seats, [3, 12, 25]);
+  assert.deepEqual(parseSeats('3-6 9').seats, [3, 4, 5, 6, 9]);
+  assert.match(parseSeats('3 abc').error, /abc/);
+  assert.deepEqual(parseSeats('').seats, []);
+});
+
+test('差異清單：只列和底稿不同的格；CSV 有 BOM、逗號與引號會跳脫', () => {
+  const base = new Map([[cellKey('s1', '2026-11-03', 1), { code: '曠', src: '匯入' }], [cellKey('s1', '2026-11-03', 2), { code: '病', src: '匯入' }]]);
+  const cls = { rollEdits: [
+    ev({ ...cell('s1', '2026-11-03', 1), code: PRESENT, reason: '誤標，家長來電' }),
+    ev({ ...cell('s1', '2026-11-03', 2), code: '病' }),             // 和底稿一樣：不算差異
+    ev({ ...cell('s1', '2026-11-03', 3), code: '事', reason: '有"引號",逗號' }),
+    ev({ ...cell('s1', '2026-11-03', 4), code: PRESENT }),           // 本來就沒有記錄：不算差異
+  ] };
+  const rows = diffRows(cls, base);
+  assert.deepEqual(rows.map((r) => [r.period, r.was, r.now]).sort(), [[1, '曠', PRESENT], [3, '', '事']]);
+  const csv = diffCsv(rows.map((r) => ({ ...r, className: '高一甲班', seat: 1, studentNo: '9150', name: '林一帆', weekday: '週二', subject: '國文' })));
+  assert.ok(csv.startsWith('\ufeff班級,座號'));
+  assert.match(csv, /"有""引號"",逗號"/);
+  assert.match(csv, /（無記錄）/);
+});
+
+test('補登送進每科計算：補上一節、蓋掉手動登記、「到」＝不算缺席、不重複', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  const sch = compute(d, cls, 1).schedule;
+  const manual = cls.absences.find((a) => a.studentId === 's1' && a.type === '曠課');
+  const before = engineInput(d, cls).absences.length;
+  // s2 本來沒有缺席：找一個有課的日子補一筆曠
+  const date = '2026-10-20';
+  const slot = [...sch.days.get(date).values()].find((s) => s.subject === '國文');
+  const period = Number(slot.period);
+  cls.rollEdits = [
+    ev({ ...cell('s2', date, period), code: '曠' }),
+    ev({ ...cell('s1', manual.date, manual.period), code: PRESENT }),   // 把手動登記的那節改標出席
+  ];
+  const input = engineInput(d, cls);
+  assert.equal(input.absences.length, before);   // 加一筆、減一筆
+  assert.ok(input.absences.some((a) => a.studentId === 's2' && a.date === date && a.source === '週課表補登' && a.type === 'absent'));
+  assert.ok(!input.absences.some((a) => a.studentId === 's1' && a.date === manual.date && String(a.period) === String(manual.period)));
+  const r = compute(d, cls, 11);
+  assert.ok(!r.error, r.error?.message);
+  const s2 = r.students.find((s) => s.student.id === 's2');
+  assert.equal(s2.absences.filter((a) => a.source === '週課表補登').length, 1);
+  assert.ok(s2.absences.find((a) => a.source === '週課表補登').status === 'counted');
+  // 沒被統計的學生不送
+  assert.equal(rollAbsences(overlayOf({ rollEdits: [ev({ ...cell('x', date, 1), code: '曠' })] }), new Set(['s1'])).length, 0);
+});
+
+test('補登蓋掉缺曠匯入底稿：匯入的缺席不再計入，且缺曠核對不會誤報漏收', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  const { imp, analysis } = readAttendanceFile(file([
+    attendanceRow({ ...A, seat: 6, no: '915006', name: '吳六安', date: '2026-09-07', cells: { 1: '曠', 2: '事', 3: '病' } }),
+  ]), '缺曠.xls');
+  applyAttendanceImport(d, imp, analysis, { id: 'att1', now: '2026-12-14T00:00:00Z' });
+  const base = baseCodes(attendanceState(d, cls), cls);
+  assert.equal(base.get(cellKey('s6', '2026-09-07', 1)).code, '曠');
+  assert.equal(base.get(cellKey('s6', '2026-09-07', 1)).src, '匯入');
+  const count = (c) => engineInput(d, c).absences.filter((a) => a.studentId === 's6' && a.date === '2026-09-07').length;
+  const was = count(cls);
+  assert.equal(was, 2);                           // 曠、事送去計算；病不計入，不送
+  cls.rollEdits = [ev({ ...cell('s6', '2026-09-07', 1), code: PRESENT }), ev({ ...cell('s6', '2026-09-07', 3), code: '曠' })];
+  assert.equal(count(cls), 2);                    // 第 1 節拿掉、第 3 節補上
+  const r = compute(d, cls, 21);
+  assert.ok(!r.error, r.error?.message);
+  assert.ok(r.attendance.reconcile.ok, JSON.stringify(r.attendance.reconcile.issues));
+  assert.ok(r.students.every((s) => !s.pendingVerify));
+  // 底稿本身一格都沒被改
+  assert.equal(d.attendance.imports.length, 1);
+  assert.equal(attendanceState(d, cls).students[0].att.records.length, 3);
+  // 差異清單：第 1 節（曠→到）、第 3 節（病→曠）
+  const diff = fullDiff({ data: d }, classView(d, cls), r);
+  assert.deepEqual(diff.map((x) => [x.period, x.was, x.now]).sort(), [[1, '曠', PRESENT], [3, '病', '曠']]);
+});
+
+test('複製到下週：只複製缺曠假別，沒課的日子略過，已經一樣的不重複', () => {
+  const o = overlayOf({ rollEdits: [
+    ev({ ...cell('s1', '2026-11-02', 1), code: '病' }),
+    ev({ ...cell('s1', '2026-11-03', 2), code: '病' }),
+    ev({ ...cell('s1', '2026-11-04', 2), code: PRESENT }),
+    ev({ ...cell('s2', '2026-11-02', 1), code: '病' }),
+  ] });
+  const week = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'];
+  const hasSlot = (date) => date !== '2026-11-10';   // 下週二放假
+  const base = new Map();
+  const r = planCopyWeek(o, 's1', week, 7, addDays, hasSlot, base);
+  assert.deepEqual(r.plan.map((p) => [p.date, p.period, p.code]), [['2026-11-09', 1, '病']]);
+  assert.equal(r.skipped, 1);
+});
+
+test('舊存檔沒有補登紀錄也能開；備份還原保留補登', () => {
+  const d = demoData();
+  d.classes[0].rollEdits = [ev({ ...cell('s1', '2026-10-20', 2), code: '病', reason: '測試' })];
+  const back = normalizeData(JSON.parse(JSON.stringify(d)));
+  assert.equal(back.classes[0].rollEdits.length, 1);
+  assert.equal(back.classes[0].rollEdits[0].reason, '測試');
+  delete back.classes[0].rollEdits;
+  assert.doesNotThrow(() => engineInput(back, back.classes[0]));
+  assert.deepEqual(newClass('新班').rollEdits, []);
+});
+
+test('補登頁：兩種模式都能畫出，格子與鍵盤標籤齊全；沒有統計對象時給提示', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  const r = compute(d, cls, 31);
+  const ui = { ...freshUi(), rollDate: '2026-11-24', rollSid: 's1', rollBrush: '曠' };
+  cls.rollEdits = [ev({ ...cell('s1', '2026-11-24', 3), code: '曠' })];
+  const app = { data: d, ui };
+  const view = classView(d, cls);
+  const a = String(rollView(app, view, r));
+  assert.match(a, /週課表補登/);
+  assert.match(a, /data-action="roll-cell"/);
+  assert.match(a, /補登/);
+  assert.match(a, /aria-label="[^"]*11\/24[^"]*第 3 節[^"]*曠課/);
+  assert.match(a, /林一帆/);
+  assert.match(a, /複製到/);
+  const b = String(rollView({ data: d, ui: { ...ui, rollMode: 'period', rollSlot: '2026-11-24#3' } }, view, r));
+  assert.match(b, /data-action="roll-seat"/);
+  assert.match(b, /roll-seats/);
+  assert.equal((b.match(/data-action="roll-seat"/g) ?? []).length, 12);
+  const none = String(rollView(app, null, null));
+  assert.match(none, /請先到第 1 步/);
+  const empty = { ...view, scope: 'none' };
+  assert.match(String(rollView(app, empty, r)), /沒有統計對象/);
+  assert.equal(weekModel(app, view, r).days.length, 5);
+});

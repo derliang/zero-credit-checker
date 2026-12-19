@@ -14,6 +14,7 @@ export const STEPS = Object.freeze([
 /** 路由名稱 → 第幾步（學生頁、單科明細屬於檢核結果）；不在流程裡的回傳 null */
 export function stepOfRoute(name) {
   if (name === 'student' || name === 'subject') return 'overview';
+  if (name === 'roll') return 'leave';   // 週課表補登屬於「請假紀錄」這一步
   return STEPS.some((s) => s.key === name) ? name : null;
 }
 

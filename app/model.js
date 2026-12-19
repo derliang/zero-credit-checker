@@ -4,6 +4,7 @@ import { attendanceFor, reconcileAttendance } from './attendance.js';
 import { issuedDateOf } from '../src/schedule.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
+import { overlayOf, rollAbsences, cellKey } from './roll.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
@@ -63,6 +64,7 @@ export function newClass(name = '新班級', scope = 'class') {
     scope, trackedStudentIds: [],
     dayMarks: [], periodMarks: [], calendarExcluded: [],
     subjectSettings: {}, students: [], absences: [],
+    rollEdits: [],                 // 週課表補登的事件紀錄（疊在缺曠匯入底稿上的一層，見 app/roll.js）
   };
 }
 
@@ -316,13 +318,22 @@ function buildInput(data, clsOrView) {
   return { input, att };
 }
 
-/** engineInput 用的請假：手動登記＋缺曠匯入。同一節兩邊都有時以匯入檔為準 */
+/**
+ * engineInput 用的請假：手動登記＋缺曠匯入＋週課表補登。
+ * - 同一節手動登記和匯入檔都有：以匯入檔為準，手動那筆不送進計算（畫面會列出筆數）。
+ * - 同一節有週課表補登：補登優先，匯入檔與手動登記那一筆都不送（補登標「到」＝這一節算出席）。
+ *   att.absences 在這裡就扣掉被補登蓋掉的格子，缺曠匯入的核對（reconcileAttendance）才不會把它們當成漏收。
+ */
 function absencesOf(data, cls, ids) {
   const att = attendanceFor(data, cls, ids);
+  const overlay = overlayOf(cls);
   const all = (cls.absences ?? []).filter((a) => ids.has(a.studentId));
-  const manual = all.filter((a) => !att.covered.has(`${a.studentId}|${a.date}|${a.period}`));
-  att.skippedManual = all.length - manual.length;
-  return { att, manual };
+  const byImport = all.filter((a) => att.covered.has(`${a.studentId}|${a.date}|${a.period}`));
+  const manual = all.filter((a) => !att.covered.has(`${a.studentId}|${a.date}|${a.period}`) && !overlay.has(cellKey(a.studentId, a.date, a.period)));
+  att.skippedManual = byImport.length;
+  if (overlay.size) att.absences = att.absences.filter((a) => !overlay.has(cellKey(a.studentId, a.date, a.period)));
+  att.rollAbsences = rollAbsences(overlay, ids);
+  return { att, manual: [...manual, ...att.rollAbsences] };
 }
 
 /** 某班的缺曠匯入狀態（待驗算的學生、被匯入檔取代的手動登記筆數） */

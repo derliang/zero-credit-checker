@@ -610,3 +610,14 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   .roll-card { padding: 12px; }
 }
 @media print { .roll-brush, .roll-nav { display: none !important; } }
+
+/* 週課表補登：就地類別選單（點格子後貼在格子旁） */
+.roll-main { position: relative; }
+.roll-menu { position: absolute; z-index: 30; width: 336px; max-width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 8px; }
+.roll-menu .rm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; }
+.roll-menu .rm-x { border: 0; background: none; font-size: 16px; cursor: pointer; color: inherit; min-width: 32px; min-height: 32px; }
+.roll-menu .rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.roll-menu .rm-grid .bb { min-height: 44px; padding: 0 8px; gap: 5px; justify-content: flex-start; min-width: 0; }
+.roll-menu .rm-grid .bb span { display: inline; white-space: nowrap; }
+.roll-menu .rm-grid .bb kbd { display: inline; margin-left: auto; }
+.roll-hint { align-items: center; }

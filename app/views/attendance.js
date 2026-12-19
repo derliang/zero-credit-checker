@@ -6,6 +6,7 @@ import { html, fmtDate, verdictView } from '../ui.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails } from '../../src/attendance/index.js';
 import { subjectOrder } from '../model.js';
 import { fileButton } from './shell.js';
+import { effectiveAttendance } from '../roll.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const SEV_MARK = { error: '✕', warning: '!', info: '●' };
@@ -158,14 +159,16 @@ export function attendanceEmpty() {
  */
 export function attendanceTab(app, cls, st, att) {
   const row = att.students.find((r) => r.student.id === st.student.id);
-  if (!row?.att) {
+  const eff = effectiveAttendance(row, st.student, cls);   // 疊上週課表補登後的統計；沒有補登時為 null
+  if (!row?.att && !eff) {
     return html`<section class="card empty-state"><h2>這位學生沒有匯入的缺曠紀錄</h2>
       <p class="small muted">${att.imports.length ? '缺曠檔裡沒有這位學生的紀錄，或學號、座號對不到名單。' : '到「請假紀錄」匯入學校系統的缺曠 .xls 後，這裡會列出假別與節次統計。'}</p>
       <div class="actions"><a class="btn" href="#/leave">到請假紀錄</a></div></section>`;
   }
-  const a = row.att;
+  const a = eff?.att ?? row.att;
+  const baseA = row?.att ?? a;
   const pend = st.pendingVerify ?? att.pending.get(st.student.id);
-  const mism = row.mismatches;
+  const mism = row?.mismatches ?? [];
   const sel = app.ui.attSel?.sid === st.student.id ? app.ui.attSel : null;   // { sid, type, period } period＝null 為整列
   const cellOn = (t, p) => sel && sel.type === t && (sel.period === p || (p === 'all' && sel.period == null));
   const countedPeriods = new Set(att.imports[0]?.analysis.rules.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]);
@@ -176,8 +179,8 @@ export function attendanceTab(app, cls, st, att) {
     ? html`<section class="card att-bad">
         <div class="card-head"><span class="pill danger">✕ 驗算不一致</span><h2>計入節數兩條路徑不同，先不顯示計入數字</h2></div>
         <div class="grid-auto">
-          <div class="tile plain"><span class="t">路徑 A：匯入＋彙總</span><span class="n">${a.counted} 節</span><span class="d">匯入時逐筆判斷是否計入，依假別與節次彙總</span></div>
-          <div class="tile plain"><span class="t">路徑 B：原始格子逐格重算</span><span class="n">${mism.find((m) => m.item === '計入 1/3（逐格重算）')?.expected ?? row.countedB} 節</span><span class="d">回到各份原始 .xls 的每一格，照匯入順序重新合併、判斷、計算</span></div>
+          <div class="tile plain"><span class="t">路徑 A：匯入＋彙總</span><span class="n">${baseA.counted} 節</span><span class="d">匯入時逐筆判斷是否計入，依假別與節次彙總</span></div>
+          <div class="tile plain"><span class="t">路徑 B：原始格子逐格重算</span><span class="n">${mism.find((m) => m.item === '計入 1/3（逐格重算）')?.expected ?? row?.countedB ?? 0} 節</span><span class="d">回到各份原始 .xls 的每一格，照匯入順序重新合併、判斷、計算</span></div>
         </div>
         <div class="note danger">✕ ${pend}${mism.length ? `：${mism.map((m) => `${m.item}（A ${m.actual}／B ${m.expected}）`).join('；')}` : ''}</div>
         <p class="small muted">修正來源檔後重新匯入。修好前，本生各科判定標「待驗算」，不出報告。</p>
@@ -192,7 +195,8 @@ export function attendanceTab(app, cls, st, att) {
     ${verifyHead}
     <section class="card">
       <div class="card-head"><h2>假別與節次統計${pend ? '（計入欄暫停顯示）' : ''}</h2>
-        ${pend ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">兩條路徑都是 ${row.countedB} 節</span></span>`}</div>
+        ${pend || !row ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">${eff ? `學務處底稿的兩條路徑都是 ${row.countedB} 節；補登後計入 ${a.counted} 節` : `兩條路徑都是 ${row.countedB} 節`}</span></span>`}</div>
+      ${eff ? html`<div class="note info">● 這位學生有週課表補登：${eff.rolled} 節補登的缺曠已併入下表${eff.cleared ? `，並取代了學務處底稿的 ${eff.cleared} 節` : ''}；明細裡標「補登」的就是。計入 1/3 的數字已含補登，和各科判定一致。<a href="#/roll">到週課表補登</a></div>` : ''}
       <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節。第 0、8、9 節與其他假別完整列出，灰底標「不計入」；「自」只記錄。點假別或任一格看明細。</p>
       <div class="scroll"><table class="t att-stat">
         <thead><tr><th>假別</th>${PERIODS.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${p}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">全部合計</th><th class="num cnt">計入 1/3</th></tr></thead>
@@ -211,13 +215,13 @@ export function attendanceTab(app, cls, st, att) {
           <button class="btn ghost sm" data-action="att-sel" data-type="" aria-label="關閉明細">✕</button></span></div>
       <div class="scroll"><table class="t">
         <thead><tr><th>日期</th><th>星期</th><th>週別</th><th>節次</th><th>假別</th><th>是否計入</th><th>原因</th></tr></thead>
-        <tbody>${details.map((r) => html`<tr><td>${md(r.date)}</td><td>${r.weekday ?? weekdayOf(r.date)}</td><td>${r.week ? `第 ${r.week} 週` : ''}</td><td>第 ${r.period} 節</td><td>${r.code}</td>
-          <td class="${r.counted ? 'strong' : 'muted'}">${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}</td><td class="small muted">${r.reasonText ?? ''}</td></tr>`)}</tbody>
+        <tbody>${details.map((r) => html`<tr><td>${md(r.date)}</td><td>${r.weekday ?? weekdayOf(r.date)}</td><td>${r.week ? `第 ${r.week} 週` : ''}</td><td>第 ${r.period} 節</td><td>${r.code}${r.roll ? html` <span class="tag ed-tag">補登</span>` : ''}</td>
+          <td class="${r.counted ? 'strong' : 'muted'}">${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}</td><td class="small muted">${r.reasonText ?? ''}${r.roll && r.rollReason ? `・補登原因：${r.rollReason}` : ''}</td></tr>`)}</tbody>
       </table></div>
     </section>` : ''}
     ${pend ? '' : html`<section class="card">
       <h2>計入的缺席交給各科判定</h2>
-      <p class="small muted">${a.counted} 節依當天實際課表分到各科。</p>
+      <p class="small muted">${a.counted} 節依當天實際課表分到各科${eff ? '（含週課表補登）' : ''}。</p>
       <div class="chips">${subs.map((sr) => { const v = verdictView(sr, app.ui.variant); const n = sr.modes.narrow[app.ui.variant].numerator;
         return html`<a class="chip ${v.cls === 'all' ? 'absent' : v.cls === 'near' ? 'personal' : ''}" href="#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(sr.subject)}">${sr.subject} ${n}${v.cls === 'all' || v.cls === 'partial' ? ` ${v.badge}` : ''}</a>`; })}
         <button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="subjects">各科判定 ›</button></div>

@@ -11,6 +11,8 @@ import {
 import { rollView, weekModel, fullDiff } from '../app/views/roll.js';
 import { classView } from '../app/model.js';
 import { freshUi } from '../app/ui.js';
+import { effectiveAttendance } from '../app/roll.js';
+import { attendanceTab } from '../app/views/attendance.js';
 
 const A = { cls: '101', clsName: '高一甲班' };
 const file = (rows) => buildXls([{ name: '缺曠', rows: [ATTENDANCE_HEADER, ...rows] }]);
@@ -204,4 +206,43 @@ test('補登頁：兩種模式都能畫出，格子與鍵盤標籤齊全；沒�
   const empty = { ...view, scope: 'none' };
   assert.match(String(rollView(app, empty, r)), /沒有統計對象/);
   assert.equal(weekModel(app, view, r).days.length, 5);
+});
+
+test('學生頁「缺曠統計」併入補登：數字與各科判定一致，明細標補登，底稿被蓋掉的不列', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  const { imp, analysis } = readAttendanceFile(file([
+    attendanceRow({ ...A, seat: 2, no: '915002', name: '陳二立', date: '2026-10-20', cells: { 3: '曠', 5: '病' } }),
+  ]), '缺曠.xls');
+  applyAttendanceImport(d, imp, analysis, { id: 'att1', now: '2026-12-14T00:00:00Z' });
+  const sch = compute(d, cls, 1).schedule;
+  const slots = [...sch.days.get('2026-10-20').values()].filter((s) => Number(s.period) >= 1 && Number(s.period) <= 7);
+  const [p1, p2, p3] = slots.map((s) => Number(s.period));
+  const student = cls.students.find((s) => s.id === 's2');
+  assert.equal(effectiveAttendance(attendanceState(d, cls).students.find((r) => r.student.id === 's2'), student, cls), null);   // 沒補登＝null
+  cls.rollEdits = [
+    ev({ ...cell('s2', '2026-10-20', p1), code: '事', reason: '電話請假' }),
+    ev({ ...cell('s2', '2026-10-20', p2), code: '曠' }),
+    ev({ ...cell('s2', '2026-10-20', 3), code: PRESENT }),   // 把底稿第 3 節的曠改成出席
+  ];
+  const att = attendanceState(d, cls);
+  const row = att.students.find((r) => r.student.id === 's2');
+  const eff = effectiveAttendance(row, student, cls);
+  const r = compute(d, cls, 41);
+  const s2 = r.students.find((x) => x.student.id === 's2');
+  const counted = s2.absences.filter((a) => a.status === 'counted').length;
+  assert.equal(eff.att.counted, counted);
+  assert.equal(eff.att.records.filter((x) => x.roll).length, eff.rolled);
+  assert.equal(eff.att.records.some((x) => x.period === 3 && x.code === '曠'), p1 === 3 || p2 === 3);
+  const app = { data: d, ui: freshUi() };
+  assert.match(String(attendanceTab(app, classView(d, cls), s2, att)), /補登/);
+  app.ui.attSel = { sid: 's2', type: 'personal', period: null };   // 展開「事假」明細
+  const html = String(attendanceTab(app, classView(d, cls), s2, att));
+  assert.match(html, /電話請假/);
+  assert.match(html, /tag ed-tag/);
+  assert.match(html, /學務處底稿的兩條路徑都是/);
+  // 完全沒有匯入、只有補登的學生也看得到
+  cls.rollEdits.push(ev({ ...cell('s3', '2026-10-20', p1), code: '曠' }));
+  const s3 = r.students.find((x) => x.student.id === 's3');
+  assert.match(String(attendanceTab(app, classView(d, cls), s3, attendanceState(d, cls))), /補登/);
 });

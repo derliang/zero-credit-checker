@@ -889,6 +889,8 @@ async function readImport(kind, file) {
   if (!file) return;
   app.ui.imp = { error: null };   // 同時只開一個預覽對話框
   try {
+    const bad = await importers.checkFile(kind, file);   // 選錯檔、空檔、太大：給白話訊息，不往下解析
+    if (bad) { app.ui.imp.error = bad; render(); document.getElementById('imp-title')?.focus(); return; }
     if (kind === 'ics') {
       const names = [...new Set([...app.data.classes.map((c) => c.name), ...Object.values(app.data.school.classes).map((c) => c.className)])];
       const cal = importers.importCalendar(await file.text(), { classNames: names });

@@ -16,13 +16,13 @@
 快取：同一個檔案樹、同一組要跑的指令、同一份設定測過全綠，就直接略過（只存在 .git 底下，不進版控）。
 鎖：每個 repo 一把（.git/ci-lock），後來的 push 等前面的跑完；等待逾時 30 分鐘，鎖超過 60 分鐘視為殘留。
 """
+import contextlib
 import fnmatch
 import hashlib
 import json
 import os
 import re
 import shlex
-import stat
 import subprocess
 import sys
 import time
@@ -235,8 +235,15 @@ class Lock:
                     age = time.time() - os.path.getmtime(self.path)
                 except OSError:
                     continue
-                if age > LOCK_STALE or (age > 10 and not os.path.exists(os.path.join(self.path, 'info'))):
-                    self.release()  # 殘留的鎖（含上一次沒清掉、沒有 info 的空鎖目錄）
+                if age > LOCK_STALE:
+                    self.release()  # 殘留的鎖
+                    continue
+                if age > 10 and not os.path.exists(os.path.join(self.path, 'info')):
+                    # Windows 上前一次 rmdir 偶爾被暫時拒絕，留下沒有 info 的空鎖目錄；不清掉會卡到逾時
+                    try:
+                        os.rmdir(self.path)
+                    except OSError:
+                        pass
                     continue
                 if time.time() - start > LOCK_WAIT:
                     raise TimeoutError('等鎖超過 30 分鐘，鎖在 %s；確認沒有別的測試在跑再刪掉它' % self.path)
@@ -254,19 +261,13 @@ class Lock:
             os.remove(os.path.join(self.path, 'info'))
         except OSError:
             pass
-        # Windows 上鎖目錄偶爾被標成唯讀（在 Claude 工作階段內觀察到，原因未查明），rmdir 會被拒絕而留下空鎖目錄、卡住之後的 push：
-        # 拒絕時先解除唯讀再刪，並重試幾次（防毒／索引器暫時握著目錄）
-        for _ in range(20):
+        for _ in range(20):  # Windows 上 rmdir 可能被暫時拒絕（防毒／索引器握著目錄），重試約 5 秒
             try:
                 os.rmdir(self.path)
                 break
             except FileNotFoundError:
                 break
             except OSError:
-                try:
-                    os.chmod(self.path, stat.S_IWRITE | stat.S_IREAD)
-                except OSError:
-                    pass
                 time.sleep(0.25)
 
     def __exit__(self, *a):
@@ -379,7 +380,9 @@ def cmd_pre_push():
         print('[ci] 命中快取：這個檔案樹與指令已測過全綠，略過（%s）' % why)
         return 0
     start = time.time()
-    with Lock(os.path.join(cd, 'ci-lock')):
+    # 只有真的要跑產品測試才排隊；自我檢查（幾秒）不必等別人的整套測試跑完
+    heavy = [c for c in cmds if c != SELFCHECK]
+    with (Lock(os.path.join(cd, 'ci-lock')) if heavy else contextlib.nullcontext()):
         bad = run_cmds(cmds, root, cfg.get('shell'))
     secs = int(time.time() - start)
     if bad:

@@ -70,7 +70,7 @@ python3 -m http.server 8000   # 在 repo 根目錄
 需要 Node.js 18 以上，無任何相依套件：
 
 ```bash
-npm install   # 只需一次：設定 git hook（core.hooksPath=.githooks），之後每次 git push 前自動跑 npm test，沒過就擋下
+npm install   # 只需一次：設定 git hook（core.hooksPath=.githooks），之後每次 git push 前依變更範圍自動跑測試（範圍化，見 CLAUDE.md），沒過就擋下
 npm test
 ```
 

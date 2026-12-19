@@ -1,13 +1,6 @@
 #!/bin/sh
-# 本機 CI：push 前跑全部測試，沒過就擋下（不用 GitHub Actions，免費原則）。
-# 啟用：npm install（prepare 會設定 core.hooksPath=.githooks）。
-# git 執行 hook 時會帶入 GIT_DIR 等變數；先清掉，避免測試裡的 git 指令落到這個 repo（LL-013）。
-for v in $(env | sed -n 's/^\(GIT_[A-Za-z_]*\)=.*/\1/p'); do unset "$v"; done
-echo "[pre-push] npm test ..."
-npm test --silent
-status=$?
-if [ $status -ne 0 ]; then
-  echo "[pre-push] 測試沒過，已擋下 push。修好後再 push。" >&2
-  exit $status
-fi
-echo "[pre-push] 測試全過。"
+# 範本：複製成 .githooks/pre-push（或 hooks/pre-push）。範圍化與快取邏輯全在 .ci/ci-runner.py，這裡只轉呼叫。
+# 不提供跳過旗標；PRE_PUSH_FULL=1 強制全套；PRE_PUSH_DRYRUN=1 只印計畫。
+root=$(git rev-parse --show-toplevel) || exit 1
+py=$(command -v python3 || command -v python) || { echo "[pre-push] 找不到 python，無法執行 .ci/ci-runner.py，已擋下" >&2; exit 1; }
+exec "$py" "$root/.ci/ci-runner.py" pre-push

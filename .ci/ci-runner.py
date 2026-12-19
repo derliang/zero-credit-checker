@@ -28,7 +28,10 @@ import time
 
 VERSION = 1
 ZERO = '0' * 40
-DEFAULT_SHARED = ['.githooks/*', 'hooks/*', '.husky/*', '.ci/*', 'package.json', 'package-lock.json',
+# CI 自己的檔案（hook 與 .ci/）只做自我檢查，不重跑整套產品測試；完整測試留給合併前關卡
+INFRA = ['.githooks/*', 'hooks/*', '.husky/*', '.ci/*']
+SELFCHECK = '@selfcheck'
+DEFAULT_SHARED = ['package.json', 'package-lock.json',
                   'requirements*.txt', 'pyproject.toml', 'pytest.ini', 'conftest.py', '*/conftest.py',
                   'jest.config.*', '.github/*']
 LOCK_WAIT = 30 * 60
@@ -180,6 +183,9 @@ def plan(files, cfg, tracked, read=None):
     for f in files:
         if matches(f, shared):
             return 'full', [], '動到共用檔：%s' % f
+        if matches(f, INFRA):
+            runs.setdefault(SELFCHECK, '本機 CI 設定自我檢查')
+            continue
         placed = False
         for t in tiers:
             if matches(f, t.get('match', [])):
@@ -271,10 +277,53 @@ def prune_cache(d):
         pass
 
 
+def selfcheck(root):
+    """改到 hook 或 .ci/ 時的快速檢查（幾秒）：runner 能編譯、設定能載入且分級合法、hook 有呼叫 runner。
+    回傳 0＝通過。不跑產品測試；設定寫錯導致漏跑的風險，由合併前關卡（gate）補。"""
+    import py_compile
+    bad = []
+    try:
+        py_compile.compile(os.path.join(root, '.ci', 'ci-runner.py'), doraise=True)
+    except (py_compile.PyCompileError, OSError) as e:
+        bad.append('ci-runner.py 無法編譯：%s' % e)
+    cfg = None
+    try:
+        cfg = load_config(root)
+    except (ValueError, OSError) as e:
+        bad.append('.ci/scopes.json 無法載入：%s' % e)
+    if cfg:
+        for t in cfg.get('tiers', []):
+            if not isinstance(t.get('match'), list) or not isinstance(t.get('run'), list):
+                bad.append('tier「%s」的 match／run 必須是清單' % t.get('name', '?'))
+        if not (cfg.get('gate') or cfg.get('full')):
+            bad.append('缺少 gate／full')
+        try:
+            plan(['__selfcheck__.txt'], cfg, [], None)
+        except Exception as e:  # 試跑計畫，任何例外都算設定有問題
+            bad.append('plan 試跑失敗：%s' % e)
+    hook_ok = False
+    for d in ('.githooks', 'hooks', '.husky'):
+        hp = os.path.join(root, d, 'pre-push')
+        if os.path.isfile(hp):
+            with open(hp, encoding='utf-8', errors='replace') as fh:
+                hook_ok = hook_ok or ('ci-runner.py' in fh.read())
+    if not hook_ok:
+        bad.append('pre-push hook 沒有呼叫 .ci/ci-runner.py')
+    for b in bad:
+        print('[ci] 自我檢查失敗：%s' % b, file=sys.stderr)
+    if not bad:
+        print('[ci] 自我檢查通過（runner 編譯、設定載入、分級、hook 呼叫）')
+    return 1 if bad else 0
+
+
 def run_cmds(cmds, root, shell=None):
     """shell=sh 時用 sh -c（Windows 的 git-bash 也有；指令可寫 POSIX 語法），否則用系統預設 shell。"""
     for cmd in cmds:
         print('[ci] $ %s' % cmd, flush=True)
+        if cmd == SELFCHECK:
+            if selfcheck(root):
+                return cmd
+            continue
         argv = ['sh', '-c', cmd] if shell == 'sh' else cmd
         if subprocess.run(argv, shell=(shell != 'sh'), cwd=root, env=clean_env()).returncode:
             return cmd
@@ -357,9 +406,11 @@ def main():
     try:
         if sub == 'gate':
             return cmd_gate()
+        if sub == 'selfcheck':
+            return selfcheck(toplevel())
         if sub in ('pre-push', 'plan'):
             return cmd_pre_push()
-        print('用法：ci-runner.py pre-push|gate|plan', file=sys.stderr)
+        print('用法：ci-runner.py pre-push|gate|plan|selfcheck', file=sys.stderr)
         return 2
     except (ValueError, OSError, RuntimeError, TimeoutError) as e:
         # 設定壞掉或環境錯誤：寧可擋下也不靜默放行（不提供跳過旗標）

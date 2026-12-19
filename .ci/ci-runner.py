@@ -22,6 +22,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -234,8 +235,8 @@ class Lock:
                     age = time.time() - os.path.getmtime(self.path)
                 except OSError:
                     continue
-                if age > LOCK_STALE:
-                    self.release()  # 殘留的鎖
+                if age > LOCK_STALE or (age > 10 and not os.path.exists(os.path.join(self.path, 'info'))):
+                    self.release()  # 殘留的鎖（含上一次沒清掉、沒有 info 的空鎖目錄）
                     continue
                 if time.time() - start > LOCK_WAIT:
                     raise TimeoutError('等鎖超過 30 分鐘，鎖在 %s；確認沒有別的測試在跑再刪掉它' % self.path)
@@ -253,10 +254,20 @@ class Lock:
             os.remove(os.path.join(self.path, 'info'))
         except OSError:
             pass
-        try:
-            os.rmdir(self.path)
-        except OSError:
-            pass
+        # Windows 上鎖目錄偶爾被標成唯讀（在 Claude 工作階段內觀察到，原因未查明），rmdir 會被拒絕而留下空鎖目錄、卡住之後的 push：
+        # 拒絕時先解除唯讀再刪，並重試幾次（防毒／索引器暫時握著目錄）
+        for _ in range(20):
+            try:
+                os.rmdir(self.path)
+                break
+            except FileNotFoundError:
+                break
+            except OSError:
+                try:
+                    os.chmod(self.path, stat.S_IWRITE | stat.S_IREAD)
+                except OSError:
+                    pass
+                time.sleep(0.25)
 
     def __exit__(self, *a):
         self.release()

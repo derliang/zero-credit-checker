@@ -4,6 +4,7 @@ import { STEPS, canGoNext } from '../flow.js';
 import { trackedStudents, trackedClasses } from '../model.js';
 import { scopeSummary, scopeDetail } from './classes.js';
 import { scopeShort } from '../scope.js';
+import { MULTI_KINDS } from '../importbatch.js';
 
 const numOf = (s, current) => {
   if (s.key === current) return html`<span class="num now" aria-hidden="true">${s.num}</span>`;
@@ -76,9 +77,9 @@ export function choiceCards(recommended, alternative) {
   </div>`;
 }
 
-/** 選檔按鈕：選好檔案就開預覽對話框（DESIGN.md §1 第 5 條） */
+/** 選檔按鈕：選好檔案就開預覽對話框（DESIGN.md §1 第 5 條）；調課單、缺曠檔可以一次選多個 */
 export function fileButton(kind, label, accept, primary = false) {
-  return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${accept}" data-action="import-file" data-kind="${kind}"></label>`;
+  return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${accept}" data-action="import-file" data-kind="${kind}" ${MULTI_KINDS.has(kind) ? 'multiple' : ''}></label>`;
 }
 
 /** 上一步／下一步列：只在第一次準備模式出現 */

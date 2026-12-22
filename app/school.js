@@ -2,6 +2,7 @@
 // 只有「統計對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
 import { mergeImport } from './calendar-list.js';
 import { importers } from '../src/index.js';
+import { classKey } from '../src/import/common.js';
 import { newClass, ensureSchoolClass, trackedStudents, uid as makeId } from './model.js';
 
 /** 課表匯入預覽的「統計」欄預設：已在統計的班級勾；尚無任何班級時全不勾（2026-12-11 調度員決定） */
@@ -81,7 +82,7 @@ export function trackedKeys(data) {
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
  * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
- * @returns {{ applied: number, pending: number, cancelled: number }}
+ * @returns {{ applied: number, pending: number, cancelled: number, cleaned: number }}
  */
 export function applyMovesImport(data, preview, check, { confirmedIds = [], fileName = '' } = {}) {
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
@@ -93,7 +94,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
   };
   for (const sheet of preview.sheets) {
     const sc = data.school?.classes?.[sheet.classKey];
-    if (!sc) { for (const mv of sheet.moves) skip(sheet, mv, '沒有這班的課表'); continue; }
+    if (!sc) { for (const mv of sheet.moves) skip(sheet, mv, sheet.classKey === null ? '讀不出班級' : '沒有這班的課表'); continue; }
     const add = [];
     // 不同檔案的單可能算出同一個單號：內容不同就另給單號，不可蓋掉先前的調課
     const content = (m) => `${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}`;
@@ -117,9 +118,11 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
     const ids = new Set(add.map((m) => m.id));
     // 學期中會反覆匯入同一張單：使用者在網站上做過的「確認」「取消」要留著，不被新匯入的同一筆蓋回原狀
     const same = (a, b) => content(a) === content(b) && a.subject === b.subject;
+    // 同一個檔、同一天發的單：單號可能因解析修正而不同（Issue #79），仍是同一筆
+    const sameSlip = (a, b) => a.source === b.source && !!a.issuedDate && a.issuedDate === b.issuedDate;
     const keepChoice = (m) => {
       if (m.cancelled) return m;
-      if (sc.moves.some((x) => x.cancelled && !x.slipCancel && x.id === m.id && same(x, m))) return { ...m, cancelled: true };
+      if (sc.moves.some((x) => x.cancelled && !x.slipCancel && (x.id === m.id || sameSlip(x, m)) && same(x, m))) return { ...m, cancelled: true };
       if (!m.pending || !sc.moves.some((x) => x.confirmed && same(x, m))) return m;
       const { pending, pendingReason, ...rest } = m;
       n.pending--; n.applied++;
@@ -127,9 +130,38 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
     };
     sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add.map(keepChoice)];
   }
+  n.cleaned = cleanMisread(data, preview, fileName);
   const unreadable = (preview.skipped ?? []).filter((s) => s.reason !== '國中部班級').length;
   data.school.sources = [...(data.school.sources ?? []), { kind: 'moves', fileName, importedAt: new Date().toISOString(), unapplied, unreadable }];
   return n;
+}
+
+/**
+ * 重新匯入同一個檔時，清掉舊版解析留下的錯誤紀錄（Issue #79：教師聯的他班列記到別班、同一筆記兩次）。
+ * 只清「同檔名、同發單日」且這次在檔案裡找得到出處的：記在別班的那一筆，或同班同內容而單號不同的那一筆。
+ * 其他一律不動（例如不同週用了同一個檔名），寧可多留也不誤刪。
+ */
+function cleanMisread(data, preview, fileName) {
+  const sig = (m) => `${m.subject ?? ''}|${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}`;
+  const where = new Map();   // 內容 → 這次檔案裡它屬於哪些班
+  const issued = new Set();
+  const note = (k, m) => { if (!m.from || !m.to) return; if (!where.has(sig(m))) where.set(sig(m), new Set()); where.get(sig(m)).add(k); };
+  for (const s of preview.sheets) { if (s.issuedDate) issued.add(s.issuedDate); for (const m of s.moves) note(s.classKey, m); }
+  for (const s of preview.skipped ?? []) for (const m of s.moves ?? []) note(classKey(s.className), m);
+  let cleaned = 0;
+  for (const [k, sc] of Object.entries(data.school?.classes ?? {})) {
+    const fresh = new Set(preview.sheets.filter((s) => s.classKey === k).flatMap((s) => s.moves.map((m) => m.id)));
+    const seen = new Set();   // 這一班已有一筆用新單號的內容
+    for (const m of sc.moves) if (m.source === fileName && fresh.has(m.id.replace(/~\d+$/, ''))) seen.add(sig(m));
+    sc.moves = sc.moves.filter((m) => {
+      if (m.source !== fileName || !issued.has(m.issuedDate) || fresh.has(m.id.replace(/~\d+$/, ''))) return true;
+      const owners = where.get(sig(m));
+      const wrong = owners && (owners.has(k) ? seen.has(sig(m)) : true);
+      if (wrong) cleaned++;
+      return !wrong;
+    });
+  }
+  return cleaned;
 }
 
 /** 確認一筆「待確認」的調課（之後就會套用） */

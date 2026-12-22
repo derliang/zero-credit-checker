@@ -8,14 +8,14 @@ export const STEPS = Object.freeze([
   { key: 'timetable', num: 2, label: '課表', route: '#/timetable', phase: 'prep' },
   { key: 'calendar', num: 3, label: '學期與行事曆', route: '#/calendar', phase: 'prep' },
   { key: 'moves', num: 4, label: '調課單', route: '#/moves', phase: 'weekly' },
-  { key: 'leave', num: 5, label: '請假紀錄', route: '#/leave', phase: 'weekly' },
+  { key: 'leave', num: 5, label: '請假與缺曠', route: '#/leave', phase: 'weekly' },
   { key: 'overview', num: 6, label: '檢核結果', route: '#/overview', phase: 'weekly' },
 ]);
 
 /** 路由名稱 → 第幾步（學生頁、單科明細屬於檢核結果）；不在流程裡的回傳 null */
 export function stepOfRoute(name) {
   if (name === 'student' || name === 'subject') return 'overview';
-  if (name === 'roll') return 'leave';   // 週課表補登屬於「請假紀錄」這一步
+  if (name === 'roll') return 'leave';   // 週課表補登屬於「請假與缺曠」這一步
   return STEPS.some((s) => s.key === name) ? name : null;
 }
 
@@ -80,7 +80,7 @@ export function flowStatus(data, verdicts = null) {
   };
 }
 
-/** 第一次準備模式下，這一步完成了才能按「下一步」（請假紀錄可以先跳過） */
+/** 第一次準備模式下，這一步完成了才能按「下一步」（請假與缺曠可以先跳過） */
 export function canGoNext(step) {
   if (!step) return false;
   if (step.key === 'leave') return true;

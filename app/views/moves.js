@@ -3,6 +3,7 @@ import { html, fmtDate, periodLabel } from '../ui.js';
 import { moveNote } from './movenote.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { trackedKeys } from '../school.js';
+import { schoolClassOf } from '../model.js';
 import { resolveMoves, issuedDateOf } from '../../src/schedule.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -11,8 +12,11 @@ export function movesView(app, cls, result) {
   const head = () => stepHead('moves', '調課單', '調課單套用在全校每日課表；這裡列出目前班級的調課。學校每週發的調課單匯入後，系統依日期節次核對課表。', fileButton('mv', '匯入調課單…', '.docx', true));
   if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級，或匯入全校課表。</div></div>`;
   const noMoves = app.data.settings.noMoves;
-  if (!cls.moves.length) {
+  const all = app.ui.movesAll;
+  const elsewhere = all ? '' : pendingElsewhere(app, cls);
+  if (!cls.moves.length && !all) {
     return html`<div class="page">${stepHead('moves', noMoves ? '調課單' : '還沒有調課單', '選學校的 Word 調課單，系統會依日期節次核對全校課表，有問題的標紅黃讓你確認。')}
+      ${elsewhere}
       ${noMoves ? html`<div class="note ok">✓ 已標記「本學期沒有調課」，這一步算完成。之後有調課單隨時可以匯入。</div>` : ''}
       ${choiceCards(
         { title: '匯入調課單', desc: 'Word 調課單（.docx）。可以一次選多個檔，系統會整份讀入全校調課，統計對象的班先列出來。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
@@ -23,10 +27,18 @@ export function movesView(app, cls, result) {
       <details class="card"><summary class="strong" style="cursor:pointer;min-height:40px">手動新增一筆調課</summary>${manualForm()}</details>
     </div>`;
   }
-  const all = app.ui.movesAll;
   const schoolN = Object.values(app.data.school?.classes ?? {}).reduce((n, sc) => n + (sc.moves?.length ?? 0), 0);
   const toggle = html`<div class="seg" role="group" aria-label="顯示範圍"><button aria-pressed="${!all}" data-action="ui" data-key="movesAll" data-value="">${cls.name}（${cls.moves.length} 筆）</button><button aria-pressed="${!!all}" data-action="ui" data-key="movesAll" data-value="1">全校（${schoolN} 筆）</button></div>`;
-  return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
+  return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${elsewhere}${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
+}
+
+/** 導覽列的「N 筆待確認」算的是所有統計班；不在目前班級的要指出是哪一班 */
+function pendingElsewhere(app, cls) {
+  const rows = (app.data.classes ?? []).filter((c) => (c.scope ?? 'class') !== 'none' && c.id !== cls.id)
+    .map((c) => ({ name: c.name, n: (schoolClassOf(app.data, c)?.moves ?? []).filter((m) => m.pending).length }))
+    .filter((r) => r.n);
+  if (!rows.length) return '';
+  return html`<div class="note warn">! ${rows.map((r) => `${r.name}有 ${r.n} 筆待確認`).join('、')}，目前顯示的是${cls.name}。 <button class="dash-link" data-action="ui" data-key="movesAll" data-value="1">看全校調課</button></div>`;
 }
 
 /** 被取代或重複的那筆：寫出以哪一張單為準 */

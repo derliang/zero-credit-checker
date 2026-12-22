@@ -335,6 +335,11 @@ span.num.blocked { border-style: dashed; }
 /* 上一步／下一步列（第一次準備模式） */
 .stepbar { position: sticky; bottom: 0; z-index: 15; background: var(--surface); border-top: 1px solid var(--line); padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .stepbar .small { flex: 1 1 200px; text-align: center; }
+@media screen {
+  #app:has(> .stepbar) { display: flex; flex-direction: column; min-height: 100vh; }
+  #app:has(> .stepbar) > .page { width: 100%; }
+  #app > .stepbar { margin-top: auto; }
+}
 
 /* 空白狀態兩張選擇卡 */
 .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
@@ -404,7 +409,8 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
 .cls-sum-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cls-sum-tools input[type="search"] { width: 200px; }
 .cls-list { gap: 0; padding-top: 8px; padding-bottom: 8px; }
-.cls-row { display: grid; grid-template-columns: minmax(160px, 1.4fr) 72px minmax(140px, 1fr) auto; gap: 12px; align-items: center; min-height: 52px; padding: 6px 0; }
+.cls-row { display: grid; grid-template-columns: minmax(140px, 1.4fr) 72px minmax(120px, 1fr) 224px; gap: 12px; align-items: center; min-height: 52px; padding: 6px 0; }
+.cls-row > .seg { justify-self: end; }
 .cls-head { min-height: 32px; border-bottom: 1px solid var(--line); }
 .cls-item { border-bottom: 1px solid var(--line); margin: 0 -20px; padding: 0 20px; }
 .cls-item:last-of-type { border-bottom: 0; }

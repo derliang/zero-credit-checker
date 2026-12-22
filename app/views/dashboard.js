@@ -217,7 +217,7 @@ function timeline(app, classes, cal, mv) {
 }
 
 function gapAction(g) {
-  if (g.action === 'att') return html`<label class="btn sm">${g.actionLabel}<input type="file" class="hidden" accept=".xls" data-action="import-file" data-kind="att"></label>`;
+  if (g.action === 'att') return html`<label class="btn sm">${g.actionLabel}<input type="file" class="hidden" accept=".xls" data-action="import-file" data-kind="att" multiple></label>`;
   if (g.action === 'moves-list') return html`<button class="btn sm" data-action="dash-unapplied">${g.actionLabel}</button>`;
   const href = { timetable: '#/timetable', moves: '#/moves', calendar: '#/calendar', leave: '#/leave', classes: '#/classes', overview: '#/overview' }[g.action];
   return html`<a class="btn sm" href="${href}" ${g.classId ? raw('data-action="dash-goto"') : ''} data-cls="${g.classId ?? ''}">${g.actionLabel}</a>`;

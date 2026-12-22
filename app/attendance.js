@@ -103,6 +103,12 @@ function mergeSignature(data, imports) {
   return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}`;
 }
 
+/** 缺曠匯入有沒有變（計算快取用）：匯入清單與全校名單上影響對名單的欄位 */
+export function attendanceSignature(data) {
+  const imports = data.attendance?.imports ?? [];
+  return imports.length ? mergeSignature(data, imports) : '';
+}
+
 /** 全部匯入合併後的結果＋合併驗算（同一份資料只算一次，見上方快取說明） */
 export function mergedAttendance(data) {
   const imports = data.attendance?.imports ?? [];

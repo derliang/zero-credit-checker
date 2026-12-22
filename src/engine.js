@@ -61,9 +61,9 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
       }
     }
     if (odd !== even) return { credits: null, source: null, reason: `課表「${v.label ?? v.id}」單週 ${odd} 節、雙週 ${even} 節不同` };
-    if (odd > 0) counts.add(odd);
+    counts.add(odd);   // 0 也算：只出現在部分版本的科目，不能拿每週節數乘整學期
   }
-  if (counts.size === 1) return { credits: [...counts][0], source: 'timetable', reason: null };
+  if (counts.size === 1 && !counts.has(0)) return { credits: [...counts][0], source: 'timetable', reason: null };
   if (counts.size > 1) return { credits: null, source: null, reason: `各課表版本每週節數不同（${[...counts].join('、')}）` };
   return { credits: null, source: null, reason: '課表中找不到此科' };
 }
@@ -136,6 +136,10 @@ function buildMarkIndex(input, anomalies, MARK_TYPES) {
       anomalies.push({ code: 'mark_invalid_date', severity: 'error', message: `不上課標記日期錯誤：${m.date}` });
       continue;
     }
+    if (m.endDate && m.endDate < m.date) {
+      anomalies.push({ code: 'mark_invalid_date', severity: 'error', date: m.date, message: `不上課標記「${m.label ?? MARK_TYPES[m.type]}」的結束日 ${m.endDate} 早於開始日 ${m.date}，沒有扣除，請到「學期與行事曆」修正` });
+      continue;
+    }
     for (const d of eachDay(m.date, m.endDate ?? m.date)) {
       add(d, { type: m.type, label: m.label ?? MARK_TYPES[m.type], scope: 'day', periods: null, source: m.source ?? null, confidence: m.confidence ?? null });
     }
@@ -144,6 +148,12 @@ function buildMarkIndex(input, anomalies, MARK_TYPES) {
     const kind = m.kind ?? 'activity';
     if (!MARK_TYPES[kind]) {
       anomalies.push({ code: 'mark_unknown_type', severity: 'error', date: m.date, message: `未知的停課類型「${kind}」` });
+      continue;
+    }
+    const why = !isValidDate(m.date ?? '') ? `日期錯誤（${m.date ?? '沒有日期'}）` : !m.periods?.length ? '沒有指定節次'
+      : m.endDate && m.endDate !== m.date ? `逐節停課一筆只能一天（結束日 ${m.endDate}）` : '';
+    if (why) {
+      anomalies.push({ code: 'mark_invalid_date', severity: 'error', date: m.date, message: `逐節停課標記「${m.label ?? MARK_TYPES[kind]}」${m.date ?? ''} ${why}，沒有正確扣除，請到「學期與行事曆」修正` });
       continue;
     }
     add(m.date, { type: kind, label: m.label ?? MARK_TYPES[kind], scope: 'period', periods: new Set((m.periods ?? []).map(periodKey)), source: m.source ?? null, confidence: m.confidence ?? null });
@@ -253,7 +263,7 @@ export function computeClass(input) {
   // 週數算法：whole（預設，使用者 2026-12-11 定案）＝學期涵蓋的每一週都算整週，零星週也算；
   // fixed＝使用者輸入行事曆週數；partialActual（舊預設，已被推翻，保留供相容）＝完整週×學分＋零星週依課表實際節數
   const weekRule = Number.isInteger(semester.weekCount) ? 'fixed' : (input.weekRule ?? 'whole');
-  if (!['fixed', 'partialActual', 'whole'].includes(weekRule)) throw new Error(`weekRule 只能是 partialActual 或 whole：${weekRule}`);
+  if (!['fixed', 'partialActual', 'whole'].includes(weekRule)) throw new Error(`weekRule 只能是 fixed、partialActual、whole：${weekRule}`);
   const weeks = weekRule === 'fixed' ? semester.weekCount : weekPlan.length;
   const fullWeeks = weekPlan.filter((w) => w.full).length;
   /** 某科在某些日子依「原始課表」（不含調課）的節數 */

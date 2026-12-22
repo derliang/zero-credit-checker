@@ -23,7 +23,7 @@ function toHtml(v) {
   return esc(v);
 }
 
-const WD = ['日', '一', '二', '三', '四', '五', '六'];
+const WD = ['日', '一', '二', '三', '四', '五', '六', '日'];   // weekdayOf 的週日是 7
 /** 2026-11-26 → 11/26（四） */
 export function fmtDate(iso, withWeekday = true) {
   if (!iso) return '';

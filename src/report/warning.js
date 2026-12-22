@@ -81,6 +81,7 @@ export function fitDetail(rows, maxLines = DETAIL_LINES) {
  * @param {object} result computeClass 的結果
  * @param {{studentId, mode?, variant?, className?, termLabel?, homeroom?, through?, generatedAt?, detailLines?}} opts
  *   detailLines：明細行數上限；不給＝一頁 A4 放得下的量，網頁給 Infinity 不省略
+ *   skipHeld：有科目暫停判定時不停止，改把那些科目拿掉、列在 held（只給儀表板；下載的預警單一律停止輸出）
  */
 export function buildWarningSlip(result, opts) {
   const { studentId, mode = 'narrow', variant = 'noExclusion' } = opts;
@@ -88,13 +89,14 @@ export function buildWarningSlip(result, opts) {
   if (!st) throw new Error('找不到這位學生');
   if (st.pendingVerify) throw new Error('缺曠驗算不一致，請先處理後再下載');
   const held = st.subjects.filter((s) => s.hold?.length);
-  if (held.length) throw new Error(`${held.map((s) => s.subject).join('、')}暫停判定（${held[0].hold[0].message}），請先處理後再下載`);
+  if (held.length && !opts.skipHeld) throw new Error(`${held.map((s) => s.subject).join('、')}暫停判定（${held[0].hold[0].message}），請先處理後再下載`);
   const excludeMajor = variant === 'majorExcluded';
   const isCounted = (a) => a.status === 'counted' && a.counted?.[mode] && !(excludeMajor && a.majorEvent);
 
   const subjects = [];
   const detail = [];
   for (const s of st.subjects) {
+    if (s.hold?.length) continue;
     const m = s.modes[mode][variant];
     const records = st.absences.filter((a) => a.subject === s.subject && isCounted(a));
     if (records.length !== m.numerator) throw new Error(`${s.subject} 明細 ${records.length} 節和累計 ${m.numerator} 節不一致，已停止輸出`);
@@ -129,7 +131,8 @@ export function buildWarningSlip(result, opts) {
     : `「${s.subject}」再缺 ${s.left} 節就達三分之一`);
   const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near');
   const headline = urgent.length ? `提醒您：貴子弟${urgent.slice(0, 4).map(say).join('；')}${urgent.length > 4 ? `；另有 ${urgent.length - 4} 科缺課也達${nearText}以上，見下表` : ''}。`
-    : subjects.length ? `貴子弟目前各科缺課都未達${nearText}，請留意出席。` : '目前沒有計入缺課的紀錄。';
+    : held.length ? `${subjects.length ? `其餘科目缺課都未達${nearText}；` : ''}${held.length} 科暫停判定，處理後才知道是否達到。`
+      : subjects.length ? `貴子弟目前各科缺課都未達${nearText}，請留意出席。` : '目前沒有計入缺課的紀錄。';
 
   return {
     student: { name: st.student.name ?? '', seat: st.student.seat ?? '' },
@@ -137,6 +140,7 @@ export function buildWarningSlip(result, opts) {
     through: opts.through ?? '', generatedAt: opts.generatedAt ?? taiwanDate(),
     mode, modeLabel: MODE_LABELS[mode],
     nearText, periodText,
+    held: held.map((s) => ({ subject: s.subject, counted: s.modes[mode][variant].numerator, reasons: s.hold })),
     headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length)),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
@@ -191,10 +195,11 @@ export function renderWarningXlsx(m) {
   sh.onePage = true;   // 整張縮放成一頁 A4
   [12, 11, 10, 9, 10, 10, 12].forEach((w, i) => sh.width(i + 1, w));
   let r = 1;
+  // 沒指定高度的列由 layout() 依內容估列高，換行的日期才不會上下被切掉（#82）
   const full = (text, style = 'note', height) => { sh.merge(r, 1, r, 7, { v: text, s: style }); if (height) sh.height(r, height); r++; };
   full('學生缺曠預警單', 'title', 24);
-  full(metaLine(m), 'note', 30);
-  full(m.headline, 'note', Math.max(20, Math.ceil(m.headline.length / 38) * 18));
+  full(metaLine(m), 'note');
+  full(m.headline, 'note');
   if (m.subjects.length) {
     sh.row(r++, SUMMARY_HEAD, 'th');
     for (const s of m.subjects) sh.row(r++, summaryRow(s), 'td');
@@ -204,13 +209,13 @@ export function renderWarningXlsx(m) {
       sh.row(r, [d.subject, d.type], 'td');
       sh.merge(r, 3, r, 6, { v: d.dates, s: 'td' });
       sh.set(r, 7, { v: d.count, s: 'td' });
-      sh.height(r, Math.max(17, Math.ceil(d.dates.length / 46) * 16));
       r++;
     }
   }
-  if (m.other) full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`, 'note', 18);
-  for (const n of m.notes) full(n, 'note', Math.max(18, Math.ceil(n.length / 40) * 16));
+  if (m.other) full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`);
+  for (const n of m.notes) full(n);
   r++;
   for (const t of slipLines(m)) full(t, 'note', 24);
+  sh.layout();
   return buildXlsx([sh], { title: '學生缺曠預警單' });
 }

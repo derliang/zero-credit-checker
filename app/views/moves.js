@@ -57,10 +57,10 @@ function movesTab(app, cls, result) {
       ${pendingN ? html`<div class="note warn">! ${pendingN} 筆調課的單據簡稱與課表不符，存成「待確認」，確認前不套用。核對課表後按「確認套用」。</div>` : ''}
       ${moves.length ? html`<div class="scroll"><table class="t">
         <thead><tr><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th></th></tr></thead>
-        <tbody>${moves.map((m) => { const l = log.get(m.id); const [c, t] = m.pending ? ['warn', '! 待確認'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
+        <tbody>${moves.map((m) => { const l = log.get(m.id); const odd = !m.pending && l?.mismatch; const [c, t] = m.pending ? ['warn', '! 待確認'] : odd ? ['danger', '✕ 科目與課表不符'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
           return html`<tr style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td>${m.sheetId ?? ''}</td><td>${m.subject ?? ''}</td><td>${fmtDate(m.from?.date)} ${m.from?.period}</td><td>${fmtDate(m.to?.date)} ${m.to?.period}</td>
             <td>${l?.resolvedSubject ?? '—'}</td><td><span class="pill ${c}">${t}</span>${l?.replacedBy ? replacedNote(l.replacedBy) : ''}${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
-            <td><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${m.id}">刪除</button></div></td></tr>`; })}</tbody>
+            <td><div class="actions">${m.pending || odd ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${m.id}">刪除</button></div></td></tr>`; })}</tbody>
       </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
     </section>
     <aside class="card side">

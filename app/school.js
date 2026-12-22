@@ -109,7 +109,11 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
       if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName };
       if (mv.cancelled) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
-      else if (ok.has(mv.id)) { add.push(unique(base)); n.applied++; }
+      else if (ok.has(mv.id)) {
+        // 簡稱不符、使用者在預覽勾了「依日期節次套用」：記下確認，重新匯入不必再勾，計算也不再當成錯誤
+        const confirmed = byId.get(mv.id)?.status === 'mismatch';
+        add.push(unique({ ...base, ...(confirmed ? { confirmed: true } : {}) })); n.applied++;
+      }
       else if (byId.get(mv.id)?.status === 'mismatch') {
         add.push(unique({ ...base, pending: true, pendingReason: byId.get(mv.id).message })); n.pending++;
       } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
@@ -123,9 +127,9 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
     const keepChoice = (m) => {
       if (m.cancelled) return m;
       if (sc.moves.some((x) => x.cancelled && !x.slipCancel && (x.id === m.id || sameSlip(x, m)) && same(x, m))) return { ...m, cancelled: true };
-      if (!m.pending || !sc.moves.some((x) => x.confirmed && same(x, m))) return m;
+      if (!sc.moves.some((x) => x.confirmed && same(x, m))) return m;
       const { pending, pendingReason, ...rest } = m;
-      n.pending--; n.applied++;
+      if (pending) { n.pending--; n.applied++; }
       return { ...rest, confirmed: true };
     };
     sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add.map(keepChoice)];
@@ -164,13 +168,13 @@ function cleanMisread(data, preview, fileName) {
   return cleaned;
 }
 
-/** 確認一筆「待確認」的調課（之後就會套用） */
+/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
 export function confirmPendingMove(data, ck, moveId) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
   let hit = false;
   sc.moves = sc.moves.map((m) => {
-    if (m.id !== moveId || !m.pending) return m;
+    if (m.id !== moveId || m.confirmed) return m;
     hit = true;
     const { pending, pendingReason, ...rest } = m;
     return { ...rest, confirmed: true };

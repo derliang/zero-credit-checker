@@ -150,10 +150,12 @@ export function diffRows(cls, base) {
 }
 
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/** ISO 時間 → 台灣時間「2026-03-02 14:26」；看不懂就原樣輸出 */
+const taiwanStamp = (iso) => { const t = Date.parse(iso); return Number.isNaN(t) ? String(iso ?? '') : new Date(t + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
 /** 差異清單 CSV（Excel 直接開得了：前面加 BOM） */
 export function diffCsv(rows) {
   const head = ['班級', '座號', '學號', '姓名', '日期', '星期', '節次', '科目', '學務處底稿', '補登後', '原因', '補登時間'];
-  const lines = [head, ...rows.map((r) => [r.className, r.seat, r.studentNo, r.name, r.date, r.weekday, r.period, r.subject, r.was ? codeLabel(r.was) : '（無記錄）', codeLabel(r.now), r.reason ?? '', r.at])];
+  const lines = [head, ...rows.map((r) => [r.className, r.seat, r.studentNo, r.name, r.date, r.weekday, r.period, r.subject, r.was ? codeLabel(r.was) : '（無記錄）', codeLabel(r.now), r.reason ?? '', taiwanStamp(r.at)])];
   return `\ufeff${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 

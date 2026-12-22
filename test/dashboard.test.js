@@ -41,7 +41,8 @@ test('網頁明細不省略較早日期', () => {
   const rows = dashboardData(demoData(), 1).classes.flatMap((c) => c.students);
   for (const s of rows.filter((x) => x.model)) {
     assert.ok(s.model.detail.every((x) => x.omitted === 0));
-    assert.equal(s.model.detail.reduce((n, x) => n + x.count, 0), s.counted);
+    // 暫停判定的科目不列明細，但節數仍算進計入節數
+    assert.equal(s.model.detail.reduce((n, x) => n + x.count, 0) + s.held.reduce((n, h) => n + h.counted, 0), s.counted);
   }
 });
 
@@ -155,4 +156,66 @@ test('行事曆檔涵蓋日期只取學期內的部分（檔內有多年舊事�
   const cal = importCalendar(ics, { semester: { startDate: '2026-08-31', endDate: '2027-01-20' } });
   applyCalendarImport(d, cal, { startDate: '2026-08-31', endDate: '2027-01-20', fileName: 'x.ics' });
   assert.deepEqual(calendarBasis(d).covers, { from: '2026-08-31', to: '2027-01-20' });
+});
+
+// ---------- #81：有科目暫停判定時，不可說成缺曠驗算不一致，也不可顯示 0 節 ----------
+import { dashboardView } from '../app/views/dashboard.js';
+import { freshUi } from '../app/ui.js';
+
+/** 甲班多一筆原訂節次對不到課的調課（手動登記） */
+function withBadMove() {
+  const d = demoData();
+  const slots = compute(d, d.classes[0], 'h0').schedule.days.get('2026-12-08');
+  const [period, slot] = [...slots].find(([, x]) => x.subject);
+  const sc = d.school.classes['高一甲'];
+  sc.moves = [...(sc.moves ?? []), { id: 'bad', subject: '不存在的科', from: { date: '2026-12-09', period: 9 }, to: { date: '2026-12-08', period } }];
+  return { d, subject: slot.subject };
+}
+
+test('一科暫停判定：其他科照常顯示，缺曠節數不變，缺口寫科目與原因、導到調課單', () => {
+  const clean = dashboardData(demoData(), 'h1').classes.find((c) => c.name === '高一甲班');
+  const { d } = withBadMove();
+  const r = compute(d, d.classes[0], 'h2');
+  const data = dashboardData(d, 'h2');
+  const c = data.classes.find((x) => x.name === '高一甲班');
+  const heldNames = [...new Set(r.students.flatMap((s) => s.subjects.filter((x) => x.hold?.length).map((x) => x.subject)))];
+  assert.ok(heldNames.length > 0);
+  assert.ok(c.students.every((s) => !s.pending), '不是驗算不一致');
+  assert.equal(tally([c]).pending, 0);
+  assert.equal(tally([c]).held, c.students.length);
+  assert.equal(tally([c]).sum, tally([clean]).sum, '缺曠節數照常顯示');
+  for (const s of c.students) {
+    assert.ok(s.model.subjects.every((x) => !heldNames.includes(x.subject)), '暫停的科目不列判定');
+    assert.deepEqual(s.held.map((h) => h.subject).sort(), [...heldNames].sort());
+  }
+  const gaps = findGaps(d, data.classes).filter((g) => g.classId === c.id);
+  assert.ok(!gaps.some((g) => g.text.includes('驗算不一致')));
+  const g = gaps.find((x) => x.text.includes('暫停判定'));
+  assert.equal(g.action, 'moves');
+  assert.match(g.text, new RegExp(`影響 ${c.students.length} 位學生`));
+});
+
+test('暫停判定時的儀表板畫面：寫出幾人有科目暫停判定；學生頁列原因、不給下載', () => {
+  const { d } = withBadMove();
+  const app = { data: d, rev: 'h3', ui: freshUi() };
+  const all = String(dashboardView(app, []));
+  assert.match(all, /另 \d+ 人有科目暫停判定/);
+  assert.ok(!all.includes('缺曠驗算不一致'));
+  const id = d.classes[0].id;
+  const page = String(dashboardView(app, ['student', id, 's1']));
+  assert.match(page, /科暫停判定/);
+  assert.match(page, /線上版預警單/);
+  assert.ok(!page.includes('data-action="slip-dl"'));
+  assert.ok(!page.includes('驗算不一致'));
+});
+
+test('整班暫停判定（沒有行事曆）：狀態不寫「沒有計入缺課」，提醒句不說「未達」', () => {
+  const d = demoData();
+  d.school.calendar = { dayMarks: [], periodMarks: [] };
+  const c = dashboardData(d, 'h4').classes.find((x) => x.name === '高一甲班');
+  assert.ok(c.students.every((s) => s.level === 'held'));
+  assert.ok(tally([c]).sum > 0);
+  assert.match(c.students[0].model.headline, /暫停判定/);
+  assert.ok(!c.students[0].model.headline.includes('未達'));
+  assert.ok(findGaps(d, [c]).some((g) => g.action === 'calendar' && g.text.includes('暫停判定')));
 });

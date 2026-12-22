@@ -47,7 +47,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const alerts = students.filter((s) => s.absentAlert);
   const anomalies = result.anomalies.length + students.reduce((n, s) => n + s.anomalies.length, 0);
 
-  const modeBtns = [['combined', '正式判定'], ['narrow', '實際上課節數'], ['broad', '應上課節數'], ['loose', '表定上課節數'], ['all', '三種並列']];
+  const modeBtns = [['combined', '正式判定'], ['narrow', '實際', '上課節數'], ['broad', '應上', '課節數'], ['loose', '表定', '上課節數'], ['all', '三種並列']];
   const sem = app.data.semester;
 
   return html`
@@ -80,7 +80,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
           <button aria-pressed="${ui.overviewView === 'list'}" data-action="ui" data-key="overviewView" data-value="list">風險清單</button>
         </div>
         ${ui.overviewView === 'matrix' ? html`<div class="seg" role="group" aria-label="計算模式">
-          ${modeBtns.map(([k, l]) => html`<button aria-pressed="${ui.mode === k}" data-action="ui" data-key="mode" data-value="${k}">${l}</button>`)}
+          ${modeBtns.map(([k, l, more]) => html`<button aria-pressed="${ui.mode === k}" data-action="ui" data-key="mode" data-value="${k}">${l}${more ? html`<span class="m-long">${more}</span>` : ''}</button>`)}
         </div>` : ''}
         ${variantSeg(ui)}
         <label class="check"><input type="checkbox" data-action="ui-check" data-key="onlyAlerts" ${ui.onlyAlerts ? 'checked' : ''}> 只看有警示的學生</label>

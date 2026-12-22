@@ -180,7 +180,7 @@ test('缺曠儀表板、清單的節數和補登一致，不重複計', () => {
   assert.equal(all(), 2);
   const att = attendanceState(d, cls);
   const list = String(attendanceList({ data: d, ui: freshUi() }, cls, att, cls.students));
-  const tr = list.match(/林一帆<\/a><\/td>\s*<td class="num">(\d+)<\/td>\s*<td class="num">(\d+)<\/td>/);
+  const tr = list.match(/林一帆<\/a><\/td>\s*<td class="num[^"]*"[^>]*>(\d+)<\/td>\s*<td class="num[^"]*"[^>]*>(\d+)<\/td>/);
   assert.deepEqual([tr[1], tr[2]], ['2', '2']);
 });
 

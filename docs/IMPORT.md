@@ -15,6 +15,8 @@ const { input, moveChecks } = importers.buildClassInput({ timetables: [tt], move
 const result = computeClass({ ...input, students, absences });
 ```
 
+匯入前先看檔頭與大小（`src/import/filecheck.js`）：舊版 .doc、把 .xlsx 當缺曠檔、不是行事曆的文字檔、空檔、超過 50 MB 都會擋下並說明原因。
+
 ## 1. 課表 docx：`parseTimetableDocx(data, { semester?, pairMode?, fileName? })`
 
 支援的格式（每班一張表）：
@@ -112,10 +114,6 @@ ICS 解析（`parseIcs`）：
 - 之後新增同名班級（`classKey` 相同）時，自動帶入全校課表、調課、行事曆標記。
 - 年級：課表與行事曆用 1～3，班級頁用 10～12（高一～高三），比對時統一換算（`normGrade`）。
 
-## 6. 個資
-
-測試只用程式合成的虛構樣本（`test/helpers/docx-builder.js`）。真實課表、調課單、行事曆不得提交；`.gitignore` 已擋 `*.docx`、`*.ics` 等資料檔。
-
 ## 6. 缺曠記錄 .xls（學校系統匯出）：`src/attendance/`
 
 > 2026-12-11 新增。獨立目錄，不經過 `src/import/index.js`；用 `import { ... } from './src/attendance/index.js'`。
@@ -197,7 +195,11 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 - **效能**：`mergedAttendance(data)` 的合併＋驗算結果會快取（Issue #62），匯入清單、清單內的每份匯入、名單上影響對名單的欄位（班 id、班名、班級代號、學生 id、座號、學號）都沒變時直接共用；任一項變了就重算。快取的結果呼叫端只能讀、不能改。
 - **要注意**：新檔裡只要有一列日期打錯成很早或很晚，範圍就會跟著變大。匯入前看預覽的起訖日與移除筆數。
 
-## 調課單：多張單與班名（v0.7.1）
+## 7. 調課單：多張單與班名（v0.7.1）
 
 - 同一原訂日期＋節次出現多筆：改訂時段相同 → 只算一次；不同 → 發單日較晚者覆蓋，畫面標「被後發單取代」並寫出以哪張為準。沒有發單日或同一天不猜。
 - 班級欄以全校課表的班名做開頭比對，後面的版本後綴忽略；對不到課表的單在匯入預覽列出，不套用。
+
+## 個資
+
+測試只用程式合成的虛構樣本（`test/helpers/docx-builder.js`）。真實課表、調課單、行事曆不得提交；`.gitignore` 已擋 `*.docx`、`*.ics` 等資料檔。

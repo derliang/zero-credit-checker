@@ -120,7 +120,8 @@ export function attendanceList(app, cls, att, tracked) {
   const head = (k) => html`<th class="${k === 'seat' ? '' : 'num'}"><button class="btn ghost sm" data-action="att-sort" data-value="${k}" aria-sort="${sort === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${SORTS[k]} ${sort === k ? (dir > 0 ? '▲' : '▼') : '⇅'}</button></th>`;
   return html`
     ${bad.length ? html`<div class="note danger">✕ 統計對象驗算：${list.length} 人中 ${okN} 人通過、${bad.length} 人不一致（${bad.slice(0, 5).map((r) => r.student.name).join('、')}${bad.length > 5 ? '⋯' : ''}）。不一致的學生不顯示計入數字，也不出報告。</div>` : ''}
-    ${att.skippedManual ? html`<div class="note">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算）。</div>` : ''}
+    ${att.skippedManual ? html`<div class="note">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算；手動那筆若標了重大變故，會帶到缺曠檔的事假上）。</div>` : ''}
+    ${att.supersededManual ? html`<div class="note warn">! 有 ${att.supersededManual} 節手動登記的請假，日期在缺曠檔涵蓋的範圍內，但缺曠檔沒有這一節，以缺曠檔為準、未計入。請到學生的「請假紀錄」確認後刪除，或請學務處更正缺曠檔後重新匯入。</div>` : ''}
     <section class="card">
       <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
@@ -219,7 +220,7 @@ export function attendanceTab(app, cls, st, att) {
       <h2>計入的缺席交給各科判定</h2>
       <p class="small muted">${a.counted} 節依當天實際課表分到各科。</p>
       <div class="chips">${subs.map((sr) => { const v = verdictView(sr, app.ui.variant); const n = sr.modes.narrow[app.ui.variant].numerator;
-        return html`<a class="chip ${v.cls === 'all' ? 'absent' : v.cls === 'near' ? 'personal' : ''}" href="#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(sr.subject)}">${sr.subject} ${n}${v.cls === 'all' || v.cls === 'partial' ? ` ${v.badge}` : ''}</a>`; })}
+        return html`<a class="chip ${v.cls === 'all' ? 'absent' : v.cls === 'near' ? 'personal' : ''}" href="#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(sr.subject)}">${sr.subject} ${n}${v.cls === 'all' ? ` ${v.badge}` : ''}</a>`; })}
         <button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="subjects">各科判定 ›</button></div>
     </section>`}`;
 }

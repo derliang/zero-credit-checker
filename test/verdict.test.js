@@ -1,4 +1,4 @@
-// 綜合判定（三種都達標／部分達標／都未達標）標準答案測試
+// 正式判定（依實際上課節數，使用者 2026-12-15 定案）標準答案測試
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeClass, combinedVerdict } from '../src/index.js';
@@ -30,38 +30,45 @@ test('總節數：實際上課 17、扣除假日 20、全學期 24', () => {
   assert.deepEqual(subjectOf(mk(0), '數學').totals, { narrow: 17, broad: 20, loose: 24 });
 });
 
-test('缺 5 節：都未達標', () => {
+test('缺 5 節：未達 1/3（實際上課 15<17）', () => {
   const v = studentSubject(mk(5), '數學').verdict.noExclusion;
-  assert.deepEqual(v, { status: 'none', label: '都未達標', reachedModes: [], disputed: false });
+  assert.deepEqual(v, { status: 'none', label: '未達 1/3', mode: 'narrow', reachedModes: [] });
 });
 
-test('缺 6 節：部分達標（實際上課），標示有爭議', () => {
+test('缺 6 節：已達 1/3（正式判定用實際上課節數 18≥17；應上、表定未達只供參考）', () => {
   const v = studentSubject(mk(6), '數學').verdict.noExclusion;
-  assert.deepEqual(v, { status: 'partial', label: '部分達標（實際上課節數）', reachedModes: ['narrow'], disputed: true });
+  assert.deepEqual(v, { status: 'reached', label: '已達 1/3', mode: 'narrow', reachedModes: ['narrow'] });
 });
 
-test('缺 7 節：部分達標（實際上課節數、應上課節數）', () => {
+test('缺 7 節：已達 1/3，參考：實際、應上達標', () => {
   const v = studentSubject(mk(7), '數學').verdict.noExclusion;
-  assert.equal(v.label, '部分達標（實際上課節數、應上課節數）');
+  assert.equal(v.status, 'reached');
   assert.deepEqual(v.reachedModes, ['narrow', 'broad']);
 });
 
-test('缺 8 節：三種都達標（連全學期 8×3＝24≥24 也達標）', () => {
+test('缺 8 節：已達 1/3，三種都達標', () => {
   const v = studentSubject(mk(8), '數學').verdict.noExclusion;
-  assert.deepEqual(v, { status: 'all', label: '三種都達標', reachedModes: ['narrow', 'broad', 'loose'], disputed: false });
+  assert.deepEqual(v, { status: 'reached', label: '已達 1/3', mode: 'narrow', reachedModes: ['narrow', 'broad', 'loose'] });
 });
 
-test('重大變故排除後，綜合判定分開計算', () => {
-  const r = mk(8, (a, i) => (i === 7 ? { ...a, type: '事假', majorEvent: true } : a));
+test('重大變故排除後，正式判定分開計算', () => {
+  const r = mk(6, (a, i) => (i === 5 ? { ...a, type: '事假', majorEvent: true } : a));
   const sr = studentSubject(r, '數學');
-  assert.equal(sr.verdict.noExclusion.status, 'all');
-  assert.equal(sr.verdict.majorExcluded.label, '部分達標（實際上課節數、應上課節數）');
+  assert.equal(sr.verdict.noExclusion.status, 'reached');
+  assert.equal(sr.verdict.majorExcluded.status, 'none');
 });
 
-test('學生總覽：各綜合判定的科目數', () => {
-  const st = mk(8).students[0];
-  // 6 科：數學三種都達標，其餘 5 科都未達標
-  assert.deepEqual(st.summary.noExclusion, { all: 1, partial: 0, none: 5, no_sessions: 0 });
+test('學生總覽：各正式判定的科目數', () => {
+  const st = mk(6).students[0];
+  // 6 科：數學已達，其餘 5 科未達
+  assert.deepEqual(st.summary.noExclusion, { reached: 1, none: 5, no_sessions: 0 });
+});
+
+test('實際上課節數為 0、其他兩種有節數 → 無上課節數（不給 0 分）', () => {
+  const z = { total: 0, reached: false, level: 'no_sessions' };
+  const y = { total: 10, reached: false, level: 'safe' };
+  const modes = { narrow: { noExclusion: z }, broad: { noExclusion: y }, loose: { noExclusion: y } };
+  assert.equal(combinedVerdict(modes).status, 'no_sessions');
 });
 
 test('三種模式都沒有上課節數 → 無上課節數', () => {

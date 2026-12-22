@@ -19,6 +19,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | 實際上課節數（narrow） | 應上 − 再落在考試、模擬考、學校活動的節數 |
 
 - 扣除依實際課表（含調課）逐節判斷；一節同時符合多個扣除類別只扣一次。
+- 週末補課（2026-12-15 使用者定案）：週六、週日上課的節次（行事曆補課日、或調課移到週末），只要該模式有扣除項目（實際、應上），就把這些節次**加回總節數**：總節數＝學分×週數 − 扣除 ＋ 週末補課。表定上課節數不扣也不加。調課連鎖時看最早的原訂日期：原本就在週末的課被調走再調回來，仍算週末補課。結果附 `added`（各模式加回節數）與 `makeupCount`。
 - 學分：`subjectSettings[科目].credits` 優先；未設定時由課表推算（學期內每個版本、單雙週的每週節數都一樣才採用，否則標 `credits_unknown` 並暫用逐節計數）。
 - 週數（`weekRule`）：預設 `whole`＝開學日所在週到休業式所在週，每一週都以「學分」計（零星週也算整週）。例：3 學分、跨 21 週＝63。
   可給 `semester.weekCount`（行事曆正式週數，學分×週數）。舊算法 `weekRule: 'partialActual'`（零星週只算原始課表實際節數，2026-12-05 決定、2026-12-11 推翻）仍可指定，供相容。
@@ -47,7 +48,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ### 判定
 
-- 綜合判定 `verdict`：三種模式都達標＝`all`「三種都達標」；部分模式達標＝`partial`「部分達標（實際上課節數、應上課節數）」且 `disputed: true`；都未達標＝`none`。預設下總節數必為 實際上課節數 ≤ 應上課節數 ≤ 表定上課節數（表定分母最大、對學生最有利）。
+- 正式判定 `verdict`（2026-12-15 使用者定案）：**以實際上課節數（narrow）為準**。實際上課節數達標＝`reached`「已達 1/3」，未達＝`none`「未達 1/3」，實際上課節數為 0＝`no_sessions`「無上課節數」。`mode: 'narrow'`；`reachedModes` 列出三種模式中達標的，應上、表定只並列供參考，不影響判定。舊的「三種都達標／部分達標（有爭議）」已取消。
 
 - 全程整數：達標 ⇔ `(曠課+事假+缺) × 3 ≥ 總節數`（剛好 1/3 算達標）。
 - 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假+缺)`。
@@ -68,14 +69,15 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 - 一節缺席只有在該節屬於某模式的分母時，才計入該模式的分子。
 - 重大變故：只排除勾了 `majorEvent` 的「事假」；結果同時給 `noExclusion`（不排除）與 `majorExcluded`（排除）。
-- 曠課 42 節（`absentTotal`）：**曠課＋缺**（使用者 2026-12-11「缺就是曠」；假別集中在 `ABSENT_TALLY_TYPES`），全部節次（第 0～9 節、課後輔導）、全部科目，含沒有對到科目的節次（同節去重、學期內）。與計入 1/3 無關，1/3 的分子不受影響。畫面與報表沿用「曠課累計」字樣。
+- 曠課 42 節（`absentTotal`）：**曠課＋缺**（使用者 2026-12-11「缺就是曠」；假別集中在 `ABSENT_TALLY_TYPES`），第 0～7 節、全部科目（2026-12-15 使用者定案：第 8、9 節輔導課不算，`ABSENT_TALLY_EXCLUDED_PERIODS`），含沒有對到科目的節次（同節去重、學期內）。與計入 1/3 無關，1/3 的分子不受影響。畫面與報表沿用「曠課累計」字樣。
 
 ## 實際課表還原順序
 
 1. 依日期找課表版本（`startDate`～`endDate`）。
 2. 週六若有 `makeup` 標記，依 `followWeekday` 那天的課表上課。
 3. 單雙週：以 `weekOneMonday`（預設開學日所在週的週一）為第 1 週＝單週。
-4. 調課：所有有效調課先「移出」原訂節次，再「移入」改訂節次（兩節互換不受順序影響）。
+4. 調課：依調課單日期分批套用（沒有日期的放最後一批）；同一批裡先全部「移出」原訂節次，再全部「移入」改訂節次（兩節互換不受順序影響）。
+   連鎖調課（報告問題 4，2026-12-15）：後一批可以把前一批移進來的課再移走；移出時依單據簡稱挑該節上的課，挑不到就移最後進來的那節。一節最後有兩門課時列 `move_target_conflict`。同一節被兩筆調課移出只在兩筆之間沒有別的課移進來時才算重複（`move_duplicate_from`）。
    科目依「原訂日期＋節次」在課表上定位；單據上的簡稱只用來比對，不符時列異常但仍依日期節次套用。
    `cancelled: true` 的調課不套用。
 
@@ -130,12 +132,12 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
   anomalies: [{ code, severity: 'error'|'warning', message, ... }],     // 班級層級
   students: [{
     student, absentTotal, absentAlert,
-    summary: { noExclusion|majorExcluded: { all, partial, none, no_sessions } },   // 總覽用：各綜合判定科目數
+    summary: { noExclusion|majorExcluded: { reached, none, no_sessions } },   // 總覽用：各正式判定科目數
     absences: [{ id, date, period, type, typeLabel, majorEvent, subject, teacher, slotOrigin, move, deductions,
-                 status: 'counted'|'not_counted_type'|'no_class'|'non_counted_period'|'non_credit'|'duplicate'|'outside_semester'|'unknown_type'|'invalid',
+                 status: 'counted'|'not_counted_type'|'no_class'|'non_counted_period'|'non_credit'|'duplicate'|'superseded'|'outside_semester'|'unknown_type'|'invalid',   // superseded：手動登記被缺曠檔取代，列出不計入
                  counted: { narrow, broad, loose } }],
     subjects: [{ subject, countedAbsenceIds, otherLeaveIds,
-                 verdict: { noExclusion|majorExcluded: { status: 'all'|'partial'|'none'|'no_sessions', label, reachedModes, disputed } },
+                 verdict: { noExclusion|majorExcluded: { status: 'reached'|'none'|'no_sessions', label, mode: 'narrow', reachedModes } },
                  modes: { narrow|broad|loose: { noExclusion|majorExcluded: {
                    total, absent, personal, missing, byType, numerator, excludedMajor, formula,
                    reached, remaining, level, crossing: { absenceId, date, period, cumulative } | null,
@@ -213,7 +215,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ### 標準案例（`test/golden.test.js`）
 
-11 個人工算好答案的案例（剛好 1/3、差一節、各假別、重大變故、第 0 節與第 8 節後、假日與考試、調課、學期外、始業式、示範資料），引擎與第二套算法都要算出同一個答案。另有 `test/crosscheck.test.js` 以固定種子產生 800 個隨機案例比對兩套算法。
+14 個人工算好答案的案例（剛好 1/3、差一節、各假別、重大變故、第 0 節與第 8 節後、假日與考試、調課、學期外、始業式、示範資料、週六補課加回、連鎖調課、曠課累計不算第 8、9 節），引擎與第二套算法都要算出同一個答案。另有 `test/crosscheck.test.js` 以固定種子產生 800 個隨機案例比對兩套算法。
 
 所有測試資料皆為虛構。
 

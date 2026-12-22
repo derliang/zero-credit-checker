@@ -103,7 +103,6 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-colo
 button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .badge { font-size: 12px; line-height: 16px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .v-all { background: var(--danger); color: var(--on-danger); }
-.v-partial { border: 2px dashed var(--danger); color: var(--danger-text); background: var(--surface); }
 .v-near { background: var(--warn-soft); color: var(--warn-text); }
 .v-safe { background: var(--surface-sunk); color: var(--ink-2); }
 
@@ -113,7 +112,6 @@ button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .tile .t { font-size: 13px; font-weight: 700; }
 .tile .d { font-size: 13px; line-height: 20px; }
 .tile.all { background: var(--danger-soft); color: var(--danger-text); }
-.tile.partial { background: var(--surface); border: 2px dashed var(--danger); color: var(--danger-text); padding: 14px 18px; }
 .tile.near { background: var(--warn-soft); color: var(--warn-text); }
 .tile.plain { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
 .tile.plain .n { color: var(--ink); }
@@ -143,7 +141,6 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .mx a.c b { font-weight: 700; }
 .mx a.c span { font-size: 13px; line-height: 18px; }
 .c.all { background: var(--danger-soft); color: var(--danger-text) !important; }
-.c.partial { border: 2px dashed var(--danger); color: var(--danger-text) !important; }
 .c.near { background: var(--warn-soft); color: var(--warn-text) !important; }
 .c.none { color: var(--muted) !important; }
 .absent-alert { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }

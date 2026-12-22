@@ -1,6 +1,8 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
 import { attendanceFor, reconcileAttendance } from './attendance.js';
+import { inRange } from '../src/attendance/merge.js';
+import { normalizeLeaveType } from '../src/constants.js';
 import { issuedDateOf } from '../src/schedule.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
@@ -316,13 +318,46 @@ function buildInput(data, clsOrView) {
   return { input, att };
 }
 
-/** engineInput 用的請假：手動登記＋缺曠匯入。同一節兩邊都有時以匯入檔為準 */
+/**
+ * engineInput 用的請假：手動登記＋缺曠匯入。
+ * - 同一節兩邊都有時以匯入檔為準（手動那筆不送）。
+ * - 手動登記落在缺曠檔涵蓋這班的日期範圍內、但缺曠檔沒有這一節：以缺曠檔為準，標 superseded（列出但不計入；報告問題 5）。
+ * - 重大變故（報告問題 2）：缺曠檔的事假可以標重大變故（cls.majorEventMarks）；同一節被缺曠檔取代的手動事假若標了重大變故，也帶到缺曠檔那筆。
+ */
 function absencesOf(data, cls, ids) {
   const att = attendanceFor(data, cls, ids);
+  const key = (a) => `${a.studentId}|${a.date}|${a.period}`;
   const all = (cls.absences ?? []).filter((a) => ids.has(a.studentId));
-  const manual = all.filter((a) => !att.covered.has(`${a.studentId}|${a.date}|${a.period}`));
-  att.skippedManual = all.length - manual.length;
+  const covered = all.filter((a) => att.covered.has(key(a)));
+  const manual = all.filter((a) => !att.covered.has(key(a))).map((a) => ((att.coverOf.get(a.studentId) ?? []).some((r) => inRange(r, a.date)) ? { ...a, superseded: true } : a));
+  att.skippedManual = covered.length;
+  att.supersededManual = manual.filter((a) => a.superseded).length;
+  const major = new Set(majorMarksOf(cls).map(key));
+  for (const a of covered) if (a.majorEvent && normalizeLeaveType(a.type) === 'personal') major.add(key(a));
+  if (major.size) att.absences = att.absences.map((a) => (a.type === 'personal' && major.has(key(a)) ? { ...a, majorEvent: true } : a));
   return { att, manual };
+}
+
+/** 缺曠檔事假的重大變故標記：[{ studentId, date, period }]（period 存字串） */
+export function majorMarksOf(cls) {
+  return cls?.majorEventMarks ?? [];
+}
+
+/**
+ * 切換缺曠檔某節事假的重大變故標記。
+ * 取消時，同一節被缺曠檔取代的手動事假上的重大變故也一併取消（否則會再帶過去）。
+ */
+export function toggleImportedMajor(cls, studentId, date, period) {
+  const p = String(period);
+  const same = (m) => m.studentId === studentId && m.date === date && String(m.period) === p;
+  const marks = majorMarksOf(cls);
+  const manualMajor = (cls.absences ?? []).some((a) => same(a) && a.majorEvent);
+  if (marks.some(same) || manualMajor) {
+    cls.majorEventMarks = marks.filter((m) => !same(m));
+    cls.absences = (cls.absences ?? []).map((a) => (same(a) && a.majorEvent ? { ...a, majorEvent: false } : a));
+  } else {
+    cls.majorEventMarks = [...marks, { studentId, date, period: p }];
+  }
 }
 
 /** 某班的缺曠匯入狀態（待驗算的學生、被匯入檔取代的手動登記筆數） */

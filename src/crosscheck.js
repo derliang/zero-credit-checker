@@ -110,22 +110,40 @@ export function recompute(input) {
   for (let n = s0; n <= s1; n++) actual.set(isoOf(n), plain(n));
 
   // 調課：待確認不套用；手動取消不套用；同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋。
-  // 但中間若有別的單把課調進這一節（發單日較早），之後的單調的是「調進來的那一科」，不算覆蓋（分開比較）。
+  // 但中間若有別的單把課調進這一節（發單日較早），之後的單調的是「調進來的那一科」，不算覆蓋（分開比較）；
+  // 除非單據科目就是之前從這一節調走的那一科：那是學校從原課表重發的單，要和之前那筆放在同一輪比較。
   const live = (input.moves ?? []).filter((m) => !m.pending);
   const arrivals = new Map();   // 'date|p' -> 調入這一節的單的發單日
   for (const m of live) {
     if (m.cancelled || !issuedOf(m) || !okDate(m.to?.date) || m.to.period == null) continue;
     const k = `${m.to.date}|${pk(m.to.period)}`;
-    arrivals.set(k, [...(arrivals.get(k) ?? []), issuedOf(m)]);
+    arrivals.set(k, [...(arrivals.get(k) ?? []), { day: issuedOf(m), subject: m.subject }]);
   }
   const dropped = new Set();
+  const looksLike = (hint, name) => {
+    const h = String(hint).replace(/\s/g, '');
+    if (h === name) return true;
+    let i = 0;
+    for (const ch of name) if (ch === h[i]) i++;
+    return i === h.length;
+  };
   const groups = new Map();
-  for (const m of live) {
+  const departed = new Map();   // 'date|p' -> 已看過、從這一節調走的單 [{ day, subject, era }]（依發單日）
+  const inOrder = live.map((m, i) => ({ m, i })).sort((a, b) => { const x = issuedOf(a.m) ?? '', y = issuedOf(b.m) ?? ''; return x < y ? -1 : x > y ? 1 : a.i - b.i; });
+  for (const { m } of inOrder) {
     if (m.cancelled && !cancelledBySlip(m)) continue;
     if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from.period == null || m.to.period == null) continue;
     const slot = `${m.from.date}|${pk(m.from.period)}`;
     const d = issuedOf(m);
-    const era = d ? (arrivals.get(slot) ?? []).filter((x) => x < d).length : 0;
+    const came = d ? (arrivals.get(slot) ?? []).filter((x) => x.day < d) : [];
+    let era = came.length;
+    if (came.length && m.subject) {
+      const left = (departed.get(slot) ?? []).filter((x) => x.day && x.day < d && x.subject).reverse();
+      let origin = left.find((x) => x.subject === m.subject);
+      if (!origin && !came.some((x) => x.subject === m.subject)) origin = left.find((x) => looksLike(x.subject, m.subject) || looksLike(m.subject, x.subject));
+      if (origin) era = origin.era;
+    }
+    departed.set(slot, [...(departed.get(slot) ?? []), { day: d, subject: m.subject, era }]);
     const k = `${slot}|${era}`;
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
@@ -157,13 +175,6 @@ export function recompute(input) {
       here.set(k, s ? [{ subject: s, root: iso }] : []);
     }
     return here.get(k);
-  };
-  const looksLike = (hint, name) => {
-    const h = String(hint).replace(/\s/g, '');
-    if (h === name) return true;
-    let i = 0;
-    for (const ch of name) if (ch === h[i]) i++;
-    return i === h.length;
   };
   const queue = [];
   for (const m of live) {

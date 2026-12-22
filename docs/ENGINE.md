@@ -78,6 +78,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 3. 單雙週：以 `weekOneMonday`（預設開學日所在週的週一）為第 1 週＝單週。
 4. 調課：依調課單日期分批套用（沒有日期的放最後一批）；同一批裡先全部「移出」原訂節次，再全部「移入」改訂節次（兩節互換不受順序影響）。
    連鎖調課（報告問題 4，2026-12-15）：後一批可以把前一批移進來的課再移走；移出時依單據簡稱挑該節上的課，挑不到就移最後進來的那節。一節最後有兩門課時列 `move_target_conflict`。同一節被兩筆調課移出只在兩筆之間沒有別的課移進來時才算重複（`move_duplicate_from`）。
+   **重發與連鎖的分辨**（2026-12-22，真實調課單複查）：學校改調課時，會從原課表把整組重新開一張單（備註「更改」）。舊單已把別科調進同一節時，用單據科目分辨——科目和之前從這一節調走的那一科相同＝重發，取代舊單；其他（含單據沒寫科目）＝在調調進來的那一科。以前一律當成後者，會搬錯科目。
    科目依「原訂日期＋節次」在課表上定位；單據上的簡稱只用來比對，不符時列異常但仍依日期節次套用。
    `cancelled: true` 的調課不套用。
 
@@ -159,7 +160,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | timetable_version_overlap | error | 課表版本日期重疊 |
 | no_timetable_version | error | 上課日沒有課表版本 |
 | move_from_empty | error | 調課原訂節次沒課（不套用） |
-| move_subject_mismatch | warning | 調課單簡稱與課表不符 |
+| move_subject_mismatch | error／warning | 調課單簡稱與實際搬走的科目不符。匯入的單沒經使用者確認＝error，相關科目暫停判定；確認過（`confirmed`）或手動登記＝warning |
 | move_target_conflict | error | 同節多課（暫以調入者計算） |
 | move_duplicate_from | error | 同一節被兩筆調課移出 |
 | move_to_non_school_day / move_on_marked_day | warning | 調課到非上課日／假日考試日 |

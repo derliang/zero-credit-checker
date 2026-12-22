@@ -1,7 +1,7 @@
 // 一次匯入多個檔案（調課單、缺曠 .xls）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { importers } from '../src/index.js';
-import { importSummary, applyAttendanceImport } from './attendance.js';
+import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside } from './attendance.js';
 import { applyMovesImport } from './school.js';
 
 /** 可以一次選多個檔的種類；課表、行事曆、備份檔一次只能一個 */
@@ -22,15 +22,24 @@ export function orderAttendance(reads) {
 /**
  * 多個缺曠檔的預覽。每一份都以「前面幾份已經匯入」的狀態計算，數字才會和實際匯入一致；不改動 data。
  * 名單上找不到任何人的檔標 skip，不會匯入。
- * @param {Array<{ imp, analysis, modified?: number }>} reads readAttendanceFile 的結果
+ * 每份另附 stale：可能是更正檔漏掉的範圍外舊紀錄（staleOutside）；clearStale＝使用者勾了「一併清掉」。
+ * @param {Array<{ imp, analysis, modified?: number }>} reads readAttendanceFile 的結果（或上一次的預覽項目）
  */
-export function prepareAttendance(data, reads) {
+export function prepareAttendance(data, reads, { clearStale = false } = {}) {
   const sim = { ...data };   // applyAttendanceImport 只會換掉 sim.attendance，不影響原本的資料
-  return orderAttendance(reads).map((r) => {
-    const summary = importSummary(sim, r.analysis, r.imp);
+  const ordered = orderAttendance(reads).map((r) => { const { clears, ...imp } = r.imp; return { ...r, imp }; });
+  const usable = ordered.map((r) => matchStudents(data, r.analysis).size > 0);
+  const ranges = ordered.map((r, i) => (usable[i] ? fileRanges(data, r.analysis, r.imp) : new Map()));
+  const claimed = new Set();   // 班|日期：兩個檔都和同一份舊匯入重疊時，只算一次
+  return ordered.map((r, i) => {
+    const stale = !usable[i] ? [] : staleOutside(data, r.analysis, r.imp, ranges.filter((_, j) => j !== i))
+      .filter((s) => s.recordDates.some((d) => !claimed.has(`${s.classId}|${d}`)));
+    for (const s of stale) for (const d of s.recordDates) claimed.add(`${s.classId}|${d}`);
+    const imp = clearStale && stale.length ? { ...r.imp, clears: Object.fromEntries(stale.map((s) => [s.classId, s.dates])) } : r.imp;
+    const summary = importSummary(sim, r.analysis, imp);
     const skip = summary.matched ? null : '名單上找不到這個檔案裡的任何人';
-    if (!skip) applyAttendanceImport(sim, r.imp, r.analysis);
-    return { ...r, summary, skip };
+    if (!skip) applyAttendanceImport(sim, imp, r.analysis);
+    return { ...r, imp, summary, skip, stale };
   });
 }
 

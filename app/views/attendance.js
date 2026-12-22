@@ -42,7 +42,19 @@ function mergePlan(plan) {
   if (!touched.length) return '';
   return html`<div><h3>和之前匯入的合併</h3>
     <p class="small muted">每班只取代新檔最早日到最晚日（含當天）的舊紀錄，範圍外保留。範圍內新檔沒有的紀錄會移除。</p>
-    <ul class="att-list">${touched.map((p) => html`<li class="note ${p.removed ? 'warn' : 'info'}">${p.removed ? '!' : '●'} ${p.name}：取代 ${md(p.from)}～${md(p.to)}。範圍內舊紀錄 ${p.replaced} 筆改用新檔（其中 ${p.removed} 筆新檔沒有、會移除${p.changed ? `，${p.changed} 筆假別改變` : ''}），新增 ${p.added} 筆；範圍外保留 ${p.kept} 筆。${p.absent.length ? html`<br><span class="strong">新檔裡沒有出現的學生 ${p.absent.length} 人，他們範圍內的紀錄也會移除：${names(p.absent)}</span>` : ''}</li>`)}</ul></div>`;
+    <ul class="att-list">${touched.map((p) => html`<li class="note ${p.removed ? 'warn' : 'info'}">${p.removed ? '!' : '●'} ${p.name}：取代 ${md(p.from)}～${md(p.to)}。範圍內舊紀錄 ${p.replaced} 筆改用新檔（其中 ${p.removed} 筆新檔沒有、會移除${p.changed ? `，${p.changed} 筆假別改變` : ''}），新增 ${p.added} 筆；${p.cleared ? html`<span class="strong">其中 ${p.cleared} 筆在新檔日期範圍外，依你的勾選一併清掉。</span>` : ''}範圍外保留 ${p.kept} 筆。${p.absent.length ? html`<br><span class="strong">新檔裡沒有出現的學生 ${p.absent.length} 人，他們範圍內的紀錄也會移除：${names(p.absent)}</span>` : ''}</li>`)}</ul></div>`;
+}
+
+/** 範圍外還有舊紀錄時明確問要不要清（預設保留） */
+function staleAsk(app, items) {
+  const list = items.flatMap((x) => (x.skip ? [] : x.stale ?? []));
+  if (!list.length) return '';
+  const total = list.reduce((n, s) => n + s.records, 0);
+  const days = (s) => `${s.recordDates.slice(0, 8).map(md).join('、')}${s.recordDates.length > 8 ? ` 等 ${s.recordDates.length} 天` : ''}`;
+  return html`<div class="note warn att-stale"><span class="strong">! 之前匯入的紀錄有 ${total} 筆落在這次檔案的日期範圍外，要一併清掉嗎？</span>
+    <ul>${list.map((s) => html`<li>${s.name}：${days(s)}，共 ${s.records} 筆（來自 ${s.files.join('、')}）；這次的檔只有 ${md(s.from)}～${md(s.to)}</li>`)}</ul>
+    <label class="check"><input type="checkbox" data-action="att-clear" ${app.ui.impAttClear ? 'checked' : ''}> 一併清掉這 ${total} 筆舊紀錄（不勾就保留）</label>
+    <span class="small">只有這次是舊檔的更正版、那幾天的紀錄已在學校系統銷掉時才勾。如果這次只是其中一段期間的檔，請不要勾。</span></div>`;
 }
 
 /** 讀不了的檔案：一定列出來，不能默默少匯入 */
@@ -73,6 +85,7 @@ function attBatch(app, { items, failed }) {
     body: html`
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
       ${failedFiles(failed)}
+      ${staleAsk(app, items)}
       <div class="scroll"><table class="t"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
         <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
           <td class="small">${it.skip ? '—' : sum(it, 'replaced') ? `取代 ${sum(it, 'replaced')} 筆（移除 ${sum(it, 'removed')} 筆），新增 ${sum(it, 'added')} 筆` : `新增 ${sum(it, 'added')} 筆`}</td>
@@ -127,6 +140,7 @@ function attOne(app, p, batch = false) {
         ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，先到第 1 步加入名單。</div>` : ''}
         ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。</div>` : ''}
       </div>
+      ${batch ? '' : staleAsk(app, [p])}
       ${mergePlan(summary.plan)}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
     apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列</button>`,

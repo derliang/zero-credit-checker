@@ -48,7 +48,7 @@ export function verifyMerged(sources, merged, rules) {
     }
     for (const [k, v] of state) {
       const s = span.get(v.fileClass);
-      if (s && v.date >= s[0] && v.date <= s[1]) state.delete(k);
+      if (s && ((v.date >= s[0] && v.date <= s[1]) || src.imp?.clears?.[v.fileClass]?.includes(v.date))) state.delete(k);
     }
     const seen = new Set();
     for (const r of rows) {

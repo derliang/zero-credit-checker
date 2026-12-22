@@ -84,6 +84,16 @@ export function attendanceCoverage(data) {
 
 const RANK = { reached: 0, near: 1, safe: 2, no_sessions: 3, none: 4 };
 
+/** 暫停判定的原因代碼 → 到哪一頁處理 */
+function holdAction(code = '') {
+  if (code === 'grade') return ['classes', '到班級與學生'];
+  if (code.startsWith('move')) return ['moves', '到調課單'];
+  if (/^(calendar|ceremony|mark|makeup)/.test(code)) return ['calendar', '到行事曆'];
+  if (code.startsWith('absence')) return ['leave', '到缺曠清單'];
+  if (/^(timetable|no_timetable|credits)/.test(code)) return ['timetable', '到課表'];
+  return ['overview', '到檢核結果'];
+}
+
 /** 一班的儀表板資料 */
 function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
   const result = compute(data, c, rev);
@@ -99,7 +109,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
   const lastCovered = cov?.ranges.at(-1)?.to ?? '';
 
   const students = roster.map((s) => {
-    const row = { student: s, classId: c.id, className: c.name, pending: false, problem: '', model: null, level: 'none', top: null, counted: 0, all: 0 };
+    const row = { student: s, classId: c.id, className: c.name, pending: false, problem: '', held: [], model: null, level: 'none', top: null, counted: 0, all: 0 };
     const st = ok ? result.students.find((x) => x.student.id === s.id) : null;
     if (!st) { row.problem = result?.error ? `計算發生錯誤：${result.error.message}` : '還不能計算'; return row; }
     const arow = result.attendance?.students.find((x) => x.student.id === s.id);
@@ -107,18 +117,18 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
     const total = effectiveAttendance(arow, s, c)?.att.total ?? arow?.att?.total ?? 0;
     row.all = total + st.absences.filter((a) => !['缺曠匯入', '週課表補登'].includes(a.source) && !['duplicate', 'superseded'].includes(a.status)).length;
     if (st.pendingVerify) { row.pending = true; row.problem = st.pendingVerify; return row; }
-    const held = st.subjects.filter((x) => x.hold?.length);
-    if (held.length) { row.pending = true; row.problem = `${held.map((x) => x.subject).join('、')}暫停判定：${held[0].hold[0].message}`; return row; }
     try {
       row.model = buildWarningSlip(result, {
         studentId: s.id, mode, variant, className: c.name, termLabel: data.semester.label ?? '',
         homeroom: schoolClassOf(data, c)?.homeroomTeacher || c.homeroomTeacher || '',
-        through, generatedAt, detailLines: Infinity,
+        through, generatedAt, detailLines: Infinity, skipHeld: true,
       });
     } catch (e) { row.pending = true; row.problem = e.message; return row; }
+    // 暫停判定的科目不判達標，其他科照常；計入節數兩邊都算，缺曠資料本身沒有問題（#81）
+    row.held = row.model.held;
     row.top = row.model.subjects[0] ?? null;
-    row.level = row.top?.level ?? 'none';
-    row.counted = row.model.subjects.reduce((n, x) => n + x.counted, 0);
+    row.level = row.top?.level ?? (row.held.length ? 'held' : 'none');
+    row.counted = [...row.model.subjects, ...row.held].reduce((n, x) => n + x.counted, 0);
     return row;
   }).sort((a, b) => (a.student.seat ?? 999) - (b.student.seat ?? 999));
 
@@ -142,11 +152,12 @@ export function dashboardData(data, rev, { mode = 'narrow', variant = 'noExclusi
 
 /** 摘要格：沒有缺曠資料的班不算人數在已達／接近裡 */
 export function tally(classes) {
-  const x = { n: 0, reached: 0, near: 0, any: 0, sum: 0, pending: 0, noData: 0 };
+  const x = { n: 0, reached: 0, near: 0, any: 0, sum: 0, pending: 0, held: 0, noData: 0 };
   for (const c of classes) for (const s of c.students) {
     x.n++;
     if (!c.hasData) { x.noData++; continue; }
     if (s.pending) { x.pending++; continue; }
+    if (s.held.length) x.held++;
     if (s.counted) { x.any++; x.sum += s.counted; }
     if (s.level === 'reached') x.reached++; else if (s.level === 'near') x.near++;
   }
@@ -235,7 +246,7 @@ export function movesBasis(data) {
 
 /**
  * 缺口與待處理。
- * 回傳 [{ kind: 'danger'|'warn', text, action: 'att'|'timetable'|'moves'|'moves-list'|'calendar'|'leave', actionLabel, classId?, grade? }]
+ * 回傳 [{ kind: 'danger'|'warn', text, action: 'att'|'timetable'|'moves'|'moves-list'|'calendar'|'leave'|'classes'|'overview', actionLabel, classId?, grade? }]
  */
 export function findGaps(data, classes) {
   const out = [];
@@ -269,6 +280,19 @@ export function findGaps(data, classes) {
     }
     const bad = c.students.filter((s) => s.pending).length;
     if (bad) add('danger', `${c.name}：${bad} 位學生缺曠驗算不一致`, 'leave', '到缺曠清單', c);
+    // 暫停判定：依「去哪裡處理」合併成一項，寫出科目、人數與第一個原因
+    const holds = new Map();
+    for (const s of c.students) for (const h of s.held) for (const r of h.reasons) {
+      const [action, label] = holdAction(r.code);
+      const g = holds.get(action) ?? { label, subjects: new Set(), students: new Set(), messages: new Set() };
+      g.subjects.add(h.subject); g.students.add(s.student.id); g.messages.add(r.message);
+      holds.set(action, g);
+    }
+    for (const [action, g] of holds) {
+      const names = [...g.subjects];
+      const more = g.messages.size > 1 ? `（共 ${g.messages.size} 個原因）` : '';
+      add('danger', `${c.name}：${names.length > 4 ? `${names.slice(0, 4).join('、')}等 ${names.length} 科` : names.join('、')}暫停判定，影響 ${g.students.size} 位學生。${[...g.messages][0]}${more}`, action, g.label, c);
+    }
   }
 
   // 調課單、行事曆是全校一份

@@ -25,6 +25,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
   可給 `semester.weekCount`（行事曆正式週數，學分×週數；結果的 `meta.weekRule` 為 `fixed`）。舊算法 `weekRule: 'partialActual'`（零星週只算原始課表實際節數，2026-12-05 決定、2026-12-11 推翻）仍可指定，供相容。
   結果附 `creditFormula`（如「3學分×21週（含零星週2週，算整週）＝63」）與 `weekAllotment` 逐週表定節數。
 - 核對：「完整週×學分＋零星週原始課表節數」與實際課表逐節計數不同時，標 `total_basis_mismatch`（指定週數時改比 學分×週數）。
+- 學分推算（沒有手動設定時）：學期內**每個**課表版本、單雙週的每週節數都相同才採用；有版本是 0 節（科目只出現在部分版本，例如學期中才開的課）也算不同，標 `credits_unknown` 並暫停該科判定，請使用者設定學分。
 - `totalBasis: 'slots'` 改以實際課表逐節計數為準。
 
 ### 始業式、休業式（`input.ceremonies`）
@@ -157,6 +158,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 |---|---|---|
 | credits_unknown | error | 無法確定學分數，暫用逐節計數 |
 | total_basis_mismatch | warning | 完整週×學分＋零星週課表節數 與 課表逐節計數不同 |
+| makeup_conflict | error | 同一個補課日有兩筆標記、指定上不同星期幾的課 |
 | timetable_version_overlap | error | 課表版本日期重疊 |
 | no_timetable_version | error | 上課日沒有課表版本 |
 | move_from_empty | error | 調課原訂節次沒課（不套用） |
@@ -171,7 +173,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | absence_on_conflict | error | 缺席節次有同節多課 |
 | absence_outside_semester / absence_unknown_type / absence_invalid | warning/error | 學期外／假別無法辨識／資料錯誤 |
 | absence_unknown_student | error | 學生不在名單 |
-| mark_unknown_type / mark_invalid_date | error | 行事曆標記錯誤 |
+| mark_unknown_type / mark_invalid_date | error | 行事曆標記類別不明／標記有問題而沒有正確扣除（日期不存在、結束日早於開始日、逐節標記沒有節次或跨多天、補課日日期錯誤） |
 | mode_rule_unknown_type | error | 扣除項目勾了未定義的類別 |
 | mode_rules_not_nested | warning | 扣除設定不是逐層包含，可能違反 實際 ≤ 應上 ≤ 表定 |
 | ceremony_not_school_day | warning | 始業式／休業式日期不是週一～週五，未扣任何節次 |

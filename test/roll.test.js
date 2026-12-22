@@ -266,3 +266,10 @@ test('補登頁：點格選類別（預設）會就地顯示類別選單，筆�
   assert.match(b, /data-action="roll-brush"/);
   assert.doesNotMatch(b, /class="roll-menu"/);
 });
+
+test('差異清單 CSV 的補登時間是台灣時間（#86）', () => {
+  const row = { className: '高一甲班', seat: 1, studentNo: '9150', name: '林一帆', date: '2026-03-02', weekday: '週一', period: 1, subject: '國文', was: '', now: PRESENT };
+  assert.match(diffCsv([{ ...row, at: '2026-03-02T06:26:00.000Z' }]), /,2026-03-02 14:26\r\n/);
+  assert.match(diffCsv([{ ...row, at: '2026-03-01T23:30:00.000Z' }]), /,2026-03-02 07:30\r\n/);   // 早上 8 點前不會變前一天
+  assert.match(diffCsv([{ ...row, at: '' }]), /,\r\n$/);
+});

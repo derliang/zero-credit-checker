@@ -1252,7 +1252,9 @@ function applyAttendance() {
   app.ui.imp = {}; app.ui.attSel = null;
   const kept = live.length === 1 ? live[0].summary.plan.reduce((n, p) => n + p.kept, 0) : 0;
   const cleared = live.reduce((n, x) => n + x.summary.plan.reduce((m, p) => m + p.cleared, 0), 0);
-  toast(`${left ? `注意：${left} 個檔案沒有匯入。` : ''}${live.length === 1 ? `已匯入缺曠：對到名單 ${live[0].summary.matched} 人` : `已匯入 ${out.files} 個缺曠檔`}${out.replaced || kept ? `；日期範圍內舊紀錄 ${out.replaced} 筆改用新檔（移除 ${out.removed} 筆）${kept ? `，範圍外保留 ${kept} 筆` : ''}` : ''}${cleared ? `；依勾選清掉範圍外舊紀錄 ${cleared} 筆` : ''}${live.every((x) => x.analysis.verification.ok) ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
+  // 清掉的範圍外紀錄也算在取代、移除裡，訊息分開講才不會重複
+  const inRange = out.replaced - cleared;
+  toast(`${left ? `注意：${left} 個檔案沒有匯入。` : ''}${live.length === 1 ? `已匯入缺曠：對到名單 ${live[0].summary.matched} 人` : `已匯入 ${out.files} 個缺曠檔`}${inRange || kept ? `；日期範圍內舊紀錄 ${inRange} 筆改用新檔（移除 ${out.removed - cleared} 筆）${kept ? `，範圍外保留 ${kept} 筆` : ''}` : ''}${cleared ? `；依勾選清掉範圍外舊紀錄 ${cleared} 筆` : ''}${live.every((x) => x.analysis.verification.ok) ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
   if (!['leave', 'dashboard'].includes(parseRoute().name)) location.hash = '#/leave';
   render();
 }

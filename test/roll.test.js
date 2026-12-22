@@ -6,7 +6,7 @@ import { compute, attendanceState, engineInput, normalizeData, addDays, newClass
 import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 import {
-  PRESENT, RESET, overlayOf, baseCodes, effectiveCode, cellKey, planBrush, strokeMode, toEvents, undoLast, diffRows, diffCsv, parseSeats, planCopyWeek, rollAbsences,
+  PRESENT, RESET, overlayOf, baseCodes, effectiveCode, cellKey, planBrush, strokeMode, toEvents, undoLast, diffRows, diffCsv, parseSeats, planCopyWeek, rollAbsences, planCopyUntil, rectCells,
 } from '../app/roll.js';
 import { rollView, weekModel, fullDiff } from '../app/views/roll.js';
 import { classView } from '../app/model.js';
@@ -272,4 +272,37 @@ test('差異清單 CSV 的補登時間是台灣時間（#86）', () => {
   assert.match(diffCsv([{ ...row, at: '2026-03-02T06:26:00.000Z' }]), /,2026-03-02 14:26\r\n/);
   assert.match(diffCsv([{ ...row, at: '2026-03-01T23:30:00.000Z' }]), /,2026-03-02 07:30\r\n/);   // 早上 8 點前不會變前一天
   assert.match(diffCsv([{ ...row, at: '' }]), /,\r\n$/);
+});
+
+test('複製到指定日期為止：含當天、超過的不複製也不算略過，放假照樣略過', () => {
+  const o = overlayOf({ rollEdits: [ev({ ...cell('s1', '2026-11-02', 1), code: '病' }), ev({ ...cell('s1', '2026-11-04', 2), code: '事' })] });
+  const week = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'];
+  const r = planCopyUntil(o, 's1', week, '2026-11-17', addDays, (date) => date !== '2026-11-09', new Map());
+  assert.deepEqual(r.plan.map((p) => [p.date, p.period, p.code]), [['2026-11-11', 2, '事'], ['2026-11-16', 1, '病']]);
+  assert.deepEqual([r.skipped, r.weeks], [1, 2]);
+  assert.equal(planCopyUntil(o, 's1', week, '2026-11-08', addDays, () => true, new Map()).plan.length, 0, '還在本週');
+});
+
+test('多選模式：兩個角落框出矩形，只含可補登的格子，順序反過來也一樣', () => {
+  const days = ['d1', 'd2', 'd3'], rows = [1, 2, 3, 4];
+  const usable = (d, p) => !(d === 'd2' && p === 2);
+  const got = rectCells(cell('s1', 'd3', 3), cell('s1', 'd2', 2), days, rows, usable).map((c) => `${c.date}#${c.period}`);
+  assert.deepEqual(got, ['d2#3', 'd3#2', 'd3#3']);
+  assert.deepEqual(rectCells(cell('s1', 'd1', 1), cell('s1', 'd1', 1), days, rows, usable), [cell('s1', 'd1', 1)]);
+  assert.deepEqual(rectCells(cell('s1', '別週', 1), cell('s1', 'd1', 1), days, rows, usable), []);
+});
+
+test('補登頁：多選模式開關、複製到指定日期、「缺請標曠」提示', () => {
+  const d = demoData();
+  const c = d.classes[0];
+  const r = compute(d, c, 1);
+  const page = (ui) => String(rollView({ data: d, ui: { ...freshUi(), rollDate: '2026-11-23', ...ui }, rev: 1 }, classView(d, c), r));
+  const off = page({});
+  assert.match(off, /data-action="roll-multi" aria-pressed="false">多選模式：關/);
+  assert.match(off, /id="roll-until"/);
+  assert.match(off, /data-action="roll-copy-until"/);
+  assert.match(off, /缺請標「曠」/);
+  const sid = c.students[0].id;
+  assert.match(page({ rollMulti: true, rollSid: sid, rollAnchor: { studentId: sid, date: '2026-11-23', period: 2 } }), /起點 11\/23 第 2 節/);
+  assert.doesNotMatch(page({ rollMode: 'period' }), /roll-multi/);
 });

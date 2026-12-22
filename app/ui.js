@@ -53,15 +53,17 @@ export function icon(name, size = 20) {
   return raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${extra}<path d="${paths[name]}"></path></svg>`);
 }
 
-/** 綜合判定 → 樣式與文字 */
+/**
+ * 正式判定（依實際上課節數，使用者 2026-12-15 定案）→ 樣式與文字。
+ * cls 'all'＝已達 1/3（沿用原本「已達」的樣式名稱）；應上、表定上課節數只供參考，不影響判定。
+ */
 export function verdictView(sr, variant) {
   // 暫停判定（src/gate.js）：有錯誤、驗算不一致或判定前檢查沒過，不顯示達標與否
   if (sr.hold?.length) return { cls: 'held', badge: '✕ 暫停判定', text: sr.hold[0].message };
   const v = sr.verdict[variant];
-  if (v.status === 'all') return { cls: 'all', badge: '✕ 已達', text: '三種模式皆達 1/3' };
-  if (v.status === 'partial') return { cls: 'partial', badge: '◐ 有爭議', text: `${v.reachedModes.map(modeLabel).join('、')}達標` };
+  if (v.status === 'reached') return { cls: 'all', badge: '✕ 已達', text: '依實際上課節數已達 1/3' };
   if (v.status === 'no_sessions') return { cls: 'none', badge: '無課', text: '' };
-  const near = ['narrow', 'broad', 'loose'].some((m) => sr.modes[m][variant].level === 'near');
+  const near = sr.modes.narrow[variant].level === 'near';
   return { cls: near ? 'near' : 'safe', badge: near ? '! 接近' : '未達', text: '' };
 }
 

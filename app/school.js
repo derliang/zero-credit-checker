@@ -115,7 +115,17 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
     }
     if (!add.length) continue;
     const ids = new Set(add.map((m) => m.id));
-    sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add];
+    // 學期中會反覆匯入同一張單：使用者在網站上做過的「確認」「取消」要留著，不被新匯入的同一筆蓋回原狀
+    const same = (a, b) => content(a) === content(b) && a.subject === b.subject;
+    const keepChoice = (m) => {
+      if (m.cancelled) return m;
+      if (sc.moves.some((x) => x.cancelled && !x.slipCancel && x.id === m.id && same(x, m))) return { ...m, cancelled: true };
+      if (!m.pending || !sc.moves.some((x) => x.confirmed && same(x, m))) return m;
+      const { pending, pendingReason, ...rest } = m;
+      n.pending--; n.applied++;
+      return { ...rest, confirmed: true };
+    };
+    sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add.map(keepChoice)];
   }
   const unreadable = (preview.skipped ?? []).filter((s) => s.reason !== '國中部班級').length;
   data.school.sources = [...(data.school.sources ?? []), { kind: 'moves', fileName, importedAt: new Date().toISOString(), unapplied, unreadable }];

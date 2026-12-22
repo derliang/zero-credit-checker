@@ -1,9 +1,12 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
 import { attendanceFor, reconcileAttendance } from './attendance.js';
+import { inRange } from '../src/attendance/merge.js';
+import { normalizeLeaveType } from '../src/constants.js';
 import { issuedDateOf } from '../src/schedule.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
+import { overlayOf, rollAbsences, cellKey } from './roll.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
@@ -63,6 +66,7 @@ export function newClass(name = '新班級', scope = 'class') {
     scope, trackedStudentIds: [],
     dayMarks: [], periodMarks: [], calendarExcluded: [],
     subjectSettings: {}, students: [], absences: [],
+    rollEdits: [],                 // 週課表補登的事件紀錄（疊在缺曠匯入底稿上的一層，見 app/roll.js）
   };
 }
 
@@ -316,13 +320,53 @@ function buildInput(data, clsOrView) {
   return { input, att };
 }
 
-/** engineInput 用的請假：手動登記＋缺曠匯入。同一節兩邊都有時以匯入檔為準 */
+/**
+ * engineInput 用的請假：手動登記＋缺曠匯入＋週課表補登。同一格的優先順序：補登 ＞ 缺曠檔 ＞ 手動登記。
+ * - 同一節手動登記和缺曠檔都有：以缺曠檔為準（手動那筆不送，畫面列出筆數）。
+ * - 手動登記落在缺曠檔涵蓋這班的日期範圍內、但缺曠檔沒有這一節：以缺曠檔為準，標 superseded（列出但不計入；報告問題 5）。
+ * - 同一節有週課表補登：補登是使用者事後更正，缺曠檔與手動登記那一筆都不送（補登標「到」＝這一節算出席），補登也不受缺曠檔涵蓋日期限制。
+ *   att.absences 在這裡就扣掉被補登蓋掉的格子，缺曠匯入的核對（reconcileAttendance）才不會把它們當成漏收。
+ * - 重大變故（報告問題 2）：標記跟著「學生＋日期＋節次」走（cls.majorEventMarks），缺曠檔與補登的事假都會帶上；
+ *   同一節被缺曠檔或補登取代的手動事假若標了重大變故，也一併帶過去。
+ */
 function absencesOf(data, cls, ids) {
   const att = attendanceFor(data, cls, ids);
+  const overlay = overlayOf(cls);
+  const key = (a) => cellKey(a.studentId, a.date, a.period);
   const all = (cls.absences ?? []).filter((a) => ids.has(a.studentId));
-  const manual = all.filter((a) => !att.covered.has(`${a.studentId}|${a.date}|${a.period}`));
-  att.skippedManual = all.length - manual.length;
-  return { att, manual };
+  const manual = all.filter((a) => !att.covered.has(key(a)) && !overlay.has(key(a)))
+    .map((a) => ((att.coverOf.get(a.studentId) ?? []).some((r) => inRange(r, a.date)) ? { ...a, superseded: true } : a));
+  att.skippedManual = all.filter((a) => att.covered.has(key(a)) && !overlay.has(key(a))).length;
+  att.supersededManual = manual.filter((a) => a.superseded).length;
+  const major = new Set(majorMarksOf(cls).map(key));
+  for (const a of all) if (a.majorEvent && normalizeLeaveType(a.type) === 'personal' && (att.covered.has(key(a)) || overlay.has(key(a)))) major.add(key(a));
+  const markMajor = (a) => (a.type === 'personal' && major.has(key(a)) ? { ...a, majorEvent: true } : a);
+  if (overlay.size) att.absences = att.absences.filter((a) => !overlay.has(key(a)));
+  att.absences = att.absences.map(markMajor);
+  att.rollAbsences = rollAbsences(overlay, ids).map(markMajor);
+  return { att, manual: [...manual, ...att.rollAbsences] };
+}
+
+/** 缺曠檔事假的重大變故標記：[{ studentId, date, period }]（period 存字串） */
+export function majorMarksOf(cls) {
+  return cls?.majorEventMarks ?? [];
+}
+
+/**
+ * 切換缺曠檔某節事假的重大變故標記。
+ * 取消時，同一節被缺曠檔取代的手動事假上的重大變故也一併取消（否則會再帶過去）。
+ */
+export function toggleImportedMajor(cls, studentId, date, period) {
+  const p = String(period);
+  const same = (m) => m.studentId === studentId && m.date === date && String(m.period) === p;
+  const marks = majorMarksOf(cls);
+  const manualMajor = (cls.absences ?? []).some((a) => same(a) && a.majorEvent);
+  if (marks.some(same) || manualMajor) {
+    cls.majorEventMarks = marks.filter((m) => !same(m));
+    cls.absences = (cls.absences ?? []).map((a) => (same(a) && a.majorEvent ? { ...a, majorEvent: false } : a));
+  } else {
+    cls.majorEventMarks = [...marks, { studentId, date, period: p }];
+  }
 }
 
 /** 某班的缺曠匯入狀態（待驗算的學生、被匯入檔取代的手動登記筆數） */
@@ -391,7 +435,7 @@ export function readinessChecks(data, cls, result) {
   if (!unknown && pendingMoves.length) out.at(-1).subjects = [...touched];
 
   const students = trackedStudents(cls);
-  const hasLeave = (result.attendance?.absences?.length ?? 0) + (cls.absences ?? []).length > 0;
+  const hasLeave = (result.attendance?.absences?.length ?? 0) + (result.attendance?.rollAbsences?.length ?? 0) + (cls.absences ?? []).length > 0;
   item('leave', '已有請假或缺曠資料', students.length === 0 || hasLeave, false, '還沒有任何請假或缺曠資料，每位學生都會是 0 節');
 
   const pend = (result.students ?? []).filter((st) => st.pendingVerify).length;

@@ -1,0 +1,10 @@
+{
+  "full": "npm test",
+  "gate": "npm test",
+  "shared": ["app/main.js", "app/views/*", "test/helpers/*", "test/fixtures.js"],
+  "tiers": [
+    {"name": "doc", "match": ["*.md", "docs/*", "LICENSE"], "run": []},
+    {"name": "styles", "match": ["app/styles.css"], "run": ["node --test test/app-subject-missing.test.js test/privacy-guard.test.js test/theme.test.js"]}
+  ],
+  "auto": {"mode": "imports", "test_glob": "test/*.test.js", "cmd": "node --test {tests}"}
+}

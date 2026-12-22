@@ -30,11 +30,11 @@ test('單科證據報告：範例資料可產生 Word 與 Excel，且自我核�
   assert.ok(readZip(out.docx.bytes).has('word/document.xml'));
 });
 
-test('打包下載：全班已達與有爭議的科目都能輸出', () => {
+test('打包下載：全班已達 1/3 的科目都能輸出', () => {
   const { d, cls, r } = setup();
   const items = [];
   for (const st of r.students) for (const sr of st.subjects) {
-    if (['all', 'partial'].includes(sr.verdict.noExclusion.status)) items.push({ studentId: st.student.id, subject: sr.subject });
+    if (sr.verdict.noExclusion.status === 'reached') items.push({ studentId: st.student.id, subject: sr.subject });
   }
   assert.ok(items.length >= 2);
   const out = bundleReports(d, cls, r, items);

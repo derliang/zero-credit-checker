@@ -1,4 +1,5 @@
 // 工作流程導覽（DESIGN.md §1 第 6 條、§3、§4）：六個步驟的完成狀態與一行摘要。純函式，不碰畫面。
+import { overlayOf, rollAbsences } from './roll.js';
 import { trackedStudents, schoolClassOf } from './model.js';
 import { mergedAttendance } from './attendance.js';
 
@@ -14,6 +15,7 @@ export const STEPS = Object.freeze([
 /** 路由名稱 → 第幾步（學生頁、單科明細屬於檢核結果）；不在流程裡的回傳 null */
 export function stepOfRoute(name) {
   if (name === 'student' || name === 'subject') return 'overview';
+  if (name === 'roll') return 'leave';   // 週課表補登屬於「請假紀錄」這一步
   return STEPS.some((s) => s.key === name) ? name : null;
 }
 
@@ -23,7 +25,7 @@ const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10)
  * 各步驟狀態。
  * state：done 完成、attn 待確認（摘要寫原因）、todo 未開始、blocked 資料不足（只用在檢核結果）
  * @param {object} data 存檔資料
- * @param {{all?:number, partial?:number}|null} [verdicts] 檢核結果的已達、有爭議科數（目前範圍）；沒有就不寫
+ * @param {{all?:number}|null} [verdicts] 檢核結果的已達科數（目前範圍）；沒有就不寫
  * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, prepCount: number, attention: number }}
  */
 export function flowStatus(data, verdicts = null) {
@@ -41,6 +43,7 @@ export function flowStatus(data, verdicts = null) {
   const trackedIds = (c) => new Set(trackedStudents(c).map((s) => s.id));
   const absences = active.flatMap((c) => { const ids = trackedIds(c); return (c.absences ?? []).filter((a) => ids.has(a.studentId)); });
   const lastAbs = absences.reduce((m, a) => (a.date > m ? a.date : m), '');
+  const rolled = active.reduce((n, c) => n + rollAbsences(overlayOf(c), trackedIds(c)).length, 0);
 
   const st = {};
   st.classes = trackedN
@@ -61,10 +64,11 @@ export function flowStatus(data, verdicts = null) {
   const lastImp = imports.reduce((m, x) => (String(x.importedAt ?? '') > m ? String(x.importedAt) : m), '').slice(0, 10);
   st.leave = attBad ? { state: 'attn', summary: '缺曠驗算不一致' }
     : imports.length ? { state: 'done', summary: `缺曠匯入 ${md(lastImp)}` }
-    : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` } : { state: 'todo', summary: '尚未開始' };
+    : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` }
+    : rolled ? { state: 'done', summary: `週課表補登 ${rolled} 節` } : { state: 'todo', summary: '尚未開始' };
   const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
   st.overview = missing ? { state: 'blocked', summary: missing }
-    : { state: 'done', summary: verdicts ? (verdicts.all ? `已達 ${verdicts.all} 科` : verdicts.partial ? `有爭議 ${verdicts.partial} 科` : '沒有已達') : '可以檢核' };
+    : { state: 'done', summary: verdicts ? (verdicts.all ? `已達 ${verdicts.all} 科` : '沒有已達') : '可以檢核' };
 
   const steps = STEPS.map((s) => ({ ...s, ...st[s.key] }));
   const prep = steps.filter((s) => s.phase === 'prep');

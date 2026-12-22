@@ -26,3 +26,6 @@ package-lock.json
 
 # Teacher Hub 同步版號用
 !version.json
+
+# 本機 CI 的範圍設定（不是資料檔）
+!.ci/scopes.json

@@ -76,18 +76,49 @@ export function trackedKeys(data) {
   return new Set(data.classes.filter((c) => trackedStudents(c).length || c.scope === 'class').map((c) => c.classKey));
 }
 
+// 手動刪掉的調課列怎麼認：科目、原訂、改訂、發單日（沒有發單日用檔名）。
+// 不用單號：解析修正後同一筆的單號可能不同（Issue #79）
+const deletedKey = (m) => `${m.subject ?? ''}|${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}|${m.issuedDate || m.source || ''}`;
+
+/** 刪除一筆調課。匯入來的要記住：同一張單重新匯入時不自動加回（Issue #91 第 4 項） */
+export function deleteMove(data, ck, moveId) {
+  const sc = data.school?.classes?.[ck];
+  const m = sc?.moves.find((x) => x.id === moveId);
+  if (!m) return false;
+  sc.moves = sc.moves.filter((x) => x.id !== moveId);
+  if (m.sheetId !== '人工' && m.from && m.to) {
+    const key = deletedKey(m);
+    sc.deletedMoves = [...(sc.deletedMoves ?? []).filter((d) => d.key !== key), { key, deletedAt: new Date().toISOString() }];
+  }
+  return true;
+}
+
+/**
+ * 預覽與匯入共用：調課單上的這一列是不是使用者先前刪掉的。
+ * 刪的是重複列時，同內容、留著的那一筆（單號相同）照常更新，只有刪掉的那一列不加回。
+ */
+export function previouslyDeleted(data, ck, mv, issuedDate, fileName) {
+  const sc = data.school?.classes?.[ck];
+  if (!sc?.deletedMoves?.length || !mv.from || !mv.to) return false;
+  const key = deletedKey({ ...mv, issuedDate, source: fileName });
+  if (!sc.deletedMoves.some((d) => d.key === key)) return false;
+  return !sc.moves.some((x) => x.id.replace(/~\d+$/, '') === mv.id && x.from && x.to && deletedKey(x) === key);
+}
+
 /**
  * 套用調課單：每班（含沒在統計的班）都存進全校資料。
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
+ * - 使用者先前刪除過的列 → 不加回，除非單號列在 restoreIds（筆數在 skippedDeleted）。
  * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
  * @returns {{ applied: number, pending: number, cancelled: number, cleaned: number }}
  */
-export function applyMovesImport(data, preview, check, { confirmedIds = [], fileName = '' } = {}) {
+export function applyMovesImport(data, preview, check, { confirmedIds = [], restoreIds = [], fileName = '' } = {}) {
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const ok = new Set([...check.results.filter((r) => r.accepted).map((r) => r.moveId), ...confirmedIds]);
   const n = { applied: 0, pending: 0, cancelled: 0 };
+  const restore = new Set(restoreIds);
   const unapplied = [];
   const skip = (sheet, mv, reason) => {
     if (!mv.cancelled) unapplied.push({ className: sheet.className ?? '', subject: mv.subject ?? '', from: mv.from ? { date: mv.from.date, period: mv.from.period } : null, to: mv.to ? { date: mv.to.date, period: mv.to.period } : null, reason });
@@ -105,8 +136,13 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
       while (taken(`${m.id}~${k}`)) k++;
       return { ...m, id: `${m.id}~${k}` };
     };
+    const restored = new Set();
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
+      if (previouslyDeleted(data, sheet.classKey, mv, sheet.issuedDate, fileName)) {
+        if (!restore.has(mv.id)) { n.skippedDeleted = (n.skippedDeleted ?? 0) + 1; continue; }
+        restored.add(deletedKey({ ...mv, issuedDate: sheet.issuedDate, source: fileName }));
+      }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName };
       if (mv.cancelled) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
       else if (ok.has(mv.id)) {
@@ -133,6 +169,9 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], file
       return { ...rest, confirmed: true };
     };
     sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add.map(keepChoice)];
+    // 勾了加回、而且真的存進去的，才把刪除紀錄拿掉
+    const back = new Set(add.map(deletedKey).filter((k) => restored.has(k)));
+    if (back.size) sc.deletedMoves = sc.deletedMoves.filter((d) => !back.has(d.key));
   }
   n.cleaned = cleanMisread(data, preview, fileName);
   const unreadable = (preview.skipped ?? []).filter((s) => s.reason !== '國中部班級').length;

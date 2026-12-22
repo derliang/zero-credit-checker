@@ -165,6 +165,14 @@ function render() {
     const id = r.query.get('class');
     if (app.data.classes.some((x) => x.id === id)) app.data.currentClassId = id;
   }
+  // 「前往處理」連結帶 ?class= 到其他頁：切一次班就把參數拿掉，之後換班級選單才不會被網址蓋回去
+  if (['classes', 'moves', 'leave', 'settings', 'timetable'].includes(r.name) && r.query.get('class')) {
+    const id = r.query.get('class');
+    if (app.data.classes.some((x) => x.id === id)) app.data.currentClassId = id;
+    r.query.delete('class');
+    const qs = String(r.query);
+    history.replaceState(null, '', `#/${r.name}${qs ? `?${qs}` : ''}`);
+  }
   // 儀表板看某一班時，頂部的班級選單跟著顯示那一班
   if (r.name === 'dashboard' && ['class', 'student'].includes(r.args[0]) && app.data.classes.some((x) => x.id === r.args[1])) app.data.currentClassId = r.args[1];
   const c = cls();
@@ -177,10 +185,12 @@ function render() {
   if (r.name === 'overview' && r.query.get('anomalies')) { app.ui.showAnomalies = true; }
   if (r.name === 'student') {
     // 換了學生回到「各科判定」；?tab=att 等直接開指定分頁（學生缺曠清單的「看統計」）
-    if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; }
+    if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; app.ui.confirmDelAbs = ''; }
+    // ?month=2026-10：請假紀錄直接展開那個月
+    if (r.query.get('month')) app.ui.absMonths = { ...app.ui.absMonths, [`${r.args[0]}|${r.query.get('month')}`]: true };
     if (r.query.get('tab')) {
       app.ui.stuTab = r.query.get('tab');
-      const q = new URLSearchParams(r.query); q.delete('tab');
+      const q = new URLSearchParams(r.query); q.delete('tab'); q.delete('month');
       const qs = String(q);
       history.replaceState(null, '', `#/student/${r.args.map(encodeURIComponent).join('/')}${qs ? `?${qs}` : ''}`);
     }
@@ -372,7 +382,12 @@ root.addEventListener('click', async (e) => {
         change(() => { c.absences = [...c.absences, ...periods.map((p) => ({ id: uid('a'), studentId: d.student, date, period: /^\d+$/.test(p) ? Number(p) : p, type, ...(majorEvent ? { majorEvent } : {}), ...(note ? { note } : {}), source: '人工登記' }))]; });
         toast(`已加入 ${periods.length} 節`); break;
       }
-      case 'del-absence': change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); break;
+      case 'del-absence':
+        if (app.ui.confirmDelAbs !== d.id) { app.ui.confirmDelAbs = d.id; render(); break; }
+        app.ui.confirmDelAbs = '';
+        change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); toast('已刪除'); break;
+      case 'abs-month': app.ui.absMonths = { ...app.ui.absMonths, [d.key]: d.value === '1' }; render(); break;
+      case 'show-anomalies': app.ui.showAnomalies = true; render(); document.getElementById('anomalies')?.scrollIntoView({ block: 'start' }); break;
       case 'toggle-major': change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); break;
       case 'toggle-major-att': change(() => toggleImportedMajor(c, d.student, d.date, d.period)); break;
 

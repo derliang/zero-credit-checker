@@ -73,7 +73,7 @@ function attBatch(app, { items, failed }) {
     body: html`
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
       ${failedFiles(failed)}
-      <div class="scroll"><table class="t"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
+      <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
         <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
           <td class="small">${it.skip ? '—' : sum(it, 'replaced') ? `取代 ${sum(it, 'replaced')} 筆（移除 ${sum(it, 'removed')} 筆），新增 ${sum(it, 'added')} 筆` : `新增 ${sum(it, 'added')} 筆`}</td>
           <td class="small">${it.skip ? `✕ ${it.skip}，不會匯入` : html`<div class="actions">${v.pills}</div>`}</td></tr>`)}</tbody></table></div>
@@ -107,7 +107,7 @@ function attOne(app, p, batch = false) {
       ${summary.unmatched.length ? html`<span class="pill warn">! 名單沒有 ${summary.unmatched.length} 人</span>` : ''}
       ${conflicts.length ? html`<span class="pill danger">✕ 衝突 ${conflicts.length} 格</span>` : ''}`,
     body: html`
-      <section class="grid-auto" aria-label="摘要">
+      <section class="grid-4" aria-label="摘要">
         ${tile('班級', pv.classes.length, pv.classes.join('、'))}
         ${tile('人數', att.students.length, `計入 1/3 共 ${att.totals.counted} 節`)}
         ${tile('資料列', rows, pv.stats.blankRows ? `另略過空白列 ${pv.stats.blankRows}` : '')}

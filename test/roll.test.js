@@ -258,7 +258,7 @@ test('補登頁：點格選類別（預設）會就地顯示類別選單，筆�
   assert.match(m, /class="roll-menu"/);
   assert.match(m, /已選 2 格/);
   assert.equal((m.match(/data-action="roll-menu-pick"/g) ?? []).length, 9);
-  assert.equal((m.match(/class="rc [^"]*\bpick\b/g) ?? []).length, 2);
+  assert.equal((m.match(/class="rc [^"]*\bpicked\b/g) ?? []).length, 2);
   assert.doesNotMatch(m, /data-action="roll-brush"/);
   const none = String(rollView({ data: d, ui: base }, view, r));
   assert.doesNotMatch(none, /class="roll-menu"/);

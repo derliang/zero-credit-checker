@@ -89,16 +89,16 @@ function actual(app, cls, result) {
     if (!counted(p)) classes.push('nc');
     if (actualSlot?.origin === 'move') {
       classes.push('in');
-      tags.push(html`<span class="tag in">⇄ 調來・原本 ${fmtDate(actualSlot.move.fromDate)} ${actualSlot.move.fromPeriod}</span>`);
+      tags.push(html`<span class="tag in">⇄ 調來<span class="m-long">・原本 ${fmtDate(actualSlot.move.fromDate)} ${actualSlot.move.fromPeriod}</span></span>`);
     } else if (!actualSlot && baseSlot) {
       classes.push('out'); subj = baseSlot.subject; teacher = baseSlot.teacher;
       const mv = result.moveLog.find((m) => m.status === 'applied' && m.from.date === d && String(m.from.period) === String(p));
-      tags.push(html`<span class="tag nc">已調走${mv ? `・改到 ${fmtDate(mv.to.date)} ${mv.to.period}` : ''}</span>`);
+      tags.push(html`<span class="tag nc">已調走${mv ? html`<span class="m-long">・改到 ${fmtDate(mv.to.date)} ${mv.to.period}</span>` : ''}</span>`);
     }
     if (actualSlot?.parity) tags.push(html`<span class="tag alt">${actualSlot.parity === 'odd' ? '單週' : '雙週'}</span>`);
     if (actualSlot?.displaced?.length) tags.push(html`<span class="tag conflict">✕ 同節多課</span>`);
     if (mark) { classes.push(`m-${MARK_CLASS(mark.type)}`); tags.push(html`<span class="tag ${MARK_CLASS(mark.type)}">${mark.label}</span>`); }
-    if (actualSlot && result.nonCreditSubjects?.includes(actualSlot.subject) && counted(p)) tags.push(html`<span class="tag nc">無學分・不計</span>`);
+    if (actualSlot && result.nonCreditSubjects?.includes(actualSlot.subject) && counted(p)) tags.push(html`<span class="tag nc"><span class="m-long">無學分・</span>不計</span>`);
     const n = absAt.get(k)?.length;
     if (n) tags.push(html`<span class="tag nc">缺席 ${n} 人</span>`);
     if (!subj) classes.push('empty');
@@ -117,9 +117,9 @@ function actual(app, cls, result) {
         ${vLabels.length ? html`<span class="pill info">課表版本：${vLabels.join('、')}</span>` : ''}
       </div>
       ${toolBar(app)}
-      <div class="scroll"><div class="tt" style="grid-template-columns:110px repeat(5, minmax(120px, 1fr))">
+      <div class="scroll"><div class="tt">
         <div class="ph"></div>${header}
-        ${rows.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong">${periodLabel(p)}</span>${counted(p) ? '' : html`<span class="small">不計入</span>`}</div>${cells(p)}`)}
+        ${rows.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong m-long">${periodLabel(p)}</span><span class="strong m-short">${p}</span>${counted(p) ? '' : html`<span class="small m-long">不計入</span>`}</div>${cells(p)}`)}
       </div></div>
       <div class="small" style="display:flex;flex-wrap:wrap;gap:8px 20px;color:var(--ink-2)">
         <span><b style="color:var(--swap-text)">⇄ 調來</b>：實線框</span><span><s>已調走</s>：劃掉</span>
@@ -188,9 +188,9 @@ function versions(app, cls) {
         <label class="field">結束<input type="date" value="${v.endDate}" data-action="ver-field" data-id="${v.id}" data-key="endDate"></label>
         <button class="btn sm danger" data-action="ver-del" data-id="${v.id}">刪除這個版本</button>
       </div>
-      <div class="scroll"><div class="tt" style="grid-template-columns:110px repeat(5, minmax(120px, 1fr))">
+      <div class="scroll"><div class="tt">
         <div class="ph"></div>${[1, 2, 3, 4, 5].map((wd) => html`<div class="ph" style="align-items:center">${wdName(wd)}</div>`)}
-        ${PERIODS.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong">${periodLabel(p)}</span></div>
+        ${PERIODS.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong m-long">${periodLabel(p)}</span><span class="strong m-short">${p}</span></div>
           ${[1, 2, 3, 4, 5].map((wd) => html`<button class="cell ${counted(p) ? '' : 'nc'} ${sel === `${wd}#${p}` ? 'sel' : ''}" data-action="ui" data-key="ttVCell" data-value="${wd}#${p}">${show(cellOf(wd, p))}</button>`)}`)}
       </div></div>` : html`<div class="empty-state">這班還沒有課表。${fileButton('tt', '匯入課表檔…', '.docx', true)}<button class="btn" data-action="ver-add">手動建立空白課表</button></div>`}
     </section>

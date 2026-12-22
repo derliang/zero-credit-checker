@@ -166,18 +166,18 @@ export function attendanceList(app, cls, att, tracked) {
     <section class="card">
       <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
-      <div class="scroll"><table class="t att-students">
-        <thead><tr>${head('seat')}<th>姓名</th>${head('total')}${head('counted')}<th>驗算</th><th></th></tr></thead>
+      <div class="scroll"><table class="t att-students stack">
+        <thead><tr>${head('seat')}<th class="m-hide">姓名</th>${head('total')}${head('counted')}<th class="m-hide">驗算</th><th class="m-hide"></th></tr></thead>
         <tbody>${shown.map((r) => {
           const pend = att.pending.has(r.student.id);
           const href = `#/student/${encodeURIComponent(r.student.id)}?tab=att`;
-          return html`<tr class="${pend ? 'row-danger' : ''}"><td>${r.student.seat ?? ''}</td><td><a class="strong" href="${href}">${r.student.name}</a></td>
-            <td class="num">${r.att?.total ?? 0}</td>
-            <td class="num">${pend ? html`<span class="strong" style="color:var(--danger-text)">✕ 不一致</span>` : r.att?.counted ?? 0}</td>
-            <td>${pend ? html`<span class="pill danger" title="${att.pending.get(r.student.id)}">✕ 不一致</span>` : html`<span class="pill ok">✓ 通過</span>`}</td>
-            <td><a class="small" href="${href}">看統計 ›</a></td></tr>`;
+          return html`<tr class="${pend ? 'row-danger' : ''}"><td>${r.student.seat ?? ''}</td><td class="td-name"><a class="strong" href="${href}">${r.student.name}</a></td>
+            <td class="num td-total" data-label="全部缺曠">${r.att?.total ?? 0}</td>
+            <td class="num td-counted" data-label="計入 1/3">${pend ? html`<span class="strong" style="color:var(--danger-text)">✕ 不一致</span>` : r.att?.counted ?? 0}</td>
+            <td class="td-ok">${pend ? html`<span class="pill danger" title="${att.pending.get(r.student.id)}">✕ 不一致</span>` : html`<span class="pill ok">✓ 通過</span>`}</td>
+            <td class="td-go"><a class="small" href="${href}">看統計 ›</a></td></tr>`;
         })}
-        ${showAll ? '' : html`<tr><td colspan="6" class="small muted">⋯ 另外 ${list.length - shown.length} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
+        ${showAll ? '' : html`<tr><td colspan="6" class="small muted td-all">⋯ 另外 ${list.length - shown.length} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
     </section>`;
 }
@@ -214,7 +214,7 @@ export function attendanceTab(app, cls, st, att) {
   const cellOn = (t, p) => sel && sel.type === t && (sel.period === p || (p === 'all' && sel.period == null));
   const countedPeriods = new Set(att.imports[0]?.analysis.rules.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]);
   const totalByPeriod = Object.fromEntries(PERIODS.map((p) => [p, a.byPeriod[p] ?? 0]));
-  const cell = (t, p, n) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${cellOn(t.key, p) ? 'on' : ''}">${n ? html`<button class="cellbtn" data-action="att-sel" data-type="${t.key}" data-period="${p}" aria-label="${typeName(t)} 第 ${p} 節 ${n} 筆">${n}</button>` : '·'}</td>`;
+  const cell = (t, p, n) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${cellOn(t.key, p) ? 'on' : ''} ${n ? '' : 'zero'}" data-label="第 ${p} 節">${n ? html`<button class="cellbtn" data-action="att-sel" data-type="${t.key}" data-period="${p}" aria-label="${typeName(t)} 第 ${p} 節 ${n} 筆">${n}</button>` : '·'}</td>`;
 
   const verifyHead = pend
     ? html`<section class="card att-bad">
@@ -239,14 +239,14 @@ export function attendanceTab(app, cls, st, att) {
         ${pend || !row ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">${eff ? `學務處底稿的兩條路徑都是 ${row.countedB} 節；補登後計入 ${a.counted} 節` : `兩條路徑都是 ${row.countedB} 節`}</span></span>`}</div>
       ${eff ? html`<div class="note info">● 這位學生有週課表補登：${eff.rolled} 節補登的缺曠已併入下表${eff.cleared ? `，並取代了學務處底稿的 ${eff.cleared} 節` : ''}；明細裡標「補登」的就是。計入 1/3 的數字已含補登，和各科判定一致。<a href="#/roll">到週課表補登</a></div>` : ''}
       <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節。第 0、8、9 節與其他假別完整列出，灰底標「不計入」；「自」只記錄。點假別或任一格看明細。</p>
-      <div class="scroll"><table class="t att-stat">
+      <div class="scroll"><table class="t att-stat stack">
         <thead><tr><th>假別</th>${PERIODS.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${p}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">全部合計</th><th class="num cnt">計入 1/3</th></tr></thead>
         <tbody>${a.types.map((t) => { const tag = typeTag(t); return html`<tr class="${t.type ? '' : 'row-warn'}">
-          <td class="${cellOn(t.key, 'all') ? 'on' : ''}"><button class="cellbtn ${t.countedType ? 'strong' : 'muted'}" data-action="att-sel" data-type="${t.key}" data-period="">${typeName(t)}</button>${tag ? html` <span class="tag">${tag}</span>` : ''}</td>
+          <td class="td-full ${cellOn(t.key, 'all') ? 'on' : ''}"><button class="cellbtn ${t.countedType ? 'strong' : 'muted'}" data-action="att-sel" data-type="${t.key}" data-period="">${typeName(t)}</button>${tag ? html` <span class="tag">${tag}</span>` : ''}</td>
           ${PERIODS.map((p) => cell(t, p, t.periods[p] ?? 0))}
-          <td class="num">${t.total}</td>
-          <td class="num cnt">${!t.countedType ? '—' : pend ? '✕' : t.countedTotal}</td></tr>`; })}
-          <tr class="sub"><td>合計</td>${PERIODS.map((p) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'}">${dot(totalByPeriod[p])}</td>`)}<td class="num">${a.total}</td><td class="num cnt">${pend ? '✕' : a.counted}</td></tr>
+          <td class="num" data-label="全部合計">${t.total}</td>
+          <td class="num cnt td-end" data-label="計入 1/3">${!t.countedType ? '—' : pend ? '✕' : t.countedTotal}</td></tr>`; })}
+          <tr class="sub"><td class="td-full">合計</td>${PERIODS.map((p) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${totalByPeriod[p] ? '' : 'zero'}" data-label="第 ${p} 節">${dot(totalByPeriod[p])}</td>`)}<td class="num" data-label="全部合計">${a.total}</td><td class="num cnt td-end" data-label="計入 1/3">${pend ? '✕' : a.counted}</td></tr>
         </tbody></table></div>
     </section>
     ${sel && selType ? html`<section class="card">
@@ -254,10 +254,10 @@ export function attendanceTab(app, cls, st, att) {
         <span class="actions"><span class="small muted">共 ${details.length} 筆・依日期排序</span>
           ${sel.period != null ? html`<button class="btn ghost sm" data-action="att-sel" data-type="${selType.key}" data-period="">看${ATTENDANCE_TYPE_LABELS[selType.type] ?? selType.code}全部 ${selType.total} 筆</button>` : ''}
           <button class="btn ghost sm" data-action="att-sel" data-type="" aria-label="關閉明細">✕</button></span></div>
-      <div class="scroll"><table class="t">
+      <div class="scroll"><table class="t stack">
         <thead><tr><th>日期</th><th>星期</th><th>週別</th><th>節次</th><th>假別</th><th>是否計入</th><th>原因</th></tr></thead>
-        <tbody>${details.map((r) => html`<tr><td>${md(r.date)}</td><td>${r.weekday ?? weekdayOf(r.date)}</td><td>${r.week ? `第 ${r.week} 週` : ''}</td><td>第 ${r.period} 節</td><td>${r.code}${r.roll ? html` <span class="tag ed-tag">補登</span>` : ''}</td>
-          <td class="${r.counted ? 'strong' : 'muted'}">${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}</td><td class="small muted">${r.reasonText ?? ''}${r.roll && r.rollReason ? `・補登原因：${r.rollReason}` : ''}</td></tr>`)}</tbody>
+        <tbody>${details.map((r) => html`<tr><td class="td-head">${md(r.date)}</td><td data-label="星期">${r.weekday ?? weekdayOf(r.date)}</td><td>${r.week ? `第 ${r.week} 週` : ''}</td><td>第 ${r.period} 節</td><td>${r.code}${r.roll ? html` <span class="tag ed-tag">補登</span>` : ''}</td>
+          <td class="${r.counted ? 'strong' : 'muted'}">${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}</td><td class="small muted td-full">${r.reasonText ?? ''}${r.roll && r.rollReason ? `・補登原因：${r.rollReason}` : ''}</td></tr>`)}</tbody>
       </table></div>
     </section>` : ''}
     ${pend ? '' : html`<section class="card">

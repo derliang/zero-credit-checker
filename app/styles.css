@@ -614,6 +614,10 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   .rc .tag, .rc .tag.ed-tag { font-size: 11px; line-height: 14px; padding: 0 3px; }
   .roll-card { padding: 12px; }
 }
+/* 多選模式：只給窄螢幕與觸控裝置（滑鼠可以直接拖曳框選） */
+.roll-multi { display: none; flex-wrap: wrap; align-items: center; gap: 8px; }
+.roll-multi .btn.on { background: var(--select); border-color: var(--select); color: var(--on-select); }
+@media screen and (max-width: 899px), screen and (pointer: coarse) { .roll-multi { display: flex; } }
 @media print { .roll-brush, .roll-nav { display: none !important; } }
 
 /* 週課表補登：就地類別選單（點格子後貼在格子旁） */

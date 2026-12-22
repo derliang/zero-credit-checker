@@ -143,7 +143,8 @@ export function buildActualSchedule(input) {
 
   // 2) 調課：依發單日先後一批一批疊上去（2026-12-15，報告問題 4）。
   //    同一天發的單（含兩節互換）是同一批：先全部「移出」，再全部「移入」，因此互換不受順序影響。
-  //    較晚發的單用「已經調整過」的課表找科目，所以「調過的節再調一次」會對到調進來的那一科。
+  //    較晚發的單用「已經調整過」的課表找科目，所以「調過的節再調一次」會對到調進來的那一科；
+  //    學校重發的單（科目是這一節原本那一科）會先由 resolveMoves 取代掉舊單，仍對到原本那一科。
   //    沒有發單日的（手動登記）排在最後一批。
   const moveLog = [];
   const candidates = [];
@@ -193,6 +194,14 @@ export function buildActualSchedule(input) {
     }
     return list.splice(i, 1)[0];
   };
+  /** 課表上名稱符合這個簡稱的科目 */
+  const subjectsLike = (hint) => {
+    const all = new Set();
+    for (const v of versions) for (const row of Object.values(v.cells ?? {})) for (const cell of Object.values(row ?? {})) {
+      for (const e of [cell, cell?.odd, cell?.even]) if (!isEmptyEntry(e)) all.add(String(e.subject).trim());
+    }
+    return [...all].filter((s) => abbreviationMatches(hint, s));
+  };
   const batches = [...new Set(candidates.map((c) => c.batch))].sort();
   for (const batch of batches) {
     const group = candidates.filter((c) => c.batch === batch).sort((a, b) => a.order - b.order);
@@ -224,9 +233,14 @@ export function buildActualSchedule(input) {
       entry.resolvedTeacher = src.teacher;
       if (src.origin === 'move' && src.move) entry.chainedFrom = src.move.id;
       if (mv.subject && !abbreviationMatches(mv.subject, src.subject)) {
+        // 匯入的單沒經使用者確認就搬到別的科目：可能算錯，相關科目先暫停判定；使用者確認過或手動登記的只提醒
+        const trusted = mv.confirmed || !issuedDateOf(mv);
+        entry.mismatch = !trusted;
+        const named = subjectsLike(mv.subject);
         anomalies.push({
-          code: 'move_subject_mismatch', severity: 'warning', moveId: mv.id, date: mv.from.date, period: fromP,
-          message: `調課 ${mv.id}：單據科目「${mv.subject}」與課表「${src.subject}」不符（已依日期節次套用，請確認）`,
+          code: 'move_subject_mismatch', severity: trusted ? 'warning' : 'error', moveId: mv.id, date: mv.from.date, period: fromP,
+          ...(!trusted && named.length ? { subjects: [...new Set([src.subject, ...named])] } : {}),
+          message: `調課 ${mv.id}：單據科目「${mv.subject}」與課表「${src.subject}」不符（已依日期節次套用，${trusted ? '請確認' : '請到「調課單」按「確認套用」或取消這筆'}）`,
         });
       }
       if (!info.get(mv.to.date)?.schoolDay) {
@@ -282,7 +296,9 @@ const isSlipCancel = (m) => !!m.slipCancel || (/取消|作廢|撤銷|不調/.tes
  * - 改訂時段（與是否取消）完全相同 → 只算一次（留發單日最晚的那筆）。
  * - 內容不同 → 發單日較晚者覆蓋較早者。
  * 沒有發單日、或發單日同一天而內容不同：不猜，維持原樣（會報「被兩筆調課移出」）。
- * 中間若有別的單把課調進這一節，之後的單是在調「調進來的那一科」，不算覆蓋（分開比較）。
+ * 中間若有別的單把課調進這一節，之後的單可能是兩種意思，用單據科目分辨（2026-12-22，真實調課單複查）：
+ * - 科目和「之前從這一節調走的那一科」相同 → 學校重發（單據註記「更改」），從原課表重新寫起，算覆蓋。
+ * - 其他（含單據沒寫科目）→ 在調「調進來的那一科」，不算覆蓋（分開比較）。
  * 使用者手動取消的不參與比較。
  * @returns {Map<object, {status:'superseded'|'duplicate', by:object}>} 不再生效的調課
  */
@@ -296,25 +312,40 @@ export function resolveMoves(moves) {
     if (!bySlot.has(k)) bySlot.set(k, []);
     bySlot.get(k).push(m);
   }
-  // 調入某節的單（依發單日）：之後再從這一節調出的單，調的是「調進來的那一科」，不是覆蓋之前的單（報告問題 4）
+  // 調入某節的單（依發單日）：之後再從這一節調出的單，可能是調「調進來的那一科」（報告問題 4），也可能是重發
   const incoming = new Map();
   for (const m of moves ?? []) {
     if (m.pending || m.cancelled || !issuedDateOf(m)) continue;
     if (!isValidDate(m.to?.date ?? '') || m.to.period == null) continue;
     const k = `${m.to.date}#${periodKey(m.to.period)}`;
     if (!incoming.has(k)) incoming.set(k, []);
-    incoming.get(k).push(issuedDateOf(m));
+    incoming.get(k).push(m);
   }
-  const epochOf = (k, m) => {
-    const d = issuedDateOf(m);
-    return d ? (incoming.get(k) ?? []).filter((x) => x < d).length : 0;
+  const alike = (a, b) => abbreviationMatches(a, b) || abbreviationMatches(b, a);
+  /** 同一原訂節次的單 → 各自屬於第幾輪；同一輪的才互相比較（覆蓋或重複） */
+  const epochsOf = (k, all) => {
+    const epoch = new Map();
+    const byDate = [...all].sort((a, b) => (issuedDateOf(a) ?? '').localeCompare(issuedDateOf(b) ?? ''));
+    for (const m of byDate) {
+      const d = issuedDateOf(m);
+      const before = d ? (incoming.get(k) ?? []).filter((x) => issuedDateOf(x) < d) : [];
+      epoch.set(m, before.length);
+      if (!before.length || !m.subject) continue;
+      const gone = byDate.filter((x) => x.subject && issuedDateOf(x) && issuedDateOf(x) < d);
+      const same = gone.findLast((x) => x.subject === m.subject)
+        // 簡稱寫法不同（靈／靈智）：調進來的有完全相同的科目時，優先當成在調那一科
+        ?? (before.some((x) => x.subject === m.subject) ? undefined : gone.findLast((x) => alike(x.subject, m.subject)));
+      if (same) epoch.set(m, epoch.get(same));
+    }
+    return epoch;
   };
   const newer = (a, b) => (issuedDateOf(a) ?? '') > (issuedDateOf(b) ?? '');
   const lists = [];
   for (const [k, all] of bySlot) {
     const byEpoch = new Map();
+    const epochs = epochsOf(k, all);
     for (const m of all) {
-      const e = epochOf(k, m);
+      const e = epochs.get(m);
       if (!byEpoch.has(e)) byEpoch.set(e, []);
       byEpoch.get(e).push(m);
     }

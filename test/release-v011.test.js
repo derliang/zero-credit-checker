@@ -1,6 +1,7 @@
 // v0.11.0 併版後的交互案例：週課表補登 × 1/3 判定新規則，以及學期中分批匯入。只用虛構資料。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { demoData } from '../app/demo.js';
 import { compute, attendanceState, engineInput, normalizeData, toggleImportedMajor, readinessChecks } from '../app/model.js';
 import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
@@ -262,4 +263,23 @@ test('缺曠與調課單分兩批匯入，和一次匯入結果相同；存檔�
   assert.deepEqual(snapshot(run(cumulative)), want);
   assert.deepEqual(snapshot(run(normalizeData(JSON.parse(JSON.stringify(split))))), want);
   assert.equal(engineInput(split, split.classes[0]).absences.length, engineInput(once, once.classes[0]).absences.length);
+});
+
+test('週課表補登的樣式名稱不和其他頁面撞名，座號鈕保有假別顏色', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  roll(cls, 's1', '2026-11-24', 3, '曠');
+  const result = compute(d, cls, 1);
+  const view = classView(d, cls);
+  const render = (ui) => String(rollView({ data: d, ui: { ...freshUi(), rollDate: '2026-11-24', rollSid: 's1', ...ui } }, view, result));
+  const period = render({ rollMode: 'period', rollSlot: '2026-11-24#3' });
+  const tokens = [...(render({}) + period).matchAll(/class="([^"]*)"/g)].flatMap((m) => m[1].split(/\s+/));
+  // .seat 是檢核矩陣的座號欄、.pick 是匯出項目面板、.st 是頁首步驟列
+  for (const taken of ['seat', 'pick', 'st']) assert.ok(!tokens.includes(taken), taken);
+  assert.match(period, /class="rseat c-absent ed"/);
+  assert.match(period, /class="rc [^"]*picked/);
+  const css = fs.readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /^\.seat\b/m);
+  const base = css.match(/^\.rseat \{[^}]*\}/m)[0];
+  assert.doesNotMatch(base, /[{;]\s*(background|color)\s*:/);
 });

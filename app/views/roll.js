@@ -198,7 +198,7 @@ function studentGrid(wk, student, overlay, base, picked = new Set()) {
     const ok = !!slot && !mark;
     if (!slot && !code) return html`<div class="rc void" aria-hidden="true"></div>`;
     const label = `${fmtDate(d)} 第 ${p} 節 ${slot?.subject ?? '沒有課'}：${code ? codeLabel(code) : '出席'}${edited ? `（補登，底稿${was ? codeLabel(was) : '無記錄'}）` : was ? '（底稿）' : ''}`;
-    return html`<button class="rc ${code ? `c-${codeClass(code)}` : ''} ${edited ? 'ed' : ''} ${ok ? '' : 'off'} ${counted(p) ? '' : 'nc'} ${picked.has(`${d}#${p}`) ? 'pick' : ''}" ${ok ? '' : 'disabled'} data-action="roll-cell" data-sid="${student.id}" data-date="${d}" data-period="${p}" aria-label="${label}">
+    return html`<button class="rc ${code ? `c-${codeClass(code)}` : ''} ${edited ? 'ed' : ''} ${ok ? '' : 'off'} ${counted(p) ? '' : 'nc'} ${picked.has(`${d}#${p}`) ? 'picked' : ''}" ${ok ? '' : 'disabled'} data-action="roll-cell" data-sid="${student.id}" data-date="${d}" data-period="${p}" aria-label="${label}">
       <span class="s">${slot?.subject ?? '—'}</span>
       ${mark ? html`<span class="tag ${mark.type === 'holiday' || mark.type === 'typhoon' ? 'holiday' : mark.type === 'exam' || mark.type === 'mock' ? 'exam' : 'activity'}">${mark.label}</span>` : ''}
       ${code ? html`<span class="mk ${ov ? '' : 'base'}">${code}</span>` : ''}
@@ -217,7 +217,7 @@ function periodGrid(wk, students, overlay, base, slotSel) {
     const edits = students.filter((s) => { const o = overlay.get(cellKey(s.id, d, p)); return o && (base.get(cellKey(s.id, d, p))?.code ?? PRESENT) !== o.code; }).length;
     const k = `${d}#${p}`;
     const names = absent.map((s) => `${s.seat ?? ''}${s.name}`).join('、');
-    return html`<button class="rc ${absent.length ? 'c-absent' : ''} ${edits ? 'ed' : ''} ${ok ? '' : 'off'} ${counted(p) ? '' : 'nc'} ${slotSel === k ? 'pick' : ''}" ${ok ? '' : 'disabled'} data-action="roll-slot" data-key="${k}" aria-pressed="${slotSel === k}" aria-label="${fmtDate(d)} 第 ${p} 節 ${slot.subject}，缺席 ${absent.length} 人${names ? `：${names}` : ''}">
+    return html`<button class="rc ${absent.length ? 'c-absent' : ''} ${edits ? 'ed' : ''} ${ok ? '' : 'off'} ${counted(p) ? '' : 'nc'} ${slotSel === k ? 'picked' : ''}" ${ok ? '' : 'disabled'} data-action="roll-slot" data-key="${k}" aria-pressed="${slotSel === k}" aria-label="${fmtDate(d)} 第 ${p} 節 ${slot.subject}，缺席 ${absent.length} 人${names ? `：${names}` : ''}">
       <span class="s">${slot.subject}</span>
       ${mark ? html`<span class="tag holiday">${mark.label}</span>` : ''}
       ${absent.length ? html`<span class="mk cnt">缺 ${absent.length}</span>` : ok ? html`<span class="small muted">全到</span>` : ''}
@@ -249,8 +249,8 @@ function periodPanel(app, wk, students, overlay, base, brush, slotSel) {
       const code = effectiveCode(overlay, base, key);
       const ov = overlay.get(key);
       const edited = !!ov && (base.get(key)?.code ?? PRESENT) !== ov.code;
-      return html`<button class="seat ${code ? `c-${codeClass(code)}` : ''} ${edited ? 'ed' : ''}" data-action="roll-seat" data-sid="${s.id}" data-date="${d}" data-period="${p}" aria-label="${s.seat ?? ''} 號 ${s.name}：${code ? codeLabel(code) : '出席'}${edited ? '（補登）' : ''}">
-        <b>${s.seat ?? '?'}</b><span class="nm">${s.name}</span><span class="st">${code || '到'}</span></button>`;
+      return html`<button class="rseat ${code ? `c-${codeClass(code)}` : ''} ${edited ? 'ed' : ''}" data-action="roll-seat" data-sid="${s.id}" data-date="${d}" data-period="${p}" aria-label="${s.seat ?? ''} 號 ${s.name}：${code ? codeLabel(code) : '出席'}${edited ? '（補登）' : ''}">
+        <b>${s.seat ?? '?'}</b><span class="nm">${s.name}</span><span class="cur">${code || '到'}</span></button>`;
     })}</div>
     <div class="roll-type">
       <label for="roll-seats" class="small strong">或輸入座號，按 Enter 套用目前筆刷（${mk}）</label>

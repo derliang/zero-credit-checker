@@ -120,7 +120,6 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-colo
 button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .badge { font-size: 12px; line-height: 16px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .v-all { background: var(--danger); color: var(--on-danger); }
-.v-partial { border: 2px dashed var(--danger); color: var(--danger-text); background: var(--surface); }
 .v-near { background: var(--warn-soft); color: var(--warn-text); }
 .v-safe { background: var(--surface-sunk); color: var(--ink-2); }
 
@@ -130,7 +129,6 @@ button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .tile .t { font-size: 13px; font-weight: 700; }
 .tile .d { font-size: 13px; line-height: 20px; }
 .tile.all { background: var(--danger-soft); color: var(--danger-text); }
-.tile.partial { background: var(--surface); border: 2px dashed var(--danger); color: var(--danger-text); padding: 14px 18px; }
 .tile.near { background: var(--warn-soft); color: var(--warn-text); }
 .tile.plain { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
 .tile.plain .n { color: var(--ink); }
@@ -160,7 +158,6 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .mx a.c b { font-weight: 700; }
 .mx a.c span { font-size: 13px; line-height: 18px; }
 .c.all { background: var(--danger-soft); color: var(--danger-text) !important; }
-.c.partial { border: 2px dashed var(--danger); color: var(--danger-text) !important; }
 .c.near { background: var(--warn-soft); color: var(--warn-text) !important; }
 .c.none { color: var(--muted) !important; }
 .absent-alert { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
@@ -548,7 +545,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .roll-pick select { flex: 1; min-height: 44px; }
 
 /* 補登用的週課表格 */
-.rg { display: grid; grid-template-columns: 76px repeat(5, minmax(96px, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 600px; }
+.rg { display: grid; grid-template-columns: 76px repeat(var(--days, 5), minmax(96px, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 600px; }
 .rg > * { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .rg .ph { font: inherit; background: var(--surface-sunk); color: var(--ink); border-top: 0; border-left: 0; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; }
 .rg button.ph, .rg button.dh { cursor: pointer; }
@@ -570,7 +567,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .rc .mk.cnt { font-size: 15px; line-height: 22px; }
 .rc .tag.ed-tag, .tag.ed-tag { background: var(--select); color: var(--on-select); font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; align-self: flex-start; }
 .rc.ed { box-shadow: inset 0 0 0 3px var(--select); }
-.rc.pick, .rc[aria-pressed=&quot;true&quot;] { box-shadow: inset 0 0 0 3px var(--select); background: var(--select-soft); }
+.rc.picked, .rc[aria-pressed=&quot;true&quot;] { box-shadow: inset 0 0 0 3px var(--select); background: var(--select-soft); }
 .rc.stroke { outline: 3px dashed var(--select); outline-offset: -3px; }
 .rc .tag.holiday, .rc .tag.exam, .rc .tag.activity { font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; }
 
@@ -596,12 +593,14 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .roll-panel.empty { background: var(--surface-sunk); }
 .roll-ph { display: flex; flex-direction: column; gap: 2px; }
 .roll-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; max-height: 520px; overflow-y: auto; }
-.seat { font: inherit; position: relative; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
-.seat b { font-size: 22px; line-height: 26px; }
-.seat .nm { font-size: 12px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seat .st { position: absolute; top: 2px; right: 6px; font-size: 13px; font-weight: 700; }
-.seat:hover { box-shadow: inset 0 0 0 2px var(--select); }
-.seat.ed { box-shadow: inset 0 0 0 3px var(--select); }
+/* 底色用 :where 降到零權重，假別顏色 .c-* 才蓋得過去 */
+:where(.rseat) { background: var(--surface); color: var(--ink); }
+.rseat { font: inherit; position: relative; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.rseat b { font-size: 22px; line-height: 26px; }
+.rseat .nm { font-size: 12px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rseat .cur { position: absolute; top: 2px; right: 6px; font-size: 13px; font-weight: 700; }
+.rseat:hover { box-shadow: inset 0 0 0 2px var(--select); }
+.rseat.ed { box-shadow: inset 0 0 0 3px var(--select); }
 .roll-type { display: flex; flex-direction: column; gap: 4px; }
 .roll-type-row { display: flex; gap: 8px; }
 .roll-type-row .btn { white-space: nowrap; }
@@ -627,6 +626,17 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   .roll-card { padding: 12px; }
 }
 @media print { .roll-brush, .roll-nav { display: none !important; } }
+
+/* 週課表補登：就地類別選單（點格子後貼在格子旁） */
+.roll-main { position: relative; }
+.roll-menu { position: absolute; z-index: 30; width: 336px; max-width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 8px; }
+.roll-menu .rm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; }
+.roll-menu .rm-x { border: 0; background: none; font-size: 16px; cursor: pointer; color: inherit; min-width: 32px; min-height: 32px; }
+.roll-menu .rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.roll-menu .rm-grid .bb { min-height: 44px; padding: 0 8px; gap: 5px; justify-content: flex-start; min-width: 0; }
+.roll-menu .rm-grid .bb span { display: inline; white-space: nowrap; }
+.roll-menu .rm-grid .bb kbd { display: inline; margin-left: auto; }
+.roll-hint { align-items: center; }
 </style></head><body><div id=&quot;app&quot;><div class=&quot;page roll&quot;>
     <div class=&quot;page-head&quot;>
     <div><span class=&quot;lbl&quot;>第 5 步，共 6 步</span><h1>週課表補登</h1><p class=&quot;sub&quot;>點名不確實時，在這裡直接補登學生出缺。補登疊在學務處的缺曠檔上，不會改到匯入的原始資料。</p></div>
@@ -639,19 +649,16 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       <button role=&quot;radio&quot; aria-checked=&quot;true&quot; aria-pressed=&quot;true&quot; data-action=&quot;ui&quot; data-key=&quot;rollMode&quot; data-value=&quot;student&quot;>以學生為主</button>
       <button role=&quot;radio&quot; aria-checked=&quot;false&quot; aria-pressed=&quot;false&quot; data-action=&quot;ui&quot; data-key=&quot;rollMode&quot; data-value=&quot;period&quot;>以節為主</button>
     </div>
+    <div class=&quot;seg&quot; role=&quot;radiogroup&quot; aria-label=&quot;操作方式&quot;>
+      <button role=&quot;radio&quot; aria-checked=&quot;true&quot; aria-pressed=&quot;true&quot; data-action=&quot;ui&quot; data-key=&quot;rollTool&quot; data-value=&quot;menu&quot; title=&quot;點格子後在旁邊選類別&quot;>點格選類別</button>
+      <button role=&quot;radio&quot; aria-checked=&quot;false&quot; aria-pressed=&quot;false&quot; data-action=&quot;ui&quot; data-key=&quot;rollTool&quot; data-value=&quot;brush&quot; title=&quot;先選筆刷，再連續刷多格&quot;>筆刷連刷</button>
+    </div>
     <button class=&quot;btn&quot; aria-label=&quot;上一週&quot; data-action=&quot;roll-week&quot; data-step=&quot;-7&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M15 6l-6 6 6 6&quot;></path></svg></button>
     <h2>第 13 週　11/23（一）～11/27（五）</h2>
     <button class=&quot;btn&quot; aria-label=&quot;下一週&quot; data-action=&quot;roll-week&quot; data-step=&quot;7&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M9 6l6 6-6 6&quot;></path></svg></button>
     <label class=&quot;check&quot;>跳到日期<input type=&quot;date&quot; value=&quot;2026-11-24&quot; data-action=&quot;ui-input&quot; data-key=&quot;rollDate&quot;></label>
   </div>
-      <div class=&quot;roll-brush&quot; role=&quot;toolbar&quot; aria-label=&quot;筆刷&quot;>
-    <span class=&quot;small strong&quot;>筆刷</span>
-    <button class=&quot;bb c-absent&quot; data-action=&quot;roll-brush&quot; data-code=&quot;曠&quot; aria-pressed=&quot;true&quot; title=&quot;曠課（計入 1/3）&quot;><b>曠</b><span>曠課</span><kbd aria-hidden=&quot;true&quot;>1</kbd></button><button class=&quot;bb c-personal&quot; data-action=&quot;roll-brush&quot; data-code=&quot;事&quot; aria-pressed=&quot;false&quot; title=&quot;事假（計入 1/3）&quot;><b>事</b><span>事假</span><kbd aria-hidden=&quot;true&quot;>2</kbd></button><button class=&quot;bb c-sick&quot; data-action=&quot;roll-brush&quot; data-code=&quot;病&quot; aria-pressed=&quot;false&quot; title=&quot;病假（不計入 1/3）&quot;><b>病</b><span>病假</span><kbd aria-hidden=&quot;true&quot;>3</kbd></button><button class=&quot;bb c-official&quot; data-action=&quot;roll-brush&quot; data-code=&quot;公&quot; aria-pressed=&quot;false&quot; title=&quot;公假（不計入 1/3）&quot;><b>公</b><span>公假</span><kbd aria-hidden=&quot;true&quot;>4</kbd></button><button class=&quot;bb c-late&quot; data-action=&quot;roll-brush&quot; data-code=&quot;遲&quot; aria-pressed=&quot;false&quot; title=&quot;遲到（不計入 1/3）&quot;><b>遲</b><span>遲到</span><kbd aria-hidden=&quot;true&quot;>5</kbd></button><button class=&quot;bb c-early&quot; data-action=&quot;roll-brush&quot; data-code=&quot;早&quot; aria-pressed=&quot;false&quot; title=&quot;早退（不計入 1/3）&quot;><b>早</b><span>早退</span><kbd aria-hidden=&quot;true&quot;>6</kbd></button><button class=&quot;bb c-menstrual&quot; data-action=&quot;roll-brush&quot; data-code=&quot;理&quot; aria-pressed=&quot;false&quot; title=&quot;生理假（不計入 1/3）&quot;><b>理</b><span>生理假</span><kbd aria-hidden=&quot;true&quot;>7</kbd></button>
-    <span class=&quot;vr&quot; aria-hidden=&quot;true&quot;></span>
-    <button class=&quot;bb c-present&quot; data-action=&quot;roll-brush&quot; data-code=&quot;到&quot; aria-pressed=&quot;false&quot; title=&quot;標為出席：蓋掉底稿的缺曠記錄&quot;><b>到</b><span>標為出席</span><kbd aria-hidden=&quot;true&quot;>8</kbd></button>
-    <button class=&quot;bb&quot; data-action=&quot;roll-brush&quot; data-code=&quot;reset&quot; aria-pressed=&quot;false&quot; title=&quot;拿掉這格的補登，回到學務處底稿&quot;><b>↺</b><span>還原底稿</span><kbd aria-hidden=&quot;true&quot;>9</kbd></button>
-    <label class=&quot;check small roll-reason&quot;>原因（選填）<input id=&quot;roll-reason&quot; type=&quot;text&quot; value=&quot;&quot; placeholder=&quot;例：家長電話請假&quot; data-action=&quot;ui-input&quot; data-key=&quot;rollReason&quot; maxlength=&quot;60&quot;></label>
-  </div>
+      <div class=&quot;roll-brush roll-hint&quot;><span class=&quot;small&quot;><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>9</kbd> 更快。</span><label class=&quot;check small roll-reason&quot;>原因（選填）<input id=&quot;roll-reason&quot; type=&quot;text&quot; value=&quot;&quot; placeholder=&quot;例：家長電話請假&quot; data-action=&quot;ui-input&quot; data-key=&quot;rollReason&quot; maxlength=&quot;60&quot;></label></div>
       <div class=&quot;roll-body student&quot;>
         <div class=&quot;roll-side&quot;><div class=&quot;roll-pick&quot;>
       <button class=&quot;btn&quot; aria-label=&quot;上一位學生&quot; data-action=&quot;roll-stu-step&quot; data-step=&quot;-1&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M15 6l-6 6 6 6&quot;></path></svg></button>
@@ -684,220 +691,221 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
     </button></div></div>
         <div class=&quot;roll-main&quot;>
           <div class=&quot;roll-who&quot;><h3>1 號 林一帆</h3><span class=&quot;pill danger&quot; title=&quot;數學：已缺 36 節，1/3 門檻 31 節&quot;>✕ 數學 36／31</span></div>
-          <div class=&quot;scroll&quot;><div class=&quot;rg&quot;>
+          <div class=&quot;scroll&quot;><div class=&quot;rg&quot; style=&quot;--days:5&quot;>
     <div class=&quot;ph corner&quot;></div><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-23&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週一</span><span class=&quot;dn&quot;>11/23</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-24&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週二</span><span class=&quot;dn&quot;>11/24</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-25&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週三</span><span class=&quot;dn&quot;>11/25</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-26&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週四</span><span class=&quot;dn&quot;>11/26</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-27&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週五</span><span class=&quot;dn&quot;>11/27</span><span class=&quot;small&quot;></span></button>
-    <button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;0&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>0</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;0&quot; aria-label=&quot;11/23（一） 第 0 節 晨讀：出席&quot;>
+    <button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;0&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>0</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;0&quot; aria-label=&quot;11/23（一） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;0&quot; aria-label=&quot;11/24（二） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;0&quot; aria-label=&quot;11/24（二） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;0&quot; aria-label=&quot;11/25（三） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;0&quot; aria-label=&quot;11/25（三） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;0&quot; aria-label=&quot;11/26（四） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;0&quot; aria-label=&quot;11/26（四） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;0&quot; aria-label=&quot;11/27（五） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;0&quot; aria-label=&quot;11/27（五） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;1&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>1</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;1&quot; aria-label=&quot;11/23（一） 第 1 節 國文：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;1&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>1</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;1&quot; aria-label=&quot;11/23（一） 第 1 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;1&quot; aria-label=&quot;11/24（二） 第 1 節 數學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;1&quot; aria-label=&quot;11/24（二） 第 1 節 數學：出席&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;1&quot; aria-label=&quot;11/25（三） 第 1 節 英文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;1&quot; aria-label=&quot;11/25（三） 第 1 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;1&quot; aria-label=&quot;11/26（四） 第 1 節 國文：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;1&quot; aria-label=&quot;11/26（四） 第 1 節 國文：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;1&quot; aria-label=&quot;11/27（五） 第 1 節 音樂：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;1&quot; aria-label=&quot;11/27（五） 第 1 節 音樂：出席&quot;>
       <span class=&quot;s&quot;>音樂</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;2&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>2</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;2&quot; aria-label=&quot;11/23（一） 第 2 節 英文：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;2&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>2</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;2&quot; aria-label=&quot;11/23（一） 第 2 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;2&quot; aria-label=&quot;11/24（二） 第 2 節 國文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;2&quot; aria-label=&quot;11/24（二） 第 2 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;2&quot; aria-label=&quot;11/25（三） 第 2 節 數學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;2&quot; aria-label=&quot;11/25（三） 第 2 節 數學：出席&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;2&quot; aria-label=&quot;11/26（四） 第 2 節 歷史：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;2&quot; aria-label=&quot;11/26（四） 第 2 節 歷史：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>歷史</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;2&quot; aria-label=&quot;11/27（五） 第 2 節 英文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;2&quot; aria-label=&quot;11/27（五） 第 2 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;3&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>3</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;3&quot; aria-label=&quot;11/23（一） 第 3 節 數學：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;3&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>3</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;3&quot; aria-label=&quot;11/23（一） 第 3 節 數學：出席&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       
       
-    </button><button class=&quot;rc c-absent ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;11/24（二） 第 3 節 物理：曠課（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-absent ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;11/24（二） 第 3 節 物理：曠課（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>物理</span>
       
       <span class=&quot;mk &quot;>曠</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;3&quot; aria-label=&quot;11/25（三） 第 3 節 化學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;3&quot; aria-label=&quot;11/25（三） 第 3 節 化學：出席&quot;>
       <span class=&quot;s&quot;>化學</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;3&quot; aria-label=&quot;11/26（四） 第 3 節 數學：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;3&quot; aria-label=&quot;11/26（四） 第 3 節 數學：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;3&quot; aria-label=&quot;11/27（五） 第 3 節 國文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;3&quot; aria-label=&quot;11/27（五） 第 3 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;4&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>4</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;4&quot; aria-label=&quot;11/23（一） 第 4 節 歷史：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;4&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>4</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;4&quot; aria-label=&quot;11/23（一） 第 4 節 歷史：出席&quot;>
       <span class=&quot;s&quot;>歷史</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;4&quot; aria-label=&quot;11/24（二） 第 4 節 英文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;4&quot; aria-label=&quot;11/24（二） 第 4 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;4&quot; aria-label=&quot;11/25（三） 第 4 節 國文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;4&quot; aria-label=&quot;11/25（三） 第 4 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;4&quot; aria-label=&quot;11/26（四） 第 4 節 數學：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;4&quot; aria-label=&quot;11/26（四） 第 4 節 數學：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;4&quot; aria-label=&quot;11/27（五） 第 4 節 地理：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;4&quot; aria-label=&quot;11/27（五） 第 4 節 地理：出席&quot;>
       <span class=&quot;s&quot;>地理</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;5&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>5</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;5&quot; aria-label=&quot;11/23（一） 第 5 節 地理：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;5&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>5</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;5&quot; aria-label=&quot;11/23（一） 第 5 節 地理：出席&quot;>
       <span class=&quot;s&quot;>地理</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;5&quot; aria-label=&quot;11/24（二） 第 5 節 體育：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;5&quot; aria-label=&quot;11/24（二） 第 5 節 體育：出席&quot;>
       <span class=&quot;s&quot;>體育</span>
       
       
       
-    </button><button class=&quot;rc   off &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;5&quot; aria-label=&quot;11/25（三） 第 5 節 公民：出席&quot;>
+    </button><button class=&quot;rc   off  &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;5&quot; aria-label=&quot;11/25（三） 第 5 節 公民：出席&quot;>
       <span class=&quot;s&quot;>公民</span>
       <span class=&quot;tag activity&quot;>校慶預演</span>
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;5&quot; aria-label=&quot;11/26（四） 第 5 節 生物：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;5&quot; aria-label=&quot;11/26（四） 第 5 節 生物：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>生物</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;5&quot; aria-label=&quot;11/27（五） 第 5 節 化學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;5&quot; aria-label=&quot;11/27（五） 第 5 節 化學：出席&quot;>
       <span class=&quot;s&quot;>化學</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;6&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>6</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;6&quot; aria-label=&quot;11/23（一） 第 6 節 化學：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;6&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>6</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;6&quot; aria-label=&quot;11/23（一） 第 6 節 化學：出席&quot;>
       <span class=&quot;s&quot;>化學</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;6&quot; aria-label=&quot;11/24（二） 第 6 節 生物：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;6&quot; aria-label=&quot;11/24（二） 第 6 節 生物：出席&quot;>
       <span class=&quot;s&quot;>生物</span>
       
       
       
-    </button><button class=&quot;rc   off &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;6&quot; aria-label=&quot;11/25（三） 第 6 節 物理：出席&quot;>
+    </button><button class=&quot;rc   off  &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;6&quot; aria-label=&quot;11/25（三） 第 6 節 物理：出席&quot;>
       <span class=&quot;s&quot;>物理</span>
       <span class=&quot;tag activity&quot;>校慶預演</span>
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;6&quot; aria-label=&quot;11/26（四） 第 6 節 英文：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;6&quot; aria-label=&quot;11/26（四） 第 6 節 英文：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;6&quot; aria-label=&quot;11/27（五） 第 6 節 物理：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;6&quot; aria-label=&quot;11/27（五） 第 6 節 物理：出席&quot;>
       <span class=&quot;s&quot;>物理</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;7&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>7</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;7&quot; aria-label=&quot;11/23（一） 第 7 節 彈性學習：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;7&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>7</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;7&quot; aria-label=&quot;11/23（一） 第 7 節 彈性學習：出席&quot;>
       <span class=&quot;s&quot;>彈性學習</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;7&quot; aria-label=&quot;11/24（二） 第 7 節 自主學習：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;7&quot; aria-label=&quot;11/24（二） 第 7 節 自主學習：出席&quot;>
       <span class=&quot;s&quot;>自主學習</span>
       
       
       
-    </button><button class=&quot;rc   off &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;7&quot; aria-label=&quot;11/25（三） 第 7 節 社團：出席&quot;>
+    </button><button class=&quot;rc   off  &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;7&quot; aria-label=&quot;11/25（三） 第 7 節 社團：出席&quot;>
       <span class=&quot;s&quot;>社團</span>
       <span class=&quot;tag activity&quot;>校慶預演</span>
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;7&quot; aria-label=&quot;11/26（四） 第 7 節 自治活動：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;7&quot; aria-label=&quot;11/26（四） 第 7 節 自治活動：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>自治活動</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;7&quot; aria-label=&quot;11/27（五） 第 7 節 體育：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;7&quot; aria-label=&quot;11/27（五） 第 7 節 體育：出席&quot;>
       <span class=&quot;s&quot;>體育</span>
       
       
       
-    </button><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;8&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>8</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;8&quot; aria-label=&quot;11/23（一） 第 8 節 輔導課：出席&quot;>
+    </button><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;8&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>8</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;8&quot; aria-label=&quot;11/23（一） 第 8 節 輔導課：出席&quot;>
       <span class=&quot;s&quot;>輔導課</span>
       
       
       
-    </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;9&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>9</b><span class=&quot;small&quot;>不計入</span></button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;9&quot; aria-label=&quot;11/24（二） 第 9 節 課後營隊：出席&quot;>
+    </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;9&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>9</b><span class=&quot;small&quot;>不計入</span></button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;9&quot; aria-label=&quot;11/24（二） 第 9 節 課後營隊：出席&quot;>
       <span class=&quot;s&quot;>課後營隊</span>
       
       
       
     </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div>
   </div></div>
+          
           <div class=&quot;roll-legend small muted&quot;>
             <span class=&quot;lg&quot;><i class=&quot;sw c-absent&quot;></i>曠</span><span class=&quot;lg&quot;><i class=&quot;sw c-personal&quot;></i>事</span><span class=&quot;lg&quot;><i class=&quot;sw c-sick&quot;></i>病</span><span class=&quot;lg&quot;><i class=&quot;sw c-official&quot;></i>公</span><span class=&quot;lg&quot;><i class=&quot;sw c-late&quot;></i>遲／早</span>
             <span class=&quot;lg&quot;><i class=&quot;sw ed&quot;></i>粗框＋「補登」＝和學務處底稿不同</span><span class=&quot;lg&quot;>灰字＝學務處底稿</span>
@@ -908,7 +916,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       <button class=&quot;btn sm&quot; data-action=&quot;roll-copy&quot; data-weeks=&quot;2&quot;>之後 2 週</button>
       <button class=&quot;btn sm&quot; data-action=&quot;roll-copy&quot; data-weeks=&quot;4&quot;>之後 4 週</button>
     </div>
-          <p class=&quot;small muted&quot;>操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天（第 1～7 節）、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。鍵盤：↑↓ 換學生、←→ 換週、1～9 選筆刷、Ctrl+Z 復原。</p>
+          <p class=&quot;small muted&quot;>操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～9 直接套用。鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>
         </div>
         
       </div>
@@ -1077,7 +1085,6 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-colo
 button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .badge { font-size: 12px; line-height: 16px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .v-all { background: var(--danger); color: var(--on-danger); }
-.v-partial { border: 2px dashed var(--danger); color: var(--danger-text); background: var(--surface); }
 .v-near { background: var(--warn-soft); color: var(--warn-text); }
 .v-safe { background: var(--surface-sunk); color: var(--ink-2); }
 
@@ -1087,7 +1094,6 @@ button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .tile .t { font-size: 13px; font-weight: 700; }
 .tile .d { font-size: 13px; line-height: 20px; }
 .tile.all { background: var(--danger-soft); color: var(--danger-text); }
-.tile.partial { background: var(--surface); border: 2px dashed var(--danger); color: var(--danger-text); padding: 14px 18px; }
 .tile.near { background: var(--warn-soft); color: var(--warn-text); }
 .tile.plain { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
 .tile.plain .n { color: var(--ink); }
@@ -1117,7 +1123,6 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .mx a.c b { font-weight: 700; }
 .mx a.c span { font-size: 13px; line-height: 18px; }
 .c.all { background: var(--danger-soft); color: var(--danger-text) !important; }
-.c.partial { border: 2px dashed var(--danger); color: var(--danger-text) !important; }
 .c.near { background: var(--warn-soft); color: var(--warn-text) !important; }
 .c.none { color: var(--muted) !important; }
 .absent-alert { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
@@ -1505,7 +1510,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .roll-pick select { flex: 1; min-height: 44px; }
 
 /* 補登用的週課表格 */
-.rg { display: grid; grid-template-columns: 76px repeat(5, minmax(96px, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 600px; }
+.rg { display: grid; grid-template-columns: 76px repeat(var(--days, 5), minmax(96px, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 600px; }
 .rg > * { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .rg .ph { font: inherit; background: var(--surface-sunk); color: var(--ink); border-top: 0; border-left: 0; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; }
 .rg button.ph, .rg button.dh { cursor: pointer; }
@@ -1527,7 +1532,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .rc .mk.cnt { font-size: 15px; line-height: 22px; }
 .rc .tag.ed-tag, .tag.ed-tag { background: var(--select); color: var(--on-select); font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; align-self: flex-start; }
 .rc.ed { box-shadow: inset 0 0 0 3px var(--select); }
-.rc.pick, .rc[aria-pressed=&quot;true&quot;] { box-shadow: inset 0 0 0 3px var(--select); background: var(--select-soft); }
+.rc.picked, .rc[aria-pressed=&quot;true&quot;] { box-shadow: inset 0 0 0 3px var(--select); background: var(--select-soft); }
 .rc.stroke { outline: 3px dashed var(--select); outline-offset: -3px; }
 .rc .tag.holiday, .rc .tag.exam, .rc .tag.activity { font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; }
 
@@ -1553,12 +1558,14 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .roll-panel.empty { background: var(--surface-sunk); }
 .roll-ph { display: flex; flex-direction: column; gap: 2px; }
 .roll-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; max-height: 520px; overflow-y: auto; }
-.seat { font: inherit; position: relative; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
-.seat b { font-size: 22px; line-height: 26px; }
-.seat .nm { font-size: 12px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seat .st { position: absolute; top: 2px; right: 6px; font-size: 13px; font-weight: 700; }
-.seat:hover { box-shadow: inset 0 0 0 2px var(--select); }
-.seat.ed { box-shadow: inset 0 0 0 3px var(--select); }
+/* 底色用 :where 降到零權重，假別顏色 .c-* 才蓋得過去 */
+:where(.rseat) { background: var(--surface); color: var(--ink); }
+.rseat { font: inherit; position: relative; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.rseat b { font-size: 22px; line-height: 26px; }
+.rseat .nm { font-size: 12px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rseat .cur { position: absolute; top: 2px; right: 6px; font-size: 13px; font-weight: 700; }
+.rseat:hover { box-shadow: inset 0 0 0 2px var(--select); }
+.rseat.ed { box-shadow: inset 0 0 0 3px var(--select); }
 .roll-type { display: flex; flex-direction: column; gap: 4px; }
 .roll-type-row { display: flex; gap: 8px; }
 .roll-type-row .btn { white-space: nowrap; }
@@ -1584,6 +1591,17 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   .roll-card { padding: 12px; }
 }
 @media print { .roll-brush, .roll-nav { display: none !important; } }
+
+/* 週課表補登：就地類別選單（點格子後貼在格子旁） */
+.roll-main { position: relative; }
+.roll-menu { position: absolute; z-index: 30; width: 336px; max-width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 8px; }
+.roll-menu .rm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; }
+.roll-menu .rm-x { border: 0; background: none; font-size: 16px; cursor: pointer; color: inherit; min-width: 32px; min-height: 32px; }
+.roll-menu .rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.roll-menu .rm-grid .bb { min-height: 44px; padding: 0 8px; gap: 5px; justify-content: flex-start; min-width: 0; }
+.roll-menu .rm-grid .bb span { display: inline; white-space: nowrap; }
+.roll-menu .rm-grid .bb kbd { display: inline; margin-left: auto; }
+.roll-hint { align-items: center; }
 </style></head><body><div id=&quot;app&quot;><div class=&quot;page roll&quot;>
     <div class=&quot;page-head&quot;>
     <div><span class=&quot;lbl&quot;>第 5 步，共 6 步</span><h1>週課表補登</h1><p class=&quot;sub&quot;>點名不確實時，在這裡直接補登學生出缺。補登疊在學務處的缺曠檔上，不會改到匯入的原始資料。</p></div>
@@ -1596,6 +1614,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       <button role=&quot;radio&quot; aria-checked=&quot;false&quot; aria-pressed=&quot;false&quot; data-action=&quot;ui&quot; data-key=&quot;rollMode&quot; data-value=&quot;student&quot;>以學生為主</button>
       <button role=&quot;radio&quot; aria-checked=&quot;true&quot; aria-pressed=&quot;true&quot; data-action=&quot;ui&quot; data-key=&quot;rollMode&quot; data-value=&quot;period&quot;>以節為主</button>
     </div>
+    
     <button class=&quot;btn&quot; aria-label=&quot;上一週&quot; data-action=&quot;roll-week&quot; data-step=&quot;-7&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M15 6l-6 6 6 6&quot;></path></svg></button>
     <h2>第 13 週　11/23（一）～11/27（五）</h2>
     <button class=&quot;btn&quot; aria-label=&quot;下一週&quot; data-action=&quot;roll-week&quot; data-step=&quot;7&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M9 6l6 6-6 6&quot;></path></svg></button>
@@ -1613,7 +1632,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
         
         <div class=&quot;roll-main&quot;>
           <p class=&quot;small muted&quot;>點一節課，在旁邊（手機在課表下面）用座號按鈕補登整班。格子上的數字是這節的缺席人數。</p>
-          <div class=&quot;scroll&quot;><div class=&quot;rg&quot;>
+          <div class=&quot;scroll&quot;><div class=&quot;rg&quot; style=&quot;--days:5&quot;>
     <div class=&quot;ph corner&quot;></div><div class=&quot;dh static &quot;><span class=&quot;small&quot;>週一</span><span class=&quot;dn&quot;>11/23</span><span class=&quot;small&quot;></span></div><div class=&quot;dh static &quot;><span class=&quot;small&quot;>週二</span><span class=&quot;dn&quot;>11/24</span><span class=&quot;small&quot;></span></div><div class=&quot;dh static &quot;><span class=&quot;small&quot;>週三</span><span class=&quot;dn&quot;>11/25</span><span class=&quot;small&quot;></span></div><div class=&quot;dh static &quot;><span class=&quot;small&quot;>週四</span><span class=&quot;dn&quot;>11/26</span><span class=&quot;small&quot;></span></div><div class=&quot;dh static &quot;><span class=&quot;small&quot;>週五</span><span class=&quot;dn&quot;>11/27</span><span class=&quot;small&quot;></span></div>
     <div class=&quot;ph nc&quot;><b>0</b><span class=&quot;small&quot;>不計入</span></div><button class=&quot;rc    nc &quot;  data-action=&quot;roll-slot&quot; data-key=&quot;2026-11-23#0&quot; aria-pressed=&quot;false&quot; aria-label=&quot;11/23（一） 第 0 節 晨讀，缺席 0 人&quot;>
       <span class=&quot;s&quot;>晨讀</span>
@@ -1695,7 +1714,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       
       <span class=&quot;small muted&quot;>全到</span>
       
-    </button><button class=&quot;rc c-absent ed   pick&quot;  data-action=&quot;roll-slot&quot; data-key=&quot;2026-11-24#3&quot; aria-pressed=&quot;true&quot; aria-label=&quot;11/24（二） 第 3 節 物理，缺席 3 人：1林一帆、2陳二立、4李四方&quot;>
+    </button><button class=&quot;rc c-absent ed   picked&quot;  data-action=&quot;roll-slot&quot; data-key=&quot;2026-11-24#3&quot; aria-pressed=&quot;true&quot; aria-label=&quot;11/24（二） 第 3 節 物理，缺席 3 人：1林一帆、2陳二立、4李四方&quot;>
       <span class=&quot;s&quot;>物理</span>
       
       <span class=&quot;mk cnt&quot;>缺 3</span>
@@ -1827,6 +1846,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       
     </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div>
   </div></div>
+          
           <div class=&quot;roll-legend small muted&quot;>
             <span class=&quot;lg&quot;><i class=&quot;sw c-absent&quot;></i>曠</span><span class=&quot;lg&quot;><i class=&quot;sw c-personal&quot;></i>事</span><span class=&quot;lg&quot;><i class=&quot;sw c-sick&quot;></i>病</span><span class=&quot;lg&quot;><i class=&quot;sw c-official&quot;></i>公</span><span class=&quot;lg&quot;><i class=&quot;sw c-late&quot;></i>遲／早</span>
             <span class=&quot;lg&quot;><i class=&quot;sw ed&quot;></i>粗框＋「補登」＝和學務處底稿不同</span><span class=&quot;lg&quot;>灰字＝學務處底稿</span>
@@ -1836,19 +1856,19 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
         </div>
         <div class=&quot;roll-side&quot;><div class=&quot;roll-panel&quot; aria-label=&quot;全班座號&quot;>
     <div class=&quot;roll-ph&quot;><h3>11/24（二） 第 3 節 物理</h3><span class=&quot;small muted&quot;>點座號＝標「曠課」；再點一次＝擦掉</span></div>
-    <div class=&quot;roll-seats&quot;><button class=&quot;seat c-absent ed&quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;1 號 林一帆：曠課（補登）&quot;>
-        <b>1</b><span class=&quot;nm&quot;>林一帆</span><span class=&quot;st&quot;>曠</span></button><button class=&quot;seat c-absent ed&quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s2&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;2 號 陳二立：曠課（補登）&quot;>
-        <b>2</b><span class=&quot;nm&quot;>陳二立</span><span class=&quot;st&quot;>曠</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s3&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;3 號 張三和：出席&quot;>
-        <b>3</b><span class=&quot;nm&quot;>張三和</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat c-late ed&quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s4&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;4 號 李四方：遲到（補登）&quot;>
-        <b>4</b><span class=&quot;nm&quot;>李四方</span><span class=&quot;st&quot;>遲</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s5&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;5 號 王五月：出席&quot;>
-        <b>5</b><span class=&quot;nm&quot;>王五月</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s6&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;6 號 吳六安：出席&quot;>
-        <b>6</b><span class=&quot;nm&quot;>吳六安</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s7&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;7 號 趙七星：出席&quot;>
-        <b>7</b><span class=&quot;nm&quot;>趙七星</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s8&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;8 號 周八德：出席&quot;>
-        <b>8</b><span class=&quot;nm&quot;>周八德</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s9&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;9 號 鄭九思：出席&quot;>
-        <b>9</b><span class=&quot;nm&quot;>鄭九思</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s10&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;10 號 孫十全：出席&quot;>
-        <b>10</b><span class=&quot;nm&quot;>孫十全</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s11&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;11 號 黃百川：出席&quot;>
-        <b>11</b><span class=&quot;nm&quot;>黃百川</span><span class=&quot;st&quot;>到</span></button><button class=&quot;seat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s12&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;12 號 許千里：出席&quot;>
-        <b>12</b><span class=&quot;nm&quot;>許千里</span><span class=&quot;st&quot;>到</span></button></div>
+    <div class=&quot;roll-seats&quot;><button class=&quot;rseat c-absent ed&quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;1 號 林一帆：曠課（補登）&quot;>
+        <b>1</b><span class=&quot;nm&quot;>林一帆</span><span class=&quot;cur&quot;>曠</span></button><button class=&quot;rseat c-absent ed&quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s2&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;2 號 陳二立：曠課（補登）&quot;>
+        <b>2</b><span class=&quot;nm&quot;>陳二立</span><span class=&quot;cur&quot;>曠</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s3&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;3 號 張三和：出席&quot;>
+        <b>3</b><span class=&quot;nm&quot;>張三和</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat c-late ed&quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s4&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;4 號 李四方：遲到（補登）&quot;>
+        <b>4</b><span class=&quot;nm&quot;>李四方</span><span class=&quot;cur&quot;>遲</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s5&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;5 號 王五月：出席&quot;>
+        <b>5</b><span class=&quot;nm&quot;>王五月</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s6&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;6 號 吳六安：出席&quot;>
+        <b>6</b><span class=&quot;nm&quot;>吳六安</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s7&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;7 號 趙七星：出席&quot;>
+        <b>7</b><span class=&quot;nm&quot;>趙七星</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s8&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;8 號 周八德：出席&quot;>
+        <b>8</b><span class=&quot;nm&quot;>周八德</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s9&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;9 號 鄭九思：出席&quot;>
+        <b>9</b><span class=&quot;nm&quot;>鄭九思</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s10&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;10 號 孫十全：出席&quot;>
+        <b>10</b><span class=&quot;nm&quot;>孫十全</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s11&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;11 號 黃百川：出席&quot;>
+        <b>11</b><span class=&quot;nm&quot;>黃百川</span><span class=&quot;cur&quot;>到</span></button><button class=&quot;rseat  &quot; data-action=&quot;roll-seat&quot; data-sid=&quot;s12&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;12 號 許千里：出席&quot;>
+        <b>12</b><span class=&quot;nm&quot;>許千里</span><span class=&quot;cur&quot;>到</span></button></div>
     <div class=&quot;roll-type&quot;>
       <label for=&quot;roll-seats&quot; class=&quot;small strong&quot;>或輸入座號，按 Enter 套用目前筆刷（曠）</label>
       <div class=&quot;roll-type-row&quot;><input id=&quot;roll-seats&quot; type=&quot;text&quot; inputmode=&quot;numeric&quot; autocomplete=&quot;off&quot; placeholder=&quot;例：3 12 25　或　3-6&quot; aria-describedby=&quot;roll-seats-hint&quot;><button class=&quot;btn&quot; data-action=&quot;roll-seats-apply&quot;>套用</button></div>
@@ -2021,7 +2041,6 @@ input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-colo
 button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .badge { font-size: 12px; line-height: 16px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .v-all { background: var(--danger); color: var(--on-danger); }
-.v-partial { border: 2px dashed var(--danger); color: var(--danger-text); background: var(--surface); }
 .v-near { background: var(--warn-soft); color: var(--warn-text); }
 .v-safe { background: var(--surface-sunk); color: var(--ink-2); }
 
@@ -2031,7 +2050,6 @@ button.pill { border: 0; font: inherit; font-size: 13px; cursor: pointer; }
 .tile .t { font-size: 13px; font-weight: 700; }
 .tile .d { font-size: 13px; line-height: 20px; }
 .tile.all { background: var(--danger-soft); color: var(--danger-text); }
-.tile.partial { background: var(--surface); border: 2px dashed var(--danger); color: var(--danger-text); padding: 14px 18px; }
 .tile.near { background: var(--warn-soft); color: var(--warn-text); }
 .tile.plain { background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); }
 .tile.plain .n { color: var(--ink); }
@@ -2061,7 +2079,6 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .mx a.c b { font-weight: 700; }
 .mx a.c span { font-size: 13px; line-height: 18px; }
 .c.all { background: var(--danger-soft); color: var(--danger-text) !important; }
-.c.partial { border: 2px dashed var(--danger); color: var(--danger-text) !important; }
 .c.near { background: var(--warn-soft); color: var(--warn-text) !important; }
 .c.none { color: var(--muted) !important; }
 .absent-alert { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
@@ -2449,7 +2466,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .roll-pick select { flex: 1; min-height: 44px; }
 
 /* 補登用的週課表格 */
-.rg { display: grid; grid-template-columns: 76px repeat(5, minmax(96px, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 600px; }
+.rg { display: grid; grid-template-columns: 76px repeat(var(--days, 5), minmax(96px, 1fr)); border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; min-width: 600px; }
 .rg > * { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .rg .ph { font: inherit; background: var(--surface-sunk); color: var(--ink); border-top: 0; border-left: 0; padding: 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52px; }
 .rg button.ph, .rg button.dh { cursor: pointer; }
@@ -2471,7 +2488,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .rc .mk.cnt { font-size: 15px; line-height: 22px; }
 .rc .tag.ed-tag, .tag.ed-tag { background: var(--select); color: var(--on-select); font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; align-self: flex-start; }
 .rc.ed { box-shadow: inset 0 0 0 3px var(--select); }
-.rc.pick, .rc[aria-pressed=&quot;true&quot;] { box-shadow: inset 0 0 0 3px var(--select); background: var(--select-soft); }
+.rc.picked, .rc[aria-pressed=&quot;true&quot;] { box-shadow: inset 0 0 0 3px var(--select); background: var(--select-soft); }
 .rc.stroke { outline: 3px dashed var(--select); outline-offset: -3px; }
 .rc .tag.holiday, .rc .tag.exam, .rc .tag.activity { font-size: 12px; line-height: 16px; font-weight: 700; border-radius: 4px; padding: 1px 6px; }
 
@@ -2497,12 +2514,14 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .roll-panel.empty { background: var(--surface-sunk); }
 .roll-ph { display: flex; flex-direction: column; gap: 2px; }
 .roll-seats { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; max-height: 520px; overflow-y: auto; }
-.seat { font: inherit; position: relative; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
-.seat b { font-size: 22px; line-height: 26px; }
-.seat .nm { font-size: 12px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.seat .st { position: absolute; top: 2px; right: 6px; font-size: 13px; font-weight: 700; }
-.seat:hover { box-shadow: inset 0 0 0 2px var(--select); }
-.seat.ed { box-shadow: inset 0 0 0 3px var(--select); }
+/* 底色用 :where 降到零權重，假別顏色 .c-* 才蓋得過去 */
+:where(.rseat) { background: var(--surface); color: var(--ink); }
+.rseat { font: inherit; position: relative; min-height: 64px; padding: 6px 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; }
+.rseat b { font-size: 22px; line-height: 26px; }
+.rseat .nm { font-size: 12px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rseat .cur { position: absolute; top: 2px; right: 6px; font-size: 13px; font-weight: 700; }
+.rseat:hover { box-shadow: inset 0 0 0 2px var(--select); }
+.rseat.ed { box-shadow: inset 0 0 0 3px var(--select); }
 .roll-type { display: flex; flex-direction: column; gap: 4px; }
 .roll-type-row { display: flex; gap: 8px; }
 .roll-type-row .btn { white-space: nowrap; }
@@ -2528,6 +2547,17 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   .roll-card { padding: 12px; }
 }
 @media print { .roll-brush, .roll-nav { display: none !important; } }
+
+/* 週課表補登：就地類別選單（點格子後貼在格子旁） */
+.roll-main { position: relative; }
+.roll-menu { position: absolute; z-index: 30; width: 336px; max-width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); padding: 8px; }
+.roll-menu .rm-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 600; }
+.roll-menu .rm-x { border: 0; background: none; font-size: 16px; cursor: pointer; color: inherit; min-width: 32px; min-height: 32px; }
+.roll-menu .rm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.roll-menu .rm-grid .bb { min-height: 44px; padding: 0 8px; gap: 5px; justify-content: flex-start; min-width: 0; }
+.roll-menu .rm-grid .bb span { display: inline; white-space: nowrap; }
+.roll-menu .rm-grid .bb kbd { display: inline; margin-left: auto; }
+.roll-hint { align-items: center; }
 </style></head><body><div id=&quot;app&quot;><div class=&quot;page roll&quot;>
     <div class=&quot;page-head&quot;>
     <div><span class=&quot;lbl&quot;>第 5 步，共 6 步</span><h1>週課表補登</h1><p class=&quot;sub&quot;>點名不確實時，在這裡直接補登學生出缺。補登疊在學務處的缺曠檔上，不會改到匯入的原始資料。</p></div>
@@ -2540,19 +2570,16 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       <button role=&quot;radio&quot; aria-checked=&quot;true&quot; aria-pressed=&quot;true&quot; data-action=&quot;ui&quot; data-key=&quot;rollMode&quot; data-value=&quot;student&quot;>以學生為主</button>
       <button role=&quot;radio&quot; aria-checked=&quot;false&quot; aria-pressed=&quot;false&quot; data-action=&quot;ui&quot; data-key=&quot;rollMode&quot; data-value=&quot;period&quot;>以節為主</button>
     </div>
+    <div class=&quot;seg&quot; role=&quot;radiogroup&quot; aria-label=&quot;操作方式&quot;>
+      <button role=&quot;radio&quot; aria-checked=&quot;true&quot; aria-pressed=&quot;true&quot; data-action=&quot;ui&quot; data-key=&quot;rollTool&quot; data-value=&quot;menu&quot; title=&quot;點格子後在旁邊選類別&quot;>點格選類別</button>
+      <button role=&quot;radio&quot; aria-checked=&quot;false&quot; aria-pressed=&quot;false&quot; data-action=&quot;ui&quot; data-key=&quot;rollTool&quot; data-value=&quot;brush&quot; title=&quot;先選筆刷，再連續刷多格&quot;>筆刷連刷</button>
+    </div>
     <button class=&quot;btn&quot; aria-label=&quot;上一週&quot; data-action=&quot;roll-week&quot; data-step=&quot;-7&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M15 6l-6 6 6 6&quot;></path></svg></button>
     <h2>第 13 週　11/23（一）～11/27（五）</h2>
     <button class=&quot;btn&quot; aria-label=&quot;下一週&quot; data-action=&quot;roll-week&quot; data-step=&quot;7&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M9 6l6 6-6 6&quot;></path></svg></button>
     <label class=&quot;check&quot;>跳到日期<input type=&quot;date&quot; value=&quot;2026-11-24&quot; data-action=&quot;ui-input&quot; data-key=&quot;rollDate&quot;></label>
   </div>
-      <div class=&quot;roll-brush&quot; role=&quot;toolbar&quot; aria-label=&quot;筆刷&quot;>
-    <span class=&quot;small strong&quot;>筆刷</span>
-    <button class=&quot;bb c-absent&quot; data-action=&quot;roll-brush&quot; data-code=&quot;曠&quot; aria-pressed=&quot;true&quot; title=&quot;曠課（計入 1/3）&quot;><b>曠</b><span>曠課</span><kbd aria-hidden=&quot;true&quot;>1</kbd></button><button class=&quot;bb c-personal&quot; data-action=&quot;roll-brush&quot; data-code=&quot;事&quot; aria-pressed=&quot;false&quot; title=&quot;事假（計入 1/3）&quot;><b>事</b><span>事假</span><kbd aria-hidden=&quot;true&quot;>2</kbd></button><button class=&quot;bb c-sick&quot; data-action=&quot;roll-brush&quot; data-code=&quot;病&quot; aria-pressed=&quot;false&quot; title=&quot;病假（不計入 1/3）&quot;><b>病</b><span>病假</span><kbd aria-hidden=&quot;true&quot;>3</kbd></button><button class=&quot;bb c-official&quot; data-action=&quot;roll-brush&quot; data-code=&quot;公&quot; aria-pressed=&quot;false&quot; title=&quot;公假（不計入 1/3）&quot;><b>公</b><span>公假</span><kbd aria-hidden=&quot;true&quot;>4</kbd></button><button class=&quot;bb c-late&quot; data-action=&quot;roll-brush&quot; data-code=&quot;遲&quot; aria-pressed=&quot;false&quot; title=&quot;遲到（不計入 1/3）&quot;><b>遲</b><span>遲到</span><kbd aria-hidden=&quot;true&quot;>5</kbd></button><button class=&quot;bb c-early&quot; data-action=&quot;roll-brush&quot; data-code=&quot;早&quot; aria-pressed=&quot;false&quot; title=&quot;早退（不計入 1/3）&quot;><b>早</b><span>早退</span><kbd aria-hidden=&quot;true&quot;>6</kbd></button><button class=&quot;bb c-menstrual&quot; data-action=&quot;roll-brush&quot; data-code=&quot;理&quot; aria-pressed=&quot;false&quot; title=&quot;生理假（不計入 1/3）&quot;><b>理</b><span>生理假</span><kbd aria-hidden=&quot;true&quot;>7</kbd></button>
-    <span class=&quot;vr&quot; aria-hidden=&quot;true&quot;></span>
-    <button class=&quot;bb c-present&quot; data-action=&quot;roll-brush&quot; data-code=&quot;到&quot; aria-pressed=&quot;false&quot; title=&quot;標為出席：蓋掉底稿的缺曠記錄&quot;><b>到</b><span>標為出席</span><kbd aria-hidden=&quot;true&quot;>8</kbd></button>
-    <button class=&quot;bb&quot; data-action=&quot;roll-brush&quot; data-code=&quot;reset&quot; aria-pressed=&quot;false&quot; title=&quot;拿掉這格的補登，回到學務處底稿&quot;><b>↺</b><span>還原底稿</span><kbd aria-hidden=&quot;true&quot;>9</kbd></button>
-    <label class=&quot;check small roll-reason&quot;>原因（選填）<input id=&quot;roll-reason&quot; type=&quot;text&quot; value=&quot;&quot; placeholder=&quot;例：家長電話請假&quot; data-action=&quot;ui-input&quot; data-key=&quot;rollReason&quot; maxlength=&quot;60&quot;></label>
-  </div>
+      <div class=&quot;roll-brush roll-hint&quot;><span class=&quot;small&quot;><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>9</kbd> 更快。</span><label class=&quot;check small roll-reason&quot;>原因（選填）<input id=&quot;roll-reason&quot; type=&quot;text&quot; value=&quot;&quot; placeholder=&quot;例：家長電話請假&quot; data-action=&quot;ui-input&quot; data-key=&quot;rollReason&quot; maxlength=&quot;60&quot;></label></div>
       <div class=&quot;roll-body student&quot;>
         <div class=&quot;roll-side&quot;><div class=&quot;roll-pick&quot;>
       <button class=&quot;btn&quot; aria-label=&quot;上一位學生&quot; data-action=&quot;roll-stu-step&quot; data-step=&quot;-1&quot;><svg width=&quot;20&quot; height=&quot;20&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot; aria-hidden=&quot;true&quot;><path d=&quot;M15 6l-6 6 6 6&quot;></path></svg></button>
@@ -2585,220 +2612,221 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
     </button></div></div>
         <div class=&quot;roll-main&quot;>
           <div class=&quot;roll-who&quot;><h3>1 號 林一帆</h3><span class=&quot;pill danger&quot; title=&quot;數學：已缺 36 節，1/3 門檻 31 節&quot;>✕ 數學 36／31</span></div>
-          <div class=&quot;scroll&quot;><div class=&quot;rg&quot;>
+          <div class=&quot;scroll&quot;><div class=&quot;rg&quot; style=&quot;--days:5&quot;>
     <div class=&quot;ph corner&quot;></div><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-23&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週一</span><span class=&quot;dn&quot;>11/23</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-24&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週二</span><span class=&quot;dn&quot;>11/24</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-25&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週三</span><span class=&quot;dn&quot;>11/25</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-26&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週四</span><span class=&quot;dn&quot;>11/26</span><span class=&quot;small&quot;></span></button><button class=&quot;dh &quot; data-action=&quot;roll-day&quot; data-date=&quot;2026-11-27&quot; title=&quot;用目前筆刷刷整天（第 1～7 節）&quot; ><span class=&quot;small&quot;>週五</span><span class=&quot;dn&quot;>11/27</span><span class=&quot;small&quot;></span></button>
-    <button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;0&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>0</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;0&quot; aria-label=&quot;11/23（一） 第 0 節 晨讀：出席&quot;>
+    <button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;0&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>0</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;0&quot; aria-label=&quot;11/23（一） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;0&quot; aria-label=&quot;11/24（二） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;0&quot; aria-label=&quot;11/24（二） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;0&quot; aria-label=&quot;11/25（三） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;0&quot; aria-label=&quot;11/25（三） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;0&quot; aria-label=&quot;11/26（四） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;0&quot; aria-label=&quot;11/26（四） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;0&quot; aria-label=&quot;11/27（五） 第 0 節 晨讀：出席&quot;>
+    </button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;0&quot; aria-label=&quot;11/27（五） 第 0 節 晨讀：出席&quot;>
       <span class=&quot;s&quot;>晨讀</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;1&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>1</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;1&quot; aria-label=&quot;11/23（一） 第 1 節 國文：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;1&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>1</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;1&quot; aria-label=&quot;11/23（一） 第 1 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;1&quot; aria-label=&quot;11/24（二） 第 1 節 數學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;1&quot; aria-label=&quot;11/24（二） 第 1 節 數學：出席&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;1&quot; aria-label=&quot;11/25（三） 第 1 節 英文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;1&quot; aria-label=&quot;11/25（三） 第 1 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;1&quot; aria-label=&quot;11/26（四） 第 1 節 國文：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;1&quot; aria-label=&quot;11/26（四） 第 1 節 國文：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;1&quot; aria-label=&quot;11/27（五） 第 1 節 音樂：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;1&quot; aria-label=&quot;11/27（五） 第 1 節 音樂：出席&quot;>
       <span class=&quot;s&quot;>音樂</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;2&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>2</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;2&quot; aria-label=&quot;11/23（一） 第 2 節 英文：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;2&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>2</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;2&quot; aria-label=&quot;11/23（一） 第 2 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;2&quot; aria-label=&quot;11/24（二） 第 2 節 國文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;2&quot; aria-label=&quot;11/24（二） 第 2 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;2&quot; aria-label=&quot;11/25（三） 第 2 節 數學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;2&quot; aria-label=&quot;11/25（三） 第 2 節 數學：出席&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;2&quot; aria-label=&quot;11/26（四） 第 2 節 歷史：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;2&quot; aria-label=&quot;11/26（四） 第 2 節 歷史：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>歷史</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;2&quot; aria-label=&quot;11/27（五） 第 2 節 英文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;2&quot; aria-label=&quot;11/27（五） 第 2 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;3&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>3</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;3&quot; aria-label=&quot;11/23（一） 第 3 節 數學：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;3&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>3</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;3&quot; aria-label=&quot;11/23（一） 第 3 節 數學：出席&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       
       
-    </button><button class=&quot;rc c-absent ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;11/24（二） 第 3 節 物理：曠課（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-absent ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot; aria-label=&quot;11/24（二） 第 3 節 物理：曠課（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>物理</span>
       
       <span class=&quot;mk &quot;>曠</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;3&quot; aria-label=&quot;11/25（三） 第 3 節 化學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;3&quot; aria-label=&quot;11/25（三） 第 3 節 化學：出席&quot;>
       <span class=&quot;s&quot;>化學</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;3&quot; aria-label=&quot;11/26（四） 第 3 節 數學：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;3&quot; aria-label=&quot;11/26（四） 第 3 節 數學：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;3&quot; aria-label=&quot;11/27（五） 第 3 節 國文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;3&quot; aria-label=&quot;11/27（五） 第 3 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;4&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>4</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;4&quot; aria-label=&quot;11/23（一） 第 4 節 歷史：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;4&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>4</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;4&quot; aria-label=&quot;11/23（一） 第 4 節 歷史：出席&quot;>
       <span class=&quot;s&quot;>歷史</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;4&quot; aria-label=&quot;11/24（二） 第 4 節 英文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;4&quot; aria-label=&quot;11/24（二） 第 4 節 英文：出席&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;4&quot; aria-label=&quot;11/25（三） 第 4 節 國文：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;4&quot; aria-label=&quot;11/25（三） 第 4 節 國文：出席&quot;>
       <span class=&quot;s&quot;>國文</span>
       
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;4&quot; aria-label=&quot;11/26（四） 第 4 節 數學：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;4&quot; aria-label=&quot;11/26（四） 第 4 節 數學：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>數學</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;4&quot; aria-label=&quot;11/27（五） 第 4 節 地理：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;4&quot; aria-label=&quot;11/27（五） 第 4 節 地理：出席&quot;>
       <span class=&quot;s&quot;>地理</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;5&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>5</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;5&quot; aria-label=&quot;11/23（一） 第 5 節 地理：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;5&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>5</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;5&quot; aria-label=&quot;11/23（一） 第 5 節 地理：出席&quot;>
       <span class=&quot;s&quot;>地理</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;5&quot; aria-label=&quot;11/24（二） 第 5 節 體育：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;5&quot; aria-label=&quot;11/24（二） 第 5 節 體育：出席&quot;>
       <span class=&quot;s&quot;>體育</span>
       
       
       
-    </button><button class=&quot;rc   off &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;5&quot; aria-label=&quot;11/25（三） 第 5 節 公民：出席&quot;>
+    </button><button class=&quot;rc   off  &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;5&quot; aria-label=&quot;11/25（三） 第 5 節 公民：出席&quot;>
       <span class=&quot;s&quot;>公民</span>
       <span class=&quot;tag activity&quot;>校慶預演</span>
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;5&quot; aria-label=&quot;11/26（四） 第 5 節 生物：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;5&quot; aria-label=&quot;11/26（四） 第 5 節 生物：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>生物</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;5&quot; aria-label=&quot;11/27（五） 第 5 節 化學：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;5&quot; aria-label=&quot;11/27（五） 第 5 節 化學：出席&quot;>
       <span class=&quot;s&quot;>化學</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;6&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>6</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;6&quot; aria-label=&quot;11/23（一） 第 6 節 化學：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;6&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>6</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;6&quot; aria-label=&quot;11/23（一） 第 6 節 化學：出席&quot;>
       <span class=&quot;s&quot;>化學</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;6&quot; aria-label=&quot;11/24（二） 第 6 節 生物：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;6&quot; aria-label=&quot;11/24（二） 第 6 節 生物：出席&quot;>
       <span class=&quot;s&quot;>生物</span>
       
       
       
-    </button><button class=&quot;rc   off &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;6&quot; aria-label=&quot;11/25（三） 第 6 節 物理：出席&quot;>
+    </button><button class=&quot;rc   off  &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;6&quot; aria-label=&quot;11/25（三） 第 6 節 物理：出席&quot;>
       <span class=&quot;s&quot;>物理</span>
       <span class=&quot;tag activity&quot;>校慶預演</span>
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;6&quot; aria-label=&quot;11/26（四） 第 6 節 英文：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;6&quot; aria-label=&quot;11/26（四） 第 6 節 英文：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>英文</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;6&quot; aria-label=&quot;11/27（五） 第 6 節 物理：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;6&quot; aria-label=&quot;11/27（五） 第 6 節 物理：出席&quot;>
       <span class=&quot;s&quot;>物理</span>
       
       
       
-    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;7&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>7</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;7&quot; aria-label=&quot;11/23（一） 第 7 節 彈性學習：出席&quot;>
+    </button><button class=&quot;ph &quot; data-action=&quot;roll-row&quot; data-period=&quot;7&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>7</b><span class=&quot;small&quot;>節</span></button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;7&quot; aria-label=&quot;11/23（一） 第 7 節 彈性學習：出席&quot;>
       <span class=&quot;s&quot;>彈性學習</span>
       
       
       
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;7&quot; aria-label=&quot;11/24（二） 第 7 節 自主學習：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;7&quot; aria-label=&quot;11/24（二） 第 7 節 自主學習：出席&quot;>
       <span class=&quot;s&quot;>自主學習</span>
       
       
       
-    </button><button class=&quot;rc   off &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;7&quot; aria-label=&quot;11/25（三） 第 7 節 社團：出席&quot;>
+    </button><button class=&quot;rc   off  &quot; disabled data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-25&quot; data-period=&quot;7&quot; aria-label=&quot;11/25（三） 第 7 節 社團：出席&quot;>
       <span class=&quot;s&quot;>社團</span>
       <span class=&quot;tag activity&quot;>校慶預演</span>
       
       
-    </button><button class=&quot;rc c-sick ed  &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;7&quot; aria-label=&quot;11/26（四） 第 7 節 自治活動：病假（補登，底稿無記錄）&quot;>
+    </button><button class=&quot;rc c-sick ed   &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-26&quot; data-period=&quot;7&quot; aria-label=&quot;11/26（四） 第 7 節 自治活動：病假（補登，底稿無記錄）&quot;>
       <span class=&quot;s&quot;>自治活動</span>
       
       <span class=&quot;mk &quot;>病</span>
       <span class=&quot;tag ed-tag&quot;>補登</span>
-    </button><button class=&quot;rc    &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;7&quot; aria-label=&quot;11/27（五） 第 7 節 體育：出席&quot;>
+    </button><button class=&quot;rc     &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-27&quot; data-period=&quot;7&quot; aria-label=&quot;11/27（五） 第 7 節 體育：出席&quot;>
       <span class=&quot;s&quot;>體育</span>
       
       
       
-    </button><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;8&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>8</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;8&quot; aria-label=&quot;11/23（一） 第 8 節 輔導課：出席&quot;>
+    </button><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;8&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>8</b><span class=&quot;small&quot;>不計入</span></button><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-23&quot; data-period=&quot;8&quot; aria-label=&quot;11/23（一） 第 8 節 輔導課：出席&quot;>
       <span class=&quot;s&quot;>輔導課</span>
       
       
       
-    </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;9&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>9</b><span class=&quot;small&quot;>不計入</span></button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;rc    nc&quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;9&quot; aria-label=&quot;11/24（二） 第 9 節 課後營隊：出席&quot;>
+    </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;ph nc&quot; data-action=&quot;roll-row&quot; data-period=&quot;9&quot; title=&quot;用目前筆刷刷這一週的這一節&quot;><b>9</b><span class=&quot;small&quot;>不計入</span></button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><button class=&quot;rc    nc &quot;  data-action=&quot;roll-cell&quot; data-sid=&quot;s1&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;9&quot; aria-label=&quot;11/24（二） 第 9 節 課後營隊：出席&quot;>
       <span class=&quot;s&quot;>課後營隊</span>
       
       
       
     </button><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div><div class=&quot;rc void&quot; aria-hidden=&quot;true&quot;></div>
   </div></div>
+          
           <div class=&quot;roll-legend small muted&quot;>
             <span class=&quot;lg&quot;><i class=&quot;sw c-absent&quot;></i>曠</span><span class=&quot;lg&quot;><i class=&quot;sw c-personal&quot;></i>事</span><span class=&quot;lg&quot;><i class=&quot;sw c-sick&quot;></i>病</span><span class=&quot;lg&quot;><i class=&quot;sw c-official&quot;></i>公</span><span class=&quot;lg&quot;><i class=&quot;sw c-late&quot;></i>遲／早</span>
             <span class=&quot;lg&quot;><i class=&quot;sw ed&quot;></i>粗框＋「補登」＝和學務處底稿不同</span><span class=&quot;lg&quot;>灰字＝學務處底稿</span>
@@ -2809,7 +2837,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
       <button class=&quot;btn sm&quot; data-action=&quot;roll-copy&quot; data-weeks=&quot;2&quot;>之後 2 週</button>
       <button class=&quot;btn sm&quot; data-action=&quot;roll-copy&quot; data-weeks=&quot;4&quot;>之後 4 週</button>
     </div>
-          <p class=&quot;small muted&quot;>操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天（第 1～7 節）、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。鍵盤：↑↓ 換學生、←→ 換週、1～9 選筆刷、Ctrl+Z 復原。</p>
+          <p class=&quot;small muted&quot;>操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～9 直接套用。鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>
         </div>
         
       </div>

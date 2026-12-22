@@ -4,6 +4,7 @@ import { html, raw, fmtDate, periodLabel, verdictView, todayIso } from '../ui.js
 import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg } from './overview.js';
 import { attendanceTab } from './attendance.js';
+import { effectiveAttendance } from '../roll.js';
 
 const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -41,7 +42,8 @@ export function studentView(app, cls, result, studentId) {
   const idx = result.students.findIndex((s) => s.student.id === studentId);
   const prev = result.students[idx - 1], next = result.students[idx + 1];
   const att = attendanceState(app.data, cls);
-  const arow = att.students.find((r) => r.student.id === studentId)?.att;
+  const row = att.students.find((r) => r.student.id === studentId);
+  const arow = effectiveAttendance(row, st.student, cls)?.att ?? row?.att;   // 含週課表補登
   const pend = st.pendingVerify;
   const tab = app.ui.stuTab ?? 'subjects';
   const TABS = [['subjects', '各科判定'], ['att', '缺曠統計'], ['leave', `請假紀錄（${st.absences.length}）`]];
@@ -51,7 +53,7 @@ export function studentView(app, cls, result, studentId) {
     <nav class="crumbs no-print"><a href="#/overview">檢核結果</a><span>›</span><span>${st.student.name}</span></nav>
     <div class="page-head">
       <div><h1><span class="muted">${cls.name}</span> ${st.student.seat ?? ''} ${st.student.name}</h1>
-        <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・計入 1/3 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節 ✓ 驗算通過`}` : ''}</p></div>
+        <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・計入 1/3 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節${row ? ' ✓ 驗算通過' : ''}`}` : ''}</p></div>
       <div class="actions no-print">
         ${prev ? html`<a class="btn" href="#/student/${encodeURIComponent(prev.student.id)}">‹ ${prev.student.name}</a>` : ''}
         ${next ? html`<a class="btn" href="#/student/${encodeURIComponent(next.student.id)}">${next.student.name} ›</a>` : ''}
@@ -99,7 +101,7 @@ export function studentView(app, cls, result, studentId) {
             <td>${fmtDate(a.date)}</td><td>${a.period}</td><td>${a.subject ?? '—'}</td>
             <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
             <td class="small ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.narrow ? '計入' : '計入（部分模式）') : STATUS[a.status] ?? a.status}</td>
-            <td class="no-print">${a.source === '缺曠匯入' ? html`<div class="actions"><span class="small muted">來自缺曠檔</span>
+            <td class="no-print">${a.source === '缺曠匯入' || a.source === '週課表補登' ? html`<div class="actions">${a.source === '週課表補登' ? html`<a class="small" href="#/roll">週課表補登 ›</a>` : html`<span class="small muted">來自缺曠檔</span>`}
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major-att" data-student="${studentId}" data-date="${a.date}" data-period="${a.period}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}</div>` : html`<div class="actions">
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major" data-id="${a.id}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}
               <button class="btn sm danger" data-action="del-absence" data-id="${a.id}">刪除</button></div>`}</td>

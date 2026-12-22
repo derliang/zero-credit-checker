@@ -144,13 +144,12 @@ function trace(app, cls, result, s, a, markNames) {
   const sess = s.sessions.find((x) => x.date === a.date && x.period === a.period);
   const ver = cls.timetableVersions.find((v) => v.id === sess?.versionId);
   const modesIn = MODES.filter((m) => a.counted?.[m]);
-  const rawA = cls.absences.find((x) => x.id === a.id) ?? {};
   return html`
     <div class="card-head"><h3>${fmtDate(a.date)} ${periodLabel(a.period)}・${a.typeLabel}</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
     <div><b>課表：</b>${ver ? `版本「${ver.label}」` : '—'}${sess?.parity ? `（${sess.parity === 'odd' ? '單週' : '雙週'}）` : ''}，本節 ${s.subject}${sess?.teacher ? `（${sess.teacher}）` : ''}</div>
     <div><b>調課：</b>${sess?.move ? `單 ${result.moveLog.find((m) => m.id === sess.move.id)?.sheetId ?? ''}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
     <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}）`).join('、') : '一般上課日，無扣除'}</div>
-    <div><b>請假資料：</b>${rawA.source || '人工登記'}${rawA.note ? `；備註：${rawA.note}` : ''}</div>
+    <div><b>請假資料：</b>${a.source || '人工登記'}${a.note ? `；備註：${a.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>
     <a class="btn sm" href="#/timetable?date=${encodeURIComponent(a.date)}">看當天實際課表</a>`;
 }

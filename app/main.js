@@ -1176,7 +1176,7 @@ function applyMoves() {
   let n;
   change((data) => { n = applyMovesImport(data, mv.preview, mv.check, { confirmedIds: app.ui.impMvConfirm ?? [], fileName: mv.fileName }); }, { rerender: false });
   app.ui.imp = {};
-  toast(`${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}`);
+  toast(`${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}${n.cleaned ? `；清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}`);
   render();
 }
 

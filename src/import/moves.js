@@ -94,18 +94,26 @@ export function parseMovesBlocks(blocks, options = {}) {
   for (const b of blocks) {
     if (b.type !== 'table') continue;
     tableIndex++;
-    const sheet = parseSheet(tableGrid(b), { ...options, tableIndex });
-    if (!sheet) { skipped.push({ tableIndex, reason: '不是調課單表格（找不到「原訂」「改訂」欄）' }); continue; }
-    if (sheet.skip) { skipped.push({ tableIndex, className: sheet.className, reason: sheet.skip }); continue; }
-    sheets.push(sheet);
+    const r = parseSheet(tableGrid(b), { ...options, tableIndex });
+    if (!r) { skipped.push({ tableIndex, reason: '不是調課單表格（找不到「原訂」「改訂」欄）' }); continue; }
+    skipped.push(...r.skipped);
+    sheets.push(...r.sheets);
   }
+  const teacherDuplicates = dropTeacherDuplicates(sheets);
+  for (let i = sheets.length - 1; i >= 0; i--) if (sheets[i].teacherCopy && !sheets[i].moves.length) sheets.splice(i, 1);
   // 同班多張單：依序編號
   const byClass = new Map();
+  const usedIds = new Set();
   for (const s of sheets) {
-    const k = s.classKey ?? '?';
+    const k = `${s.classKey ?? '?'}#${s.teacherCopy ? '師' : ''}`;
     byClass.set(k, (byClass.get(k) ?? 0) + 1);
-    s.id = `${k}#${s.sheetNo ?? byClass.get(k)}${s.issuedDate ? `@${s.issuedDate}` : ''}`;
+    const at = s.issuedDate ? `@${s.issuedDate}` : '';
+    let n = s.sheetNo ?? byClass.get(k);
+    while (usedIds.has(`${k}${n}${at}`)) n++;   // 單據印的張數重複時往後編，單號不可相同（確認、套用都以單號對應）
+    s.id = `${k}${n}${at}`;
+    usedIds.add(s.id);
     s.moves.forEach((m, i) => { m.id = `${s.id}-${i + 1}`; m.sheetId = s.id; });
+    s.warnings.push(...s.moves.flatMap((m) => m.warnings.map((w) => ({ ...w, row: m.row }))));
     warnings.push(...s.warnings.map((w) => ({ ...w, className: s.className, sheetId: s.id })));
   }
   const moves = sheets.flatMap((s) => s.moves);
@@ -118,6 +126,7 @@ export function parseMovesBlocks(blocks, options = {}) {
       tables: tableIndex,
       sheets: sheets.length,
       moves: moves.length,
+      teacherDuplicates,
       cancelled: moves.filter((m) => m.cancelled).length,
       errors: warnings.filter((w) => w.severity === 'error').length,
       reviews: warnings.filter((w) => w.severity === 'warning').length,
@@ -125,6 +134,48 @@ export function parseMovesBlocks(blocks, options = {}) {
   };
 }
 
+/** 文字 → { className, sheetNo }；讀不出班級回傳 null。對得到正式課表班名的優先 */
+function readClass(text, known) {
+  const official = matchOfficialClass(text, known);
+  const m = CLASS_RE.exec(text) ?? LOOSE_CLASS_RE.exec(text);
+  if (!official && !m) return null;
+  const no = /[(（]\s*(\d+)\s*[)）]/.exec(text);
+  return { className: official ?? `${m[1]}${m[2]}${m[3]}班`, sheetNo: no ? Number(no[1]) : null, classText: text };
+}
+
+/** 從多段文字挑班級：對得到正式課表班名的 > 格式完整的 > 開頭像班名的 */
+function pickClass(texts, known) {
+  const t = texts.find((x) => matchOfficialClass(x, known)) ?? texts.find((x) => CLASS_RE.test(x)) ?? texts.find((x) => LOOSE_CLASS_RE.test(x));
+  return t == null ? null : readClass(t, known);
+}
+
+const sameSlot = (a, b) => !!a && !!b && a.date === b.date && a.period === b.period;
+const sameSubject = (a, b) => !a || !b || abbreviationMatches(a, b) || abbreviationMatches(b, a);
+
+/**
+ * 學校的調課單檔同時有「班級通知單」（表尾是班級）和「任課教師聯」（表尾是老師、每列自帶班級），同一筆調課兩邊都有（Issue #79）。
+ * 班級通知單已有的，教師聯那筆拿掉；教師聯彼此重複的也只留一筆。只在教師聯出現的保留，並提醒使用者確認。
+ * @returns {number} 拿掉的筆數
+ */
+function dropTeacherDuplicates(sheets) {
+  const kept = sheets.filter((s) => !s.teacherCopy).flatMap((s) => s.moves.map((m) => ({ k: s.classKey, m })));
+  let n = 0;
+  for (const s of sheets) {
+    if (!s.teacherCopy) continue;
+    s.moves = s.moves.filter((m) => {
+      // 讀不出班級的列（例如「此致」占掉班級欄）：用時段與科目對班級通知單
+      const dup = m.from && m.to && kept.some((x) => (s.classKey == null || x.k === s.classKey) && sameSlot(x.m.from, m.from) && sameSlot(x.m.to, m.to) && sameSubject(x.m.subject, m.subject));
+      if (dup) { n++; return false; }
+      kept.push({ k: s.classKey, m });
+      if (s.classKey != null) warn(m.warnings, 'warning', 'move_teacher_only', `${s.className} ${m.subject ?? '無科目'}：只出現在任課教師聯，這個檔案的班級通知單沒有這一筆，請確認`);
+      return true;
+    });
+    if (s.classKey == null && s.moves.length) warn(s.warnings, 'error', 'moves_no_class', `第 ${s.source.tableIndex} 張調課單第 ${s.moves.map((m) => m.row).join('、')} 列讀不出班級，沒有套用`);
+  }
+  return n;
+}
+
+/** 一張表 → { sheets, skipped }：班級通知單是一張；任課教師聯依每列的班級拆成各班一張 */
 function parseSheet(grid, ctx) {
   // 標頭列
   let hr = -1;
@@ -150,31 +201,19 @@ function parseSheet(grid, ctx) {
   const warnings = [];
   const allText = grid.map((row) => { const seen = new Set(); return row.filter((c) => c && !seen.has(c) && seen.add(c)).map(cellText).join(''); });
 
-  // 班級（表尾「高二甲(1)／班」或班級欄）
-  // 取班級的順序：對得到正式課表班名的 > 格式完整的 > 開頭像班名的
-  const texts = [];
+  // 資料列到「教務處」或「調動日期」為止。資料填滿時最後一筆會和「此致」寫在同一列（Issue #78），所以「此致」列也要讀
+  const isFooter = (r) => /調動日期|教務處/.test(allText[r]);
+  let footer = grid.length;
+  let closing = -1;
   for (let r = hr + 1; r < grid.length; r++) {
-    const seen = new Set();
-    for (const cell of grid[r]) {
-      if (!cell || seen.has(cell)) continue;
-      seen.add(cell);
-      texts.push(cellText(cell));
-    }
+    if (isFooter(r)) { footer = r; break; }
+    if (closing < 0 && /此致/.test(allText[r])) closing = r;
   }
+
+  // 班級：表尾署名是班級 → 班級通知單，整張同一班；表尾沒有班級（署名是老師）→ 用每列自己的班級欄
   const known = ctx.classNames ?? [];
-  const classText = texts.find((t) => matchOfficialClass(t, known))
-    ?? texts.find((t) => CLASS_RE.test(t)) ?? texts.find((t) => LOOSE_CLASS_RE.test(t)) ?? null;
-  let className = null;
-  let sheetNo = null;
-  if (classText != null) {
-    const official = matchOfficialClass(classText, known);
-    const m = CLASS_RE.exec(classText) ?? LOOSE_CLASS_RE.exec(classText);
-    className = official ?? `${m[1]}${m[2]}${m[3]}班`;
-    const no = /[(（]\s*(\d+)\s*[)）]/.exec(classText);
-    sheetNo = no ? Number(no[1]) : null;
-  }
-  if (className && isJuniorClassName(className)) return { skip: '國中部班級', className };
-  if (!className) warn(warnings, 'error', 'moves_no_class', `第 ${ctx.tableIndex} 張調課單找不到班級`);
+  const textsOf = (rows) => rows.flatMap((row) => { const seen = new Set(); return row.filter((c) => c && !seen.has(c) && seen.add(c)).map(cellText); });
+  const signed = pickClass(textsOf(grid.slice(closing >= 0 ? closing + 1 : footer)), known);
 
   // 調動期間與發單日
   let range = null;
@@ -191,6 +230,7 @@ function parseSheet(grid, ctx) {
       range = { startDate: start, endDate: end, text: t };
     }
   }
+  const label0 = signed?.className ?? `第 ${ctx.tableIndex} 張調課單`;
   let issuedDate = null;
   for (const t of allText) {
     const m = /教務處(\d{1,2})月(\d{1,2})日/.exec(t);
@@ -200,22 +240,44 @@ function parseSheet(grid, ctx) {
     }
   }
   const anchor = range?.startDate ?? ctx.semester?.startDate ?? null;
-  if (!range) warn(warnings, 'warning', 'moves_no_range', `${className ?? '?'}：找不到「調動日期自…至…止」`);
-  if (!anchor) warn(warnings, 'error', 'moves_no_year', `${className ?? '?'}：單據沒有年份，請先設定學期起訖`);
+  if (!range) warn(warnings, 'warning', 'moves_no_range', `${label0}：找不到「調動日期自…至…止」`);
+  if (!anchor) warn(warnings, 'error', 'moves_no_year', `${label0}：單據沒有年份，請先設定學期起訖`);
 
   // 資料列
-  const moves = [];
-  const fullRow = (row) => [0, row.length];
-  for (let r = hr + 1; r < grid.length; r++) {
+  const rows = [];
+  for (let r = hr + 1; r < footer; r++) {
     const row = grid[r];
-    const fromText = textInRange(row, cols.from);
-    const toText = textInRange(row, cols.to);
-    const subject = cols.subject ? textInRange(row, cols.subject) : '';
-    const note = cols.note ? textInRange(row, cols.note) : '';
-    const rowAll = textInRange(row, fullRow(row));
-    if (/此致|調動日期|教務處/.test(rowAll)) break;
-    const hasDigits = /\d/.test(fromText + toText);
-    if (!subject && !hasDigits) continue; // 空白列
+    const strip = (t) => (r === closing ? t.replace(/此?致/g, '') : t);
+    const fromText = strip(textInRange(row, cols.from));
+    const toText = strip(textInRange(row, cols.to));
+    const subject = cols.subject ? strip(textInRange(row, cols.subject)) : '';
+    const note = cols.note ? strip(textInRange(row, cols.note)) : '';
+    const clsText = cols.cls ? strip(textInRange(row, cols.cls)) : '';
+    // 空白列只剩「月日星期第節」這些印好的字；其餘內容（含國字日期）都當資料讀，讀不懂就報錯，不默默略過
+    const filled = (fromText + toText).replace(/[年月日星期週周第節()/]/g, '');
+    if (closing >= 0 && r > closing && !parseSlot(fromText) && !parseSlot(toText)) continue; // 「此致」之後的署名列
+    if (!subject && !filled) {
+      if (note && !/以下空白/.test(note) && !row[cols.note[0]]?.mergedFromAbove) warn(warnings, 'warning', 'move_note_only', `${label0} 第 ${r + 1} 列只有備註「${note}」，沒有科目與日期，請看原始單據`);
+      continue;
+    }
+    rows.push({ r, fromText, toText, subject, note, clsText });
+  }
+  const own = rows.map((x) => (x.clsText ? readClass(x.clsText, known) : null));
+  const only = new Map(own.filter(Boolean).map((c) => [classKey(c.className), c]));
+  const groups = new Map();
+  rows.forEach((x, i) => {
+    let c = own[i] ?? (x.clsText ? null : signed);
+    const inferred = !c && !x.clsText && only.size === 1 && x.r !== closing;   // 只有第一列寫班級、其餘留白
+    if (inferred) c = [...only.values()][0];
+    const k = c ? classKey(c.className) : null;
+    if (!groups.has(k)) groups.set(k, { cls: c, moves: [] });
+    const { moves } = groups.get(k);
+    moves.push(readMove(x, c?.className ?? null, moves.length + 1));
+    if (inferred) warn(moves.at(-1).warnings, 'warning', 'move_class_inferred', `${c.className} 第 ${x.r + 1} 列沒寫班級，當成和同一張單的其他列同班，請確認`);
+  });
+  if (!groups.size) groups.set(signed ? classKey(signed.className) : null, { cls: signed, moves: [] });
+
+  function readMove({ r, fromText, toText, subject, note }, className, no) {
     const from = parseSlot(fromText);
     const to = parseSlot(toText);
     const mv = {
@@ -223,7 +285,7 @@ function parseSheet(grid, ctx) {
       from: null, to: null, cancelled: false, note: note || null,
       raw: { subject, from: fromText, to: toText, note }, row: r + 1, warnings: [],
     };
-    const label = `${className ?? ''} 第${moves.length + 1}筆（${subject || '無科目'}）`;
+    const label = `${className ?? ''} 第${no}筆（${subject || '無科目'}）`;
     for (const [key, slot, text] of [['from', from, fromText], ['to', to, toText]]) {
       const name = key === 'from' ? '原訂' : '改訂';
       if (!slot || slot.period == null) {
@@ -245,14 +307,28 @@ function parseSheet(grid, ctx) {
       mv.cancelled = true;
       warn(mv.warnings, 'warning', 'move_cancelled', `${label}：備註「${note}」→ 視為取消調課（不套用），請確認`);
     }
-    moves.push(mv);
+    return mv;
   }
-  if (!moves.length) warn(warnings, 'warning', 'moves_empty', `${className ?? '?'}：調課單沒有任何資料列`);
-  for (const m of moves) warnings.push(...m.warnings.map((w) => ({ ...w, row: m.row })));
-  return {
-    id: null, className, classKey: className ? classKey(className) : null, grade: className ? gradeOfClass(className) : null,
-    classText, sheetNo, issuedDate, range, moves, warnings, source: { fileName: ctx.fileName ?? null, tableIndex: ctx.tableIndex },
-  };
+
+  const sheets = [];
+  const skipped = [];
+  for (const [k, { cls, moves }] of groups) {
+    const className = cls?.className ?? null;
+    if (className && isJuniorClassName(className)) {
+      skipped.push({ tableIndex: ctx.tableIndex, className, reason: '國中部班級', moves: moves.map(({ subject, from, to }) => ({ subject, from, to })) });
+      continue;
+    }
+    const teacherCopy = !signed && moves.length > 0;
+    const own = sheets.length ? [] : warnings;   // 整張表的提醒只掛一次
+    if (!moves.length) warn(own, 'warning', 'moves_empty', `${label0}：調課單沒有任何資料列`);
+    if (k == null && !teacherCopy) warn(own, 'error', 'moves_no_class', `第 ${ctx.tableIndex} 張調課單找不到班級`);
+    sheets.push({
+      id: null, className, classKey: k, grade: className ? gradeOfClass(className) : null,
+      classText: cls?.classText ?? null, sheetNo: cls?.sheetNo ?? null, teacherCopy, issuedDate, range, moves, warnings: own,
+      source: { fileName: ctx.fileName ?? null, tableIndex: ctx.tableIndex },
+    });
+  }
+  return { sheets, skipped };
 }
 
 /** 依課表版本找某日某節（未調課）的課 */
@@ -279,10 +355,15 @@ function baseSlot(versions, date, period, weekOneMonday) {
 export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semester) {
   const weekOneMonday = semester.weekOneMonday ?? mondayOf(semester.startDate);
   const results = [];
+  // 同班在這個檔案裡所有被移出的節次（循環調課、分成兩張單時，改訂節次會被另一筆移出）
+  const vacatedByClass = new Map();
+  for (const s of movesPreview.sheets) {
+    if (!vacatedByClass.has(s.classKey)) vacatedByClass.set(s.classKey, new Set());
+    for (const m of s.moves) if (m.from && !m.cancelled) vacatedByClass.get(s.classKey).add(`${m.from.date}#${m.from.period}`);
+  }
   for (const sheet of movesPreview.sheets) {
     const versions = versionsByClass[sheet.classKey] ?? null;
-    // 這張單所有被移出的節次（循環調課時，改訂節次會被另一筆移出）
-    const vacated = new Set(sheet.moves.filter((m) => m.from && !m.cancelled).map((m) => `${m.from.date}#${m.from.period}`));
+    const vacated = vacatedByClass.get(sheet.classKey);
     for (const mv of sheet.moves) {
       const r = { moveId: mv.id, sheetId: sheet.id, className: sheet.className, subject: mv.subject, status: 'ok', severity: null, message: '', timetableSubject: null, timetableTeacher: null, accepted: false };
       if (mv.cancelled) {
@@ -311,7 +392,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
           // 改訂節次原本有課、又沒有被其他調課移出 → 會變同節兩課
           const target = baseSlot(versions, mv.to.date, mv.to.period, weekOneMonday).entry;
           if (target && !vacated.has(`${mv.to.date}#${mv.to.period}`)) {
-            r.targetWarning = `改訂 ${mv.to.date} 第${mv.to.period}節 原本有「${target.subject}」，且沒有被這張單調走`;
+            r.targetWarning = `改訂 ${mv.to.date} 第${mv.to.period}節 原本有「${target.subject}」，且沒有被這個檔案的單調走`;
             if (r.severity !== 'error') r.severity = 'warning';
           }
         }

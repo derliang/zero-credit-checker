@@ -253,7 +253,7 @@ test('調課：用全校課表核對；不在統計的班簡稱不符存成待�
   const check = checkMovesAgainstTimetable(mv, versionsByClass(d), SEM);
   assert.deepEqual(check.results.map((r) => r.status), ['ok', 'ok', 'mismatch', 'ok'], '其他班也能核對（不是 no_timetable）');
   const n = applyMovesImport(d, mv, check, { fileName: '調課單.docx' });
-  assert.deepEqual(n, { applied: 3, pending: 1, cancelled: 0 });
+  assert.deepEqual(n, { applied: 3, pending: 1, cancelled: 0, cleaned: 0 });
   const bing = ensureClassRecord(d, '高一丙');
   assert.equal(bing.scope, 'none');
   assert.equal(movesOf(d, bing).length, 1, '待確認的不給引擎');

@@ -42,7 +42,7 @@ function mergePlan(plan) {
   if (!touched.length) return '';
   return html`<div><h3>和之前匯入的合併</h3>
     <p class="small muted">每班只取代新檔最早日到最晚日（含當天）的舊紀錄，範圍外保留。範圍內新檔沒有的紀錄會移除。</p>
-    <ul class="att-list">${touched.map((p) => html`<li class="note ${p.removed ? 'warn' : 'info'}">${p.removed ? '!' : '●'} ${p.name}：取代 ${md(p.from)}～${md(p.to)}。範圍內舊紀錄 ${p.replaced} 筆改用新檔（其中 ${p.removed} 筆新檔沒有、會移除${p.changed ? `，${p.changed} 筆假別改變` : ''}），新增 ${p.added} 筆；${p.cleared ? html`<span class="strong">其中 ${p.cleared} 筆在新檔日期範圍外，依你的勾選一併清掉。</span>` : ''}範圍外保留 ${p.kept} 筆。${p.absent.length ? html`<br><span class="strong">新檔裡沒有出現的學生 ${p.absent.length} 人，他們範圍內的紀錄也會移除：${names(p.absent)}</span>` : ''}</li>`)}</ul></div>`;
+    <ul class="att-list">${touched.map((p) => html`<li class="note ${p.removed ? 'warn' : 'info'}">${p.removed ? '!' : '●'} ${p.name}：取代 ${md(p.from)}～${md(p.to)}。範圍內舊紀錄 ${p.replaced - p.cleared} 筆改用新檔（其中 ${p.removed - p.cleared} 筆新檔沒有、會移除${p.changed ? `，${p.changed} 筆假別改變` : ''}），新增 ${p.added} 筆；${p.cleared ? html`<span class="strong">另有範圍外 ${p.cleared} 筆依你的勾選一併清掉。</span>` : ''}範圍外保留 ${p.kept} 筆。${p.absent.length ? html`<br><span class="strong">新檔裡沒有出現的學生 ${p.absent.length} 人，他們範圍內的紀錄也會移除：${names(p.absent)}</span>` : ''}</li>`)}</ul></div>`;
 }
 
 /** 範圍外還有舊紀錄時明確問要不要清（預設保留） */

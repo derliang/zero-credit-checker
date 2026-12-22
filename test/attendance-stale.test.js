@@ -50,6 +50,15 @@ test('勾了一併清掉：範圍外舊紀錄不再計入，兩條路徑驗算�
   assert.deepEqual(sent(again), ['s1|09-15|2']);
 });
 
+test('勾了清除後，預覽的範圍內筆數不把範圍外那幾筆算進去', () => {
+  const d = demoData();
+  load(d, [OLD]);
+  const items = prepareAttendance(d, [read(FIXED[1], FIXED[0])], { clearStale: true });
+  const text = String(attPreview({ data: d, ui: { impAttClear: true } }, { items, failed: [] }).body);
+  assert.ok(text.includes('範圍內舊紀錄 1 筆改用新檔（其中 0 筆'), '範圍內只有 9/15 那一筆');
+  assert.ok(text.includes('另有範圍外 2 筆'));
+});
+
 test('預覽項目可以反覆勾選、取消（不會殘留上一次的清除）', () => {
   const d = demoData();
   load(d, [OLD]);

@@ -21,7 +21,7 @@ test('同一節重複登記且假別不同（錯誤）：只擋那一節的科�
   ] }));
   applyHolds(r);
   assert.deepEqual(heldSubjects(r), ['數學']);
-  assert.match(r.students[0].subjects.find((x) => x.subject === '數學').hold[0].message, /重複登記/);
+  assert.match(r.students[0].subjects.find((x) => x.subject === '數學').hold[0].message, /兩種假別.*刪除登記錯的那筆/);
 });
 
 test('同一節重複登記但假別相同（提醒）：不擋', () => {

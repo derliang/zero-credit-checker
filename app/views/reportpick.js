@@ -18,7 +18,7 @@ export function pickedSections(app) {
   return on.length === REPORT_SECTIONS.length ? undefined : on;
 }
 
-const SCOPE_TITLE = { subject: '本科證據報告', student: '本生各科證據報告', flagged: '已達與有爭議科目的證據報告' };
+const SCOPE_TITLE = { subject: '本科證據報告', student: '本生各科證據報告', flagged: '已達 1/3 科目的證據報告' };
 
 export function reportPickView(app) {
   const p = app.ui.pick;

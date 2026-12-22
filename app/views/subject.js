@@ -87,9 +87,9 @@ export function subjectView(app, cls, result, studentId, subject) {
       <ul style="margin:4px 0 0;padding-left:20px">${held.map((h) => html`<li>${h.message}</li>`)}</ul></div>` : ''}
     <section class="card">
       <div class="toolbar">
-        ${held ? html`<span class="pill danger" style="font-size:16px;line-height:24px;padding:6px 14px">✕ 綜合判定：暫停判定</span>` : html`<span class="badge v-${v.cls}" style="font-size:16px;line-height:24px;padding:6px 14px">${v.cls === 'all' ? '✕ 綜合判定：三種模式皆達 1/3' : v.cls === 'partial' ? `◐ 綜合判定：有爭議（${v.text}）` : v.cls === 'near' ? '! 綜合判定：未達，接近門檻' : '綜合判定：三種模式皆未達'}</span>`}
+        ${held ? html`<span class="pill danger" style="font-size:16px;line-height:24px;padding:6px 14px">✕ 正式判定：暫停判定</span>` : html`<span class="badge v-${v.cls}" style="font-size:16px;line-height:24px;padding:6px 14px">${v.cls === 'all' ? '✕ 正式判定：已達 1/3（依實際上課節數）' : v.cls === 'near' ? '! 正式判定：未達，接近門檻' : v.cls === 'none' ? '正式判定：實際上課節數為 0，無法判定' : '正式判定：未達 1/3'}</span>`}
         <span class="no-print">${variantSeg(app.ui)}</span>
-        ${majorCount && !held ? html`<span class="small">本科重大變故事假 ${majorCount} 節；${variant === 'noExclusion' ? '排除' : '不排除'}時：${vo.cls === 'all' ? '三種皆達' : vo.cls === 'partial' ? `有爭議（${vo.text}）` : '未達'}</span>` : ''}
+        ${majorCount && !held ? html`<span class="small">本科重大變故事假 ${majorCount} 節；${variant === 'noExclusion' ? '排除' : '不排除'}時：${vo.cls === 'all' ? '已達 1/3' : '未達 1/3'}</span>` : ''}
       </div>
       <div class="mode-cards">${cards}</div>
     </section>

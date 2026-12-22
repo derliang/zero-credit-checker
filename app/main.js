@@ -2,7 +2,7 @@
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
-import { emptyData, normalizeData, newClass, applyLeaveRecords, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses } from './model.js';
+import { emptyData, normalizeData, newClass, applyLeaveRecords, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
 import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
@@ -261,14 +261,13 @@ let lastClicked = null;   // Safari 點按鈕不會給焦點：記下最後點�
 const modalDialog = () => [...root.querySelectorAll('[role=dialog][aria-modal="true"]')].at(-1) ?? null;
 const dialogKeyOf = (dlg) => dlg.getAttribute('aria-labelledby') || dlg.getAttribute('aria-label') || 'dialog';
 
-/** 檢核結果的已達、有爭議科數（導覽列摘要用） */
+/** 檢核結果的已達科數（導覽列摘要用） */
 function countVerdicts(result) {
-  let all = 0, partial = 0;
+  let all = 0;
   for (const st of result.students ?? []) for (const sr of st.subjects) {
-    const v = verdictView(sr, app.ui.variant).cls;
-    if (v === 'all') all++; else if (v === 'partial') partial++;
+    if (verdictView(sr, app.ui.variant).cls === 'all') all++;
   }
-  return { all, partial };
+  return { all };
 }
 
 let lastRoute = '';
@@ -296,7 +295,7 @@ const calRef = (d) => ({ store: d.store, i: Number(d.i), ...(d.class ? { classId
 /** 表單預設值（e 為清單項目；沒有就是新增） */
 const calValues = (e) => ({ date: e?.date ?? '', endDate: e?.endDate ?? '', type: e?.type ?? 'holiday', followWeekday: e?.followWeekday ?? null, label: e?.label ?? '', periods: e?.periods ?? [], grades: e?.grades ?? [], classes: e?.classes ?? [] });
 
-/** 打包下載（學生頁：本生全部科目；總覽：已達與有爭議）。回傳是否有產生 */
+/** 打包下載（學生頁：本生全部科目；總覽：已達 1/3 的科目）。回傳是否有產生 */
 function downloadSlip(cls, studentId, kind) {
   const result = compute(app.data, cls, app.rev);
   if (!result || result.error) { toast('還不能計算，無法產生預警單'); return; }
@@ -320,11 +319,11 @@ function downloadBundle(c, result, scope, studentId, kinds, sections) {
     for (const sr of st.subjects) {
       const v = verdictView(sr, variant);
       if (v.cls === 'held') continue;   // 暫停判定的科目不出報告
-      if (scope === 'student' || v.cls === 'all' || v.cls === 'partial') items.push({ studentId: st.student.id, subject: sr.subject });
+      if (scope === 'student' || v.cls === 'all') items.push({ studentId: st.student.id, subject: sr.subject });
     }
   }
   if (!items.length) { toast('沒有需要產生報告的科目'); return false; }
-  const name = scope === 'student' ? `證據報告_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '證據報告_已達與有爭議';
+  const name = scope === 'student' ? `證據報告_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '證據報告_已達';
   const out = bundleReports(app.data, c, result, items, kinds, sections ? `${name}_選擇版` : name, sections);
   if (out.count) downloadFile(out.file);
   const what = kinds.map((k) => (k === 'docx' ? 'Word' : 'Excel')).join('＋');
@@ -371,6 +370,7 @@ root.addEventListener('click', async (e) => {
       }
       case 'del-absence': change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); break;
       case 'toggle-major': change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); break;
+      case 'toggle-major-att': change(() => toggleImportedMajor(c, d.student, d.date, d.period)); break;
 
       // 課表
       case 'tt-week': app.ui.ttDate = addDays(app.ui.ttDate || todayIso(), Number(d.step)); app.ui.ttSel = ''; render(); break;

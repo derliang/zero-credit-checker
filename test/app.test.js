@@ -20,12 +20,13 @@ test('座號自動編號：接在現有最大座號之後', () => {
   assert.deepEqual(rows.map((r) => r.seat), [8, 7, 9]);
 });
 
-test('範例資料可計算，且有三種綜合判定', () => {
+test('範例資料可計算，且有已達與未達兩種正式判定', () => {
   const d = demoData();
   const r = compute(d, d.classes[0], 1);
   assert.ok(!r.error);
   const statuses = new Set(r.students.flatMap((s) => s.subjects.map((x) => x.verdict.noExclusion.status)));
-  assert.ok(statuses.has('all') && statuses.has('partial') && statuses.has('none'));
+  assert.ok(statuses.has('reached') && statuses.has('none'));
+  assert.ok(!statuses.has('all') && !statuses.has('partial'));
 });
 
 test('組成引擎輸入：設定的扣除規則與週數規則會帶入', () => {

@@ -113,19 +113,22 @@ export function timetableTable(grid) {
   return tbl(rows);
 }
 
-/** 合成一張調課單。rows: [subject, [m,d,wd,p], [m,d,wd,p], note?] */
-export function movesTable({ className, sheetNo, rows, range, issued = [10, 1] }) {
+/**
+ * 合成一張調課單。rows: [subject, [m,d,wd,p], [m,d,wd,p], note?, 班級欄?]
+ * full：資料填滿，最後一筆寫在「此　致」那一列；teacher：任課教師聯，表尾署名是老師、每列自帶班級
+ */
+export function movesTable({ className, sheetNo, rows, range, issued = [10, 1], full = false, teacher = null }) {
   const header = ['班級', '科目', { text: '原訂時間', span: 10 }, { text: '改訂時間', span: 9 }, '備註'];
-  const data = rows.map(([subj, f, t, note]) => {
+  const data = rows.map(([subj, f, t, note, cls]) => {
     const slot = (s, first) => [String(s[0]), first ? { text: '月', span: 2 } : '月', String(s[1]), '日', '星期', String(s[2]), '第', String(s[3]), '節'];
-    return ['', subj, ...slot(f, true), ...slot(t, false), note ?? ''];
+    return [cls ?? '', subj, ...slot(f, true), ...slot(t, false), note ?? ''];
   });
   const blank = ['', '', '', { text: '月', span: 2 }, '', '日', '星期', '', '第', '', '節', '', '月', '', '日', '星期', '', '第', '', '節', ''];
-  const cls = `${className}${sheetNo ? `|(${sheetNo})` : ''}`;
+  const cls = teacher ?? `${className}${sheetNo ? `|(${sheetNo})` : ''}`;
   const footer1 = [{ text: cls, span: 2, vMerge: 'restart' }, { text: '老師', span: 2 }, { text: '', span: 10, vMerge: 'restart' }, { text: '教務處', span: 3, vMerge: 'restart' }, String(issued[0]), '月', String(issued[1]), '日', ''];
   const footer2 = [{ text: '', span: 2, vMerge: 'continue' }, { text: '班', span: 2 }, { text: '', span: 10, vMerge: 'continue' }, { text: '', span: 3, vMerge: 'continue' }, '', '', '', '', ''];
   const rangeRow = [{ text: '※調動日期自', span: 2 }, String(range[0]), { text: '年', span: 2 }, String(range[1]), '月', String(range[2]), { text: '日至', span: 2 }, String(range[3]), '月', String(range[4]), { text: '日止。', span: 2 }, { text: '', span: 7 }];
-  return p('調　課　通　知　單') + tbl([header, ...data, blank, ['此　致', ...Array(20).fill('')], footer1, footer2, rangeRow]);
+  return p('調　課　通　知　單') + tbl([header, ...(full ? [...data.slice(0, -1), ['此　致', ...data.at(-1).slice(1)]] : [...data, blank, ['此　致', ...Array(20).fill('')]]), footer1, footer2, rangeRow]);
 }
 
 /**

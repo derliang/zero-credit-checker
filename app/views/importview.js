@@ -1,6 +1,6 @@
 // 匯入預覽對話框（DESIGN.md §4，Issue #10）：行事曆 ICS、Word 課表、Word 調課單、缺曠 .xls、備份檔。
 // 選好檔案就開對話框；按「套用」前不改動任何資料，Esc 或取消＝放棄。
-import { html, fmtDate, periodLabel } from '../ui.js';
+import { html, fmtDate, periodLabel, readableDates } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { SCOPES } from '../model.js';
 import { defaultTimetableChoice } from '../school.js';
@@ -54,7 +54,7 @@ function icsPreview(app, cal) {
         <label class="check">開學日<input type="date" id="ics-start" value="${sem.startDate}"></label>
         <label class="check">休業式<input type="date" id="ics-end" value="${sem.endDate}"></label>
         <span class="small muted">由「${sem.startEvent ?? ''}」與「${sem.endEvent ?? ''}」判讀，請確認</span></div>` : (app.data.semester.startDate && app.data.semester.endDate
-        ? html`<div class="note">● 檔案裡沒有開學日與休業式，沿用已設定的學期 ${fmtDate(app.data.semester.startDate, false)}～${fmtDate(app.data.semester.endDate, false)}。</div>`
+        ? html`<div class="note info">● 檔案裡沒有開學日與休業式，沿用已設定的學期 ${fmtDate(app.data.semester.startDate, false)}～${fmtDate(app.data.semester.endDate, false)}。</div>`
         : html`<div class="note warn">! 沒有判讀到開學日與休業式，套用後請在「學期與行事曆」填寫。</div>`)}
       ${warnList(app.data.semester.startDate && app.data.semester.endDate ? cal.warnings.filter((w) => w.code !== 'calendar_no_semester') : cal.warnings)}
       ${review.length ? html`<h3>待確認（勾選要採用的項目）</h3>
@@ -153,7 +153,7 @@ export function leavePreviewView(pv) {
   const addBtn = (r) => html`<button class="btn sm" data-action="leave-track" data-class="${r.cls.id}" data-id="${r.student.id}">加入並設為統計</button>`;
   return html`<div class="actions"><span class="pill ok">✓ 可套用 ${pv.ok + pv.warn} 節</span>${pv.warn ? html`<span class="pill warn">! 其中 ${pv.warn} 節該節沒課（會記錄、不計入）</span>` : ''}${pv.untracked ? html`<span class="pill warn">! ${pv.untracked} 人不在統計對象</span>` : ''}${pv.skip ? html`<span class="pill info">● 略過 ${pv.skip} 節</span>` : ''}${errs.length ? html`<span class="pill danger">✕ 無法套用 ${errs.length} 列</span>` : ''}</div>
     ${untracked.length ? html`<div class="note warn">! ${untracked.slice(0, 3).map((r) => `「${r.student.name}」（${r.cls.name}）`).join('、')}${untracked.length > 3 ? ` 等 ${untracked.length} 人` : ''}不在統計對象，這些列先不套用。按「加入並設為統計」會把他們加進該班的挑選名單，這些列就能套用。</div>` : ''}
-    ${errs.length ? html`<div class="note danger">✕ ${errs.slice(0, 3).map((r) => `${r.raw}：${r.message}`).join('；')}${errs.length > 3 ? ` 等 ${errs.length} 列` : ''}。這些列不會套用，修正貼上內容後預覽會自動更新。</div>` : ''}
+    ${errs.length ? html`<div class="note danger">✕ ${errs.slice(0, 3).map((r) => `${r.raw}：${readableDates(r.message)}`).join('；')}${errs.length > 3 ? ` 等 ${errs.length} 列` : ''}。這些列不會套用，修正貼上內容後預覽會自動更新。</div>` : ''}
     <div class="scroll"><table class="t stack">
       <thead><tr><th></th>${multi ? html`<th>班級</th>` : ''}<th>學生</th><th>日期</th><th>節次</th><th>科目（依當天實際課表）</th><th>假別</th><th>備註</th><th>說明</th></tr></thead>
       <tbody>${pv.rows.map((r) => { const u = r.level === 'untracked' || r.untracked; return html`<tr class="${r.level === 'error' && !u ? 'row-danger' : r.level === 'warn' || u ? 'row-warn' : ''}">
@@ -162,6 +162,6 @@ export function leavePreviewView(pv) {
         <td class="td-head">${r.student ? `${r.student.seat ?? ''} ${r.student.name}` : html`<span class="muted">${r.raw}</span>`}</td>
         <td>${r.date ? fmtDate(r.date) : '—'}</td><td>${r.period != null ? periodLabel(r.period) : '—'}</td><td>${u ? '—' : r.subject ?? '—'}</td>
         <td>${r.type ? LEAVE[r.type] : '—'}${r.majorEvent ? '（重大變故）' : ''}</td><td class="small" data-label="備註">${r.note}</td>
-        <td class="small td-full">${r.message}${u && r.cls && r.student ? html` ${addBtn(r)}` : ''}</td></tr>`; })}</tbody>
+        <td class="small td-full">${readableDates(r.message)}${u && r.cls && r.student ? html` ${addBtn(r)}` : ''}</td></tr>`; })}</tbody>
     </table></div>`;
 }

@@ -30,6 +30,8 @@ export function fmtDate(iso, withWeekday = true) {
   const [, m, d] = iso.split('-').map(Number);
   return withWeekday ? `${m}/${d}（${WD[weekdayOf(iso)]}）` : `${m}/${d}`;
 }
+/** 引擎訊息裡的 ISO 日期換成畫面寫法（DESIGN.md §6） */
+export const readableDates = (text) => String(text ?? '').replace(/\d{4}-\d{2}-\d{2}/g, (iso) => fmtDate(iso));
 export const wdName = (wd) => `週${WD[wd]}`;
 export function periodLabel(p) {
   if (p === 8 || p === '8') return '8(輔導課)';

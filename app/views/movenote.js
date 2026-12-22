@@ -30,8 +30,12 @@ export function moveNoteText({ count, appliedThrough, latestIssued, unknown }) {
 }
 
 /** 依目前選的班級；選「所有統計對象（跨班）」時合併統計對象所在各班 */
-export function moveNote(app, cls) {
+export function moveNoteOf(app, cls) {
   const cross = app.ui.cross;
   const classes = cross ? trackedClasses(app.data) : [cls];
-  return html`<p class="note info">● ${cross ? '統計對象各班：' : ''}${moveNoteText(moveSummary(app.data, classes, app.rev))}</p>`;
+  return `${cross ? '統計對象各班：' : ''}${moveNoteText(moveSummary(app.data, classes, app.rev))}`;
+}
+
+export function moveNote(app, cls) {
+  return html`<p class="note info">● ${moveNoteOf(app, cls)}</p>`;
 }

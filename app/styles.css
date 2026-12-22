@@ -654,6 +654,69 @@ table.abs-list > tbody.abs-month td { background: var(--surface-sunk); }
 table.abs-list td { vertical-align: middle; }
 @media screen and (min-width: 720px) { table.abs-list .actions { justify-content: flex-end; } }
 
+/* 檢核結果：表格優先（DESIGN.md §5〈檢核結果〉） */
+.page.ov { gap: 12px; }
+.status-card { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 20px; padding: 8px 16px; font-size: 13px; line-height: 20px; }
+.status-card a { color: inherit; }
+.st-ok { color: var(--ok-text); }
+.st-warn { color: var(--warn-text); }
+.st-danger { color: var(--danger-text); font-weight: 700; }
+.st-link { font: inherit; font-weight: 700; background: none; border: 0; padding: 0; min-height: 28px; text-decoration: underline; cursor: pointer; }
+.st-slip { margin-left: auto; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.stat { display: flex; align-items: center; gap: 14px; padding: 8px 16px; min-height: 64px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 13px; line-height: 18px; }
+.stat b { font-size: 26px; line-height: 32px; white-space: nowrap; color: var(--ink); }
+.stat strong, .stat-d { display: block; }
+.stat.all { background: var(--danger-soft); border-color: transparent; color: var(--danger-text); }
+.stat.near { background: var(--warn-soft); border-color: transparent; color: var(--warn-text); }
+.stat.all b, .stat.near b { color: inherit; }
+.page.ov .card.desk-only { padding: 12px 16px; gap: 12px; }
+.mx thead th { white-space: nowrap; }
+.mx thead th .h2 { letter-spacing: -.3px; }
+.mx.compact a.c { min-height: 36px; margin: 1px 2px; }
+.mx.compact a.c span { display: none; }
+.mx.compact a.c.pend span:empty { display: none; }
+@media screen and (min-width: 720px) and (max-width: 999px) { .stat { flex-direction: column; align-items: flex-start; gap: 0; } }
+/* 跳到待人工確認時不被頂部兩列蓋住 */
+#anomalies { scroll-margin-top: 140px; }
+@media screen and (max-width: 719px) { #anomalies { scroll-margin-top: 170px; } }
+.mob-only, .m-actions { display: none; }
+@media screen and (max-width: 719px) {
+  .desk-only, .page.ov .card.desk-only { display: none; }
+  .page.ov .page-head .actions, .page.ov .page-head .lbl { display: none; }
+  .page.ov .page-head > div:first-child { flex-basis: auto; }
+  .page.ov .page-head h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .page.ov .page-head .sub { margin-top: 0; font-size: 13px; line-height: 20px; }
+  .status-card { padding: 8px 12px; gap: 4px 12px; }
+  .st-link { min-height: 44px; }
+  .st-slip { display: none; }
+  .stats { gap: 8px; }
+  .stat { flex-direction: column; align-items: flex-start; gap: 0; padding: 8px 10px; }
+  .stat b { font-size: 22px; line-height: 28px; }
+  .mob-only.ov-mobile { display: flex; flex-direction: column; gap: 10px; }
+  .ov-mtools { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ov-filters { padding: 12px; gap: 8px; align-items: flex-start; }
+  .ov-mobile .card { padding: 10px 12px; gap: 4px; }
+  .scard-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .scard-name { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--ink); }
+  .sline { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; line-height: 20px; text-decoration: none; color: var(--ink-2); border-top: 1px solid var(--line); }
+  .sline .s { flex: 0 0 auto; min-width: 2.6em; font-weight: 700; color: var(--ink); }
+  .sline .v { flex: 0 0 4.2em; text-align: right; white-space: nowrap; }
+  .sline .n { flex: 0 0 7.2em; text-align: right; color: var(--muted); white-space: nowrap; }
+  .sline.held, .sline.plain { justify-content: space-between; }
+  .sline.held { color: var(--danger-text); }
+  .meter { position: relative; flex: 1; min-width: 40px; height: 8px; border-radius: 999px; background: var(--line); }
+  .meter i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--warn); }
+  .meter.reached i { background: var(--danger); }
+  .meter u { position: absolute; left: 66.67%; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+  .ov-mobile .mx th:nth-child(2), .ov-mobile .mx td.name { position: sticky; left: 0; background: var(--surface); z-index: 2; }
+  .ov-mobile .mx thead th:nth-child(2) { background: var(--surface-sunk); }
+  .m-actions { display: flex; gap: 8px; position: sticky; bottom: 0; z-index: 14; margin: 0 -16px -16px; padding: 10px 16px; background: var(--surface); border-top: 1px solid var(--line); }
+  .m-actions .grow { flex: 1; }
+  .m-actions .more-menu { top: auto; bottom: calc(100% + 4px); left: 0; right: auto; }
+  #app:has(> .stepbar) .m-actions { position: static; }
+}
+
 /* 匯入缺曠預覽：摘要固定四格（手機 2×2）、多檔總表的短欄位不折行 */
 .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 719px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }

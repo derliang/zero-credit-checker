@@ -1,8 +1,10 @@
 // 實際課表還原：課表版本 → 單雙週 → 補課日 → 調課（逐筆）
 import { weekdayOf, eachDay, weekIndex, mondayOf, isValidDate } from './date.js';
+import { toHalfWidth } from './import/common.js';
 
+/** 節次鍵：全形轉半形並去空白（'１'、' 1 ' 都是 '1'），避免手動編輯的存檔或貼上值靜默對不到課表 */
 export function periodKey(p) {
-  return String(p).trim();
+  return toHalfWidth(String(p)).trim();
 }
 
 /** 節次排序值：數字節次依數字，其餘（課後輔導等）排在後面 */
@@ -76,7 +78,12 @@ export function buildActualSchedule(input) {
   // 補課日（週六上某天的課）
   const makeup = new Map();
   for (const m of input.dayMarks ?? []) {
-    if (m.type === 'makeup') makeup.set(m.date, m);
+    if (m.type !== 'makeup') continue;
+    makeup.set(m.date, m);
+    const f = Number(m.followWeekday);
+    if (!Number.isInteger(f) || f < 1 || f > 5) {
+      anomalies.push({ code: 'makeup_invalid_follow', severity: 'error', date: m.date, message: `補課日 ${m.date} 沒有指定要上星期幾（週一～週五）的課，該日不會有課，請到「學期與行事曆」補上` });
+    }
   }
 
   const versionFor = (date) => {

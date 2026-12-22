@@ -42,7 +42,7 @@ export function applyHolds(result, { crosscheck = null, classIssues = [] } = {})
     for (const a of st.anomalies ?? []) {
       if (a.severity !== 'error') continue;
       const r = { kind: 'error', code: a.code, message: a.message };
-      const subjects = a.code !== 'absence_invalid' && a.date && a.period != null ? slotSubjects(result.schedule, a.date, a.period) : null;
+      const subjects = !['absence_invalid', 'absence_period_unrecognized'].includes(a.code) && a.date && a.period != null ? slotSubjects(result.schedule, a.date, a.period) : null;
       if (subjects == null) push(byStudent, id, r);            // 日期或節次本身有問題：對不到科目
       else for (const s of subjects) push(byCell, `${id}|${s}`, r);
     }

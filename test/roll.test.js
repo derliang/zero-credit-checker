@@ -102,6 +102,23 @@ test('差異清單：只列和底稿不同的格；CSV 有 BOM、逗號與引號
   assert.match(csv, /（無記錄）/);
 });
 
+test('差異清單 CSV 的補登時間統一為台灣時間，保留原始事件', () => {
+  const rows = [
+    { at: '2026-03-01T23:26:00.000Z', now: '病' },
+    { at: '2026-03-02T06:26:00.000Z', now: '病' },
+    { at: '2026-03-02T14:26:00+08:00', now: '病' },
+    { at: 'invalid', now: '病' },
+    { at: '2026-03-02T14:26:00', now: '病' },
+    { at: '2026-02-30T23:26:00Z', now: '病' },
+    { at: '9999-12-31T18:00:00Z', now: '病' },
+    { at: '', now: '病' },
+  ];
+  const before = JSON.stringify(rows);
+  const times = diffCsv(rows).split('\r\n').slice(1, -1).map((line) => line.split(',').at(-1));
+  assert.deepEqual(times, ['2026-03-02 07:26', '2026-03-02 14:26', '2026-03-02 14:26', 'invalid', '2026-03-02T14:26:00', '2026-02-30T23:26:00Z', '9999-12-31T18:00:00Z', '']);
+  assert.equal(JSON.stringify(rows), before);
+});
+
 test('補登送進每科計算：補上一節、蓋掉手動登記、「到」＝不算缺席、不重複', () => {
   const d = demoData();
   const cls = d.classes[0];

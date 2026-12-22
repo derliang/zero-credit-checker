@@ -414,7 +414,7 @@ export function buildSubjectReport(result, opts) {
 }
 
 /** 台灣時間（固定 UTC+8，不看執行環境的時區，輸出才可重現）的 ISO 字串：2026-12-22T07:30:00.000 */
-function taiwanIso(when) {
+export function taiwanIso(when) {
   const d = when instanceof Date ? when : new Date(when ?? Date.now());
   if (Number.isNaN(d.getTime())) return null;
   return new Date(d.getTime() + TAIWAN_OFFSET_MS).toISOString().slice(0, 23);

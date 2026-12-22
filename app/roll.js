@@ -8,6 +8,8 @@
 
 import { buildAttendance, classifyCode, normalizeRules } from '../src/attendance/index.js';
 import { periodKey } from '../src/schedule.js';
+import { taiwanIso } from '../src/report/model.js';
+import { isValidDate } from '../src/date.js';
 
 /** 筆刷：代碼 → 假別。順序＝畫面順序（鍵盤 1～7 選取）。計入 1/3 的是 曠、事、缺（見 src/attendance/engine.js） */
 export const BRUSHES = Object.freeze([
@@ -150,10 +152,17 @@ export function diffRows(cls, base) {
 }
 
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+/** 補登時間只轉換帶時區的 ISO 時刻；未知格式保留原值，不依賴執行環境的時區。 */
+function csvStamp(at) {
+  if (typeof at !== 'string' || !/^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/i.test(at)) return at;
+  if (!isValidDate(at.slice(0, 10))) return at;
+  const t = taiwanIso(at);
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(t ?? '') ? `${t.slice(0, 10)} ${t.slice(11, 16)}` : at;
+}
 /** 差異清單 CSV（Excel 直接開得了：前面加 BOM） */
 export function diffCsv(rows) {
   const head = ['班級', '座號', '學號', '姓名', '日期', '星期', '節次', '科目', '學務處底稿', '補登後', '原因', '補登時間'];
-  const lines = [head, ...rows.map((r) => [r.className, r.seat, r.studentNo, r.name, r.date, r.weekday, r.period, r.subject, r.was ? codeLabel(r.was) : '（無記錄）', codeLabel(r.now), r.reason ?? '', r.at])];
+  const lines = [head, ...rows.map((r) => [r.className, r.seat, r.studentNo, r.name, r.date, r.weekday, r.period, r.subject, r.was ? codeLabel(r.was) : '（無記錄）', codeLabel(r.now), r.reason ?? '', csvStamp(r.at)])];
   return `\ufeff${lines.map((l) => l.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 

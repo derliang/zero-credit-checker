@@ -379,6 +379,55 @@ export function resolveMoves(moves) {
   return out;
 }
 
+/**
+ * 學校重發調課單只改其中一部分時，舊單剩下的列仍在套用，會和新單撞成「同節多課」。
+ * 找出「取消它（們）就能解掉這一節的同節多課、又不會生出新錯誤」的舊單列，只供畫面提示，不自動取消。
+ * 條件：這一列所屬的舊單，有別的列已被較晚發的單取代或重送（resolveMoves 的結果）。
+ * 一次取消一列會讓別節又撞課時（舊的循環調課剩兩列），把相關的舊列一起列出。
+ * @returns {Array<{ date: string, period: string, subjects: string[], moves: object[] }>}
+ */
+export function leftoverMoves(input) {
+  const moves = input.moves ?? [];
+  const replaced = resolveMoves(moves);
+  const reissued = new Map();   // 舊單 sheetId → 取代它某一列的新單最晚發單日
+  for (const [m, r] of replaced) {
+    const d = issuedDateOf(r.by);
+    if (m.sheetId && issuedDateOf(m) && d > issuedDateOf(m) && !(reissued.get(m.sheetId) > d)) reissued.set(m.sheetId, d);
+  }
+  if (!reissued.size) return [];
+  const candidates = moves.filter((m) => !m.cancelled && !m.pending && !replaced.has(m)
+    && reissued.get(m.sheetId) > issuedDateOf(m) && isValidDate(m.to?.date ?? '') && m.to.period != null);
+  if (!candidates.length) return [];
+  const errorsOf = (s) => s.anomalies.filter((a) => a.severity === 'error');
+  const keyOf = (a) => `${a.code}|${a.date ?? ''}|${a.period ?? ''}|${a.code === 'move_target_conflict' ? '' : a.moveId ?? ''}`;
+  const before = errorsOf(buildActualSchedule(input));
+  const had = new Set(before.map(keyOf));
+  const into = (m, a) => m.to.date === a.date && periodKey(m.to.period) === a.period;
+  const out = [];
+  const seen = new Set();
+  for (const c of before.filter((a) => a.code === 'move_target_conflict')) {
+    for (const start of candidates.filter((m) => into(m, c))) {
+      const set = new Set([start]);
+      for (;;) {
+        const after = errorsOf(buildActualSchedule({ ...input, moves: moves.map((m) => (set.has(m) ? { ...m, cancelled: true } : m)) }));
+        const fresh = after.filter((a) => !had.has(keyOf(a)));
+        if (!fresh.length) {
+          const sig = [...set].map((m) => m.id).sort().join();
+          if (!seen.has(sig) && !after.some((a) => keyOf(a) === keyOf(c))) {
+            seen.add(sig);
+            out.push({ date: c.date, period: c.period, subjects: c.subjects, moves: moves.filter((m) => set.has(m)) });
+          }
+          break;
+        }
+        const next = candidates.find((m) => !set.has(m) && fresh.some((a) => a.code === 'move_target_conflict' && into(m, a)));
+        if (!next) break;
+        set.add(next);
+      }
+    }
+  }
+  return out;
+}
+
 /** 取出某一天的實際課表（依節次排序） */
 export function daySlots(schedule, date) {
   const m = schedule.days.get(date);

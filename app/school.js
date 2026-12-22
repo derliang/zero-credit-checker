@@ -3,7 +3,8 @@
 import { mergeImport } from './calendar-list.js';
 import { importers } from '../src/index.js';
 import { classKey } from '../src/import/common.js';
-import { newClass, ensureSchoolClass, trackedStudents, uid as makeId } from './model.js';
+import { leftoverMoves } from '../src/schedule.js';
+import { newClass, ensureSchoolClass, trackedStudents, marksOf, uid as makeId } from './model.js';
 
 /** 課表匯入預覽的「統計」欄預設：已在統計的班級勾；尚無任何班級時全不勾（2026-12-11 調度員決定） */
 export function defaultTimetableChoice(data, tt) {
@@ -180,6 +181,33 @@ export function confirmPendingMove(data, ck, moveId) {
     return { ...rest, confirmed: true };
   });
   return hit;
+}
+
+/**
+ * 某班「舊調課單剩下、疑似該取消」的列（見 src/schedule.js leftoverMoves）。
+ * 學期未設定、這班沒有課表時回傳空陣列。
+ */
+export function leftoverMovesOf(data, ck) {
+  const sc = data.school?.classes?.[ck];
+  const { startDate, endDate } = data.semester ?? {};
+  if (!sc?.moves?.length || !sc.timetableVersions?.length || !startDate || !endDate || startDate > endDate) return [];
+  const cls = data.classes.find((c) => c.classKey === ck) ?? { classKey: ck, name: sc.className, grade: null };
+  const { dayMarks } = marksOf(data, cls);
+  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: sc.moves.filter((m) => !m.pending), dayMarks });
+}
+
+/** 取消指定的幾筆調課（和畫面上按「取消調課」相同，可按「恢復」改回來） */
+export function cancelMoves(data, ck, ids) {
+  const sc = data.school?.classes?.[ck];
+  if (!sc) return 0;
+  const set = new Set(ids);
+  let n = 0;
+  sc.moves = sc.moves.map((m) => {
+    if (!set.has(m.id) || m.cancelled) return m;
+    n++;
+    return { ...m, cancelled: true };
+  });
+  return n;
 }
 
 /**

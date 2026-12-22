@@ -4,7 +4,7 @@ import { html, fmtDate, periodLabel } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { SCOPES } from '../model.js';
 import { defaultTimetableChoice } from '../school.js';
-import { attPreview } from './attendance.js';
+import { attPreview, failedFiles } from './attendance.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
@@ -18,7 +18,7 @@ export function importDialog(app) {
   else if (p.ics) d = icsPreview(app, p.ics);
   else if (p.att) d = attPreview(app, p.att);
   else if (p.backup) d = backupPreview(app, p.backup);
-  else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: html`<div class="note danger">✕ ${p.error}</div>`, note: '沒有改動任何資料。', apply: '' };
+  else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: p.failed?.length > 1 ? failedFiles(p.failed) : html`<div class="note danger">✕ ${p.error}</div>`, note: '沒有改動任何資料。', apply: '' };
   if (!d) return '';
   return html`<div class="dialog-back" data-action="import-backdrop">
     <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="imp-title">
@@ -112,14 +112,15 @@ function mvPreview(app, mv) {
     pills: html`<span class="pill ok">✓ 可套用 ${okN}</span>${misN ? html`<span class="pill warn">! 簡稱不符 ${misN}</span>` : ''}${badN ? html`<span class="pill danger">✕ 無法套用 ${badN}</span>` : ''}`,
     body: html`
       <p class="small muted">依日期＋節次對照全校課表。簡稱不符的可勾「依日期節次套用」；沒勾的存成「待確認」，之後在「調課單」確認。</p>
-      ${mv.unmatched.length ? html`<div class="note warn">✕ ${mv.unmatched.length} 張調課單對不到課表，裡面的調課不會套用：<ul>${mv.unmatched.map((u) => html`<li>第 ${u.tableIndex} 張表：${u.reason ?? `班級欄「${u.text ?? '讀不到'}」・${u.count} 筆`}</li>`)}</ul>請確認課表已匯入、班名開頭和課表一致。</div>` : ''}
-      ${warnList(mv.preview.warnings)}
+      ${failedFiles(mv.failed)}
+      ${mv.unmatched.length ? html`<div class="note warn">✕ ${mv.unmatched.length} 張調課單對不到課表，裡面的調課不會套用：<ul>${mv.unmatched.map((u) => html`<li>${mv.many ? `${u.fileName}：` : ''}第 ${u.tableIndex} 張表：${u.reason ?? `班級欄「${u.text ?? '讀不到'}」・${u.count} 筆`}</li>`)}</ul>請確認課表已匯入、班名開頭和課表一致。</div>` : ''}
+      ${warnList(mv.warnings)}
       ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有統計對象；一樣會存進全校調課）</label>` : ''}
-      <div class="scroll"><table class="t" style="min-width:760px"><thead><tr><th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>
+      <div class="scroll"><table class="t" style="min-width:760px"><thead><tr>${mv.many ? html`<th>檔案</th>` : ''}<th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>
         <tbody>${rows.map((r) => { const [c, t] = st(r); return html`<tr class="${c === 'danger' ? 'row-danger' : c === 'warn' ? 'row-warn' : ''}">
-          <td>${r.className}</td><td class="strong">${r.subject ?? ''}</td><td>${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td>${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
+          ${mv.many ? html`<td class="small">${r.fileName}</td>` : ''}<td>${r.className}</td><td class="strong">${r.subject ?? ''}</td><td>${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td>${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
           <td>${r.timetableSubject ?? '—'}</td><td class="small">${t}${r.targetWarning ? html`<div>${r.targetWarning}</div>` : ''}</td>
-          <td>${r.status === 'mismatch' ? html`<label class="check small"><input type="checkbox" data-action="mv-confirm" data-id="${r.moveId}" ${confirmed.has(r.moveId) ? 'checked' : ''}> 依日期節次套用</label>` : ''}</td></tr>`; })}</tbody></table></div>`,
+          <td>${r.status === 'mismatch' ? html`<label class="check small"><input type="checkbox" data-action="mv-confirm" data-id="${r.key}" ${confirmed.has(r.key) ? 'checked' : ''}> 依日期節次套用</label>` : ''}</td></tr>`; })}</tbody></table></div>`,
     note: '按套用前不會改動任何資料。無法套用的不會套用，請檢查課表版本。',
     apply: html`<button class="btn primary" data-action="mv-apply">套用 ${okN + confirmed.size} 筆調課</button>`,
   };

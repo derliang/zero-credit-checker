@@ -10,6 +10,7 @@ export { parseMovesDocx, parseMovesBlocks, checkMovesAgainstTimetable, toEngineM
 export { parseIcs, parseIcsDateTime } from './ics.js';
 export { importCalendar, classifyCalendar, classifyEvent, marksForClass, sourceIdOf, scopeOf, classesOf, periodsFromTitle, periodsFromTime, DEFAULT_PERIOD_TIMES } from './calendar.js';
 export { readDocx, parseDocumentXml, tableGrid } from './docx.js';
+export { docxKindOf } from './docxkind.js';
 export { openZip } from './zip.js';
 export { checkImportFile, checkFile, MAX_IMPORT_BYTES } from './filecheck.js';
 export { classKey, gradeOfClass } from './common.js';

@@ -45,19 +45,58 @@ function mergePlan(plan) {
     <ul class="att-list">${touched.map((p) => html`<li class="note ${p.removed ? 'warn' : 'info'}">${p.removed ? '!' : '●'} ${p.name}：取代 ${md(p.from)}～${md(p.to)}。範圍內舊紀錄 ${p.replaced} 筆改用新檔（其中 ${p.removed} 筆新檔沒有、會移除${p.changed ? `，${p.changed} 筆假別改變` : ''}），新增 ${p.added} 筆；範圍外保留 ${p.kept} 筆。${p.absent.length ? html`<br><span class="strong">新檔裡沒有出現的學生 ${p.absent.length} 人，他們範圍內的紀錄也會移除：${names(p.absent)}</span>` : ''}</li>`)}</ul></div>`;
 }
 
-/** 匯入預覽對話框的內容（importDialog 用） */
+/** 讀不了的檔案：一定列出來，不能默默少匯入 */
+export const failedFiles = (list) => (list?.length ? html`<div class="note danger">✕ ${list.length} 個檔案讀不了，不會匯入：<ul>${list.map((f) => html`<li>${f.message}</li>`)}</ul></div>` : '');
+
+/** 匯入預覽對話框的內容（importDialog 用）；p＝{ items, failed }，見 app/importbatch.js */
 export function attPreview(app, p) {
+  return p.items.length > 1 || p.failed.length ? attBatch(app, p) : attOne(app, p.items[0]);
+}
+
+const conflictsOf = (analysis) => analysis.preview.anomalies.filter((a) => a.code === 'conflicting_cell');
+const rowsOf = (analysis) => analysis.preview.stats.dataRows - analysis.preview.stats.invalidRows;
+const conflictCheck = (accept) => html`<label class="check"><input type="checkbox" data-action="ui-check" data-key="impAttConflict" ${accept ? 'checked' : ''}> 以先出現的列為準匯入（後面那列的那一格不計）</label>`;
+
+/** 多個檔案：先一張總表，再逐檔展開明細 */
+function attBatch(app, { items, failed }) {
+  const accept = !!app.ui.impAttConflict;
+  const live = items.filter((x) => !x.skip);
+  const conflicts = live.reduce((n, x) => n + conflictsOf(x.analysis).length, 0);
+  const rows = live.reduce((n, x) => n + rowsOf(x.analysis), 0);
+  const sum = (x, k) => x.summary.plan.reduce((n, p) => n + p[k], 0);
+  const views = items.map((it) => ({ it, v: attOne(app, it, true) }));
+  const range = (x) => { const r = x.analysis.preview.dateRange; return r ? `${md(r.from)}～${md(r.to)}` : '—'; };
+  return {
+    title: '匯入缺曠：先確認再匯入',
+    sub: `${items.length + failed.length} 個檔案`,
+    pills: html`<span class="pill ok">✓ 可匯入 ${live.length} 個檔</span>${failed.length + items.length - live.length ? html`<span class="pill danger">✕ 不會匯入 ${failed.length + items.length - live.length} 個檔</span>` : ''}${conflicts ? html`<span class="pill danger">✕ 衝突 ${conflicts} 格</span>` : ''}`,
+    body: html`
+      <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
+      ${failedFiles(failed)}
+      <div class="scroll"><table class="t"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
+        <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
+          <td class="small">${it.skip ? '—' : sum(it, 'replaced') ? `取代 ${sum(it, 'replaced')} 筆（移除 ${sum(it, 'removed')} 筆），新增 ${sum(it, 'added')} 筆` : `新增 ${sum(it, 'added')} 筆`}</td>
+          <td class="small">${it.skip ? `✕ ${it.skip}，不會匯入` : html`<div class="actions">${v.pills}</div>`}</td></tr>`)}</tbody></table></div>
+      ${conflicts ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts} 格（見下方各檔明細）。先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式，套用到全部檔案。</div>${conflictCheck(accept)}` : ''}
+      ${views.map(({ it, v }) => html`<details><summary class="strong" style="min-height:40px;cursor:pointer">${it.imp.fileName} 的明細</summary>${v.body}</details>`)}`,
+    note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
+    apply: html`<button class="btn primary" data-action="att-apply" ${!live.length || (conflicts && !accept) ? 'disabled' : ''}>確定匯入 ${live.length} 個檔（${rows} 列）</button>`,
+  };
+}
+
+/** 一個檔案的預覽；batch＝放在多檔預覽裡（衝突的處理方式只在總表勾一次） */
+function attOne(app, p, batch = false) {
   const { analysis, summary } = p;
   const pv = analysis.preview;
   const att = analysis.attendance;
-  const conflicts = pv.anomalies.filter((a) => a.code === 'conflicting_cell');
+  const conflicts = conflictsOf(analysis);
   const errors = pv.anomalies.filter((a) => a.severity === 'error' && a.code !== 'conflicting_cell');
   const others = pv.anomalies.filter((a) => a.severity !== 'error');
   const ok = analysis.verification.ok;
   const mergedOk = summary.mergedCheck?.ok !== false;
   const accept = !!app.ui.impAttConflict;
   const blocked = (conflicts.length && !accept) || !summary.matched;
-  const rows = pv.stats.dataRows - pv.stats.invalidRows;
+  const rows = rowsOf(analysis);
   const tile = (t, n, d = '') => html`<div class="tile plain"><span class="t">${t}</span><span class="n">${n}</span>${d ? html`<span class="d">${d}</span>` : ''}</div>`;
   return {
     title: '匯入缺曠：先確認再匯入',
@@ -79,9 +118,9 @@ export function attPreview(app, p) {
         <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節；其他假別與第 0、8、9 節完整記錄、不計入。</p></div>
       ${!ok ? html`<div class="note danger">✕ 匯入＋彙總與原始格子逐格重算兩條路徑不一致。可以匯入，但不一致的學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
       ${!mergedOk ? html`<div class="note danger">✕ 和之前匯入的合併後，兩條路徑不一致。可以匯入，但相關學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
-      ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。</div>
+      ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。${batch ? '' : '先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。'}</div>
         <ul class="att-list">${conflicts.slice(0, 20).map((a) => html`<li class="small">${a.message}</li>`)}${conflicts.length > 20 ? html`<li class="small muted">⋯ 另外 ${conflicts.length - 20} 格</li>` : ''}</ul>
-        <label class="check"><input type="checkbox" data-action="ui-check" data-key="impAttConflict" ${accept ? 'checked' : ''}> 以先出現的列為準匯入（後面那列的那一格不計）</label>` : ''}
+        ${batch ? '' : conflictCheck(accept)}` : ''}
       ${[...errors, ...others].length ? html`<ul class="att-list">${[...errors, ...others].map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${SEV_MARK[a.severity] ?? '●'} ${a.message}</li>`)}</ul>` : ''}
       <div><h3>對名單</h3>
         <p class="small">對到 ${summary.matched} 人（${summary.classes.map((c) => c.name).join('、') || '沒有'}）。學號優先，其次班級＋座號。</p>

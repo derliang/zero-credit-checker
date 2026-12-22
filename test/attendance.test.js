@@ -300,7 +300,7 @@ test('銜接：計入的缺席（含「缺」）交給 computeClass，逐筆核�
   const rec = reconcileWithEngine(absences, result);
   assert.equal(rec.ok, true, JSON.stringify(rec.issues));
   assert.deepEqual(rec.statusCount, { counted: 5, non_credit: 1, non_counted_period: 2 }); // 9/8 第3節是自主學習（無學分）
-  assert.equal(result.students[0].absentTotal, 6); // 曠 9/7 0、1、8；9/8 2；缺 9/7 2；9/14 1
+  assert.equal(result.students[0].absentTotal, 5); // 曠 9/7 0、1；9/8 2；缺 9/7 2；9/14 1（第 8 節不算，2026-12-15 定案）
   assert.deepEqual(result.students[0].anomalies, [], '第 0、8 節沒課是常態，不列異常');
   const math = result.students[0].subjects.find((s) => s.subject === '數學').modes.loose.noExclusion;
   assert.deepEqual([math.absent, math.personal, math.missing, math.numerator], [1, 0, 2, 3]);

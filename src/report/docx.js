@@ -47,18 +47,18 @@ export function renderDocx(model) {
   const num = () => `${['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n++]}、`;
   const S = model.sections;
 
-  // ---------- 綜合判定 ----------
+  // ---------- 正式判定（依實際上課節數） ----------
   if (S.conclusion) {
     body.push(para('', { after: 60 }));
     const main = model.conclusion[0];
     const [fg, bg] = TONE[main.verdict.tone];
     const verdictParas = [
-      para([{ text: '綜合判定　', color: fg, sz: 20 }, { text: main.verdict.short === '有爭議' ? '部分達標（有爭議）' : main.verdict.label, b: true, color: fg, sz: 32 }], { after: 40, before: 40 }),
+      para([{ text: '正式判定（實際上課節數）　', color: fg, sz: 20 }, { text: main.verdict.label, b: true, color: fg, sz: 32 }], { after: 40, before: 40 }),
       para({ text: main.verdict.explain, color: fg, sz: 19 }, { after: 40 }),
     ];
     if (model.hasMajor) {
       const ex = model.conclusion[1];
-      verdictParas.push(para({ text: `若排除重大變故事假（${model.majorCount} 節，須經學生事務相關會議通過）：${ex.verdict.short === '有爭議' ? '部分達標（有爭議）' : ex.verdict.label}`, color: C.ink, sz: 19 }, { after: 40 }));
+      verdictParas.push(para({ text: `若排除重大變故事假（${model.majorCount} 節，須經學生事務相關會議通過）：${ex.verdict.label}`, color: C.ink, sz: 19 }, { after: 40 }));
     }
     body.push(table([[{ paras: verdictParas, fill: bg, borderTop: fg }]], [W], { noBorders: true, padV: 80 }));
   }
@@ -66,7 +66,7 @@ export function renderDocx(model) {
   // ---------- 一、結論與算式 ----------
   if (S.conclusion) {
     body.push(heading('結論與算式', num()));
-    body.push(note('判定式：（曠課＋事假＋缺）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。三種計算模式並列。'));
+    body.push(note('判定式：（曠課＋事假＋缺）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。正式判定依實際上課節數；應上、表定上課節數並列供參考。'));
     for (const block of model.conclusion) {
       if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
       body.push(sub(block.label));
@@ -84,7 +84,7 @@ export function renderDocx(model) {
       body.push(para(block.rows.map((r) => ({ text: `${r.modeLabel}：${r.formula}　` })), { after: 40, sz: 17, color: C.mute }));
     }
     if (!model.hasMajor) body.push(note('本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。'));
-    body.push(note(`全部科目曠課累計 ${model.absentTotal} 節${model.absentAlert ? '，已達 42 節，依規定應進行適性輔導。' : '（未達 42 節）。'}`));
+    body.push(note(`全部科目曠課累計（曠課＋缺，第 0～7 節）${model.absentTotal} 節${model.absentAlert ? '，已達 42 節，依規定應進行適性輔導。' : '（未達 42 節）。'}`));
   }
 
   // ---------- 二、達標時間點 ----------
@@ -110,8 +110,8 @@ export function renderDocx(model) {
     body.push(heading('週次對照表', num()));
     const byCredits = model.basis === 'credits';
     body.push(note(byCredits
-      ? `每週上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週被扣除的節數。缺課只計曠課與事假；其他假別列出但不計入。`
-      : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課與事假；其他假別列出但不計入。'));
+      ? `每週上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週被扣除的節數＋該週週末補課節數（實際上課、應上課節數才加）。缺課只計曠課、事假、缺；其他假別列出但不計入。`
+      : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課、事假、缺；其他假別列出但不計入。'));
     const mw = 640; // 每個模式欄寬
     const widths = byCredits ? [560, 1290, 620, mw, mw, mw, mw, mw, mw, mw, mw, mw] : [560, 1910, mw, mw, mw, mw, mw, mw, mw, mw, mw];
     const fixed = byCredits ? 3 : 2;

@@ -1,5 +1,5 @@
 // 0 學分計算引擎核心。全程整數運算。
-import { eachDay, isValidDate, weekIndex, addDays } from './date.js';
+import { eachDay, isValidDate, weekIndex, addDays, weekdayOf } from './date.js';
 import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
@@ -7,10 +7,12 @@ import {
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
 
-export const ENGINE_VERSION = '0.10.1';
+export const ENGINE_VERSION = '0.11.0';
 
 /** 曠課累計（42 節提示）算哪些假別：曠課＋缺（使用者 2026-12-11：「缺就是曠」）。與計入 1/3 的假別無關 */
 export const ABSENT_TALLY_TYPES = Object.freeze(['absent', 'missing']);
+/** 曠課累計不算的節次：第 8、9 節輔導課（使用者 2026-12-15 定案；第 0 節仍算） */
+export const ABSENT_TALLY_EXCLUDED_PERIODS = Object.freeze(['8', '9']);
 
 /** 科目是否計入（有學分）。subjectSettings[科目].credited 優先，否則依預設關鍵字。 */
 export function isCredited(subject, subjectSettings = {}) {
@@ -171,6 +173,9 @@ export function computeClass(input) {
 
   const schedule = buildActualSchedule(input);
   anomalies.push(...schedule.anomalies);
+  // 認得的節次：數字節次，加上課表裡出現過的節次（課後輔導等）；缺曠的節次不在其中就是無法辨識（全形、夾字等）
+  const knownPeriods = new Set();
+  for (const v of input.timetableVersions ?? []) for (const row of Object.values(v.cells ?? {})) for (const p of Object.keys(row ?? {})) knownPeriods.add(periodKey(p));
   const markTypes = { ...BUILTIN_MARK_TYPES, ...(input.markTypes ?? {}) };
   for (const mode of MODES) {
     for (const t of modeRules[mode]) {
@@ -222,7 +227,13 @@ export function computeClass(input) {
       for (const mode of MODES) inMode[mode] = !deductions.some((d) => modeRules[mode].includes(d.type));
       const s = subjects.get(slot.subject);
       if (slot.teacher) s.teachers.add(slot.teacher);
+      // 週末補課：這一節原本（追到最早一次調課前）排在週六、週日。學分×週數不含週末，
+      // 所以依使用者 2026-12-15 定案，補課節數要加回總節數（只加在有扣除項目的模式）。
+      let root = date;
+      for (let m = slot.move; m; m = m.prev) root = m.fromDate;
+      const makeup = weekdayOf(root) >= 6;
       s.sessions.push({
+        makeup,
         date, period: slot.period, week: schedule.info.get(date)?.week ?? weekIndex(date, schedule.weekOneMonday),
         teacher: slot.teacher, origin: slot.origin, move: slot.move ?? null, versionId: slot.versionId, parity: slot.parity,
         conflict: slot.displaced ? slot.displaced.map((d) => d.subject) : null,
@@ -272,6 +283,10 @@ export function computeClass(input) {
         }
         deductedByType[mode] = by;
       }
+      // 週末補課節數（學分×週數沒有包含）：有扣除項目的模式才加回，「不扣除」模式本來就不扣假日，不加
+      const makeupCount = s.sessions.filter((x) => x.makeup).length;
+      const added = {};
+      for (const mode of MODES) added[mode] = modeRules[mode].length ? makeupCount : 0;
       const cr = resolveCredits(s.subject, subjectSettings, input.timetableVersions ?? [], semester, countedPeriods);
       let creditTotals = null;
       let weekAllotment = null;
@@ -288,7 +303,7 @@ export function computeClass(input) {
           }
         }
         const base = weekAllotment.reduce((a, w) => a + w.periods, 0);
-        for (const mode of MODES) creditTotals[mode] = base - deducted[mode];
+        for (const mode of MODES) creditTotals[mode] = base - deducted[mode] + added[mode];
         const partial = weekAllotment.filter((w) => !w.full);
         creditFormula = partial.length && weekRule === 'partialActual'
           ? `${cr.credits}學分×${fullWeeks}完整週＋零星週${partial.map((w) => `第${w.week}週${w.periods}節`).join('、')}＝${base}`
@@ -299,8 +314,9 @@ export function computeClass(input) {
         // （整週算法本來就會讓零星週多算，不列為異常）
         const checkBase = weekRule === 'fixed' ? base
           : weekPlan.reduce((a, w) => a + (w.full ? cr.credits : baseCount(s.subject, w.days)), 0);
-        if (checkBase !== slotTotals.loose) {
-          const what = weekRule === 'fixed' ? creditFormula : `${cr.credits}學分×${fullWeeks}完整週＋零星週課表節數＝${checkBase}`;
+        if (checkBase + makeupCount !== slotTotals.loose) {
+          const what = (weekRule === 'fixed' ? creditFormula : `${cr.credits}學分×${fullWeeks}完整週＋零星週課表節數＝${checkBase}`)
+            + (makeupCount ? `，加週末補課 ${makeupCount} 節＝${checkBase + makeupCount}` : '');
           anomalies.push({
             code: 'total_basis_mismatch', severity: 'warning', subject: s.subject,
             message: `${s.subject}：${what} 節，但實際課表逐節計數為 ${slotTotals.loose} 節，請核對學分、週數或課表`,
@@ -321,7 +337,7 @@ export function computeClass(input) {
       return {
         subject: s.subject, teachers: [...s.teachers].sort(),
         credits: cr.credits, creditsSource: cr.source, weeks, basis: usedBasis, creditFormula, weekAllotment,
-        totals, slotTotals, creditTotals, deducted, deductedByType, sessions: s.sessions,
+        totals, slotTotals, creditTotals, deducted, added: creditTotals ? added : Object.fromEntries(MODES.map((m) => [m, 0])), makeupCount, deductedByType, sessions: s.sessions,
       };
     })
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
@@ -339,7 +355,7 @@ export function computeClass(input) {
   }
 
   const studentResults = students.map((st) =>
-    computeStudent(st, absencesByStudent.get(st.id), { semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near }),
+    computeStudent(st, absencesByStudent.get(st.id), { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near }),
   );
 
   return {
@@ -359,7 +375,7 @@ export function computeClass(input) {
 }
 
 function computeStudent(student, rawAbsences, ctx) {
-  const { semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near } = ctx;
+  const { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near } = ctx;
   const anomalies = [];
   const seen = new Map();
   const mapped = [];
@@ -386,13 +402,22 @@ function computeStudent(student, rawAbsences, ctx) {
       flag('absence_unknown_type', 'error', `${a.date} 第${period}節 假別「${a.type}」無法辨識，未計入`);
       continue;
     }
+    // 手動登記落在缺曠檔涵蓋的日期、但缺曠檔沒有這筆：以缺曠檔為準，不計入（2026-12-15，報告問題 5）
+    if (a.superseded) {
+      rec.status = 'superseded';
+      flag('absence_superseded_by_import', 'warning',
+        `${a.date} 第${period}節 手動登記的${rec.typeLabel}：缺曠檔涵蓋這一天卻沒有這筆，以缺曠檔為準、未計入。請確認後刪除這筆，或請學務處更正缺曠檔後重新匯入`);
+      continue;
+    }
     const key = `${a.date}#${period}`;
     if (seen.has(key)) {
       const first = seen.get(key);
       rec.status = 'duplicate';
       rec.duplicateOf = first.id;
       flag('absence_duplicate', first.type === type ? 'warning' : 'error',
-        `${a.date} 第${period}節 重複登記（${first.typeLabel}／${rec.typeLabel}），以第一筆（${first.id}）為準`);
+        first.type === type
+          ? `${a.date} 第${period}節 重複登記（${first.typeLabel}／${rec.typeLabel}），以第一筆（${first.id}）為準`
+          : `${a.date} 第${period}節 同一節登記了兩種假別（${first.typeLabel}／${rec.typeLabel}），這科暫停判定。請刪除登記錯的那筆後重新計算`);
       continue;
     }
     seen.set(key, rec);
@@ -407,7 +432,13 @@ function computeStudent(student, rawAbsences, ctx) {
     }
     const slot = schedule.days.get(a.date)?.get(period);
     // 不計入 1/3 的節次（第 0、8、9 節）沒課是常態：只記錄（曠課累計照算），不列「沒課」異常
-    if (!slot && !countedPeriods.has(period)) { rec.status = 'non_counted_period'; continue; }
+    if (!slot && !countedPeriods.has(period)) {
+      if (!/^\d+$/.test(period) && !knownPeriods.has(period)) {
+        rec.status = 'unknown_period';
+        flag('absence_period_unrecognized', 'error', `${a.date} 節次「${a.period}」無法辨識（不是數字節次，課表也沒有這個節次），未計入，請修正節次`);
+      } else rec.status = 'non_counted_period';
+      continue;
+    }
     if (!slot) {
       rec.status = 'no_class';
       flag('absence_no_class', 'warning', `${a.date} 第${period}節 實際課表沒有課，無法對應科目`);
@@ -426,8 +457,10 @@ function computeStudent(student, rawAbsences, ctx) {
     for (const mode of MODES) rec.counted[mode] = session.inMode[mode];
   }
 
-  // 曠課累計（曠課＋缺：使用者 2026-12-11「缺就是曠」；全部節次 0～9、全部科目含沒對到科目的節次，去重後、學期內）
-  const absentTotal = mapped.filter((r) => ABSENT_TALLY_TYPES.includes(r.type) && r.status !== 'duplicate' && r.status !== 'invalid' && r.status !== 'outside_semester').length;
+  // 曠課累計（曠課＋缺：使用者 2026-12-11「缺就是曠」；第 0～7 節、全部科目含沒對到科目的節次，去重後、學期內。
+  // 第 8、9 節輔導課不算（使用者 2026-12-15 定案）
+  const absentTotal = mapped.filter((r) => ABSENT_TALLY_TYPES.includes(r.type) && !ABSENT_TALLY_EXCLUDED_PERIODS.includes(String(r.period))
+    && !['duplicate', 'invalid', 'outside_semester', 'superseded'].includes(r.status)).length;
 
   // 各科結果
   const subjectsOut = subjectList.map((s) => {
@@ -449,10 +482,10 @@ function computeStudent(student, rawAbsences, ctx) {
     return { subject: s.subject, modes, verdict, countedAbsenceIds: mine.map((r) => r.id), otherLeaveIds: otherLeave.map((r) => r.id) };
   });
 
-  // 總覽用：各綜合判定的科目數
+  // 總覽用：各正式判定的科目數
   const summary = {};
   for (const v of ['noExclusion', 'majorExcluded']) {
-    const c = { all: 0, partial: 0, none: 0, no_sessions: 0 };
+    const c = { reached: 0, none: 0, no_sessions: 0 };
     for (const x of subjectsOut) c[x.verdict[v].status]++;
     summary[v] = c;
   }
@@ -468,28 +501,27 @@ function computeStudent(student, rawAbsences, ctx) {
 }
 
 export const VERDICT_LABELS = Object.freeze({
-  all: '三種都達標',
-  partial: '部分達標',
-  none: '都未達標',
+  reached: '已達 1/3',
+  none: '未達 1/3',
   no_sessions: '無上課節數',
 });
 
+/** 正式判定採用的模式：實際上課節數（使用者 2026-12-15 定案：正式給 0 分用實際上課節數） */
+export const OFFICIAL_MODE = 'narrow';
+
 /**
- * 綜合判定：三種模式（實際上課節數、應上課節數、表定上課節數）是否達標。
- * all＝連分母最大、對學生最有利的表定上課節數也達標；partial＝結果取決於採用的算法，應標示為有爭議；none＝都未達標。
- * 因為總節數 實際上課節數 ≤ 應上課節數 ≤ 表定上課節數，正常情況下達標的一定是「實際」「實際＋應上」或三種全部。
+ * 正式判定：依實際上課節數（narrow）是否達 1/3。
+ * reached＝已達（該科 0 分）；none＝未達；no_sessions＝實際上課節數為 0，無法判定。
+ * reachedModes 列出三種模式中有哪些達標，只供參考（應上、表定上課節數不影響正式判定）。
  */
 export function combinedVerdict(modes, variant = 'noExclusion') {
-  const rs = MODES.map((m) => [m, modes[m][variant]]);
-  if (rs.every(([, r]) => r.level === 'no_sessions')) {
-    return { status: 'no_sessions', label: VERDICT_LABELS.no_sessions, reachedModes: [], disputed: false };
+  const official = modes[OFFICIAL_MODE][variant];
+  const reachedModes = MODES.filter((m) => modes[m][variant].reached);
+  if (official.level === 'no_sessions') {
+    return { status: 'no_sessions', label: VERDICT_LABELS.no_sessions, mode: OFFICIAL_MODE, reachedModes };
   }
-  const reachedModes = rs.filter(([, r]) => r.reached).map(([m]) => m);
-  const status = reachedModes.length === MODES.length ? 'all' : reachedModes.length > 0 ? 'partial' : 'none';
-  const label = status === 'partial'
-    ? `${VERDICT_LABELS.partial}（${reachedModes.map((m) => MODE_LABELS[m]).join('、')}）`
-    : VERDICT_LABELS[status];
-  return { status, label, reachedModes, disputed: status === 'partial' };
+  const status = official.reached ? 'reached' : 'none';
+  return { status, label: VERDICT_LABELS[status], mode: OFFICIAL_MODE, reachedModes };
 }
 
 function formulaTerms(byType) {
@@ -545,7 +577,7 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
   const absById = new Map(st.absences.map((a) => [a.id, a]));
   const weeks = new Map();
   const wk = (w) => {
-    if (!weeks.has(w)) weeks.set(w, { week: w, monday: addDays(classResult.meta.semester.weekOneMonday, (w - 1) * 7), sessions: 0, slotSessions: 0, deducted: 0, counted: 0, absences: [] });
+    if (!weeks.has(w)) weeks.set(w, { week: w, monday: addDays(classResult.meta.semester.weekOneMonday, (w - 1) * 7), sessions: 0, slotSessions: 0, deducted: 0, added: 0, counted: 0, absences: [] });
     return weeks.get(w);
   };
   const byCredits = s.basis === 'credits';
@@ -555,12 +587,13 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
     const w = wk(x.week);
     w.slotSessions = (w.slotSessions ?? 0) + (x.inMode[mode] ? 1 : 0);
     if (!x.inMode[mode]) w.deducted++;
+    if (byCredits && x.makeup && (s.added?.[mode] ?? 0) > 0) w.added++;
   }
   for (const w of weeks.values()) {
     w.slotSessions = w.slotSessions ?? 0;
-    // 學分制：每週應上 學分 節，扣掉該週被扣除的節次；逐節制：該週實際課表節數
+    // 學分制：每週應上 學分 節，扣掉該週被扣除的節次，加上週末補課節次；逐節制：該週實際課表節數
     w.allotted = byCredits ? (allot.get(w.week) ?? 0) : null;
-    w.sessions = byCredits ? w.allotted - w.deducted : w.slotSessions;
+    w.sessions = byCredits ? w.allotted - w.deducted + w.added : w.slotSessions;
   }
   // 該週全部缺席（含病假等不計入者，供明細列出）
   for (const a of st.absences) {

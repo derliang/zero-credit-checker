@@ -66,7 +66,9 @@ test('標準案例 6：三種總節數。9/28 放假（扣數學 2 節）、10/1
   // 門檻：表定 8 節、應上 8 節（7×3＝21<22）、實際 7 節（7×3＝21≥21）
   const dayMarks = [{ date: '2026-09-28', type: 'holiday', label: '虛構假日' }, { date: '2026-10-14', type: 'exam', label: '期中考' }];
   const sr = check(input({ dayMarks, absences: leave(Array(7).fill('曠課')) }), '數學', { narrow: [7, 21, true], broad: [7, 22, false], loose: [7, 24, false] });
-  assert.equal(sr.verdict.noExclusion.status, 'partial');
+  // 正式判定用實際上課節數（2026-12-15 定案）：已達 1/3；應上、表定未達只供參考
+  assert.equal(sr.verdict.noExclusion.status, 'reached');
+  assert.deepEqual(sr.verdict.noExclusion.reachedModes, ['narrow']);
 });
 
 test('標準案例 7：缺課落在被扣除的節次，只算在沒扣那節的模式。10/14 期中考當節曠課：實際不算、應上與表定算', () => {
@@ -101,7 +103,8 @@ test('標準案例 11：examples/demo-input.js 的王小明（虛構）數學（
   // 4 學分 × 21 週＝84（表定）
   // 應上扣 6 節＝78：9/25 中秋、9/28 颱風 2 節、10/9 補假、1/21 休業式 2 節
   // 實際再扣 7 節＝71：10/14 期中考、12/3 期中考 2 節、12/24 聖誕活動 2 節、1/18、1/19 期末考
-  // 分子：實際 24、應上 25、表定 25 → 24×3＝72 ≥ 71 達標；25×3＝75 < 78、< 84 未達 → 有爭議
+  // 分子：實際 24、應上 25、表定 25 → 24×3＝72 ≥ 71 達標；25×3＝75 < 78、< 84 未達
+  // 正式判定用實際上課節數（2026-12-15 定案）→ 已達 1/3
   // 排除重大變故事假：20／21／21 → 都未達
   const inp = structuredClone(demoInput);
   const r = computeClass(inp);
@@ -109,11 +112,61 @@ test('標準案例 11：examples/demo-input.js 的王小明（虛構）數學（
   const got = (v) => Object.fromEntries(['narrow', 'broad', 'loose'].map((m) => [m, [sr.modes[m][v].numerator, sr.modes[m][v].total, sr.modes[m][v].reached]]));
   assert.deepEqual(got('noExclusion'), { narrow: [24, 71, true], broad: [25, 78, false], loose: [25, 84, false] });
   assert.deepEqual(got('majorExcluded'), { narrow: [20, 71, false], broad: [21, 78, false], loose: [21, 84, false] });
-  assert.equal(sr.verdict.noExclusion.status, 'partial');
+  assert.equal(sr.verdict.noExclusion.status, 'reached');
   assert.equal(sr.verdict.majorExcluded.status, 'none');
   const indep = recompute(inp).students.get('st01').get('數學');
   for (const v of ['noExclusion', 'majorExcluded']) {
     assert.deepEqual(['narrow', 'broad', 'loose'].map((m) => [indep[m][v].numerator, indep[m][v].total, indep[m][v].reached]),
       ['narrow', 'broad', 'loose'].map((m) => got(v)[m]), `第二套算法 ${v}`);
   }
+});
+
+test('標準案例 12：週六補課加回總節數（2026-12-15 定案）。9/28（一）放假，9/26（六）補上週一的課', () => {
+  // 表定＝3×8＝24（不扣不加）；應上、實際＝24−2（放假）＋2（週六補課）＝24
+  // 7 節曠課（其中 1 節在週六補課第 1 節）：7×3＝21 < 24 → 三種都未達
+  const dayMarks = [
+    { date: '2026-09-28', type: 'holiday', label: '虛構假日' },
+    { date: '2026-09-26', type: 'makeup', label: '補課', followWeekday: 1 },
+  ];
+  const absences = [...leave(Array(6).fill('曠課')), { id: 'sat', studentId: 's1', date: '2026-09-26', period: 1, type: '曠課' }];
+  const sr = check(input({ dayMarks, absences }), '數學', { narrow: [7, 24, false], broad: [7, 24, false], loose: [7, 24, false] });
+  assert.ok(sr.countedAbsenceIds.includes('sat'));
+  const r = computeClass(input({ dayMarks }));
+  const math = r.subjects.find((s) => s.subject === '數學');
+  assert.deepEqual([math.makeupCount, math.added], [2, { narrow: 2, broad: 2, loose: 0 }]);
+  assert.ok(!r.anomalies.some((a) => a.code === 'total_basis_mismatch' && a.subject === '數學'), '補課節數不該被當成學分與課表不符');
+  // 8 節：再缺 1 節 → 8×3＝24 ≥ 24 三種都達
+  check(input({ dayMarks, absences: [...absences, { id: 'g9', studentId: 's1', date: MATH[6][0], period: MATH[6][1], type: '曠課' }] }), '數學',
+    { narrow: [8, 24, true], broad: [8, 24, true], loose: [8, 24, true] });
+});
+
+test('標準案例 13：調過的節再調一次（2026-12-15 修正）。9/7 第 1 節數學與 9/8 第 1 節英文互換，之後再把 9/8 第 1 節調到 9/10 第 2 節', () => {
+  // 9/1 發單：9/7 第1節 數學 ↔ 9/8 第1節 英文；9/3 發單：9/8 第1節（此時是數學）→ 9/10（四）第2節
+  // 結果：數學在 9/10 第 2 節，9/8 第 1 節沒課，9/7 第 1 節是英文
+  const moves = [
+    { id: 'w1', from: { date: '2026-09-07', period: 1 }, to: { date: '2026-09-08', period: 1 }, issuedDate: '2026-09-01' },
+    { id: 'w2', from: { date: '2026-09-08', period: 1 }, to: { date: '2026-09-07', period: 1 }, issuedDate: '2026-09-01' },
+    { id: 'w3', from: { date: '2026-09-08', period: 1 }, to: { date: '2026-09-10', period: 2 }, issuedDate: '2026-09-03' },
+  ];
+  const absences = [
+    { id: 'ch-a', studentId: 's1', date: '2026-09-10', period: 2, type: '曠課' },   // 數學
+    { id: 'ch-b', studentId: 's1', date: '2026-09-08', period: 1, type: '曠課' },   // 沒課
+    { id: 'ch-c', studentId: 's1', date: '2026-09-07', period: 1, type: '曠課' },   // 英文
+  ];
+  const sr = check(input({ moves, absences }), '數學', { narrow: [1, 24, false], broad: [1, 24, false], loose: [1, 24, false] });
+  assert.deepEqual(sr.countedAbsenceIds, ['ch-a']);
+  check(input({ moves, absences }), '英文', { narrow: [1, 16, false], broad: [1, 16, false], loose: [1, 16, false] });
+  const r = computeClass(input({ moves, absences }));
+  assert.equal(r.students[0].absences.find((a) => a.id === 'ch-b').status, 'no_class');
+  assert.equal(r.moveLog.find((m) => m.id === 'w3').resolvedSubject, '數學');
+});
+
+test('標準案例 14：曠課累計 42 節提示不算第 8、9 節（2026-12-15 定案），第 0 節照算', () => {
+  const absences = [
+    { id: 'p0', studentId: 's1', date: '2026-09-07', period: 0, type: '曠課' },
+    { id: 'p1', studentId: 's1', date: '2026-09-07', period: 1, type: '缺' },
+    { id: 'p8', studentId: 's1', date: '2026-09-07', period: 8, type: '曠課' },
+    { id: 'p9', studentId: 's1', date: '2026-09-07', period: 9, type: '缺' },
+  ];
+  assert.equal(computeClass(input({ absences })).students[0].absentTotal, 2);
 });

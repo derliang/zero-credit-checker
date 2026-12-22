@@ -87,9 +87,9 @@ export function subjectView(app, cls, result, studentId, subject) {
       <ul style="margin:4px 0 0;padding-left:20px">${held.map((h) => html`<li>${h.message}</li>`)}</ul></div>` : ''}
     <section class="card">
       <div class="toolbar">
-        ${held ? html`<span class="pill danger" style="font-size:16px;line-height:24px;padding:6px 14px">✕ 綜合判定：暫停判定</span>` : html`<span class="badge v-${v.cls}" style="font-size:16px;line-height:24px;padding:6px 14px">${v.cls === 'all' ? '✕ 綜合判定：三種模式皆達 1/3' : v.cls === 'partial' ? `◐ 綜合判定：有爭議（${v.text}）` : v.cls === 'near' ? '! 綜合判定：未達，接近門檻' : '綜合判定：三種模式皆未達'}</span>`}
+        ${held ? html`<span class="pill danger" style="font-size:16px;line-height:24px;padding:6px 14px">✕ 正式判定：暫停判定</span>` : html`<span class="badge v-${v.cls}" style="font-size:16px;line-height:24px;padding:6px 14px">${v.cls === 'all' ? '✕ 正式判定：已達 1/3（依實際上課節數）' : v.cls === 'near' ? '! 正式判定：未達，接近門檻' : v.cls === 'none' ? '正式判定：實際上課節數為 0，無法判定' : '正式判定：未達 1/3'}</span>`}
         <span class="no-print">${variantSeg(app.ui)}</span>
-        ${majorCount && !held ? html`<span class="small">本科重大變故事假 ${majorCount} 節；${variant === 'noExclusion' ? '排除' : '不排除'}時：${vo.cls === 'all' ? '三種皆達' : vo.cls === 'partial' ? `有爭議（${vo.text}）` : '未達'}</span>` : ''}
+        ${majorCount && !held ? html`<span class="small">本科重大變故事假 ${majorCount} 節；${variant === 'noExclusion' ? '排除' : '不排除'}時：${vo.cls === 'all' ? '已達 1/3' : '未達 1/3'}</span>` : ''}
       </div>
       <div class="mode-cards">${cards}</div>
     </section>
@@ -144,13 +144,12 @@ function trace(app, cls, result, s, a, markNames) {
   const sess = s.sessions.find((x) => x.date === a.date && x.period === a.period);
   const ver = cls.timetableVersions.find((v) => v.id === sess?.versionId);
   const modesIn = MODES.filter((m) => a.counted?.[m]);
-  const rawA = cls.absences.find((x) => x.id === a.id) ?? {};
   return html`
     <div class="card-head"><h3>${fmtDate(a.date)} ${periodLabel(a.period)}・${a.typeLabel}</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
     <div><b>課表：</b>${ver ? `版本「${ver.label}」` : '—'}${sess?.parity ? `（${sess.parity === 'odd' ? '單週' : '雙週'}）` : ''}，本節 ${s.subject}${sess?.teacher ? `（${sess.teacher}）` : ''}</div>
     <div><b>調課：</b>${sess?.move ? `單 ${result.moveLog.find((m) => m.id === sess.move.id)?.sheetId ?? ''}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
     <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}）`).join('、') : '一般上課日，無扣除'}</div>
-    <div><b>請假資料：</b>${rawA.source || '人工登記'}${rawA.note ? `；備註：${rawA.note}` : ''}</div>
+    <div><b>請假資料：</b>${a.source || '人工登記'}${a.note ? `；備註：${a.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>
     <a class="btn sm" href="#/timetable?date=${encodeURIComponent(a.date)}">看當天實際課表</a>`;
 }

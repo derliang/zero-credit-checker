@@ -225,6 +225,7 @@ export function recompute(input) {
   for (const m of input.periodMarks ?? []) {
     const type = m.kind ?? 'activity';
     if (!known.has(type)) continue;
+    if (!okDate(m.date) || !m.periods?.length || (m.endDate && m.endDate !== m.date)) continue;   // 引擎會列錯誤、整班暫停判定
     mark(m.date, type, new Set((m.periods ?? []).map(pk)));
   }
   const all = [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])];
@@ -271,9 +272,10 @@ export function recompute(input) {
         }
       }
       if (odd !== even) return null;
-      if (odd > 0) seen.add(odd);
+      seen.add(odd);
     }
-    return seen.size === 1 ? [...seen][0] : null;
+    // 每個版本都要有、而且節數一樣；有版本是 0 節就無法推算
+    return seen.size === 1 && !seen.has(0) ? [...seen][0] : null;
   };
   const weeks = fixedWeeks ? sem.weekCount : weekOf(s1) - weekOf(s0) + 1;
   const totals = new Map();

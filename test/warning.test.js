@@ -72,3 +72,18 @@ test('預警單文字依計算設定的接近門檻與計入節次產生，不�
   const calm = buildWarningSlip({ ...result, meta: { ...meta, near: { numerator: 1, denominator: 5 } } }, { studentId: calmSt.student.id });
   assert.equal(calm.headline, '貴子弟目前各科缺課都未達五分之一，請留意出席。');
 });
+
+test('預警單 Excel：日期換行時列高放得下全部行數（#82）', () => {
+  const d = demoData();
+  const r = compute(d, d.classes[0], 'xh');
+  const slip = buildWarningSlip(r, { studentId: 's1', className: '高一甲班' });
+  const dates = Array.from({ length: 27 }, (_, i) => `${9 + Math.floor(i / 9)}/${(i % 9) * 3 + 1}(${1 + (i % 7)})`);
+  const heightOf = (n) => {
+    slip.detail = [{ subject: '數學', type: '曠課', dates: dates.slice(0, n).join('、'), count: n }];
+    const xml = unzipText(renderWarningXlsx(slip));
+    const row = xml.match(/<row r="\d+"(?: ht="(\d+)" customHeight="1")?>(?:(?!<\/row>).)*9\/1\(1\)/);
+    return Number(row[1] ?? 16.5);
+  };
+  // 欄寬約 39 個半形字，一行最多 5 個日期，每行至少 15 點
+  for (const n of [1, 5, 6, 14, 27]) assert.ok(heightOf(n) >= Math.ceil(n / 5) * 15, `${n} 個日期列高 ${heightOf(n)}`);
+});

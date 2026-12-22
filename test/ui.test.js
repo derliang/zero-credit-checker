@@ -67,3 +67,11 @@ test('目前班級選單在頂部第一列，各步驟頁不再放第二個', as
   for (const p of pages) assert.ok(!String(p).includes('class-switch'));
   assert.match(String(classSelect(d, { label: '範圍', allowCross: true })), /id="class-switch"[^>]*aria-label="範圍"[\s\S]*所有統計對象（跨班）/);
 });
+
+test('日期格式：星期日寫「日」（#87）', async () => {
+  const { fmtDate, wdName } = await import('../app/ui.js');
+  assert.equal(fmtDate('2026-03-01'), '3/1（日）');
+  assert.equal(fmtDate('2026-03-02'), '3/2（一）');
+  assert.equal(fmtDate('2026-03-07'), '3/7（六）');
+  assert.equal(wdName(7), '週日');
+});

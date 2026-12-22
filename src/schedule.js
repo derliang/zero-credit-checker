@@ -79,8 +79,15 @@ export function buildActualSchedule(input) {
   const makeup = new Map();
   for (const m of input.dayMarks ?? []) {
     if (m.type !== 'makeup') continue;
-    makeup.set(m.date, m);
+    if (!isValidDate(m.date ?? '')) {
+      anomalies.push({ code: 'mark_invalid_date', severity: 'error', message: `補課日日期錯誤：${m.date}` });
+      continue;
+    }
     const f = Number(m.followWeekday);
+    if (makeup.has(m.date) && Number(makeup.get(m.date).followWeekday) !== f) {
+      anomalies.push({ code: 'makeup_conflict', severity: 'error', date: m.date, message: `補課日 ${m.date} 有兩筆標記，指定上不同星期幾的課，請到「學期與行事曆」刪掉錯的那筆` });
+    }
+    makeup.set(m.date, m);
     if (!Number.isInteger(f) || f < 1 || f > 5) {
       anomalies.push({ code: 'makeup_invalid_follow', severity: 'error', date: m.date, message: `補課日 ${m.date} 沒有指定要上星期幾（週一～週五）的課，該日不會有課，請到「學期與行事曆」補上` });
     }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>請假紀錄・學生缺曠清單・0 學分檢核模擬頁</title>
+<title>請假與缺曠・學生缺曠清單・0 學分檢核模擬頁</title>
 <!-- 設計稿（方案 1d，定案 2026-12-11），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
 <style>
 body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
@@ -129,10 +129,10 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
       <span class="pill ok">✓ 已自動儲存 14:32</span>
       <a href="#" class="btn sm ghost">計算設定</a>
     </div>
-    <nav aria-label="工作流程" class="flow"><button class="btn sm" aria-expanded="false" style="gap: 6px"><span class="num done" style="width: 22px; height: 22px; font-size: 12px">✓</span>一次準備　3／3 完成 ▾</button><span class="vr"></span><span class="lbl">每週例行</span><a href="#" class="st"><span class="num attn">!</span><span>調課單<small style="color: var(--warn-text)">1 筆待確認</small></span></a><a href="#" class="st on" aria-current="page"><span class="num now">5</span><span>請假紀錄<small>最後登記 12/9</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>檢核結果<small>已達 2 科</small></span></a></nav>
+    <nav aria-label="工作流程" class="flow"><button class="btn sm" aria-expanded="false" style="gap: 6px"><span class="num done" style="width: 22px; height: 22px; font-size: 12px">✓</span>一次準備　3／3 完成 ▾</button><span class="vr"></span><span class="lbl">每週例行</span><a href="#" class="st"><span class="num attn">!</span><span>調課單<small style="color: var(--warn-text)">1 筆待確認</small></span></a><a href="#" class="st on" aria-current="page"><span class="num now">5</span><span>請假與缺曠<small>最後登記 12/9</small></span></a><a href="#" class="st"><span class="num done">✓</span><span>檢核結果<small>已達 2 科</small></span></a></nav>
   </header>
   <main class="pg">
-    <div class="ph"><div><span class="lbl">第 5 步・請假紀錄</span><h1>學生缺曠</h1><p class="small muted">從缺曠 .xls 匯入。點學生看假別與節次統計。</p></div><div class="acts"><button class="btn">從 Excel 貼上…</button><button class="btn primary">匯入缺曠 .xls…</button></div></div>
+    <div class="ph"><div><span class="lbl">第 5 步・請假與缺曠</span><h1>請假與缺曠</h1><p class="small muted">從缺曠 .xls 匯入。點學生看假別與節次統計。</p></div><div class="acts"><button class="btn">從 Excel 貼上…</button><button class="btn primary">匯入缺曠 .xls…</button></div></div>
     <div class="note danger">✕ 統計對象驗算：15 人中 14 人通過、1 人不一致（吳六安）。不一致的學生不顯示計入數字，也不出報告。</div>
     <section class="card" style="padding: 0; gap: 0">
       <div style="padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap"><span class="small muted" style="margin-right: auto">統計對象 15 人・最後匯入 12/9 115-1缺曠.xls（1,204 列）</span><span class="pill ok">✓ 14</span><span class="pill danger">✕ 1</span></div>

@@ -58,10 +58,10 @@ function crumbs(parts) {
   return html`<nav class="crumbs no-print" aria-label="層次">${parts.map((p, i) => html`${i ? html`<span>›</span>` : ''}${p.href ? html`<a href="${p.href}">${p.label}</a>` : html`<span aria-current="page">${p.label}</span>`}`)}</nav>`;
 }
 
-function strip(gaps) {
+function strip(gaps, onStudent = false) {
   if (!gaps.length) return '';
   const danger = gaps.filter((g) => g.kind === 'danger');
-  return html`<div class="note ${danger.length ? 'danger' : 'warn'} no-print">${danger.length ? '✕' : '!'} 目前計算基準有 ${gaps.length} 項要注意${danger.length ? `：${danger[0].text}${danger.length > 1 ? ` 等 ${danger.length} 個缺口` : ''}` : ''}。 <button class="dash-link" data-action="dash-basis">看目前計算基準 ↓</button></div>`;
+  return html`<div class="note ${danger.length ? 'danger' : 'warn'} no-print">${danger.length ? '✕' : '!'} 目前計算基準有 ${gaps.length} 項要注意${danger.length ? `：${danger[0].text}${danger.length > 1 ? ` 等 ${danger.length} 個缺口` : ''}` : ''}。 <button class="dash-link" data-action="dash-basis">${onStudent ? '到全校頁看計算基準 →' : '看目前計算基準 ↓'}</button></div>`;
 }
 
 // ---------- 名單 ----------
@@ -303,7 +303,7 @@ export function dashboardView(app, args = []) {
       return html`<div class="page">
         ${crumbs([school, grade, s ? { href: classHref(c.id), label: c.name } : { label: c.name }, ...(s ? [{ label: s.student.name }] : [])])}
         <div class="page-head"><h1>${s ? html`<span class="muted">${c.name}</span> ${s.student.seat ?? ''} 號 ${s.student.name}` : `${c.name}缺曠情形`}</h1>${toolbar(app, { search: !s })}</div>
-        ${strip(gapsInScope(gaps, { classId: c.id }))}
+        ${strip(gapsInScope(gaps, { classId: c.id }), !!s)}
         ${s ? studentBody(app, c, s) : html`${searchResult(app, [c])}${classBody(app, c)}${basis(app, classes, gaps)}`}
       </div>`;
     }

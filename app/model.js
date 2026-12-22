@@ -1,6 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
-import { attendanceFor, reconcileAttendance } from './attendance.js';
+import { attendanceFor, attendanceSignature, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType } from '../src/constants.js';
 import { issuedDateOf } from '../src/schedule.js';
@@ -450,12 +450,24 @@ export function readinessChecks(data, cls, result) {
   return out;
 }
 
-/** 計算（同一班、同一資料版本只算一次） */
-const cache = new Map();
+/**
+ * 一班的計算會用到的全部資料：學期、計算設定、全校行事曆、這班的課表與調課、這班自己的資料、缺曠匯入。
+ * 直接比對內容，不靠「哪個動作改了什麼」的記錄，所以不會漏掉該重算的情況。
+ * buildInput、readinessChecks 若改用到其他資料，這裡要一起加。
+ */
+function inputSignature(data, cls) {
+  const real = data.classes.find((c) => c.id === cls.id) ?? cls;
+  return `${JSON.stringify([data.semester, data.settings, data.school?.calendar, schoolClassOf(data, real), real])}\u0003${attendanceSignature(data)}`;
+}
+
+/** 計算。資料版本沒變直接用上次的結果；版本變了但這一班用到的資料沒變（例如改的是別班），也不重算 */
+const cache = new Map();   // 班級 id → { rev, sig, result }
 export function compute(data, cls, rev) {
   if (!canCompute(data, cls)) return null;
   const hit = cache.get(cls.id);
   if (hit && hit.rev === rev) return hit.result;
+  const sig = inputSignature(data, cls);
+  if (hit && hit.sig === sig) { hit.rev = rev; return hit.result; }
   let result;
   try {
     // 引擎輸入與缺曠匯入狀態一起組，全校缺曠只合併一次
@@ -473,7 +485,7 @@ export function compute(data, cls, rev) {
     // 驗算機制 A：有錯誤、驗算不一致或檢查沒過時，受影響的科目暫停判定
     applyHolds(result, { crosscheck: result.crosscheck, classIssues: result.readiness.filter((c) => c.blocking && !c.ok) });
   } catch (e) { result = { error: e }; }
-  cache.set(cls.id, { rev, result });
+  cache.set(cls.id, { rev, sig, result });
   return result;
 }
 

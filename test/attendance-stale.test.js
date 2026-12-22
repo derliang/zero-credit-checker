@@ -5,6 +5,7 @@ import { demoData } from '../app/demo.js';
 import { attendanceState, normalizeData } from '../app/model.js';
 import { readAttendanceFile, mergedAttendance } from '../app/attendance.js';
 import { prepareAttendance, applyAttendanceBatch } from '../app/importbatch.js';
+import { attendanceCoverage } from '../app/dashboard.js';
 import { attPreview } from '../app/views/attendance.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 
@@ -43,6 +44,7 @@ test('勾了一併清掉：範圍外舊紀錄不再計入，兩條路徑驗算�
   ok(d);
   assert.deepEqual(sent(d), ['s1|09-15|2']);
   assert.equal(d.attendance.imports.length, 1, '舊檔整份被蓋掉就移除');
+  assert.deepEqual(attendanceCoverage(d).get(d.classes[0].id).ranges, [{ from: '2026-09-01', to: '2026-09-30' }]);
   const again = normalizeData(JSON.parse(JSON.stringify(d)));
   ok(again);
   assert.deepEqual(sent(again), ['s1|09-15|2']);

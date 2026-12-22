@@ -232,7 +232,7 @@ function studentList(students, sid, byStudent, variant, overlay) {
   const edits = new Map();
   for (const e of overlay.values()) edits.set(e.studentId, (edits.get(e.studentId) ?? 0) + 1);
   return html`<div class="roll-list" role="group" aria-label="學生（↑↓ 切換）">${students.map((s) => html`<button class="rs ${s.id === sid ? 'on' : ''}" data-action="roll-stu" data-id="${s.id}" aria-pressed="${s.id === sid}">
-      <span class="no">${s.seat ?? ''}</span><span class="nm">${s.name}</span>${badge(worstSubject(byStudent.get(s.id), variant))}${edits.get(s.id) ? html`<span class="small muted ec" title="這位學生已補登的格數">補 ${edits.get(s.id)}</span>` : ''}
+      <span class="no">${s.seat ?? ''}</span><span class="nm">${s.name}</span><span class="bd">${badge(worstSubject(byStudent.get(s.id), variant))}</span>${edits.get(s.id) ? html`<span class="small muted ec" title="這位學生已補登的格數">補 ${edits.get(s.id)}</span>` : ''}
     </button>`)}</div>`;
 }
 
@@ -266,14 +266,14 @@ function diffCard(diff, nEvents) {
   const shown = diff.slice(0, 40);
   return html`<section class="card" id="roll-diff">
     <div class="card-head"><h2>和學務處底稿的差異</h2><span class="small muted">${diff.length ? `共 ${diff.length} 格，最近的在前` : '目前沒有差異：補登的內容都和底稿一致，或還沒有補登'}</span></div>
-    ${diff.length ? html`<div class="scroll"><table class="t">
+    ${diff.length ? html`<div class="scroll"><table class="t stack">
       <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>學生</th><th>學務處底稿</th><th>補登後</th><th>原因</th><th>補登時間</th><th></th></tr></thead>
       <tbody>${shown.map((r) => html`<tr>
-        <td>${fmtDate(r.date)}</td><td>第 ${r.period} 節</td><td>${r.subject}</td><td class="strong">${r.seat} ${r.name}</td>
-        <td>${r.was ? html`<span class="chip c-${codeClass(r.was)}">${codeLabel(r.was)}</span>` : html`<span class="muted">無記錄</span>`}</td>
-        <td><span class="chip c-${codeClass(r.now)}">${codeLabel(r.now)}</span></td>
-        <td>${r.reason ?? ''}</td><td class="small muted">${stamp(r.at)}</td>
-        <td><button class="btn sm" data-action="roll-revert" data-sid="${r.studentId}" data-date="${r.date}" data-period="${r.period}">還原</button></td></tr>`)}</tbody></table></div>
+        <td class="td-head">${fmtDate(r.date)}</td><td>第 ${r.period} 節</td><td>${r.subject}</td><td class="strong">${r.seat} ${r.name}</td>
+        <td data-label="底稿">${r.was ? html`<span class="chip c-${codeClass(r.was)}">${codeLabel(r.was)}</span>` : html`<span class="muted">無記錄</span>`}</td>
+        <td data-label="補登後"><span class="chip c-${codeClass(r.now)}">${codeLabel(r.now)}</span></td>
+        <td data-label="原因">${r.reason ?? ''}</td><td class="small muted">${stamp(r.at)}</td>
+        <td class="td-end"><button class="btn sm" data-action="roll-revert" data-sid="${r.studentId}" data-date="${r.date}" data-period="${r.period}">還原</button></td></tr>`)}</tbody></table></div>
       ${diff.length > shown.length ? html`<p class="small muted">只列最近 ${shown.length} 格，完整內容請按上方「匯出差異清單」。</p>` : ''}` : ''}
     <p class="small muted">補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 ${nEvents} 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>`;

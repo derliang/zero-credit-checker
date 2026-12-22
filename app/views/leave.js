@@ -56,10 +56,10 @@ function manualCard(cls, result, tracked) {
   const byStudent = new Map((result?.students ?? []).map((s) => [s.student.id, s]));
   return html`<section class="card">
       <div class="card-head"><h2>手動登記與貼上的請假</h2><span class="small muted">點學生到學生頁查看、刪除或逐筆登記</span></div>
-      <div class="scroll"><table class="t">
+      <div class="scroll"><table class="t stack">
         <thead><tr><th>座號</th><th>姓名</th><th class="num">已登記節數</th><th></th></tr></thead>
         <tbody>${[...tracked].filter((s) => count.has(s.id)).sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999)).map((s) => { const st = byStudent.get(s.id); return html`<tr>
-          <td>${s.seat ?? ''}</td><td class="strong">${s.name}</td><td class="num">${count.get(s.id)}</td>
-          <td>${st ? html`<a class="btn sm" href="#/student/${encodeURIComponent(st.student.id)}?tab=leave">查看與登記</a>` : ''}</td></tr>`; })}</tbody></table></div>
+          <td>${s.seat ?? ''}</td><td class="td-head">${s.name}</td><td class="num" data-label="已登記節數">${count.get(s.id)}</td>
+          <td class="td-end">${st ? html`<a class="btn sm" href="#/student/${encodeURIComponent(st.student.id)}?tab=leave">查看與登記</a>` : ''}</td></tr>`; })}</tbody></table></div>
     </section>`;
 }

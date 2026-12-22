@@ -71,17 +71,17 @@ function listCard(app) {
       <label class="field">類別<select data-action="cal-filter" data-key="calType">${opt('', '全部', t)}${opt('pending', '只看待確認', t)}${used.map((k) => opt(k, typeName(types, k), t))}</select></label>
       <span class="small muted">顯示 ${rows.length}／${all.length} 筆</span>
     </div>
-    <div class="scroll"><table class="t cal-list">
+    <div class="scroll"><table class="t cal-list stack">
       <thead><tr><th>日期</th><th>節次</th><th>類別</th><th>名稱</th><th>適用</th><th>來源</th><th>操作</th></tr></thead>
       <tbody>${rows.map((e) => {
         const del = app.ui.calDel === refKey(e.ref);
         return html`<tr class="${e.pending ? 'row-warn' : ''}">
-          <td>${fmtDate(e.date)}${e.endDate && e.endDate !== e.date ? `～${fmtDate(e.endDate)}` : ''}</td>
+          <td class="td-head">${fmtDate(e.date)}${e.endDate && e.endDate !== e.date ? `～${fmtDate(e.endDate)}` : ''}</td>
           <td>${e.periods ? `第 ${e.periods.join('、')} 節` : '整天'}</td>
           <td>${typeName(types, e.type)}${e.type === 'makeup' && e.followWeekday ? `（上週${WD[e.followWeekday - 1]}的課）` : ''}</td>
-          <td>${e.label}${e.pending ? html`<div class="small" style="color:var(--warn-text)">! 待確認：${e.reason}</div>` : ''}</td>
-          <td>${scopeText(e)}</td><td class="small muted">${sourceText(e)}</td>
-          <td><div class="actions">
+          <td class="td-full">${e.label}${e.pending ? html`<div class="small" style="color:var(--warn-text)">! 待確認：${e.reason}</div>` : ''}</td>
+          <td data-label="適用">${scopeText(e)}</td><td class="small muted" data-label="來源">${sourceText(e)}</td>
+          <td class="td-full"><div class="actions">
             ${e.pending ? html`<button class="btn sm" data-action="cal-adopt" ${refAttrs(e.ref)}>採用</button>` : ''}
             <button class="btn sm" data-action="cal-edit" ${refAttrs(e.ref)}>編輯</button>
             <button class="btn sm danger" data-action="cal-del" ${refAttrs(e.ref)}>${del ? '確定刪除' : '刪除'}</button>

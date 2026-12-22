@@ -2,7 +2,7 @@
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
-import { emptyData, normalizeData, newClass, applyLeaveRecords, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
+import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
 import { applyTimetableImport, applyMovesImport, applyCalendarImport, confirmPendingMove, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
@@ -18,6 +18,8 @@ import { calendarView, refKey } from './views/calendar.js';
 import { listEntries, saveEntry, deleteEntry, adoptEntry, checkValues } from './calendar-list.js';
 import { movesView } from './views/moves.js';
 import { leaveView } from './views/leave.js';
+import { rollView, weekModel, fullDiff } from './views/roll.js';
+import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek } from './roll.js';
 import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft } from './scope.js';
@@ -124,7 +126,7 @@ function saveStatus() {
 function nav(route, flow) {
   const cur = stepOfRoute(route);
   const here = route === 'dashboard' ? '缺曠儀表板' : '';
-  const title = STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '計算設定與備份' : here);
+  const title = route === 'roll' ? '週課表補登' : STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '計算設定與備份' : here);
   return html`<header class="nav no-print">
     <div class="top">
       <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核</span><span class="brand-page">${title}</span></div>
@@ -205,6 +207,7 @@ function render() {
     case 'calendar': body = calendarView(app, view); break;
     case 'moves': body = movesView(app, view, ready ? result : null); break;
     case 'leave': body = leaveView(app, view, result); break;
+    case 'roll': body = rollView(app, view, ready ? result : null); break;
     case 'settings': body = settingsView(app, view, ready ? result : null); break;
     case 'classes': body = classesView(app); break;
     case 'dashboard': body = dashboardView(app, r.args); break;
@@ -224,7 +227,7 @@ function render() {
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
   restoreFocus(focus);
-  const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假紀錄', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
+  const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假紀錄', roll: '週課表補登', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核`;
 }
 
@@ -340,7 +343,7 @@ root.addEventListener('click', async (e) => {
   const c = cls();
   try {
     switch (a) {
-      case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; render(); break;
+      case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) app.ui.rollMenu = null; render(); break;
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
@@ -371,6 +374,24 @@ root.addEventListener('click', async (e) => {
       case 'del-absence': change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); break;
       case 'toggle-major': change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); break;
       case 'toggle-major-att': change(() => toggleImportedMajor(c, d.student, d.date, d.period)); break;
+
+      // 週課表補登（DESIGN.md §5〈週課表補登〉）
+      case 'roll-brush': app.ui.rollBrush = d.code; render(); break;
+      case 'roll-stu': app.ui.rollSid = d.id; app.ui.rollMenu = null; render(); break;
+      case 'roll-stu-step': rollStepStudent(Number(d.step)); break;
+      case 'roll-week': rollStepWeek(Number(d.step)); break;
+      case 'roll-undo': rollUndo(); break;
+      case 'roll-day': rollBulk('day', d.date, t); break;
+      case 'roll-row': rollBulk('row', d.period, t); break;
+      case 'roll-menu-pick': { const m = app.ui.rollMenu; app.ui.rollMenu = null; if (m) rollApplyCells(m.cells, d.code); else render(); break; }
+      case 'roll-menu-close': app.ui.rollMenu = null; render(); break;
+      case 'roll-cell': { if (rollMenuTool()) { rollOpenMenu([rollCellOf(t)], t); break; } const ctx = rollCtx(); if (ctx) rollCommit(planBrush([{ studentId: d.sid, date: d.date, period: Number(d.period) }], rollBrushCode(), ctx.overlay, ctx.base, strokeMode(cellKey(d.sid, d.date, Number(d.period)), rollBrushCode(), ctx.overlay, ctx.base))); break; }
+      case 'roll-slot': app.ui.rollSlot = app.ui.rollSlot === d.key ? '' : d.key; render(); if (app.ui.rollSlot) document.getElementById('roll-seats')?.focus({ preventScroll: true }); break;
+      case 'roll-seat': { const ctx = rollCtx(); if (ctx) rollCommit(planBrush([{ studentId: d.sid, date: d.date, period: Number(d.period) }], rollBrushCode(), ctx.overlay, ctx.base, strokeMode(cellKey(d.sid, d.date, Number(d.period)), rollBrushCode(), ctx.overlay, ctx.base))); break; }
+      case 'roll-seats-apply': rollApplySeats(); break;
+      case 'roll-revert': { const ctx = rollCtx(); if (ctx) rollCommit(planBrush([{ studentId: d.sid, date: d.date, period: Number(d.period) }], RESET, ctx.overlay, ctx.base), '已還原成學務處底稿'); break; }
+      case 'roll-copy': rollCopy(Number(d.weeks)); break;
+      case 'roll-export': rollExport(); break;
 
       // 課表
       case 'tt-week': app.ui.ttDate = addDays(app.ui.ttDate || todayIso(), Number(d.step)); app.ui.ttSel = ''; render(); break;
@@ -690,6 +711,7 @@ document.addEventListener('keydown', (e) => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
+  if (app.ui.rollMenu) { app.ui.rollMenu = null; render(); return; }
   if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
   else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.scopeDraft) closeScope();
@@ -717,6 +739,197 @@ function refreshLeavePreview() {
   });
   app.ui.leavePreview.multi = trackedClasses(app.data).length > 1 || app.ui.leavePreview.classes > 1 || app.ui.leavePreview.untracked > 0;
 }
+
+// ---------- 週課表補登（app/roll.js、app/views/roll.js） ----------
+const rollBrushCode = () => (app.ui.rollBrush === 'reset' ? RESET : app.ui.rollBrush ?? '曠');
+/** 補登用的目前班級資料：計算結果、這一週的課表、底稿與補登 */
+function rollCtx() {
+  const c = cls();
+  const result = c ? compute(app.data, c, app.rev) : null;
+  if (!c || !result || result.error || !result.schedule) return null;
+  const view = classView(app.data, c);
+  return { c, view, result, wk: weekModel(app, view, result), base: baseCodes(attendanceState(app.data, c), c), overlay: overlayOf(c) };
+}
+const rollStudents = (c) => [...trackedStudents(c)].sort((a, b) => (a.seat ?? 999) - (b.seat ?? 999));
+function rollCommit(plan, msg = '') {
+  const c = cls();
+  if (!plan.length) { toast('這些格子本來就是這樣，沒有要改的'); return 0; }
+  const reason = document.getElementById('roll-reason')?.value.trim() ?? app.ui.rollReason ?? '';
+  const evs = toEvents(plan, { newId: () => uid('re'), batch: uid('rb'), reason });
+  change(() => { c.rollEdits = [...(c.rollEdits ?? []), ...evs]; });
+  toast(msg || `已補登 ${plan.length} 格（Ctrl+Z 可復原）`);
+  return plan.length;
+}
+function rollUndo() {
+  const c = cls();
+  const { events, undone } = undoLast(c?.rollEdits);
+  if (!undone) { toast('沒有可以復原的補登'); return; }
+  change(() => { c.rollEdits = events; });
+  toast(`已復原 ${undone} 格`);
+}
+function rollStepStudent(step) {
+  app.ui.rollMenu = null;
+  const c = cls();
+  const list = rollStudents(c);
+  if (!list.length) return;
+  const i = Math.max(0, list.findIndex((s) => s.id === app.ui.rollSid));
+  app.ui.rollSid = list[(i + step + list.length) % list.length].id;
+  render();
+}
+function rollStepWeek(step) {
+  app.ui.rollMenu = null;
+  const ctx = rollCtx();
+  if (!ctx) return;
+  app.ui.rollDate = addDays(ctx.wk.monday, step);
+  render();
+}
+/** 點日期標題＝這天第 1～7 節；點節次標題＝這一週的這一節（只刷有課、沒放假的格子） */
+function rollBulk(kind, v, el) {
+  const ctx = rollCtx();
+  if (!ctx) return;
+  const sid = app.ui.rollSid ?? rollStudents(ctx.c)[0]?.id;
+  const cells = (kind === 'day' ? [1, 2, 3, 4, 5, 6, 7].map((p) => [v, p]) : ctx.wk.days.map((d) => [d, Number(v)]))
+    .filter(([d, p]) => ctx.wk.usable(d, p)).map(([date, period]) => ({ studentId: sid, date, period }));
+  if (!cells.length) { toast('這裡沒有可以補登的課'); return; }
+  if (rollMenuTool() && el) { rollOpenMenu(cells, el); return; }
+  rollApplyCells(cells, app.ui.rollBrush ?? '曠');
+}
+/** 一批格子套用一個類別（code：假別字、到、reset）。全部都已經是這個類別才當成「擦掉」 */
+function rollApplyCells(cells, code) {
+  const ctx = rollCtx();
+  if (!ctx || !cells.length) return;
+  const brush = code === 'reset' ? RESET : code;
+  const keyOf = (x) => cellKey(x.studentId, x.date, x.period);
+  const allSame = brush !== PRESENT && brush !== RESET && cells.every((x) => effectiveCode(ctx.overlay, ctx.base, keyOf(x)) === brush);
+  rollCommit(planBrush(cells, brush, ctx.overlay, ctx.base, allSame ? 'erase' : 'paint'));
+}
+const rollMenuTool = () => app.ui.rollTool !== 'brush' && app.ui.rollMode !== 'period';
+/** 在格子（或標題）旁開類別選單；座標相對 .roll-main */
+function rollOpenMenu(cells, el) {
+  const main = document.querySelector('.roll-main');
+  if (!main || !cells.length) return;
+  const m = main.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const W = 336, H = 270;
+  const x = Math.max(0, Math.min(r.left - m.left, m.width - W));
+  const below = r.bottom + H < innerHeight;
+  app.ui.rollMenu = { cells, x, y: below ? r.bottom - m.top + 4 : Math.max(0, r.top - m.top - H - 4) };
+  render();
+}
+function rollApplySeats() {
+  const ctx = rollCtx();
+  const slot = app.ui.rollSlot;
+  if (!ctx || !slot) return;
+  const input = document.getElementById('roll-seats');
+  const parsed = parseSeats(input?.value);
+  if (parsed.error) { toast(parsed.error); return; }
+  if (!parsed.seats.length) { toast('請輸入座號，例如 3 12 25'); return; }
+  const [date, p] = slot.split('#');
+  const list = rollStudents(ctx.c);
+  const missing = parsed.seats.filter((n) => !list.some((s) => Number(s.seat) === n));
+  const cells = parsed.seats.map((n) => list.find((s) => Number(s.seat) === n)).filter(Boolean).map((s) => ({ studentId: s.id, date, period: Number(p) }));
+  if (!cells.length) { toast(`找不到座號 ${missing.join('、')}`); return; }
+  const n = rollCommit(planBrush(cells, rollBrushCode(), ctx.overlay, ctx.base, 'paint'), missing.length ? `已套用，座號 ${missing.join('、')} 不在統計名單裡，略過` : '');
+  if (n || !missing.length) { const el = document.getElementById('roll-seats'); if (el) { el.value = ''; el.focus(); } }
+}
+function rollCopy(weeks) {
+  const ctx = rollCtx();
+  if (!ctx) return;
+  const sid = app.ui.rollSid ?? rollStudents(ctx.c)[0]?.id;
+  const plan = [];
+  let skipped = 0;
+  for (let w = 1; w <= weeks; w++) {
+    const r = planCopyWeek(ctx.overlay, sid, ctx.wk.days, 7 * w, addDays, (date, p) => rollUsable(ctx, date, p), ctx.base);
+    plan.push(...r.plan); skipped += r.skipped;
+  }
+  if (!plan.length) { toast(skipped ? '下週沒有對得上的課（放假或課表不同），沒有複製' : '這週沒有補登可以複製（先在這週標出缺）'); return; }
+  rollCommit(plan, `已複製 ${plan.length} 格到之後 ${weeks} 週${skipped ? `，${skipped} 格沒有課略過` : ''}`);
+}
+/** 任一天（不限這一週）這一節有課、沒放假嗎 */
+function rollUsable(ctx, date, p) {
+  const m = weekModel({ ...app, ui: { ...app.ui, rollDate: date } }, ctx.view, ctx.result);
+  return m.usable(date, p);
+}
+function rollExport() {
+  const ctx = rollCtx();
+  if (!ctx) return;
+  const rows = fullDiff(app, ctx.view, ctx.result);
+  if (!rows.length) { toast('目前沒有和底稿不同的格子'); return; }
+  const bytes = new TextEncoder().encode(diffCsv(rows));
+  downloadFile({ bytes, mime: 'text/csv;charset=utf-8', fileName: `補登差異清單_${fileNamePart(ctx.c.name)}_${todayIso().replace(/-/g, '')}.csv` });
+}
+
+// 拖曳刷格（滑鼠與觸控筆）：一次拖曳＝一批，放開時才寫入並重繪；觸控改用點選（拖曳要留給捲動）
+let stroke = null;
+let hoverCell = null;   // 滑鼠停著的補登格（停著按 1～9 直接套用）
+root.addEventListener('mouseover', (e) => { const b = e.target.closest?.('[data-action="roll-cell"]'); hoverCell = b && !b.disabled ? rollCellOf(b) : null; });
+const rollCellOf = (el) => ({ studentId: el.dataset.sid, date: el.dataset.date, period: Number(el.dataset.period) });
+root.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest?.('[data-action="roll-cell"]');
+  if (!b || b.disabled || e.pointerType === 'touch' || e.button !== 0) return;
+  const ctx = rollCtx();
+  if (!ctx) return;
+  const brush = rollBrushCode();
+  const cell = rollCellOf(b);
+  const key = cellKey(cell.studentId, cell.date, cell.period);
+  stroke = { ctx, brush, mode: strokeMode(key, brush, ctx.overlay, ctx.base), cells: new Map([[key, cell]]) };
+  b.classList.add('stroke');
+});
+root.addEventListener('pointermove', (e) => {
+  if (!stroke) return;
+  const el = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('[data-action="roll-cell"]');
+  if (!el || el.disabled) return;
+  const cell = rollCellOf(el);
+  const key = cellKey(cell.studentId, cell.date, cell.period);
+  if (stroke.cells.has(key)) return;
+  stroke.cells.set(key, cell);
+  stroke.last = el;
+  el.classList.add('stroke');
+});
+const endStroke = (commit) => {
+  if (!stroke) return;
+  const s = stroke;
+  stroke = null;
+  document.querySelectorAll('.stroke').forEach((x) => x.classList.remove('stroke'));
+  // 只有一格＝一般點擊，交給 click 處理（鍵盤的 Enter、空白鍵也走同一條）
+  if (commit && s.cells.size > 1) {
+    if (rollMenuTool()) rollOpenMenu([...s.cells.values()], s.last ?? document.querySelector('.rc.stroke') ?? root);
+    else rollCommit(planBrush([...s.cells.values()], s.brush, s.ctx.overlay, s.ctx.base, s.mode));
+  }
+};
+document.addEventListener('pointerup', () => endStroke(true));
+document.addEventListener('pointercancel', () => endStroke(false));
+
+document.addEventListener('click', (e) => {
+  if (!app.ui.rollMenu || !e.target.isConnected || e.target.closest('.roll-menu, [data-action="roll-cell"], [data-action="roll-day"], [data-action="roll-row"]')) return;
+  app.ui.rollMenu = null; render();
+});
+
+// 補登頁的鍵盤：↑↓ 換學生、←→ 換週、1～9 選筆刷、Ctrl+Z 復原；座號欄 Enter 套用
+document.addEventListener('keydown', (e) => {
+  if (parseRoute().name !== 'roll' || e.altKey) return;
+  const t = e.target;
+  const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName) || t.isContentEditable;
+  if (e.key === 'Enter' && t.id === 'roll-seats') { e.preventDefault(); rollApplySeats(); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z') {
+    if (typing && t.value) return;   // 文字欄有內容時，Ctrl+Z 留給輸入欄自己的復原
+    e.preventDefault(); rollUndo(); return;
+  }
+  if (typing || e.ctrlKey || e.metaKey || modalDialog()) return;
+  const brushes = [...BRUSHES.map((b) => b.code), PRESENT, 'reset'];
+  if (/^[1-9]$/.test(e.key) && brushes[Number(e.key) - 1]) {
+    const code = brushes[Number(e.key) - 1];
+    if (rollMenuTool()) {
+      // 選單開著＝套用到選取的格子；沒開＝套用到滑鼠停著的那一格（不必移動滑鼠）
+      const m = app.ui.rollMenu;
+      const cells = m ? m.cells : hoverCell ? [hoverCell] : [];
+      if (cells.length) { app.ui.rollMenu = null; rollApplyCells(cells, code); }
+    } else { app.ui.rollBrush = code; render(); }
+    return;
+  }
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); rollStepWeek(e.key === 'ArrowLeft' ? -7 : 7); return; }
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && app.ui.rollMode !== 'period') { e.preventDefault(); rollStepStudent(e.key === 'ArrowUp' ? -1 : 1); }
+});
 
 /** 關閉挑選統計對象＝放棄草稿 */
 function closeScope() {
@@ -788,6 +1001,7 @@ root.addEventListener('change', async (e) => {
         if (t.checked) on.add(d.key); else on.delete(d.key);
         data.settings.reportSections = REPORT_SECTIONS.map((x) => x.key).filter((k) => on.has(k));
       }); break;
+      case 'roll-pick': app.ui.rollSid = t.value; render(); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
       case 'class-switch': {
         app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';

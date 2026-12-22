@@ -3,6 +3,7 @@
 import { buildWarningSlip } from '../src/report/warning.js';
 import { coverRanges } from '../src/attendance/index.js';
 import { compute, canCompute, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, movesOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
+import { effectiveAttendance, overlayOf, rollAbsences } from './roll.js';
 import { mergedAttendance } from './attendance.js';
 import { listEntries, gradeOfName, isImported } from './calendar-list.js';
 
@@ -88,7 +89,8 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
   const result = compute(data, c, rev);
   const roster = trackedStudents(c);
   const ids = new Set(roster.map((s) => s.id));
-  const manual = (c.absences ?? []).filter((a) => ids.has(a.studentId));
+  // 手動登記、貼上與週課表補登的缺曠（沒匯入缺曠檔的班，靠這些判斷有沒有資料）
+  const manual = [...(c.absences ?? []).filter((a) => ids.has(a.studentId)), ...rollAbsences(overlayOf(c), ids)];
   const cov = coverage.get(c.id) ?? null;
   const ok = !!result && !result.error;
   const imported = !!cov || (ok && (result.attendance?.students.length ?? 0) > 0);
@@ -100,8 +102,10 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
     const row = { student: s, classId: c.id, className: c.name, pending: false, problem: '', model: null, level: 'none', top: null, counted: 0, all: 0 };
     const st = ok ? result.students.find((x) => x.student.id === s.id) : null;
     if (!st) { row.problem = result?.error ? `計算發生錯誤：${result.error.message}` : '還不能計算'; return row; }
-    const arow = result.attendance?.students.find((x) => x.student.id === s.id)?.att;
-    row.all = (arow?.total ?? 0) + st.absences.filter((a) => a.source !== '缺曠匯入' && a.status !== 'duplicate').length;
+    const arow = result.attendance?.students.find((x) => x.student.id === s.id);
+    // 全部缺曠＝缺曠檔（疊上週課表補登）＋另外手動登記的；補登蓋掉的格子、沒計入的重複與被取代紀錄不重算
+    const total = effectiveAttendance(arow, s, c)?.att.total ?? arow?.att?.total ?? 0;
+    row.all = total + st.absences.filter((a) => !['缺曠匯入', '週課表補登'].includes(a.source) && !['duplicate', 'superseded'].includes(a.status)).length;
     if (st.pendingVerify) { row.pending = true; row.problem = st.pendingVerify; return row; }
     const held = st.subjects.filter((x) => x.hold?.length);
     if (held.length) { row.pending = true; row.problem = `${held.map((x) => x.subject).join('、')}暫停判定：${held[0].hold[0].message}`; return row; }

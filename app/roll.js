@@ -192,6 +192,29 @@ export function planCopyWeek(overlay, studentId, fromDates, shiftDays, addDays, 
 }
 
 /**
+ * 複製到指定日期為止（含當天）：之後每一週都照 planCopyWeek 複製，超過 until 的那幾天不複製（也不算略過）。
+ * @returns {{ plan: Array, skipped: number, weeks: number }} weeks＝有算到的週數
+ */
+export function planCopyUntil(overlay, studentId, fromDates, until, addDays, hasSlot, base) {
+  const plan = [];
+  let skipped = 0, weeks = 0;
+  for (let w = 1; w <= 60; w++) {
+    const inRange = fromDates.filter((d) => addDays(d, 7 * w) <= until);
+    if (!inRange.length) break;
+    const r = planCopyWeek(overlay, studentId, inRange, 7 * w, addDays, hasSlot, base);
+    plan.push(...r.plan); skipped += r.skipped; weeks = w;
+  }
+  return { plan, skipped, weeks };
+}
+
+/** 多選模式的兩個角落 → 矩形範圍裡可以補登的格子（days、rows 是畫面上的欄與列） */
+export function rectCells(a, b, days, rows, usable) {
+  const span = (list, x, y) => { const i = list.indexOf(x), j = list.indexOf(y); return i < 0 || j < 0 ? [] : list.slice(Math.min(i, j), Math.max(i, j) + 1); };
+  return span(days, a.date, b.date).flatMap((date) => span(rows, a.period, b.period)
+    .filter((period) => usable(date, period)).map((period) => ({ studentId: b.studentId, date, period })));
+}
+
+/**
  * 學生頁「缺曠統計」用：把補登疊到這位學生的缺曠統計上，重新彙總（計入規則與匯入時相同，所以和各科判定一致）。
  * @param {{ att }|undefined} row attendanceState().students 裡這位學生的那一列（沒有匯入紀錄時為 undefined）
  * @param {{ id, name, seat, studentNo }} student

@@ -1,7 +1,7 @@
 // 單科證據明細：判定、三模式算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
-import { weeklyBreakdown, LEAVE_TYPES } from '../../src/index.js';
+import { weeklyBreakdown, LEAVE_TYPES, dates } from '../../src/index.js';
 import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
-import { allMarkTypes, addDays, classView } from '../model.js';
+import { allMarkTypes, classView } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { coverageNote } from './movenote.js';
 
@@ -104,7 +104,7 @@ export function subjectView(app, cls, result, studentId, subject) {
             <thead><tr><th>週次</th><th>日期</th>${s.basis === 'credits' ? html`<th class="num">表定</th>` : ''}<th>扣除節數與原因</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">曠課</th><th class="num">事假</th><th class="num">缺</th><th class="num">累計</th><th style="min-width:240px">缺席明細（日期・節次・假別）</th></tr></thead>
             <tbody>
               ${groups.map((g) => html`${g.rows.map((w) => html`<tr class="${w.monday > today ? 'future' : ''}">
-                <td>${w.week}</td><td style="white-space:nowrap">${fmtDate(w.monday, false)}～${fmtDate(addDays(w.monday, 4), false)}</td>
+                <td>${w.week}</td><td style="white-space:nowrap">${fmtDate(dates.weekSpan(w.monday, app.data.semester).first, false)}～${fmtDate(dates.weekSpan(w.monday, app.data.semester).last, false)}</td>
                 ${s.basis === 'credits' ? html`<td class="num">${w.allotted}</td>` : ''}
                 <td class="small">${w.ded || '—'}</td>
                 <td class="num">${w.n}</td><td class="num">${w.b}</td><td class="num">${w.l}</td>
@@ -132,7 +132,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       </div>
       <div class="card side small">
         <h2>規定依據與資料版本</h2>
-        <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。（本工具把「缺」當曠課一起計。）</div>
+        <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計（缺曠紀錄的「缺」視同曠課計入）；第 5 條：每週 1 節為 1 學分。</div>
         <div>課表：${cls.timetableVersions.map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`).join('、') || '無'}</div>
         <div>調課 ${cls.moves.filter((m) => !m.pending).length} 筆${cls.moves.some((m) => m.pending) ? `（另有 ${cls.moves.filter((m) => m.pending).length} 筆待確認，未套用）` : ''}・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・請假紀錄 ${cls.absences.filter((a) => a.studentId === studentId).length} 筆</div>
         <div>扣除規則：實際上課節數 ${app.data.settings.modeRules.narrow.map((k) => markNames[k] ?? k).join('、') || '不扣'}；應上課節數 ${app.data.settings.modeRules.broad.map((k) => markNames[k] ?? k).join('、') || '不扣'}；表定上課節數 ${app.data.settings.modeRules.loose.map((k) => markNames[k] ?? k).join('、') || '不扣'}</div>

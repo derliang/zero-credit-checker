@@ -1,8 +1,12 @@
 // 行事曆清單（全校總表）：列出、手動新增、編輯、刪除、採用待確認項目。
 // 全校項目存在 data.school.calendar（dayMarks／periodMarks／pending／removed）；
 // 課表頁點格子標的單班項目存在班級裡，一併列出；在清單改過就搬到全校，適用範圍仍是那一班。
-import { classKeyOf, normGrade, uid } from './model.js';
-import { eachDay, isValidDate, weekdayOf } from '../src/date.js';
+// 扣除清單（使用者 2026-12-23）：每一筆可單獨指定實際上課節數扣不扣（actual）、刪掉的可復原（trash）、
+// 始業式與休業式是清單上的「自動」兩列（設定存在 data.settings.ceremonies）。
+import { classKeyOf, marksOf, normGrade, uid } from './model.js';
+import { eachDay, isValidDate, toDayNumber, weekdayOf } from '../src/date.js';
+import { DEFAULT_OPENING_PERIODS } from '../src/constants.js';
+import { taiwanDate } from '../src/report/model.js';
 
 export const markKey = (m) => `${m.source}|${m.date}`;
 export const isImported = (m) => String(m.source ?? '').startsWith('ics:');
@@ -11,8 +15,94 @@ const calOf = (data) => {
   const cal = data.school.calendar;
   cal.pending ??= [];
   cal.removed ??= [];
+  cal.trash ??= [];
   return cal;
 };
+
+// ---------- 單筆指定：實際上課節數扣不扣 ----------
+const typeOf = (m) => m.type ?? m.kind;
+const hasPin = (m) => typeof m?.actual === 'boolean';
+const pinOf = (m) => (hasPin(m) ? { actual: m.actual, ...(m.actualAt ? { actualAt: m.actualAt } : {}) } : {});
+/** 這個類別在「計算設定」的實際上課欄有沒有勾 */
+export const categoryDeducts = (data, type) => data.settings.modeRules.narrow.includes(type);
+/** 清單上的這一筆在實際上課節數扣不扣 */
+export const deductsActual = (data, e) => (hasPin(e) ? e.actual : categoryDeducts(data, e.type));
+/** 和類別勾選不同的才標「單筆指定」 */
+export const isPinned = (data, e) => hasPin(e) && e.actual !== categoryDeducts(data, e.type);
+/** 切開關的結果：和類別一樣就回到跟類別（null、undefined 也是） */
+const switchTo = (data, type, value, now) => (typeof value !== 'boolean' || value === categoryDeducts(data, type) ? {} : { actual: value, actualAt: taiwanDate(now) });
+const withPin = (m, pin) => {
+  const { actual, actualAt, ...rest } = m;
+  return { ...rest, ...pin };
+};
+
+// ---------- 始業式、休業式（清單上的「自動」列） ----------
+export const CEREMONY_NAMES = Object.freeze({ opening: '始業式', closing: '休業式' });
+const ceremonyDate = (data, which) => (which === 'opening' ? data.semester.startDate : data.semester.endDate);
+const ceremonyPeriods = (which) => (which === 'opening' ? [...DEFAULT_OPENING_PERIODS] : null);
+
+function ceremonyEntry(data, which, cfg) {
+  const raw = cfg?.periods === undefined ? ceremonyPeriods(which) : cfg.periods;
+  return {
+    ref: { store: 'ceremony', which }, date: cfg?.date ?? ceremonyDate(data, which), endDate: null,
+    periods: raw?.length ? raw.map(Number) : null, type: which, label: CEREMONY_NAMES[which], followWeekday: null,
+    grades: null, classes: null, source: 'auto', auto: true, manual: false, edited: false, reason: '', pending: false,
+    actual: hasPin(cfg) ? cfg.actual : null, actualAt: cfg?.actualAt ?? null,
+  };
+}
+
+function setCeremony(data, which, cfg) {
+  const next = { ...(data.settings.ceremonies ?? {}) };
+  if (cfg === false || (cfg && Object.keys(cfg).length)) next[which] = cfg;
+  else delete next[which];
+  data.settings.ceremonies = next;
+}
+
+/**
+ * 自動扣除的始業式、休業式。行事曆裡已經有這一類的項目、或使用者停用時不列。
+ * cls 有給：以這一班套得到的標記判斷；沒給（全校清單）：只看全校都適用的標記。
+ */
+export function ceremonyEntries(data, cls = null) {
+  if (!data.semester?.startDate || !data.semester?.endDate) return [];
+  let marks;
+  if (cls) marks = marksOf(data, cls);
+  else {
+    const all = (m) => !m.grades?.length && !m.classes?.length;
+    const cal = data.school?.calendar ?? {};
+    marks = { dayMarks: (cal.dayMarks ?? []).filter(all), periodMarks: (cal.periodMarks ?? []).filter(all) };
+  }
+  const present = new Set([...marks.dayMarks, ...marks.periodMarks].map(typeOf));
+  return Object.keys(CEREMONY_NAMES)
+    .filter((w) => !present.has(w) && data.settings.ceremonies?.[w] !== false)
+    .map((w) => ceremonyEntry(data, w, data.settings.ceremonies?.[w]));
+}
+
+/** 修改自動列的日期、節次。和預設一樣的不存。回傳錯誤訊息；null＝已存 */
+function saveCeremony(data, which, v, pin) {
+  if (!isValidDate(v.date ?? '')) return '請填日期';
+  if (v.date < data.semester.startDate || v.date > data.semester.endDate) return `${CEREMONY_NAMES[which]}日期要在學期內`;
+  const periods = (v.periods ?? []).map(Number).sort((a, b) => a - b);
+  const preset = ceremonyPeriods(which);
+  const same = preset ? periods.join() === preset.join() : !periods.length;
+  setCeremony(data, which, { ...(v.date !== ceremonyDate(data, which) ? { date: v.date } : {}), ...(same ? {} : { periods }), ...pin });
+  return null;
+}
+
+/** 切開關：value＝true 扣、false 不扣、null 跟類別。只切開關不算修改（不標 edited） */
+export function setActual(data, ref, value, { now = new Date() } = {}) {
+  if (ref.store === 'ceremony') {
+    const cfg = data.settings.ceremonies?.[ref.which];
+    if (cfg === false) return false;
+    setCeremony(data, ref.which, withPin(cfg ?? {}, switchTo(data, ref.which, value, now)));
+    return true;
+  }
+  const { list } = storeOf(data, ref);
+  const m = list?.[ref.i];
+  if (!m) return false;
+  list[ref.i] = withPin(m, switchTo(data, typeOf(m), value, now));
+  return true;
+}
+
 
 function storeOf(data, ref) {
   if (ref.store === 'clsDay' || ref.store === 'clsPeriod') {
@@ -30,7 +120,8 @@ export function listEntries(data) {
     ref, date: m.date, endDate: m.endDate ?? null, periods: m.periods?.length ? m.periods.map(Number) : null,
     type: m.type ?? m.kind, label: m.label ?? '', followWeekday: m.followWeekday ?? null,
     grades: m.grades?.length ? m.grades.map(Number) : null, classes: m.classes?.length ? m.classes : null,
-    source: m.source ?? '', edited: !!m.edited, reason: m.reason ?? '', pending: ref.store === 'pending', ...extra,
+    source: m.source ?? '', edited: !!m.edited, reason: m.reason ?? '', pending: ref.store === 'pending',
+    manual: !!m.manual, actual: hasPin(m) ? m.actual : null, actualAt: m.actualAt ?? null, ...extra,
   });
   const cal = data.school?.calendar ?? {};
   (cal.dayMarks ?? []).forEach((m, i) => add(m, { store: 'day', i }));
@@ -57,20 +148,64 @@ export function appliesToGrade(data, e, grade) {
   return !e.grades || e.grades.includes(grade);
 }
 
-/** 已被使用者改過、刪掉的行事曆原始項目；重新匯入時不要蓋回來 */
+/** 已被使用者改過、刪掉的行事曆原始項目；重新匯入時不要蓋回來。回傳這次新擋下的代碼（原本就擋著的回傳 null） */
 function block(data, m) {
   const cal = calOf(data);
   const key = m.origin ?? (isImported(m) ? markKey(m) : null);
-  if (key && !cal.removed.includes(key)) cal.removed.push(key);
+  if (!key || cal.removed.includes(key)) return null;
+  cal.removed.push(key);
+  return key;
 }
 
-export function deleteEntry(data, ref) {
+/** 刪除＝當作沒有這件事（實際上課、應上課都不再扣）。留一份在 trash，可復原 */
+export function deleteEntry(data, ref, { now = new Date() } = {}) {
+  const cal = calOf(data);
+  const deletedAt = taiwanDate(now);
+  if (ref.store === 'ceremony') {
+    const cfg = data.settings.ceremonies?.[ref.which];
+    if (cfg === false) return false;
+    cal.trash.push({ store: 'ceremony', which: ref.which, mark: cfg ?? null, deletedAt });
+    setCeremony(data, ref.which, false);
+    return true;
+  }
   const { list } = storeOf(data, ref);
   const m = list?.[ref.i];
   if (!m) return false;
-  block(data, m);
+  cal.trash.push({ store: ref.store, ...(ref.classId ? { classId: ref.classId } : {}), mark: m, blocked: block(data, m), deletedAt });
   list.splice(ref.i, 1);
   return true;
+}
+
+/** 「已刪除」清單：index 給 restoreEntry 用 */
+export function listTrash(data) {
+  return (data.school?.calendar?.trash ?? []).map((t, index) => {
+    const base = { index, deletedAt: t.deletedAt };
+    if (t.store === 'ceremony') return { ...ceremonyEntry(data, t.which, t.mark), ...base };
+    const m = t.mark;
+    const cls = t.classId ? data.classes.find((c) => c.id === t.classId) : null;
+    return {
+      ...base, date: m.date, endDate: m.endDate ?? null, periods: m.periods?.length ? m.periods.map(Number) : null,
+      type: typeOf(m), label: m.label ?? '', source: m.source ?? '', manual: !!m.manual, edited: !!m.edited,
+      grades: m.grades?.length ? m.grades.map(Number) : null, classes: cls ? [cls.name] : m.classes?.length ? m.classes : null,
+      actual: hasPin(m) ? m.actual : null, actualAt: m.actualAt ?? null,
+    };
+  });
+}
+
+/** 復原一筆已刪除的項目。回傳錯誤訊息；null＝已復原 */
+export function restoreEntry(data, index) {
+  const cal = calOf(data);
+  const t = cal.trash[index];
+  if (!t) return '找不到這筆項目，請重新整理清單';
+  if (t.store === 'ceremony') setCeremony(data, t.which, t.mark ?? {});
+  else {
+    const { list } = storeOf(data, { store: t.store, classId: t.classId });
+    if (!list) return '原本的班級已經刪除，無法復原';
+    list.push(t.mark);
+    if (t.blocked) cal.removed = cal.removed.filter((k) => k !== t.blocked);
+  }
+  cal.trash.splice(index, 1);
+  return null;
 }
 
 /** 表單值 → 錯誤訊息（null＝可以存） */
@@ -86,25 +221,57 @@ export function checkValues(v) {
 
 const periodDates = (v) => eachDay(v.date, v.endDate || v.date).filter((d) => weekdayOf(d) <= 5);
 
+const listText = (list) => JSON.stringify([...(list ?? [])].map(String).sort());
+
+/** 表單內容和原本這一筆一樣（只切了開關或什麼都沒改） */
+function sameContent(data, ref, m, v, label) {
+  const cls = ref.classId ? data.classes.find((c) => c.id === ref.classId) : null;
+  return m.date === v.date && (m.endDate ?? m.date) === (v.endDate || v.date) && typeOf(m) === v.type && (m.label ?? '') === label
+    && listText(m.periods) === listText(v.type === 'makeup' ? [] : v.periods)
+    && listText(cls ? [cls.name] : m.classes) === listText(v.classes)
+    && listText(m.classes?.length ? [] : m.grades) === listText(v.classes?.length ? [] : v.grades)
+    && String(m.followWeekday ?? '') === String(v.type === 'makeup' ? v.followWeekday ?? '' : '');
+}
+
 /**
  * 新增（ref 為 null）或修改一筆。回傳錯誤訊息；null＝已存。
- * v = { date, endDate, periods: number[]（空＝整天）, type, label, followWeekday, grades: number[], classes: string[] }
+ * v = { date, endDate, periods: number[]（空＝整天）, type, label, followWeekday, grades: number[], classes: string[], actual }
+ * v.actual：true 扣、false 不扣、null 跟類別、沒給＝維持原本的指定。
  */
-export function saveEntry(data, ref, v, { typeName = '' } = {}) {
+export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}) {
   const error = checkValues(v);
   if (error) return error;
   const cal = calOf(data);
+  const label = String(v.label ?? '').trim() || typeName || v.type;
+  /** 表單指定 → 標記上的欄位；和原本相同時保留原本的指定日期 */
+  const pinFrom = (m) => (v.actual === undefined || (hasPin(m) && m.actual === v.actual) ? pinOf(m)
+    : v.actual === null || v.type === 'makeup' ? {} : { actual: v.actual, actualAt: taiwanDate(now) });
   let old = null;
-  if (ref) {
+  let oldPin = null;   // 始業式、休業式自動列改成一般項目時，原本的指定要帶著走
+  if (ref?.store === 'ceremony') {
+    const cfg = data.settings.ceremonies?.[ref.which];
+    if (cfg === false) return '找不到這筆項目，請重新整理清單';
+    const plain = v.type === ref.which && !v.grades?.length && !v.classes?.length && (!v.endDate || v.endDate === v.date)
+      && (label === CEREMONY_NAMES[ref.which] || !String(v.label ?? '').trim());
+    if (plain) return saveCeremony(data, ref.which, v, pinFrom(cfg));
+    oldPin = cfg ?? null;
+    // 換了類別＝自動列不要了（可從「已刪除」復原）；同類別只是加了範圍或事由，其他班仍照自動列扣
+    if (v.type !== ref.which) deleteEntry(data, ref, { now });
+  } else if (ref) {
     const { list } = storeOf(data, ref);
     old = list?.[ref.i];
     if (!old) return '找不到這筆項目，請重新整理清單';
+    if (ref.store !== 'pending' && sameContent(data, ref, old, v, label)) {
+      list[ref.i] = withPin(old, pinFrom(old));
+      return null;
+    }
     list.splice(ref.i, 1);
   }
   const origin = old ? old.origin ?? (isImported(old) ? markKey(old) : null) : null;
   const imported = old && isImported(old);
   const base = {
-    label: String(v.label ?? '').trim() || typeName || v.type,
+    label,
+    ...pinFrom(old ?? oldPin),
     source: imported ? old.source : `manual:${uid('m')}`,
     ...(imported ? { edited: true, origin } : { manual: true, ...(origin ? { origin } : {}) }),
     ...(v.classes?.length ? { classes: [...v.classes] } : v.grades?.length ? { grades: v.grades.map(Number) } : {}),
@@ -135,20 +302,80 @@ export function adoptEntry(data, ref) {
   return null;
 }
 
+// ---------- 重新匯入時帶過單筆指定 ----------
+const startOf = (source) => /:(\d{4}-\d{2}-\d{2})$/.exec(source ?? '')?.[1] ?? null;
+const eventOf = (source) => String(source ?? '').replace(/:\d{4}-\d{2}-\d{2}$/, '');
+
+/** 學校改了日期：同一個事件（沒有代碼的事件用名稱認）在新檔裡換到別天的項目 */
+function movedTargets(m, old, incoming) {
+  const oldSources = new Set(old.map((x) => x.source));
+  const hashed = /^ics:h[0-9a-f]{8}$/.test(eventOf(m.source));
+  const fresh = incoming.filter((x) => !oldSources.has(x.source) && typeOf(x) === typeOf(m)
+    && (hashed ? x.label === m.label : eventOf(x.source) === eventOf(m.source)));
+  if (new Set(fresh.map((x) => x.source)).size !== 1) return [];   // 沒有、或不只一個對得到（重複事件）：不猜
+  if (old.filter((x) => x.source === m.source).every((x) => x.actual === m.actual)) return fresh;
+  // 同一事件只有某幾天有指定：照「事件開始後第幾天」對
+  const offset = (x) => toDayNumber(x.date) - toDayNumber(startOf(x.source) ?? x.date);
+  return fresh.filter((x) => offset(x) === offset(m));
+}
+
 /**
- * 重新匯入行事曆檔：新內容取代舊的匯入項目，但保留手動新增的、改過的、採用過的，刪掉的不再出現。
- * accepted：這次要採用的；pending：這次沒採用的待確認項目。
+ * 舊的匯入項目上的單筆指定，要帶到新檔的哪幾筆。
+ * 手動、改過、採用過的整筆保留，不在這裡。moved＝日期改了（匯入預覽要問，預設帶過去）。
+ * @returns {{ key, date, type, label, actual, actualAt, moved, targets: {key,date,label}[] }[]}
  */
-export function mergeImport(prev = {}, accepted, pending) {
+export function actualCarry(prev = {}, incoming = []) {
+  const old = [...(prev.dayMarks ?? []), ...(prev.periodMarks ?? [])].filter((m) => isImported(m) && !m.manual && !m.edited);
+  const sources = new Set(incoming.map((m) => m.source));
+  return old.filter(hasPin).map((m) => {
+    let targets = incoming.filter((x) => markKey(x) === markKey(m));
+    const moved = !targets.length && !sources.has(m.source);
+    if (moved) targets = movedTargets(m, old, incoming);
+    return {
+      key: markKey(m), date: m.date, type: typeOf(m), label: m.label ?? '', actual: m.actual, actualAt: m.actualAt ?? null,
+      moved: moved && targets.length > 0, targets: targets.map((x) => ({ key: markKey(x), date: x.date, label: x.label ?? '' })),
+    };
+  });
+}
+
+/** 手動、改過、採用過的留下；刪掉和改過的原始項目擋下 */
+function keptAndBlocked(prev) {
   const kept = (list) => (list ?? []).filter((m) => m.manual || m.edited);
   const day = kept(prev.dayMarks);
   const per = kept(prev.periodMarks);
   const blocked = new Set([...(prev.removed ?? []), ...[...day, ...per].map((m) => m.origin).filter(Boolean)]);
-  const fresh = (list) => (list ?? []).filter((m) => !blocked.has(markKey(m)));
+  return { day, per, fresh: (list) => (list ?? []).filter((m) => !blocked.has(markKey(m))) };
+}
+
+/** 匯入預覽用：這次匯入會帶過哪些單筆指定（不改動資料） */
+export function planActualCarry(data, cal) {
+  const prev = data.school?.calendar ?? {};
+  const { fresh } = keptAndBlocked(prev);
+  return actualCarry(prev, fresh([...(cal.dayMarks ?? []), ...(cal.periodMarks ?? [])]));
+}
+
+/**
+ * 重新匯入行事曆檔：新內容取代舊的匯入項目，但保留手動新增的、改過的、採用過的，刪掉的不再出現。
+ * 單筆指定跟著同一筆走；dropMoved＝日期改了、使用者選擇不帶過去的那幾筆（actualCarry 的 key）。
+ * accepted：這次要採用的；pending：這次沒採用的待確認項目。
+ */
+export function mergeImport(prev = {}, accepted, pending, { dropMoved = [] } = {}) {
+  const { day, per, fresh } = keptAndBlocked(prev);
+  const newDay = fresh(accepted.dayMarks);
+  const newPer = fresh(accepted.periodMarks);
+  const held = fresh([...(pending.dayMarks ?? []), ...(pending.periodMarks ?? [])]);
+  const drop = new Set(dropMoved);
+  const pins = new Map();
+  for (const c of actualCarry(prev, [...newDay, ...newPer, ...held])) {
+    if (c.moved && drop.has(c.key)) continue;
+    for (const t of c.targets) pins.set(t.key, pinOf(c));
+  }
+  const pin = (m) => (pins.has(markKey(m)) ? { ...m, ...pins.get(markKey(m)) } : m);
   return {
-    dayMarks: [...day, ...fresh(accepted.dayMarks)],
-    periodMarks: [...per, ...fresh(accepted.periodMarks)],
-    pending: fresh([...(pending.dayMarks ?? []), ...(pending.periodMarks ?? [])]),
+    dayMarks: [...day, ...newDay.map(pin)],
+    periodMarks: [...per, ...newPer.map(pin)],
+    pending: held.map(pin),
     removed: [...(prev.removed ?? [])],
+    trash: [...(prev.trash ?? [])],
   };
 }

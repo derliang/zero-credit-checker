@@ -63,7 +63,7 @@ test('遷移 v2→v3：課表、調課、行事曆標記搬到全校；手動標
   const old = v2Data();
   const d = normalizeData(structuredClone(old));
   assert.equal(d.dataVersion, DATA_VERSION);
-  assert.equal(DATA_VERSION, 3);
+  assert.equal(DATA_VERSION, 4);
   assert.deepEqual(Object.keys(d.school.classes).sort(), ['高一乙', '高一甲']);
   assert.equal(d.school.classes['高一甲'].timetableVersions.length, 2);
   assert.equal(d.school.classes['高一甲'].moves.length, 5);
@@ -104,13 +104,13 @@ test('遷移 v2→v3：同名班級合併課表版本、調課去重，並留提
   assert.equal(d.school.notes.length, 1);
 });
 
-test('第 3 版存檔再讀一次不變；第 1 版存檔也能一路遷移到第 3 版', () => {
+test('遷移過的存檔再讀一次不變；第 1 版存檔也能一路遷移到目前版本', () => {
   const d = normalizeData(structuredClone(v2Data()));
   const again = normalizeData(JSON.parse(JSON.stringify(d)));
   assert.deepEqual(again.school, d.school);
   assert.deepEqual(again.classes, d.classes);
   const v1 = normalizeData({ classes: [{ id: 'x', name: '測試班', timetableVersions: [{ id: 'v', label: '課表', startDate: '2026-09-01', endDate: '2026-12-31', cells: {} }], moves: [], dayMarks: [], periodMarks: [], students: [], absences: [], subjectSettings: {} }] });
-  assert.equal(v1.dataVersion, 3);
+  assert.equal(v1.dataVersion, DATA_VERSION);
   assert.equal(v1.school.classes['測試'].timetableVersions.length, 1);
   assert.equal(v1.classes[0].scope, 'class');
 });

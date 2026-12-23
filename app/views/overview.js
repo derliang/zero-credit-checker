@@ -16,6 +16,8 @@ export const seatName = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name}`;
 /** 學生頁、單科頁連結；跨班總覽時帶 ?class= 讓頁面切到該生所在班級 */
 export const stuHref = (st) => `#/student/${encodeURIComponent(st.student.id)}${st.classId ? `?class=${encodeURIComponent(st.classId)}` : ''}`;
 export const subjHref = (st, subject) => `#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(subject)}${st.classId ? `?class=${encodeURIComponent(st.classId)}` : ''}`;
+/** 單科明細並捲到扣除清單（矩陣的科目標頭用） */
+export const dedHref = (st, subject) => `${subjHref(st, subject)}${st.classId ? '&' : '?'}at=ded`;
 
 /**
  * 班級總覽。cross＝true 時是跨班總覽（Issue #9 最小版）：所有被統計的學生一張表，多一欄「班級」；
@@ -120,7 +122,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         <label class="check"><input type="checkbox" data-action="ui-check" data-key="onlyAlerts" ${ui.onlyAlerts ? 'checked' : ''}> 只看有警示的學生</label>
       </div>
       ${ui.overviewView === 'matrix' ? matrix(app, subjects, rows, variant, cross, cls) : riskList(app, students, subjects, variant, cross)}
-      <p class="small muted">點格子看該生該科的逐週明細與每一次缺席；點姓名看該生全部科目與請假紀錄。${result.nonCreditSubjects?.length ? `不列入檢核：${result.nonCreditSubjects.map((s) => s.subject ?? s).join('、')}（可在「計算設定」修改）。` : ''}</p>
+      <p class="small muted">點科目標頭看該科的扣除清單；點格子看該生該科的逐週明細與每一次缺席；點姓名看該生全部科目與請假紀錄。${result.nonCreditSubjects?.length ? `不列入檢核：${result.nonCreditSubjects.map((s) => s.subject ?? s).join('、')}（可在「計算設定」修改）。` : ''}</p>
     </section>
 
     <div class="mob-only ov-mobile">
@@ -245,7 +247,11 @@ function matrix(app, subjects, rows, variant, cross = false, cls = null) {
   const head = (s) => {
     const t = s.totals;
     const tot = mode === 'combined' || mode === 'all' ? `${t.narrow}/${t.broad}/${t.loose}` : t[mode];
-    return html`<th scope="col"><div class="s">${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2">${tot}</div></th>`;
+    // 扣除清單是全班同一份：點標頭用第一位有這一科的學生進單科明細
+    const has = (st) => st.subjects.some((x) => x.subject === s.subject);
+    const st = rows.find((x) => !x.pendingVerify && has(x)) ?? rows.find(has);
+    const body = html`<div class="s">${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2">${tot}</div>`;
+    return html`<th scope="col">${st ? html`<a class="mx-head" href="${dedHref(st, s.subject)}" title="看${s.subject}的扣除清單">${body}</a>` : body}</th>`;
   };
   if (!rows.length) return html`<div class="empty-state">${app.ui.onlyAlerts ? '目前沒有需要警示的學生。' : emptyText(app, cls)}</div>`;
   return html`<div class="scroll"><table class="mx ${mode === 'combined' ? 'compact' : ''}">

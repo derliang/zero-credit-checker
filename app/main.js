@@ -22,12 +22,14 @@ import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
 import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
-import { draftFromData, draftSetScope, draftToggleStudent, applyDraft } from './scope.js';
+import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShort } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
 import { readAttendanceFile } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, combineMoves, applyMovesBatch, kindOfFile, planDrop } from './importbatch.js';
 import { subjectReport, bundleReports } from './report.js';
+import { dataDates, dataDatesText } from './datadates.js';
+import { formatShortDate } from '../src/report/model.js';
 import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
 import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart } from '../src/report/index.js';
@@ -70,7 +72,13 @@ async function backupBeforeReplace() {
     return false;
   }
 }
-function setStatus(s) { app.save = s; const el = document.getElementById('save-status'); if (el) el.outerHTML = String(saveStatus()); }
+function setStatus(s) {
+  app.save = s;
+  const el = document.getElementById('save-status');
+  if (!el) return;
+  el.parentElement.classList.toggle('quiet', saveQuiet());
+  el.outerHTML = String(saveStatus());
+}
 
 async function useFolder(dir, { fresh = false } = {}) {
   if (app.saver) await app.saver.flush().catch(() => {});   // 換資料夾前先把舊資料夾還沒寫入的修改寫完
@@ -111,6 +119,12 @@ window.addEventListener('beforeunload', (e) => {
 });
 
 // ---------- 版面 ----------
+/** 手機：儲存狀態沒有要處理的事就不佔一列（下載存檔在「計算設定」裡還是有） */
+function saveQuiet() {
+  if (app.mode === 'demo') return true;   // 下方已有「範例資料不會存檔」提示
+  if (app.mode === 'manual') return !app.manualDirty;
+  return app.save.state === 'saved' || app.save.state === 'idle';
+}
 function saveStatus() {
   if (app.mode === 'demo') return html`<span id="save-status" class="pill warn">! 範例資料，不會存檔</span>`;
   if (app.mode === 'manual') return html`<span id="save-status" class="actions"><span class="pill ${app.manualDirty ? 'warn' : 'ok'}">${app.manualDirty ? `! 手動存檔：${app.manualDirty} 項修改尚未下載` : '✓ 已下載最新存檔'}</span><button class="btn sm" data-action="manual-download">${icon('download', 16)} 下載存檔</button></span>`;
@@ -134,12 +148,13 @@ function nav(route, flow) {
       ${classSelect(app.data, { label: route === 'overview' ? '範圍' : '班級', allowCross: route === 'overview', cross: app.ui.cross })}
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
-      <span class="save-wrap">${saveStatus()}</span>
+      <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}</span>
       <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" aria-current="${here ? 'page' : 'false'}">缺曠儀表板</a>
       <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" aria-current="${route === 'settings' ? 'page' : 'false'}">計算設定</a>
     </div>
     ${flowNav(flow, cur, { prepOpen: app.ui.prepOpen })}
     <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">儀表板</a></div>
+    <div class="data-dates small muted"><span class="strong">資料更新</span>　${dataDatesText(dataDates(app.data), (d) => fmtDate(d, false))}</div>
   </header>
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
 }
@@ -233,7 +248,7 @@ function render() {
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
     + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app))
-    + (app.ui.stepMenu ? String(stepMenu(flow, cur)) : '');
+    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '')) : '');
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
@@ -319,6 +334,7 @@ function downloadSlip(cls, studentId, kind) {
     className: cls.name, termLabel: app.data.semester.label ?? '',
     homeroom: app.data.school?.classes?.[cls.classKey]?.homeroomTeacher ?? cls.homeroomTeacher ?? '',
     through: dates.at(-1) ?? '', generatedAt: todayIso(),
+    dataDates: dataDatesText(dataDates(app.data), formatShortDate),
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
   const clean = fileNamePart;
@@ -659,7 +675,7 @@ root.addEventListener('click', async (e) => {
       case 'scope-pop': app.ui.scopePop = !app.ui.scopePop; render(); if (app.ui.scopePop) document.getElementById('scope-pop-title')?.focus(); break;
       case 'scope-pop-close': app.ui.scopePop = false; if (t.getAttribute('href') === location.hash) render(); break;
       // 挑選統計對象（草稿，按套用才寫回）
-      case 'scope-open': app.ui.scopePop = false; app.ui.scopeDraft = draftFromData(app.data); app.ui.scopeQuery = ''; app.ui.scopeTab = 'classes'; app.ui.scopeOpenKeys = app.data.classes.filter((x) => x.scope === 'students').map((x) => x.classKey).slice(0, 3); render(); document.getElementById('sp-title')?.focus(); break;
+      case 'scope-open': app.ui.scopePop = false; app.ui.stepMenu = false; app.ui.scopeDraft = draftFromData(app.data); app.ui.scopeQuery = ''; app.ui.scopeTab = 'classes'; app.ui.scopeOpenKeys = app.data.classes.filter((x) => x.scope === 'students').map((x) => x.classKey).slice(0, 3); render(); document.getElementById('sp-title')?.focus(); break;
       case 'scope-close': closeScope(); break;
       case 'scope-backdrop': if (e.target === t) closeScope(); break;
       case 'scope-seg': {

@@ -234,7 +234,7 @@ export function buildSubjectReport(result, opts) {
         : add ? `${base}（無扣除）${plus} ＝ ${subj.totals[mode]}` : `${base}（無扣除）＝ ${subj.totals[mode]}`,
     };
   });
-  const versionLabel = new Map((opts.input?.timetableVersions ?? []).map((v) => [v.id, v.label ?? v.id]));
+  const versionLabel = new Map((opts.input?.timetableVersions ?? []).map((v, i) => [v.id, v.label || `課表版本 ${i + 1}`]));
   const sessions = subj.sessions.map((x) => ({
     date: x.date, dateText: fd(x.date, false), weekday: weekdayLabel(x.date), period: x.period, week: x.week, teacher: x.teacher,
     originText: x.origin === 'move' && x.move ? `調課（原訂 ${formatShortDate(x.move.fromDate)} 第${x.move.fromPeriod}節）` : '課表',
@@ -310,8 +310,8 @@ export function buildSubjectReport(result, opts) {
       status: mv.status, statusLabel: MOVE_STATUS[mv.status] ?? mv.status, note: mv.note ?? '',
     }))
     .sort((a, b) => (a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : a.role === '本科' ? -1 : 1));
-  const versions = (opts.input?.timetableVersions ?? []).map((v) => ({
-    id: v.id, label: v.label ?? v.id, startDate: v.startDate, endDate: v.endDate,
+  const versions = (opts.input?.timetableVersions ?? []).map((v, i) => ({
+    id: v.id, no: i + 1, label: v.label || `課表版本 ${i + 1}`, startDate: v.startDate, endDate: v.endDate,
     rangeText: `${fd(v.startDate, false)} ～ ${fd(v.endDate, false)}`,
     sessions: subj.sessions.filter((x) => x.versionId === v.id).length,
   }));
@@ -388,6 +388,7 @@ export function buildSubjectReport(result, opts) {
       schoolName: opts.schoolName ?? '',
       termLabel: opts.termLabel ?? '',
       className: opts.className ?? '',
+      dataDates: opts.dataDates ?? '',   // 課表、調課單、缺曠的最後匯入日
       student: { ...st.student },
       subject, teachers: subj.teachers, credits: subj.credits, creditsSource: subj.creditsSource,
       semester: { ...meta.semester, rangeText: `${fd(meta.semester.startDate)} ～ ${fd(meta.semester.endDate)}` },

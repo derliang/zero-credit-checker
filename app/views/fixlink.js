@@ -9,9 +9,13 @@ export function fixTarget(item, { studentId = '', classId = '' } = {}) {
     return String(s) ? `?${s}` : '';
   };
   if (code === 'errors') return { action: 'show-anomalies', label: '看是哪幾筆' };
-  if (studentId && code.startsWith('absence')) return { href: `#/student/${encodeURIComponent(studentId)}${q({ tab: 'leave', month: item.date?.slice(0, 7), class: classId })}`, label: '前往這一筆' };
+  if (studentId && code.startsWith('absence')) return { href: `#/student/${encodeURIComponent(studentId)}${q({ tab: 'leave', month: item.date?.slice(0, 7), at: item.date && item.period != null && item.period !== '' ? `${item.date}_${item.period}` : item.date, class: classId })}`, label: '前往這一筆' };
   if (code === 'grade') return { href: `#/classes${q({ class: classId })}`, label: '到班級與學生' };
-  if (code.startsWith('move')) return { href: `#/moves${q({ class: classId })}`, label: '到調課單' };
+  if (code.startsWith('move')) {
+    // 指出是哪一筆：判定前檢查的「調課都已確認」指向待確認的那幾筆
+    const move = code === 'moves' ? 'pending' : (item.moveIds ?? [item.moveId]).filter(Boolean).join(',');
+    return { href: `#/moves${q({ class: classId, move })}`, label: '到調課單' };
+  }
   if (/^(calendar|ceremony|mark|makeup|mode_rule)/.test(code)) return { href: code.startsWith('mode') ? '#/settings' : '#/calendar', label: code.startsWith('mode') ? '到計算設定' : '到行事曆' };
   if (code === 'credits_unknown') return { href: `#/settings${q({ class: classId })}`, label: '到計算設定填學分' };
   if (/^(timetable|no_timetable)/.test(code)) return { href: `#/timetable${q({ date: item.date, class: classId })}`, label: '到課表' };

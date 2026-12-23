@@ -295,7 +295,7 @@ function nextCalendar(data, cal, acceptedSources, dropMovedActual = []) {
 
 /**
  * 套用前先講清楚會動到原有的哪些標記（預覽與套用訊息共用，不改 data）。
- * removed：套用後清單裡沒有了；held：原本採用中、套用後變成待確認（不再扣除）。
+ * removed：套用後清單裡沒有了（從未採用的待確認不算）；held：原本採用中、套用後變成待確認（不再扣除）。
  */
 export function calendarImportChanges(data, cal, { acceptedSources = [] } = {}) {
   const next = nextCalendar(data, cal, acceptedSources);
@@ -306,9 +306,17 @@ export function calendarImportChanges(data, cal, { acceptedSources = [] } = {}) 
   const inClasses = (data.classes ?? []).flatMap((c) => marks(c).filter(isImported));
   const gone = (m) => !active.has(markKey(m)) && !pending.has(markKey(m));
   return {
-    removed: [...marks(prev), ...(prev.pending ?? []), ...inClasses].filter(gone),
+    removed: [...marks(prev), ...inClasses].filter(gone),
     held: marks(prev).filter((m) => !active.has(markKey(m)) && pending.has(markKey(m))),
   };
+}
+
+/**
+ * 匯入預覽要先勾好的待確認項目：目前清單上正在採用、這次又判讀為待確認的（上次在匯入框勾選過的）。
+ */
+export function rememberedAccepts(data, cal) {
+  const sources = new Set(calendarImportChanges(data, cal).held.map((m) => m.source));
+  return (cal.reviewItems ?? []).map((i) => i.source).filter((s) => sources.has(s));
 }
 
 export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '', dropMovedActual = [] } = {}) {

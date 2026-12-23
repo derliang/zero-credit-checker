@@ -6,7 +6,7 @@
 
 import { Sheet, buildXlsx, colName, quoteSheet } from './xlsx-writer.js';
 import { MODES, MODE_LABELS } from '../constants.js';
-import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT } from './model.js';
+import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT, confidenceText } from './model.js';
 
 const q = quoteSheet;
 const NO_SESSIONS = '無上課節數';
@@ -274,9 +274,9 @@ export function renderXlsx(model) {
   mv.printTitleRows = [mr, mr];   // 調課紀錄跨頁時續頁也有表頭
   mr++;
   if (!model.moves.length) { mv.merge(mr, 1, mr, 8, { v: '本科沒有調課紀錄', s: 'tdc' }); mr++; }
-  for (const m of model.moves) {
+  for (const [i, m] of model.moves.entries()) {
     mv.row(mr, [
-      { v: m.id, s: 'tdc' }, m.sheetId, { v: m.subjectOnSheet, s: 'tdc' }, { v: m.role, s: 'tdc' }, { v: m.from, s: 'tdc' }, { v: m.to, s: 'tdc' },
+      { v: i + 1, s: 'tdc' }, m.sheetShort || m.id, { v: m.subjectOnSheet, s: 'tdc' }, { v: m.role, s: 'tdc' }, { v: m.from, s: 'tdc' }, { v: m.to, s: 'tdc' },
       { v: m.statusLabel, s: m.status === 'applied' ? 'ok' : m.status === 'cancelled' ? 'dim' : 'bad' }, m.note,
     ]);
     mr++;
@@ -293,7 +293,7 @@ export function renderXlsx(model) {
   let cr = 4;
   if (!model.calendar.length) { cal.merge(cr, 1, cr, 7, { v: '本科沒有被扣除的節次', s: 'tdc' }); cr++; }
   for (const c of model.calendar) {
-    cal.row(cr, [{ v: c.dateText, s: 'tdc' }, { v: c.type, s: 'tdc' }, c.label, { v: c.scope, s: 'tdc' }, c.source, { v: c.confidence, s: c.confidence === 'high' || c.confidence === '' ? 'tdc' : 'warn' }, { v: c.narrow ?? '', s: c.pinned ? 'warn' : 'tdc' }]);
+    cal.row(cr, [{ v: c.dateText, s: 'tdc' }, { v: c.type, s: 'tdc' }, c.label, { v: c.scope, s: 'tdc' }, c.source, { v: confidenceText(c.confidence), s: c.confidence === 'high' || c.confidence === '' ? 'tdc' : 'warn' }, { v: c.narrow ?? '', s: c.pinned ? 'warn' : 'tdc' }]);
     cr++;
   }
   cal.layout({ caps: { 1: 34, 3: 24, 5: 24, 7: 30 } });

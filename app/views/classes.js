@@ -205,7 +205,7 @@ function rosterCard(app, cls) {
         <td data-label="座號"><input type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${s.id}" data-key="seat" style="width:80px"></td>
         <td class="td-no" data-label="學號"><input type="text" value="${s.studentNo ?? ''}" aria-label="學號" data-action="student-field" data-id="${s.id}" data-key="studentNo"></td>
         <td class="td-name" data-label="姓名"><input type="text" value="${s.name ?? ''}" aria-label="姓名" data-action="student-field" data-id="${s.id}" data-key="name"></td>
-        <td class="td-end"><button class="btn sm danger" data-action="student-del" data-id="${s.id}">${app.ui.confirmDelStudent === s.id ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
+        <td class="td-end"><button class="btn sm row-del ${app.ui.confirmDelStudent === s.id ? 'confirm' : ''}" data-action="student-del" data-id="${s.id}">${app.ui.confirmDelStudent === s.id ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
     </table></div>` : html`<div class="empty-state">還沒有學生，可以整批貼上或逐一新增。</div>`}
   </section>`;
 }

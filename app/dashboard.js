@@ -41,6 +41,15 @@ export function schoolDays(data, cls) {
   return eachDay(startDate, endDate).filter((d) => weekdayOf(d) <= 5 && !off.has(d));
 }
 
+const todayLocal = () => localDate(new Date().toISOString());
+
+/** 缺曠匯入超過約一週（5 個上課日，不含今天）沒有新紀錄 → 之後幾個上課日；沒過期或沒匯入回傳 0 */
+export function staleDays(data, cls, through, today = todayLocal()) {
+  if (!through) return 0;
+  const n = schoolDays(data, cls).filter((d) => d > through && d < today).length;
+  return n >= ATT_EDGE_DAYS ? n : 0;
+}
+
 /** 上課日清單裡沒被涵蓋的連續段 → [{ from, to, days }] */
 export function uncoveredRuns(days, isCovered) {
   const out = [];
@@ -249,7 +258,7 @@ export function movesBasis(data) {
  * 缺口與待處理。
  * 回傳 [{ kind: 'danger'|'warn', text, action: 'att'|'timetable'|'moves'|'moves-list'|'calendar'|'leave'|'classes'|'overview', actionLabel, classId?, grade? }]
  */
-export function findGaps(data, classes) {
+export function findGaps(data, classes, today = todayLocal()) {
   const out = [];
   const add = (kind, text, action, actionLabel, c) => out.push({ kind, text, action, actionLabel, ...(c ? { classId: c.id, grade: c.grade } : {}) });
   const latest = classes.reduce((m, c) => (c.ranges.at(-1)?.to > m ? c.ranges.at(-1).to : m), '');
@@ -277,7 +286,9 @@ export function findGaps(data, classes) {
       for (const r of uncoveredRuns(inner, (d) => c.ranges.some((x) => x.from <= d && d <= x.to))) {
         if (r.days >= ATT_BREAK_DAYS) add('danger', `${c.name}：缺曠 ${mdRange(r.from, r.to)} 中斷（${r.days} 個上課日）`, 'att', '補匯這段', c);
       }
-      if (days.filter((d) => d > last && d <= latest).length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠只到 ${md(last)}，其他班到 ${md(latest)}`, 'att', '匯入缺曠 .xls…', c);
+      const stale = staleDays(data, c.cls, last, today);
+      if (stale) add('warn', `${c.name}：缺曠只到 ${md(last)}，之後 ${stale} 個上課日沒有匯入紀錄`, 'att', '匯入缺曠 .xls…', c);
+      else if (days.filter((d) => d > last && d <= latest).length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠只到 ${md(last)}，其他班到 ${md(latest)}`, 'att', '匯入缺曠 .xls…', c);
     }
     const bad = c.students.filter((s) => s.pending).length;
     if (bad) add('danger', `${c.name}：${bad} 位學生缺曠驗算不一致`, 'leave', '到缺曠清單', c);

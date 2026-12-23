@@ -1,6 +1,6 @@
 // 全校資料的匯入與維護（Issue #9）：課表、調課單、行事曆一律存全校一份（data.school），
 // 只有「統計對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
-import { mergeImport } from './calendar-list.js';
+import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
 import { classKey } from '../src/import/common.js';
 import { leftoverMoves } from '../src/schedule.js';
@@ -280,17 +280,40 @@ export function coverageInSemester(cov, sem) {
   return from <= to ? { from, to } : cov;
 }
 
-export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '' } = {}) {
-  if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
-  fillVersionDates(data);
+/** 匯入這份行事曆之後的全校行事曆（不改 data） */
+function nextCalendar(data, cal, acceptedSources) {
   const ok = new Set(acceptedSources);
   const take = (m) => m.accepted || ok.has(m.source);
   const strip = ({ needsReview, accepted, reason, ...rest }) => rest;
   const hold = ({ needsReview, accepted, ...rest }) => rest;   // 待確認：留理由，之後可在清單採用
   const pick = (list, yes, f) => (list ?? []).filter((m) => take(m) === yes).map(f);
-  data.school.calendar = mergeImport(data.school.calendar,
+  return mergeImport(data.school.calendar,
     { dayMarks: pick(cal.dayMarks, true, strip), periodMarks: pick(cal.periodMarks, true, strip) },
     { dayMarks: pick(cal.dayMarks, false, hold), periodMarks: pick(cal.periodMarks, false, hold) });
+}
+
+/**
+ * 套用前先講清楚會動到原有的哪些標記（預覽與套用訊息共用，不改 data）。
+ * removed：套用後清單裡沒有了；held：原本採用中、套用後變成待確認（不再扣除）。
+ */
+export function calendarImportChanges(data, cal, { acceptedSources = [] } = {}) {
+  const next = nextCalendar(data, cal, acceptedSources);
+  const marks = (c) => [...(c?.dayMarks ?? []), ...(c?.periodMarks ?? [])];
+  const active = new Set(marks(next).map(markKey));
+  const pending = new Set((next.pending ?? []).map(markKey));
+  const prev = data.school?.calendar ?? {};
+  const inClasses = (data.classes ?? []).flatMap((c) => marks(c).filter(isImported));
+  const gone = (m) => !active.has(markKey(m)) && !pending.has(markKey(m));
+  return {
+    removed: [...marks(prev), ...(prev.pending ?? []), ...inClasses].filter(gone),
+    held: marks(prev).filter((m) => !active.has(markKey(m)) && pending.has(markKey(m))),
+  };
+}
+
+export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '' } = {}) {
+  if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
+  fillVersionDates(data);
+  data.school.calendar = nextCalendar(data, cal, acceptedSources);
   // 舊版留在班級裡的行事曆標記（理論上遷移時已搬走）一併清掉，避免重複
   const keep = (x) => !String(x.source ?? '').startsWith('ics:');
   data.classes = data.classes.map((c) => ({ ...c, dayMarks: c.dayMarks.filter(keep), periodMarks: c.periodMarks.filter(keep) }));

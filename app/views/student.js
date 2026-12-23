@@ -96,7 +96,7 @@ export function studentView(app, cls, result, studentId) {
         <button class="btn primary" data-action="add-absence" data-student="${studentId}" ${slots.length ? '' : 'disabled'}>加入請假紀錄</button>
       </div>
       <div class="card main">
-        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">曠課、事假、缺計入 1/3・<a class="no-print" href="#/leave">從 Excel 批次貼上 →</a></span></div>
+        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">曠課、事假、缺計入 1/3<span class="no-print">・<a href="#/leave">從 Excel 批次貼上 →</a></span></span></div>
         ${absences.length ? leaveList(app, studentId, absences) : html`<div class="empty-state">還沒有請假紀錄。</div>`}
       </div>
     </section>` : ''}
@@ -122,7 +122,7 @@ function leaveList(app, studentId, absences) {
     </div>
     ${rows.length ? html`<div class="scroll"><table class="t stack abs-list">
           <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>假別</th><th>狀態</th><th class="no-print"></th></tr></thead>
-          ${months.map((m, i) => { const list = rows.filter((a) => a.date.startsWith(m)); const open = isOpen(m, i); return html`<tbody class="abs-month"><tr><td colspan="6" class="td-full"><button class="month-toggle" data-action="abs-month" data-key="${studentId}|${m}" data-value="${open ? '' : '1'}" aria-expanded="${open}">${open ? '▾' : '▸'} ${Number(m.slice(5))} 月・${list.length} 筆</button></td></tr></tbody>
+          ${months.map((m, i) => { const list = rows.filter((a) => a.date.startsWith(m)); const open = isOpen(m, i); return html`<tbody class="abs-month"><tr><td colspan="6" class="td-full"><button class="month-toggle" data-action="abs-month" data-key="${studentId}|${m}" data-value="${open ? '' : '1'}" aria-expanded="${open}"><span class="no-print">${open ? '▾' : '▸'} </span>${Number(m.slice(5))} 月・${list.length} 筆</button></td></tr></tbody>
           <tbody class="${open ? '' : 'collapsed'}">${list.map((a) => leaveRow(app, studentId, a))}</tbody>`; })}
         </table></div>` : html`<div class="empty-state">沒有符合篩選的紀錄。</div>`}`;
 }

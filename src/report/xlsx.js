@@ -153,6 +153,7 @@ export function renderXlsx(model) {
     ['學期期間', h.semester.rangeText],
     ['總節數算法', model.basisText],
     ['週數規則', model.weekRuleText],
+    ...(h.dataDates ? [['資料更新', h.dataDates]] : []),
     ['產生時間', `${h.generatedAtText}　資料指紋：${h.fingerprintShort || '（未提供原始資料）'}`],
     ['報告內容', model.edition.text],
   ];
@@ -261,7 +262,7 @@ export function renderXlsx(model) {
   mv.merge(4, 3, 4, 4, { v: '生效期間', s: 'th' });
   let mr = 5;
   for (const v of model.versions) {
-    mv.row(mr, [{ v: v.id, s: 'tdc' }, v.label]);
+    mv.row(mr, [{ v: v.no, s: 'tdc' }, v.label]);
     mv.merge(mr, 3, mr, 4, { v: v.rangeText, s: 'tdc' });
     mv.set(mr, 5, { v: v.sessions, s: 'tdn' });
     mr++;
@@ -270,6 +271,7 @@ export function renderXlsx(model) {
   mv.merge(mr, 1, mr, 8, { v: '調課紀錄（本科與對調科目）', s: 'section' });
   mr++;
   mv.row(mr, ['編號', '調課單', '單據科目', '本科／對調', '原訂', '改訂', '狀態', '備註'], 'th');
+  mv.printTitleRows = [mr, mr];   // 調課紀錄跨頁時續頁也有表頭
   mr++;
   if (!model.moves.length) { mv.merge(mr, 1, mr, 8, { v: '本科沒有調課紀錄', s: 'tdc' }); mr++; }
   for (const m of model.moves) {
@@ -287,6 +289,7 @@ export function renderXlsx(model) {
   const pins = model.calendar.filter((c) => c.pinned).length;
   if (pins) cal.merge(2, 1, 2, 7, { v: `其中 ${pins} 筆的「實際上課節數」扣不扣由使用者指定，與類別的預設不同。`, s: 'note' });
   cal.row(3, ['日期', '類別', '名稱', '範圍', '資料來源', '信心度', '實際上課節數'], 'th');
+  cal.printTitleRows = [3, 3];
   let cr = 4;
   if (!model.calendar.length) { cal.merge(cr, 1, cr, 7, { v: '本科沒有被扣除的節次', s: 'tdc' }); cr++; }
   for (const c of model.calendar) {

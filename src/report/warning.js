@@ -150,10 +150,11 @@ export function buildWarningSlip(result, opts) {
     student: { name: st.student.name ?? '', seat: st.student.seat ?? '' },
     className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
     through: opts.through ?? '', generatedAt: opts.generatedAt ?? taiwanDate(),
+    dataDates: opts.dataDates ?? '',
     mode, modeLabel: MODE_LABELS[mode],
     nearText, periodText,
     held: held.map((s) => ({ subject: s.subject, counted: s.modes[mode][variant].numerator, reasons: s.hold })),
-    headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length)),
+    headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length - (opts.dataDates ? 1 : 0))),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
       `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
@@ -181,7 +182,8 @@ export function renderWarningDocx(m) {
   const head = (row) => row.map((content) => ({ content, fill: 'EEEEEE', b: true, align: 'center' }));
   const body = [
     para('學生缺曠預警單', { align: 'center', b: true, sz: 32, after: 40 }),
-    para(metaLine(m), { align: 'center', sz: 18, after: 80 }),
+    para(metaLine(m), { align: 'center', sz: 18, after: m.dataDates ? 20 : 80 }),
+    ...(m.dataDates ? [para(`資料更新：${m.dataDates}`, { align: 'center', sz: 16, after: 80 })] : []),
     para(m.headline, { b: true, sz: 22, after: 120, shade: 'EEEEEE' }),
   ];
   if (m.subjects.length) {
@@ -211,6 +213,7 @@ export function renderWarningXlsx(m) {
   const full = (text, style = 'note', height) => { sh.merge(r, 1, r, 7, { v: text, s: style }); if (height) sh.height(r, height); r++; };
   full('學生缺曠預警單', 'title', 24);
   full(metaLine(m), 'note');
+  if (m.dataDates) full(`資料更新：${m.dataDates}`, 'note');
   full(m.headline, 'note');
   if (m.subjects.length) {
     sh.row(r++, SUMMARY_HEAD, 'th');

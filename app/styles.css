@@ -315,6 +315,12 @@ span.num.blocked { border-style: dashed; }
 .flow-m { display: none; }
 .prep-toggle { gap: 8px; }
 
+/* 頁首最後一列：常變動資料的最後匯入日（每一頁都有） */
+.data-dates { width: 100%; padding-bottom: 6px; font-size: 12px; line-height: 16px; }
+.nav > .data-dates { margin-top: -4px; }
+.sheet-scope { display: none; justify-content: flex-start; gap: 4px; text-align: left; }
+.sheet-scope .small { margin-left: auto; }
+
 /* 手機步驟選單（底部滑出） */
 .sheet-back { position: fixed; inset: 0; z-index: 40; background: rgba(30, 36, 48, .45); }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 85vh; overflow: auto; background: var(--surface); border-radius: var(--radius-lg) var(--radius-lg) 0 0; box-shadow: var(--shadow-pop); padding: 8px 16px 20px; display: flex; flex-direction: column; gap: 4px; }
@@ -356,8 +362,14 @@ span.num.blocked { border-style: dashed; }
 
 @media screen and (max-width: 719px) {
   .flow { display: none; }
-  .flow-m { display: inline-flex; width: 100%; justify-content: space-between; margin-bottom: 8px; }
+  .flow-m { display: inline-flex; width: 100%; justify-content: space-between; }
   .top .brand-text { display: none; }
+  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：統計對象收進工作流程選單 */
+  .nav { row-gap: 4px; }
+  .top { min-height: 52px; }
+  .top .scope-wrap, .top .save-wrap.quiet { display: none; }
+  .nav > .data-dates { margin-top: 2px; }
+  .sheet-scope { display: flex; min-height: 44px; }
   .stepbar { padding: 12px 16px; }
   .stepbar .small { display: none; }
   .dialog-back { padding: 0; align-items: flex-end; }

@@ -38,6 +38,7 @@ export function renderDocx(model) {
     [lab('學生'), td(`${h.student.name}`), lab('學號／座號'), td(`${h.student.studentNo ?? ''}／${h.student.seat ?? ''}`)],
     [lab('科目'), td(`${h.subject}（${h.credits ?? '—'} 學分）`), lab('任課教師'), td(h.teachers.join('、'))],
     [lab('學期期間'), td(h.semester.rangeText, { span: 3 })],
+    ...(h.dataDates ? [[lab('資料更新'), td(h.dataDates, { span: 3 })]] : []),
     [lab('產生時間'), td(h.generatedAtText), lab('資料指紋'), td(h.fingerprintShort || '—', { sz: 16 })],
   ], [1500, 3433, 1500, 3433]));
 

@@ -8,7 +8,7 @@ import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constan
 export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
 /** 列出但不計入的假別名稱 */
 export const OTHER_LEAVE_TEXT = Object.keys(LEAVE_TYPES).filter((t) => !COUNTED_LEAVE_TYPES.includes(t) && t !== 'other').map((t) => LEAVE_TYPES[t]).join('、');
-import { weekdayOf, addDays } from '../date.js';
+import { weekdayOf, addDays, weekSpan } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
 import { sha256Hex, stableStringify } from './sha256.js';
 
@@ -80,6 +80,21 @@ export function formatDate(iso, style = 'roc', withWeekday = true) {
 export function formatShortDate(iso) {
   const [, m, d] = iso.split('-');
   return `${Number(m)}/${Number(d)}`;
+}
+/** 報表的「資料來源」：行事曆與手動標記的內部代碼（ics:UID:日期、manual:…）換成看得懂的字 */
+export function sourceText(source, label) {
+  const s = String(source ?? '');
+  if (s.startsWith('ics:')) {
+    const day = /:(\d{4}-\d{2}-\d{2})$/.exec(s);
+    return `行事曆${label ? `「${label}」` : ''}${day ? ` ${formatShortDate(day[1])}` : ''}`;
+  }
+  return s.startsWith('manual:') ? '手動標記' : s;
+}
+/** Word 表格用的短調課單號（完整單號在 Excel）：高一甲#2@2026-09-01 → 9/1 發第2張 */
+export function slipShort(sheetId) {
+  const m = /#(師?)(\d+)(?:@(\d{4}-\d{2}-\d{2}))?$/.exec(String(sheetId ?? ''));
+  if (!m) return sheetId ?? '';
+  return `${m[3] ? `${formatShortDate(m[3])} 發` : ''}第${m[2]}張${m[1] ? '（教師聯）' : ''}`;
 }
 export function weekdayLabel(iso) {
   return WEEKDAY[weekdayOf(iso)];
@@ -225,7 +240,7 @@ export function buildSubjectReport(result, opts) {
     originText: x.origin === 'move' && x.move ? `調課（原訂 ${formatShortDate(x.move.fromDate)} 第${x.move.fromPeriod}節）` : '課表',
     versionLabel: versionLabel.get(x.versionId) ?? x.versionId ?? '',
     reasons: x.deductions.map((d) => d.label).join('、'),
-    sources: [...new Set(x.deductions.map((d) => d.source).filter(Boolean))].join('、'),
+    sources: [...new Set(x.deductions.map((d) => sourceText(d.source, d.label)).filter(Boolean))].join('、'),
     deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
     conflict: x.conflict,
     makeup: !!x.makeup,
@@ -236,7 +251,7 @@ export function buildSubjectReport(result, opts) {
       date: x.date, dateText: fd(x.date), period: x.period, week: x.week,
       reasons: x.deductions.map((d) => d.label).join('、'),
       types: x.deductions.map((d) => typeLabel(d.type)).join('、'),
-      sources: [...new Set(x.deductions.map((d) => d.source).filter(Boolean))].join('、'),
+      sources: [...new Set(x.deductions.map((d) => sourceText(d.source, d.label)).filter(Boolean))].join('、'),
       confidence: [...new Set(x.deductions.map((d) => d.confidence).filter((c) => c != null))].join('、'),
       deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
       origin: x.origin,
@@ -250,11 +265,10 @@ export function buildSubjectReport(result, opts) {
   const weeks = weekNums.map((w) => {
     const rowOf = (m) => wb[m].rows.find((r) => r.week === w);
     const monday = rowOf('loose')?.monday ?? addDays(meta.semester.weekOneMonday, (w - 1) * 7);
-    const first = monday < meta.semester.startDate ? meta.semester.startDate : monday;
-    const lastDay = addDays(monday, 4) > meta.semester.endDate ? meta.semester.endDate : addDays(monday, 4);
+    const { first, last: lastDay } = weekSpan(monday, meta.semester);
     const out = {
       week: w, monday, firstDay: first, lastDay,
-      rangeText: `${formatShortDate(first)}–${formatShortDate(lastDay)}`,
+      rangeText: `${formatShortDate(first)}～${formatShortDate(lastDay)}`,
       firstDayText: fd(first, false), lastDayText: fd(lastDay, false),
       full: plan.get(w)?.full ?? true,
       allotted: allot.get(w)?.periods ?? null,
@@ -288,7 +302,7 @@ export function buildSubjectReport(result, opts) {
   const moves = result.moveLog
     .filter((mv) => own(mv) || ownTo.has(slotKey(mv.from)) || ownFrom.has(slotKey(mv.to)))
     .map((mv) => ({
-      id: mv.id, sheetId: mv.sheetId ?? '', subjectOnSheet: mv.subject ?? '', resolvedSubject: mv.resolvedSubject ?? '',
+      id: mv.id, sheetId: mv.sheetId ?? '', sheetShort: slipShort(mv.sheetId), subjectOnSheet: mv.subject ?? '', resolvedSubject: mv.resolvedSubject ?? '',
       role: own(mv) ? '本科' : '對調科目',
       from: mv.from ? `${fd(mv.from.date)} 第${mv.from.period}節` : '',
       to: mv.to ? `${fd(mv.to.date)} 第${mv.to.period}節` : '',
@@ -308,7 +322,7 @@ export function buildSubjectReport(result, opts) {
     const touched = new Set(deductedSessions.map((d) => d.date));
     for (const m of opts.input.dayMarks ?? []) {
       if (m.type === 'makeup') {
-        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: m.source ?? '', confidence: m.confidence ?? '' });
+        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '' });
         continue;
       }
       const end = m.endDate ?? m.date;
@@ -316,12 +330,12 @@ export function buildSubjectReport(result, opts) {
       if (!hit) continue;
       calendar.push({
         dateText: end !== m.date ? `${fd(m.date)}～${fd(end)}` : fd(m.date), type: typeLabel(m.type), label: m.label ?? '',
-        scope: '整天', source: m.source ?? '', confidence: m.confidence ?? '',
+        scope: '整天', source: sourceText(m.source, m.label), confidence: m.confidence ?? '',
       });
     }
     for (const m of opts.input.periodMarks ?? []) {
       if (!touched.has(m.date)) continue;
-      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: m.source ?? '', confidence: m.confidence ?? '' });
+      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '' });
     }
   }
   // 由學期設定（開學日、休業式日期）或計算設定自動產生的始業式、休業式（行事曆來源的已在上面列出）
@@ -400,8 +414,8 @@ export function buildSubjectReport(result, opts) {
     absentTotal: st.absentTotal, absentAlert: st.absentAlert,
     regulations: REGULATIONS,
     regulationNote: subj.basis === 'credits'
-      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數（即表定上課節數）；應上課節數、實際上課節數再扣除依設定不列入的節數（扣除類別見計算設定）。'
-      : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。',
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數（即表定上課節數）；應上課節數、實際上課節數再扣除依設定不列入的節數（扣除類別見計算設定）。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。'
+      : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。',
     settings: {
       modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),
       near: meta.near, countedPeriods: meta.countedPeriods,

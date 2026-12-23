@@ -2,7 +2,7 @@
 
 純前端網頁工具，協助高中導師與教務人員檢核學生單一科目「曠課＋事假＋缺」是否達到全學期總修習節數的 1/3。達標者，該科學期學業成績依規定以 0 分計算。
 
-> 目前版本 **v0.11.0（Beta）**。更新紀錄見 [CHANGELOG.md](CHANGELOG.md)；版本號寫在 `package.json`、`src/engine.js`、`version.json`，發版時三處一起改（Teacher Hub 讀 `version.json`）。剩餘工作見 [docs/todo.md](docs/todo.md)。
+> 目前版本 **v1.0.0**。更新紀錄見 [CHANGELOG.md](CHANGELOG.md)；版本號寫在 `package.json`、`src/engine.js`、`version.json`，發版時三處一起改（Teacher Hub 讀 `version.json`）。剩餘工作見 [docs/todo.md](docs/todo.md)。
 
 ## 規定與公式
 

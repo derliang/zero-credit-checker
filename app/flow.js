@@ -2,6 +2,7 @@
 import { overlayOf, rollAbsences } from './roll.js';
 import { trackedStudents, schoolClassOf } from './model.js';
 import { mergedAttendance } from './attendance.js';
+import { localDate } from './dashboard.js';
 
 export const STEPS = Object.freeze([
   { key: 'classes', num: 1, label: '班級與學生', route: '#/classes', phase: 'prep' },
@@ -61,9 +62,9 @@ export function flowStatus(data, verdicts = null) {
   const imports = data.attendance?.imports ?? [];
   const { sources, check } = mergedAttendance(data);
   const attBad = !check.ok || sources.some((s) => !s.analysis.verification.ok);
-  const lastImp = imports.reduce((m, x) => (String(x.importedAt ?? '') > m ? String(x.importedAt) : m), '').slice(0, 10);
+  const lastImp = imports.reduce((m, x) => (String(x.importedAt ?? '') > m ? String(x.importedAt) : m), '');
   st.leave = attBad ? { state: 'attn', summary: '缺曠驗算不一致' }
-    : imports.length ? { state: 'done', summary: `缺曠匯入 ${md(lastImp)}` }
+    : imports.length ? { state: 'done', summary: `缺曠匯入 ${md(localDate(lastImp))}` }
     : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` }
     : rolled ? { state: 'done', summary: `週課表補登 ${rolled} 節` } : { state: 'todo', summary: '尚未開始' };
   const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';

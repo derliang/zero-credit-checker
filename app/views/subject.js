@@ -2,7 +2,8 @@
 import { weeklyBreakdown, LEAVE_TYPES, dates } from '../../src/index.js';
 import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
 import { allMarkTypes, classView } from '../model.js';
-import { variantSeg } from './overview.js';
+import { variantSeg, seatName } from './overview.js';
+import { coverageNote } from './movenote.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 const MODE_DESC = { narrow: '應上再扣考試、模擬考、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
@@ -71,10 +72,10 @@ export function subjectView(app, cls, result, studentId, subject) {
   const moves = (result.moveLog ?? []).filter((m) => m.resolvedSubject === subject);
 
   return html`<div class="page">
-    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">檢核結果</a><span>›</span><a href="#/student/${encodeURIComponent(studentId)}">${st.student.seat ?? ''} ${st.student.name}</a><span>›</span><span>${subject}</span></nav>
+    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">檢核結果</a><span>›</span><a href="#/student/${encodeURIComponent(studentId)}">${seatName(st.student)}</a><span>›</span><span>${subject}</span></nav>
     <div class="page-head">
-      <div><h1><span class="muted">${cls.name}</span> ${st.student.name}・${subject}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
-        <p class="sub">${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${cls.name}・${app.data.semester.label || ''}</p></div>
+      <div><h1><span class="muted">${cls.name}</span> ${seatName(st.student)}・${subject}</h1>
+        <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}</p></div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
         <button class="btn" data-action="pick-open" data-scope="subject" data-student="${studentId}" data-subject="${subject}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
@@ -83,6 +84,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       </div>
     </div>
 
+    ${coverageNote(app, [cls])}
     ${held ? html`<div class="note danger">✕ 這一科暫停判定，不顯示是否達 1/3，也不出證據報告。下面的數字只供核對，處理好以下問題後會自動重新判定：
       <ul style="margin:4px 0 0;padding-left:20px">${held.map((h) => html`<li>${h.message}</li>`)}</ul></div>` : ''}
     <section class="card">

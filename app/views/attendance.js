@@ -7,6 +7,7 @@ import { ATTENDANCE_TYPE_LABELS, attendanceDetails } from '../../src/attendance/
 import { subjectOrder } from '../model.js';
 import { fileButton } from './shell.js';
 import { effectiveAttendance } from '../roll.js';
+import { localDate } from '../dashboard.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const SEV_MARK = { error: '✕', warning: '!', info: '●' };
@@ -73,7 +74,7 @@ function attBatch(app, { items, failed }) {
     body: html`
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
       ${failedFiles(failed)}
-      <div class="scroll"><table class="t"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
+      <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
         <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
           <td class="small">${it.skip ? '—' : sum(it, 'replaced') ? `取代 ${sum(it, 'replaced')} 筆（移除 ${sum(it, 'removed')} 筆），新增 ${sum(it, 'added')} 筆` : `新增 ${sum(it, 'added')} 筆`}</td>
           <td class="small">${it.skip ? `✕ ${it.skip}，不會匯入` : html`<div class="actions">${v.pills}</div>`}</td></tr>`)}</tbody></table></div>
@@ -107,7 +108,7 @@ function attOne(app, p, batch = false) {
       ${summary.unmatched.length ? html`<span class="pill warn">! 名單沒有 ${summary.unmatched.length} 人</span>` : ''}
       ${conflicts.length ? html`<span class="pill danger">✕ 衝突 ${conflicts.length} 格</span>` : ''}`,
     body: html`
-      <section class="grid-auto" aria-label="摘要">
+      <section class="grid-4" aria-label="摘要">
         ${tile('班級', pv.classes.length, pv.classes.join('、'))}
         ${tile('人數', att.students.length, `計入 1/3 共 ${att.totals.counted} 節`)}
         ${tile('資料列', rows, pv.stats.blankRows ? `另略過空白列 ${pv.stats.blankRows}` : '')}
@@ -164,7 +165,7 @@ export function attendanceList(app, cls, att, tracked) {
     ${att.skippedManual ? html`<div class="note info">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算；手動那筆若標了重大變故，會帶到缺曠檔的事假上）。</div>` : ''}
     ${att.supersededManual ? html`<div class="note warn">! 有 ${att.supersededManual} 節手動登記的請假，日期在缺曠檔涵蓋的範圍內，但缺曠檔沒有這一節，以缺曠檔為準、未計入。請到學生的「請假紀錄」確認後刪除，或請學務處更正缺曠檔後重新匯入。</div>` : ''}
     <section class="card">
-      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
+      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(localDate(last.imp.importedAt))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
       <div class="scroll"><table class="t att-students stack">
         <thead><tr>${head('seat')}<th class="m-hide">姓名</th>${head('total')}${head('counted')}<th class="m-hide">驗算</th><th class="m-hide"></th></tr></thead>

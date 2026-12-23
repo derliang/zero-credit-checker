@@ -82,6 +82,7 @@ export function attendanceCoverage(data) {
     for (const [id, range] of coverRanges(src)) {
       const hit = out.get(id) ?? { ranges: [], lastImport: '' };
       hit.ranges.push({ from: range.from, to: range.to });
+      for (const d of range.extra ?? []) hit.ranges.push({ from: d, to: d });   // 重匯時一併清掉的日期也算這次匯出涵蓋
       const at = String(src.imp.importedAt ?? '');
       if (at > hit.lastImport) hit.lastImport = at;
       out.set(id, hit);

@@ -97,11 +97,17 @@ export function rollView(app, cls, result) {
   // 工具：menu＝點格子（或拖曳框選）後，就地跳出類別選單，滑鼠不用移到工具列；brush＝先選筆刷再連續刷
   const tool = app.ui.rollTool === 'brush' ? 'brush' : 'menu';
   const menu = tool === 'menu' && mode === 'student' ? app.ui.rollMenu : null;
+  const multi = mode === 'student' && !!app.ui.rollMulti;
+  const anchor = multi && app.ui.rollAnchor?.studentId === sid && wk.days.includes(app.ui.rollAnchor.date) ? app.ui.rollAnchor : null;
+  const multiBar = mode === 'student' ? html`<div class="roll-multi">
+      <button class="btn sm ${multi ? 'on' : ''}" data-action="roll-multi" aria-pressed="${multi}">多選模式：${multi ? '開' : '關'}</button>
+      ${multi ? html`<span class="small" role="status">${anchor ? `起點 ${fmtDate(anchor.date, false)} 第 ${anchor.period} 節，再點另一格框出範圍（點同一格＝只選這格）` : '點兩格選一個範圍'}</span>` : ''}
+    </div>` : '';
   const reasonField = html`<label class="check small roll-reason">原因（選填）<input id="roll-reason" type="text" value="${app.ui.rollReason ?? ''}" placeholder="例：家長電話請假" data-action="ui-input" data-key="rollReason" maxlength="60"></label>`;
   const menuBar = html`<div class="roll-brush roll-hint"><span class="small"><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>9</kbd> 更快。</span>${reasonField}</div>`;
   const brushBar = html`<div class="roll-brush" role="toolbar" aria-label="筆刷">
     <span class="small strong">筆刷</span>
-    ${BRUSHES.map((b, i) => html`<button class="bb c-${codeClass(b.code)}" data-action="roll-brush" data-code="${b.code}" aria-pressed="${brush === b.code}" title="${b.label}${b.counted ? '（計入 1/3）' : '（不計入 1/3）'}"><b>${b.code}</b><span>${b.label}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`)}
+    ${BRUSHES.map((b, i) => html`<button class="bb c-${codeClass(b.code)}" data-action="roll-brush" data-code="${b.code}" aria-pressed="${brush === b.code}" title="${b.label}${b.counted ? '（計入 1/3）' : '（不計入 1/3）'}${b.code === '曠' ? '；缺也標曠' : ''}"><b>${b.code}</b><span>${b.label}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`)}
     <span class="vr" aria-hidden="true"></span>
     <button class="bb c-present" data-action="roll-brush" data-code="${PRESENT}" aria-pressed="${brush === PRESENT}" title="標為出席：蓋掉底稿的缺曠記錄"><b>到</b><span>標為出席</span><kbd aria-hidden="true">8</kbd></button>
     <button class="bb" data-action="roll-brush" data-code="reset" aria-pressed="${brush === 'reset'}" title="拿掉這格的補登，回到學務處底稿"><b>↺</b><span>還原底稿</span><kbd aria-hidden="true">9</kbd></button>
@@ -123,7 +129,7 @@ export function rollView(app, cls, result) {
     <label class="check no-print">跳到日期<input type="date" value="${wk.date}" data-action="ui-input" data-key="rollDate"></label>
   </div>`;
 
-  const grid = mode === 'student' ? studentGrid(wk, student, overlay, base, new Set((menu?.cells ?? []).map((c) => `${c.date}#${c.period}`))) : periodGrid(wk, students, overlay, base, slot);
+  const grid = mode === 'student' ? studentGrid(wk, student, overlay, base, new Set([...(menu?.cells ?? []), ...(anchor ? [anchor] : [])].map((c) => `${c.date}#${c.period}`))) : periodGrid(wk, students, overlay, base, slot);
   const side = mode === 'student'
     ? studentList(students, sid, byStudent, app.ui.variant, overlay)
     : periodPanel(app, wk, students, overlay, base, brush, slot);
@@ -139,6 +145,8 @@ export function rollView(app, cls, result) {
       <button class="btn sm" data-action="roll-copy" data-weeks="1">下一週</button>
       <button class="btn sm" data-action="roll-copy" data-weeks="2">之後 2 週</button>
       <button class="btn sm" data-action="roll-copy" data-weeks="4">之後 4 週</button>
+      <label class="check small">或到<input type="date" id="roll-until" value="${app.ui.rollUntil ?? ''}" min="${addDays(wk.monday, 7)}" max="${app.data.semester.endDate}" data-action="roll-until" aria-label="複製到哪一天為止">為止</label>
+      <button class="btn sm" data-action="roll-copy-until">複製到這天</button>
     </div>` : '';
 
   return html`<div class="page roll">
@@ -150,6 +158,7 @@ export function rollView(app, cls, result) {
         ${mode === 'student' ? html`<div class="roll-side">${mobilePick}${side}</div>` : ''}
         <div class="roll-main">
           ${mode === 'student' ? html`<div class="roll-who"><h3>${student.seat ?? ''} 號 ${student.name}</h3>${badge(worstSubject(byStudent.get(sid), app.ui.variant))}</div>` : html`<p class="small muted">點一節課，在旁邊（手機在課表下面）用座號按鈕補登整班。格子上的數字是這節的缺席人數。</p>`}
+          ${multiBar}
           <div class="scroll">${grid}</div>
           ${menu ? rollMenu(menu, overlay, base) : ''}
           <div class="roll-legend small muted">

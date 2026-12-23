@@ -3,12 +3,13 @@
 //   範圍內沒出現在新檔的學生，他們範圍內的舊紀錄一樣移除。
 // 不改存下來的資料：每次由各份的解析結果推導。對名單由呼叫端給（who），這裡不碰名單。
 //
-// source：{ preview（含 rowDates）, attendance, who: Map<缺曠檔學生鍵, { sid, ownerClass, coverClass }> }
+// 使用者匯入時勾了「一併清掉範圍外舊紀錄」：imp.clears[班] 列出額外清掉的日期，和範圍內一樣處理。
+// source：{ preview（含 rowDates）, attendance, who: Map<缺曠檔學生鍵, { sid, ownerClass, coverClass }>, imp?: { clears? } }
 //   sid：名單上的學生 id（對不到＝null，不匯入）；ownerClass：學生目前在名單上的班（顯示用）；
 //   coverClass：這筆紀錄當初匯出檔所屬的班。新檔蓋掉哪一班的日期範圍、舊紀錄會被哪一班的範圍蓋掉，都看 coverClass
 //   （轉班生：甲班檔裡的舊紀錄只會被之後的甲班檔取代，不會被乙班檔取代；與匯入先後無關）。
 
-export const inRange = (range, date) => !!range && date >= range.from && date <= range.to;
+export const inRange = (range, date) => !!range && ((date >= range.from && date <= range.to) || !!range.extra?.has(date));
 
 /** 一份匯入對每班涵蓋的日期範圍（含沒有任何假別的列） */
 export function coverRanges(source) {
@@ -23,6 +24,7 @@ export function coverRanges(source) {
       if (date > r.to) r.to = date;
     }
   }
+  for (const [cls, r] of out) if (source.imp?.clears?.[cls]?.length) r.extra = new Set(source.imp.clears[cls]);
   return out;
 }
 

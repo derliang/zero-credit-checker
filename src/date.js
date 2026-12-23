@@ -42,6 +42,15 @@ export function addDays(iso, k) {
   return fromDayNumber(toDayNumber(iso) + k);
 }
 
+/** 週次表的日期範圍：週一～週五，超出學期的部分裁掉（畫面與報告共用） */
+export function weekSpan(monday, semester) {
+  const friday = addDays(monday, 4);
+  return {
+    first: semester.startDate && monday < semester.startDate ? semester.startDate : monday,
+    last: semester.endDate && friday > semester.endDate ? semester.endDate : friday,
+  };
+}
+
 /** 該日所在週的週一 */
 export function mondayOf(iso) {
   return addDays(iso, 1 - weekdayOf(iso));

@@ -206,7 +206,7 @@ export function renderDocx(model) {
       const mrows = [[th('調課單'), th('科目'), th('原訂'), th('改訂'), th('狀態'), th('備註')]];
       for (const m of model.moves) {
         const tone = m.status === 'applied' ? C.green : m.status === 'cancelled' ? C.mute : C.red;
-        mrows.push([td(m.sheetId || m.id), tc(`${m.subjectOnSheet}${m.role === '本科' ? '' : '（對調）'}`, { color: m.role === '本科' ? undefined : C.mute }), tc(m.from), tc(m.to), tc(m.statusLabel, { color: tone, b: true }), td(m.note)]);
+        mrows.push([td(m.sheetShort || m.id), tc(`${m.subjectOnSheet}${m.role === '本科' ? '' : '（對調）'}`, { color: m.role === '本科' ? undefined : C.mute }), tc(m.from), tc(m.to), tc(m.statusLabel, { color: tone, b: true }), td(m.note)]);
       }
       body.push(table(mrows, [1400, 1100, 2300, 2300, 1300, 1466], { headerRows: 1 }));
       body.push(note('調課單上的科目常為簡稱；系統以「原訂日期＋節次」在課表上定位科目，簡稱只用來比對。'));

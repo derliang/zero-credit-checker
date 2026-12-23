@@ -455,7 +455,7 @@ table.ded-list { min-width: 760px; }
 table.ded-list .actions { flex-wrap: nowrap; }
 table.ded-list .btn { white-space: nowrap; }
 @media screen and (min-width: 720px) { table.ded-list td:nth-child(3), table.ded-list td:nth-child(4), table.cal-list td:nth-child(3), table.cal-list td:nth-child(4) { white-space: nowrap; } }
-.sw { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink); white-space: nowrap; }
+button.sw { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink); white-space: nowrap; }
 .sw i { width: 36px; height: 20px; border-radius: 999px; background: var(--surface-sunk); border: 1px solid var(--control-border); position: relative; flex: none; }
 .sw i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--control-border); }
 .sw[aria-checked="true"] i { background: var(--accent); border-color: var(--accent); }

@@ -72,14 +72,14 @@ export function combineMoves(files, failed = []) {
   };
 }
 
-/** 依序套用每個檔；confirmedKeys 是預覽裡勾選的 key */
-export function applyMovesBatch(data, mv, confirmedKeys = []) {
+/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡勾選的 key */
+export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = []) {
   const n = { applied: 0, pending: 0, cancelled: 0, cleaned: 0 };
   mv.files.forEach((f, i) => {
     const mine = `${i}|`;
-    const confirmedIds = confirmedKeys.filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length));
-    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds, fileName: f.fileName });
-    for (const k of Object.keys(n)) n[k] += one[k];
+    const idsOf = (keys) => keys.filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length));
+    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName });
+    for (const [k, v] of Object.entries(one)) n[k] = (n[k] ?? 0) + v;
   });
   return n;
 }

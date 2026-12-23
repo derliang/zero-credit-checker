@@ -7,6 +7,7 @@ import { ATTENDANCE_TYPE_LABELS, attendanceDetails } from '../../src/attendance/
 import { subjectOrder } from '../model.js';
 import { fileButton } from './shell.js';
 import { effectiveAttendance } from '../roll.js';
+import { localDate } from '../dashboard.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const SEV_MARK = { error: '✕', warning: '!', info: '●' };
@@ -164,7 +165,7 @@ export function attendanceList(app, cls, att, tracked) {
     ${att.skippedManual ? html`<div class="note info">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算；手動那筆若標了重大變故，會帶到缺曠檔的事假上）。</div>` : ''}
     ${att.supersededManual ? html`<div class="note warn">! 有 ${att.supersededManual} 節手動登記的請假，日期在缺曠檔涵蓋的範圍內，但缺曠檔沒有這一節，以缺曠檔為準、未計入。請到學生的「請假紀錄」確認後刪除，或請學務處更正缺曠檔後重新匯入。</div>` : ''}
     <section class="card">
-      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(last.imp.importedAt?.slice(0, 10))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
+      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(localDate(last.imp.importedAt))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
       <div class="scroll"><table class="t att-students stack">
         <thead><tr>${head('seat')}<th class="m-hide">姓名</th>${head('total')}${head('counted')}<th class="m-hide">驗算</th><th class="m-hide"></th></tr></thead>

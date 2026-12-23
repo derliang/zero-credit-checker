@@ -46,7 +46,7 @@ function statusCard(app, cls, result, { cross, held, anomalies, variant }) {
         : html`<span class="st-ok">✓ 判定前檢查全部通過${cc && !cc.skipped ? html`<span class="m-long">（第二套算法 ${cc.checked} 個數字一致）</span>` : ''}</span>`}
     <span>● ${move}</span>
     ${!cov.length ? '' : cov.every((x) => !x.through) ? html`<span>● 尚未匯入缺曠檔<span class="m-long">（只算手動登記、貼上與補登）</span></span>`
-      : html`<span>● 缺曠統計到 ${sameCov ? covDate(cov[0]) : cov.map((x) => `${x.name} ${covDate(x)}`).join('、')}<span class="m-long">（之後尚未匯入，不是定案）</span></span>`}
+      : html`<span class="${cov.some((x) => x.stale) ? 'st-warn strong' : ''}">${cov.some((x) => x.stale) ? '!' : '●'} 缺曠統計到 ${sameCov ? covDate(cov[0]) : cov.map((x) => `${x.name} ${covDate(x)}`).join('、')}${cov.some((x) => x.stale) ? '，超過一週沒有匯入' : html`<span class="m-long">（之後尚未匯入，不是定案）</span>`}</span>`}
     ${anomalies ? html`<button class="st-link st-warn" data-action="show-anomalies">! 待人工確認 ${anomalies} 筆</button>` : ''}
     ${slipLinks(result, variant)}
   </section>`;

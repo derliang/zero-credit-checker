@@ -97,6 +97,8 @@ export function slipShort(sheetId) {
   if (!m) return sheetId ?? '';
   return `${m[3] ? `${formatShortDate(m[3])} 發` : ''}第${m[2]}張${m[1] ? '（教師聯）' : ''}`;
 }
+/** 行事曆判讀的信心度寫中文（報告用） */
+export const confidenceText = (c) => ({ high: '高', medium: '中', low: '低' })[c] ?? c ?? '';
 export function weekdayLabel(iso) {
   return WEEKDAY[weekdayOf(iso)];
 }

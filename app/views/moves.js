@@ -1,5 +1,5 @@
 // 第 4 步 調課單：匯入調課單（預覽對話框）、調課紀錄、待確認的調課、手動新增、「本學期沒有調課」
-import { html, fmtDate, periodLabel } from '../ui.js';
+import { html, raw, fmtDate, periodLabel } from '../ui.js';
 import { moveNote } from './movenote.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { trackedKeys, leftoverMovesOf } from '../school.js';
@@ -7,6 +7,10 @@ import { schoolClassOf } from '../model.js';
 import { resolveMoves, issuedDateOf } from '../../src/schedule.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+/** 「到調課單」指到的那幾筆（app.ui.moveAt：單號清單，或 'pending'） */
+const isAt = (app, m) => (app.ui.moveAt === 'pending' ? !!m.pending : !!app.ui.moveAt?.includes(m.id));
+const AT_PILL = html`<span class="pill info no-print">● 前往的這一筆</span> `;
 
 export function movesView(app, cls, result) {
   const head = () => stepHead('moves', '調課單', '調課單套用在全校每日課表；這裡列出目前班級的調課。學校每週發的調課單匯入後，系統依日期節次核對課表。', fileButton('mv', '匯入調課單…', '.docx', true));
@@ -79,8 +83,9 @@ function movesTab(app, cls, result) {
       ${moves.length ? html`<div class="scroll"><table class="t stack">
         <thead><tr><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th></th></tr></thead>
         <tbody>${moves.map((m) => { const l = log.get(m.id); const odd = !m.pending && l?.mismatch; const [c, t] = m.pending ? ['warn', '! 待確認'] : odd ? ['danger', '✕ 科目與課表不符'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
-          return html`<tr style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td data-label="單號">${m.sheetId ?? ''}</td><td data-label="單據">${m.subject ?? ''}</td><td class="td-full" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
-            <td data-label="課表">${l?.resolvedSubject ?? '—'}</td><td class="td-full"><span class="pill ${c}">${t}</span>${l?.replacedBy ? replacedNote(l.replacedBy) : ''}${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
+          const at = isAt(app, m);
+          return html`<tr ${at ? raw('class="row-focus" tabindex="-1"') : ''} style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td data-label="單號">${m.sheetId ?? ''}</td><td data-label="單據">${m.subject ?? ''}</td><td class="td-full" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
+            <td data-label="課表">${l?.resolvedSubject ?? '—'}</td><td class="td-full">${at ? AT_PILL : ''}<span class="pill ${c}">${t}</span>${l?.replacedBy ? replacedNote(l.replacedBy) : ''}${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
             <td class="td-full"><div class="actions">${m.pending || odd ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${m.id}">刪除</button></div></td></tr>`; })}</tbody>
       </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
     </section>
@@ -105,8 +110,8 @@ function schoolMoves(app) {
     ${pendingN ? html`<div class="note warn">! 全校有 ${pendingN} 筆調課簡稱與課表不符，存成「待確認」，確認前不套用。</div>` : ''}
     ${rows.length ? html`<div class="scroll"><table class="t stack">
       <thead><tr><th>班級</th><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>狀態</th><th></th></tr></thead>
-      <tbody>${rows.map(({ k, name, m, t }) => html`<tr class="${m.pending ? 'row-warn' : ''}"><td class="td-head td-full">${name}${t ? '' : html` <span class="small muted">（不統計）</span>`}</td><td data-label="單號">${m.sheetId ?? ''}</td><td data-label="單據">${m.subject ?? ''}</td><td class="td-full" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
-        <td class="td-full">${m.pending ? html`<span class="pill warn">! 待確認</span>${m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}` : replaced.has(m) ? html`<span class="pill info">${replaced.get(m).status === 'superseded' ? '● 被後發單取代' : '● 重複，只算一次'}</span>${replacedNote({ ...replaced.get(m).by, issuedDate: issuedDateOf(replaced.get(m).by) })}` : m.cancelled ? html`<span class="pill info">● 已取消</span>` : html`<span class="pill ok">✓ 已存入</span>`}</td>
+      <tbody>${rows.map(({ k, name, m, t }) => html`<tr class="${m.pending ? 'row-warn' : ''} ${isAt(app, m) ? 'row-focus' : ''}" tabindex="-1"><td class="td-head td-full">${name}${t ? '' : html` <span class="small muted">（不統計）</span>`}</td><td data-label="單號">${m.sheetId ?? ''}</td><td data-label="單據">${m.subject ?? ''}</td><td class="td-full" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
+        <td class="td-full">${isAt(app, m) ? AT_PILL : ''}${m.pending ? html`<span class="pill warn">! 待確認</span>${m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}` : replaced.has(m) ? html`<span class="pill info">${replaced.get(m).status === 'superseded' ? '● 被後發單取代' : '● 重複，只算一次'}</span>${replacedNote({ ...replaced.get(m).by, issuedDate: issuedDateOf(replaced.get(m).by) })}` : m.cancelled ? html`<span class="pill info">● 已取消</span>` : html`<span class="pill ok">✓ 已存入</span>`}</td>
         <td class="td-full"><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-ck="${k}" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${k}" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button></div></td></tr>`)}</tbody>
     </table></div>` : html`<div class="empty-state">全校都沒有調課紀錄。</div>`}
   </section>`;

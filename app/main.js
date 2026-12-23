@@ -3,7 +3,7 @@ import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } fro
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, previouslyDeleted } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, previouslyDeleted, rememberedAccepts } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView } from './views/overview.js';
@@ -126,16 +126,18 @@ function saveQuiet() {
   if (app.mode === 'manual') return !app.manualDirty;
   return app.save.state === 'saved' || app.save.state === 'idle';
 }
+/** 平板寬度（720～1100px）頂列放不下完整儲存狀態，包起來的字在那個寬度收掉 */
+const wide = (text) => html`<span class="tab-long">${text}</span>`;
 function saveStatus() {
   if (app.mode === 'demo') return html`<span id="save-status" class="pill warn">! 範例資料，不會存檔</span>`;
-  if (app.mode === 'manual') return html`<span id="save-status" class="actions"><span class="pill ${app.manualDirty ? 'warn' : 'ok'}">${app.manualDirty ? `! 手動存檔：${app.manualDirty} 項修改尚未下載` : '✓ 已下載最新存檔'}</span><button class="btn sm" data-action="manual-download">${icon('download', 16)} 下載存檔</button></span>`;
+  if (app.mode === 'manual') return html`<span id="save-status" class="actions"><span class="pill ${app.manualDirty ? 'warn' : 'ok'}"><span>${app.manualDirty ? html`! ${wide('手動存檔：')}${app.manualDirty} 項${wide('修改尚')}未下載` : html`✓ 已下載${wide('最新存檔')}`}</span></span><button class="btn sm" data-action="manual-download">${icon('download', 16)} <span>下載${wide('存檔')}</span></button></span>`;
   const s = app.save;
   const name = app.store?.name ?? '';
   if (s.state === 'saving' || s.state === 'pending') return html`<span id="save-status" class="pill info">● 儲存中…</span>`;
-  if (s.state === 'needs-permission') return html`<button id="save-status" class="pill warn" data-action="regrant">! 需要重新允許存取資料夾（按這裡）</button>`;
-  if (s.state === 'error') return html`<button id="save-status" class="pill danger" data-action="manual-download" title="${s.error?.message ?? ''}">✕ 未儲存：資料夾無法寫入，按這裡下載存檔</button>`;
+  if (s.state === 'needs-permission') return html`<button id="save-status" class="pill warn" data-action="regrant">! <span>${wide('需要')}重新允許${wide('存取資料夾（按這裡）')}</span></button>`;
+  if (s.state === 'error') return html`<button id="save-status" class="pill danger" data-action="manual-download" title="${s.error?.message ?? ''}">✕ <span>未儲存${wide('：資料夾無法寫入')}，按這裡下載${wide('存檔')}</span></button>`;
   const t = s.savedAt ? new Date(s.savedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-  return html`<span id="save-status" class="pill ok">${icon('check', 14)} ${t ? `已自動儲存 ${t}` : '已開啟'}・資料夾「${name}」</span>`;
+  return html`<span id="save-status" class="pill ok">${icon('check', 14)} <span>${t ? html`${wide('已自動')}儲存 ${t}` : '已開啟'}${wide(`・資料夾「${name}」`)}</span></span>`;
 }
 
 /** 頂部兩列（DESIGN.md §3）：第一列品牌、班級選單、儲存狀態、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
@@ -189,6 +191,14 @@ function render() {
     const qs = String(r.query);
     history.replaceState(null, '', `#/${r.name}${qs ? `?${qs}` : ''}`);
   }
+  // ?move=單號,單號 或 pending：標出那幾筆；目前班級沒有就切到全校
+  if (r.name === 'moves' && r.query.get('move')) {
+    const want = r.query.get('move');
+    app.ui.moveAt = want === 'pending' ? 'pending' : want.split(',');
+    const own = classView(app.data, cls())?.moves ?? [];
+    app.ui.movesAll = !own.some((m) => (want === 'pending' ? m.pending : app.ui.moveAt.includes(m.id)));
+    history.replaceState(null, '', '#/moves');
+  }
   // 儀表板看某一班時，頂部的班級選單跟著顯示那一班
   if (r.name === 'dashboard' && ['class', 'student'].includes(r.args[0]) && app.data.classes.some((x) => x.id === r.args[1])) app.data.currentClassId = r.args[1];
   const c = cls();
@@ -204,9 +214,11 @@ function render() {
     if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; app.ui.confirmDelAbs = ''; }
     // ?month=2026-10：請假紀錄直接展開那個月
     if (r.query.get('month')) app.ui.absMonths = { ...app.ui.absMonths, [`${r.args[0]}|${r.query.get('month')}`]: true };
+    // ?at=2026-10-05_3：標出那一筆（篩選條件會藏住它，一併清掉）
+    if (r.query.get('at')) { app.ui.stuAt = r.query.get('at'); app.ui.absSubject = ''; app.ui.absKind = ''; }
     if (r.query.get('tab')) {
       app.ui.stuTab = r.query.get('tab');
-      const q = new URLSearchParams(r.query); q.delete('tab'); q.delete('month');
+      const q = new URLSearchParams(r.query); q.delete('tab'); q.delete('month'); q.delete('at');
       const qs = String(q);
       history.replaceState(null, '', `#/student/${r.args.map(encodeURIComponent).join('/')}${qs ? `?${qs}` : ''}`);
     }
@@ -305,7 +317,7 @@ window.addEventListener('hashchange', () => {
   const r = parseRoute();
   const key = `${r.name}/${r.args.join('/')}`;
   app.ui.scopePop = false;
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; window.scrollTo(0, 0); }
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
@@ -313,6 +325,11 @@ window.addEventListener('hashchange', () => {
   if (ded) {   // 頂部導覽列固定在上方、高度隨寬度換行而變
     ded.style.scrollMarginTop = `${(document.querySelector('.nav')?.offsetHeight ?? 0) + 12}px`;
     ded.scrollIntoView({ block: 'start' });
+  }
+  if (r.query.get('at') || r.query.get('move')) {   // 「前往處理」帶來的那一筆：捲到畫面中間並聚焦
+    const row = document.querySelector('.row-focus');
+    row?.scrollIntoView({ block: 'center' });
+    row?.focus({ preventScroll: true });
   }
 });
 
@@ -1253,7 +1270,7 @@ async function readImport(kind, files) {
     if (kind === 'mv') { mine.mv = combineMoves(read, failed); app.ui.impMvConfirm = []; app.ui.impMvRestore = []; }
     else if (kind === 'att') { mine.att = { items: prepareAttendance(app.data, read), failed }; app.ui.impAttConflict = false; app.ui.impAttClear = false; }
     else mine[kind] = read[0];
-    if (kind === 'ics') { app.ui.impIcsAccept = []; app.ui.impIcsDrop = []; }
+    if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
     if (kind === 'tt') { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; if (!read[0].classes.length) mine.error = '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
     console.error(err);

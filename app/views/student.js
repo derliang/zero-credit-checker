@@ -128,8 +128,11 @@ function leaveList(app, studentId, absences) {
 }
 
 function leaveRow(app, studentId, a) {
-  return html`<tr>
-            <td class="td-head">${fmtDate(a.date)}</td><td>${periodLabel(a.period)}</td><td>${a.subject ?? '—'}</td>
+  // 「前往這一筆」指到的紀錄：日期（＋節次）相同
+  const [date, period] = String(app.ui.stuAt ?? '').split('_');
+  const at = a.date === date && (period === undefined || String(a.period) === period);
+  return html`<tr ${at ? raw('class="row-focus" tabindex="-1"') : ''}>
+            <td class="td-head">${fmtDate(a.date)}${at ? html` <span class="pill info no-print">● 前往的這一筆</span>` : ''}</td><td>${periodLabel(a.period)}</td><td>${a.subject ?? '—'}</td>
             <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
             <td class="small td-end ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.narrow ? '計入' : '計入（部分模式）') : STATUS[a.status] ?? a.status}</td>
             <td class="no-print td-full">${a.source === '缺曠匯入' || a.source === '週課表補登' ? html`<div class="actions">${a.source === '週課表補登' ? html`<a class="small" href="#/roll">週課表補登 ›</a>` : html`<span class="small muted">來自缺曠檔</span>`}

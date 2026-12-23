@@ -3,7 +3,7 @@ import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } fro
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
-import { applyTimetableImport, applyCalendarImport, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates } from './school.js';
+import { applyTimetableImport, applyCalendarImport, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, previouslyDeleted } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView } from './views/overview.js';
@@ -479,7 +479,7 @@ root.addEventListener('click', async (e) => {
       }
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復」`); break; }
-      case 'move-del': change(() => { const s = sch(c); s.moves = s.moves.filter((m) => m.id !== d.id); }); break;
+      case 'move-del': change((data) => { deleteMove(data, c.classKey, d.id); }); break;
       case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
       // 學生缺曠預警單
       case 'slip-dl': downloadSlip(app.data.classes.find((x) => x.id === d.cls) ?? c, d.student, d.kind); break;
@@ -983,7 +983,7 @@ function closeScope() {
 
 /** 關閉匯入預覽對話框＝放棄（不改動資料） */
 function closeImport() {
-  app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impMvConfirm = []; app.ui.impIcsAccept = [];
+  app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.impIcsAccept = [];
   render();
 }
 
@@ -1118,6 +1118,7 @@ root.addEventListener('change', async (e) => {
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
       case 'att-clear': { const att = app.ui.imp.att; app.ui.impAttClear = t.checked; att.items = prepareAttendance(app.data, att.items, { clearStale: t.checked }); render(); break; }
       case 'mv-confirm': { const s = new Set(app.ui.impMvConfirm ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvConfirm = [...s]; render(); break; }
+      case 'mv-restore': { const s = new Set(app.ui.impMvRestore ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvRestore = [...s]; render(); break; }
       default: break;
     }
   } catch (err) {
@@ -1189,7 +1190,7 @@ async function readImport(kind, files) {
   if (app.ui.imp !== mine) return;   // 讀檔期間又選了別的檔，或已經換成別份資料
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, failed }); }
   else try {
-    if (kind === 'mv') { mine.mv = combineMoves(read, failed); app.ui.impMvConfirm = []; }
+    if (kind === 'mv') { mine.mv = combineMoves(read, failed); app.ui.impMvConfirm = []; app.ui.impMvRestore = []; }
     else if (kind === 'att') { mine.att = { items: prepareAttendance(app.data, read), failed }; app.ui.impAttConflict = false; app.ui.impAttClear = false; }
     else mine[kind] = read[0];
     if (kind === 'ics') app.ui.impIcsAccept = [];
@@ -1248,7 +1249,7 @@ function buildMovePreview(preview, fileName) {
   const check = sem ? importers.checkMovesAgainstTimetable(preview, versionsByClass(app.data), sem) : { results: [] };
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const tracked = trackedKeys(app.data);
-  const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), subject: m.subject, from: m.from, to: m.to })));
+  const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), deleted: previouslyDeleted(app.data, sh.classKey, m, sh.issuedDate, fileName), subject: m.subject, from: m.from, to: m.to })));
   // 對不到正式課表的單不會套用，一定要列出來
   const hasTimetable = (k) => !!app.data.school?.classes?.[k]?.timetableVersions?.length;
   const unmatched = [
@@ -1282,10 +1283,10 @@ function applyTimetable() {
 function applyMoves() {
   const mv = app.ui.imp.mv;
   let n;
-  change((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? []); }, { rerender: false });
+  change((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? [], app.ui.impMvRestore ?? []); }, { rerender: false });
   app.ui.imp = {};
   const leftover = [...new Set(mv.files.flatMap((f) => f.preview.sheets.map((s) => s.classKey)))].reduce((k, ck) => k + leftoverMovesOf(app.data, ck).length, 0);
-  toast(`${mv.failed.length ? `注意：${mv.failed.length} 個檔案讀不了，沒有匯入。` : ''}${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}${n.cleaned ? `；清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${leftover ? `；注意：${leftover} 節同節多課可能是舊調課沒作廢，請到「調課單」確認` : ''}`);
+  toast(`${mv.failed.length ? `注意：${mv.failed.length} 個檔案讀不了，沒有匯入。` : ''}${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}${n.cleaned ? `；清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${leftover ? `；注意：${leftover} 節同節多課可能是舊調課沒作廢，請到「調課單」確認` : ''}${n.skippedDeleted ? `；${n.skippedDeleted} 筆先前刪除過，沒有加回` : ''}`);
   render();
 }
 

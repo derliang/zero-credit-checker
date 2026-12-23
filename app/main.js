@@ -1088,6 +1088,7 @@ root.addEventListener('change', async (e) => {
       case 'ics-accept': { const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s]; break; }
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
+      case 'att-clear': { const att = app.ui.imp.att; app.ui.impAttClear = t.checked; att.items = prepareAttendance(app.data, att.items, { clearStale: t.checked }); render(); break; }
       case 'mv-confirm': { const s = new Set(app.ui.impMvConfirm ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvConfirm = [...s]; render(); break; }
       default: break;
     }
@@ -1161,7 +1162,7 @@ async function readImport(kind, files) {
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, failed }); }
   else try {
     if (kind === 'mv') { mine.mv = combineMoves(read, failed); app.ui.impMvConfirm = []; }
-    else if (kind === 'att') { mine.att = { items: prepareAttendance(app.data, read), failed }; app.ui.impAttConflict = false; }
+    else if (kind === 'att') { mine.att = { items: prepareAttendance(app.data, read), failed }; app.ui.impAttConflict = false; app.ui.impAttClear = false; }
     else mine[kind] = read[0];
     if (kind === 'ics') app.ui.impIcsAccept = [];
     if (kind === 'tt') { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; if (!read[0].classes.length) mine.error = '這個檔案裡找不到高中部的課表。'; }
@@ -1268,7 +1269,10 @@ function applyAttendance() {
   change((data) => { out = applyAttendanceBatch(data, items); }, { rerender: false });
   app.ui.imp = {}; app.ui.attSel = null;
   const kept = live.length === 1 ? live[0].summary.plan.reduce((n, p) => n + p.kept, 0) : 0;
-  toast(`${left ? `注意：${left} 個檔案沒有匯入。` : ''}${live.length === 1 ? `已匯入缺曠：對到名單 ${live[0].summary.matched} 人` : `已匯入 ${out.files} 個缺曠檔`}${out.replaced || kept ? `；日期範圍內舊紀錄 ${out.replaced} 筆改用新檔（移除 ${out.removed} 筆）${kept ? `，範圍外保留 ${kept} 筆` : ''}` : ''}${live.every((x) => x.analysis.verification.ok) ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
+  const cleared = live.reduce((n, x) => n + x.summary.plan.reduce((m, p) => m + p.cleared, 0), 0);
+  // 清掉的範圍外紀錄也算在取代、移除裡，訊息分開講才不會重複
+  const inRange = out.replaced - cleared;
+  toast(`${left ? `注意：${left} 個檔案沒有匯入。` : ''}${live.length === 1 ? `已匯入缺曠：對到名單 ${live[0].summary.matched} 人` : `已匯入 ${out.files} 個缺曠檔`}${inRange || kept ? `；日期範圍內舊紀錄 ${inRange} 筆改用新檔（移除 ${out.removed - cleared} 筆）${kept ? `，範圍外保留 ${kept} 筆` : ''}` : ''}${cleared ? `；依勾選清掉範圍外舊紀錄 ${cleared} 筆` : ''}${live.every((x) => x.analysis.verification.ok) ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
   if (!['leave', 'dashboard'].includes(parseRoute().name)) location.hash = '#/leave';
   render();
 }

@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>扣除日期清單 設計稿（草稿）</title>
+<style>
+:root{--ink:#1E2430;--ink-2:#3A4250;--muted:#5A6372;--faint:#666E7B;--ground:#F4F5F7;--surface:#FFFFFF;--surface-sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--control-border:#878E99;--accent:#B0502F;--accent-soft:#F7EAE5;--accent-text:#8E3E24;--on-accent:#FFFFFF;--select:#2E3A4B;--select-soft:#E6E9EE;--on-select:#FFFFFF;--ok:#2F7352;--ok-soft:#E5F1EA;--ok-text:#24583F;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--on-danger:#FFFFFF;--info-soft:#EAEDF1;--info-text:#3A4556;--shadow:0 1px 2px rgba(30,36,48,.06);--shadow-pop:0 8px 24px rgba(30,36,48,.14)}
+@media screen and (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--ink-2:#C9CED6;--muted:#A4ABB6;--faint:#98A0AC;--ground:#13171D;--surface:#1B2028;--surface-sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--control-border:#737B88;--accent:#E08A66;--accent-soft:#3A2620;--accent-text:#F2AE91;--on-accent:#1E120C;--select:#C9D3E2;--select-soft:#2A3340;--on-select:#13171D;--ok:#62B68C;--ok-soft:#173022;--ok-text:#93D3B1;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--on-danger:#1C0B09;--info-soft:#242B36;--info-text:#C3CDDA;--shadow:0 1px 2px rgba(0,0,0,.4);--shadow-pop:0 8px 24px rgba(0,0,0,.5)}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground);color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-size:15px;line-height:24px;font-variant-numeric:tabular-nums}
+:focus-visible{outline:3px solid var(--select);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:24px;line-height:32px}h2{font-size:18px;line-height:26px}h3{font-size:16px;line-height:24px}
+.doc{max-width:1240px;margin:0 auto;padding:24px 16px 64px;display:flex;flex-direction:column;gap:32px}
+.sec{display:flex;flex-direction:column;gap:12px;min-width:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.btn{font:inherit;font-weight:700;font-size:14px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{border-color:var(--control-border)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:13px}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.dng{color:var(--danger);border-color:var(--danger)}
+.link{font:inherit;font-size:13px;background:none;border:0;padding:0;color:var(--select);text-decoration:underline;cursor:pointer;min-height:24px}
+.scen{display:flex;flex-wrap:wrap;gap:8px}
+.scen .btn[aria-pressed=true]{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.scenbar{background:var(--ground);padding:8px 0;border-bottom:1px solid var(--line)}
+@media (min-width:720px){.scenbar{position:sticky;top:0;z-index:5}}
+/* 畫面外框 */
+.frame{border:1px solid var(--line-strong);border-radius:12px;background:var(--ground);min-width:0}
+.phone{position:relative;width:390px;max-width:100%;height:844px;border:1px solid var(--line-strong);border-radius:24px;overflow:hidden;background:var(--ground)}
+.phone>.screen{height:100%;overflow:auto}
+.app{container-type:inline-size;min-width:0}
+.page{padding:16px 24px 24px;display:flex;flex-direction:column;gap:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:20px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.between{justify-content:space-between}
+.crumbs{font-size:13px;color:var(--muted)}
+select,input[type=text],input[type=date]{font:inherit;font-size:15px;min-height:44px;border:1px solid var(--control-border);border-radius:8px;padding:0 8px;background:var(--surface);color:var(--ink);max-width:100%}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-2)}
+.badge{font-size:12px;line-height:16px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.b-hit{background:var(--danger);color:var(--on-danger)}
+.b-near{background:var(--warn-soft);color:var(--warn-text)}
+.b-safe{background:var(--surface-sunk);color:var(--ink-2);border:1px solid var(--line-strong)}
+.tag{display:inline-block;font-size:12px;line-height:18px;border-radius:6px;padding:0 6px;background:var(--info-soft);color:var(--info-text);white-space:nowrap}
+.tag.own{background:var(--select);color:var(--on-select)}
+.note{border-radius:8px;padding:8px 12px;font-size:13px;line-height:20px}
+.note.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note.info{background:var(--info-soft);color:var(--info-text)}
+.note.ok{background:var(--ok-soft);color:var(--ok-text)}
+.note .btn{margin-top:4px}
+/* 算式 */
+.formula{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.term{border:1px solid var(--line);border-radius:8px;padding:6px 14px;min-width:88px;background:var(--surface)}
+.term b{display:block;font-size:28px;line-height:36px}
+.term span{font-size:13px;line-height:18px;color:var(--muted);display:block}
+.term.res{border:2px solid var(--select);background:var(--select-soft)}
+.term.ded{background:var(--surface-sunk)}
+.term.hit{border:2px solid var(--danger);background:var(--danger-soft);color:var(--danger-text)}
+.term.hit span{color:var(--danger-text)}
+.op{align-self:center;font-size:22px;color:var(--muted);font-weight:700}
+.eq{display:flex;gap:8px;align-items:stretch}
+.modes{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.mode{border:1px solid var(--line);border-radius:8px;padding:12px 16px;background:var(--surface);min-width:0}
+.mode.on{border:2px solid var(--select)}
+.mode b.big{font-size:24px;line-height:32px}
+/* 類別 */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;border:1px solid var(--line-strong);border-radius:999px;padding:0 14px;cursor:pointer;font-size:14px;background:var(--surface)}
+.chip input{width:18px;height:18px;accent-color:var(--select);margin:0}
+/* 清單 */
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top;font-size:14px;line-height:20px}
+th{background:var(--surface-sunk);font-size:13px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+tr.off td{background:var(--surface-sunk)}
+tr.off .nm{color:var(--muted)}
+td.num{text-align:right;white-space:nowrap}
+th.num{text-align:right}
+tfoot td{font-weight:700;background:var(--select-soft);border-bottom:0}
+.act{display:flex;gap:6px;flex-wrap:nowrap}
+.sw{font:inherit;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:8px;min-height:44px;min-width:84px;background:none;border:0;padding:0;color:var(--ink);cursor:pointer;white-space:nowrap}
+.sw i{width:40px;height:24px;border-radius:999px;background:var(--line-strong);position:relative;flex:none}
+.sw i:after{content:"";position:absolute;width:18px;height:18px;border-radius:999px;background:var(--surface);top:3px;left:3px}
+.sw[aria-checked=true] i{background:var(--select)}
+.sw[aria-checked=true] i:after{left:19px}
+.tbl{overflow-x:auto}
+#report table{min-width:560px}
+@container (max-width:719px){
+  .page{padding:12px}
+  .card{padding:14px}
+  .modes{grid-template-columns:1fr 1fr}
+  .mode.on{grid-column:1/-1}
+  .formula{gap:6px}
+  .term{min-width:0;padding:4px 8px;flex:1 1 72px}
+  .term b{font-size:22px;line-height:30px}
+  .op{font-size:18px}
+  .eq{flex:1 0 100%}
+  .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}
+  .chip{flex:none}
+  .btn.sm{min-height:44px}
+  .link{min-height:44px}
+  table.stack,table.stack>tbody,table.stack>tfoot{display:block;width:100%}
+  table.stack>thead{display:none}
+  table.stack>tbody>tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:10px 8px;border-bottom:1px solid var(--line)}
+  table.stack>tbody>tr>td{display:block;border:0;padding:0;background:none;text-align:left}
+  table.stack>tbody>tr>td[data-label]:before{content:attr(data-label) " ";color:var(--muted);font-size:13px}
+  table.stack>tbody>tr>td:empty{display:none}
+  table.stack>tbody>tr>td.head{font-weight:700}
+  table.stack>tbody>tr>td.full{flex:1 0 100%}
+  table.stack>tfoot>tr{display:flex;flex-wrap:wrap}
+  table.stack>tfoot>tr>td{display:block}
+  table.stack>tfoot>tr>td:empty{display:none}
+}
+/* 對話框 */
+.back{position:fixed;inset:0;background:rgba(30,36,48,.45);z-index:30;display:flex;align-items:center;justify-content:center;padding:24px}
+.phone .back{position:absolute;padding:0;align-items:flex-end}
+.dialog{width:min(640px,100%);max-height:100%;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-pop)}
+.phone .dialog{max-height:92%;border-radius:12px 12px 0 0}
+.dialog header{padding:16px 20px 12px;border-bottom:1px solid var(--line)}
+.dialog .body{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+.dialog footer{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+fieldset{border:1px solid var(--line);border-radius:8px;margin:0;padding:8px 12px;min-width:0}
+legend{font-size:13px;color:var(--ink-2);padding:0 4px}
+fieldset label{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin-right:14px;font-size:14px}
+fieldset input{width:18px;height:18px;accent-color:var(--select);margin:0}
+@media (max-width:600px){.back{padding:0;align-items:flex-end}.dialog{max-height:92vh;border-radius:12px 12px 0 0}}
+</style>
+</head>
+<body>
+<div class="doc">
+  <header class="sec">
+    <h1>扣除日期清單 設計稿</h1>
+    <p class="muted">2026-12-23・草稿，尚未定案・班級、學生、日期、事由全部是虛構資料・顏色與元件沿用現行設計規範。開關、新增、修改、刪除都可以實際按，重新整理就回到原狀。</p>
+  </header>
+
+  <div class="sec scenbar">
+    <span class="small muted">看幾種情形（桌機、手機、下面各區會一起變）：</span>
+    <div class="scen" id="scen"></div>
+  </div>
+
+  <section class="sec">
+    <h2>1　桌機：單科明細頁</h2>
+    <p class="small muted">判定就在這一頁，所以算式和扣除清單放在一起，切開關馬上看到節數變化。</p>
+    <div class="frame"><div class="app" id="desk"></div></div>
+  </section>
+
+  <section class="sec">
+    <h2>2　手機 390：同一頁</h2>
+    <p class="small muted">清單一筆一張卡；新增與修改是底部滑出面板。框內可以往下捲。</p>
+    <div class="phone"><div class="screen"><div class="app" id="mob"></div></div><div id="mobdlg"></div></div>
+  </section>
+
+  <section class="sec">
+    <h2>3　第 3 步「學期與行事曆」：同一份清單的全校版</h2>
+    <p class="small muted">原本的「行事曆清單」改名「扣除清單（行事曆）」，多兩欄：所選班級共扣幾節、實際上課扣不扣。高三的模擬考只有高三適用，不影響高一。</p>
+    <div class="frame"><div class="app" id="school"></div></div>
+  </section>
+
+  <section class="sec">
+    <h2>4　重新匯入行事曆時：保留你的勾選</h2>
+    <div class="card" style="max-width:720px">
+      <h3>匯入行事曆：先確認再套用</h3>
+      <p class="small muted">範例檔名.ics　<span class="tag">讀到 12 筆</span> <span class="tag">你指定過 2 筆</span></p>
+      <div class="note ok">✓ 11/05 學測模擬考：新檔日期相同，保留「實際上課不扣」。</div>
+      <div class="note warn">! 10/14～10/15 第一次期中考：新檔改成 10/21～10/22。
+        <label style="display:flex;gap:8px;align-items:center;min-height:44px"><input type="checkbox" checked style="width:18px;height:18px"> 把「不扣」帶到新日期（不勾＝新日期照類別預設）</label></div>
+      <p class="small muted">手動新增、改過日期或事由、刪除過的項目，照現在的規則處理：手動與改過的保留，刪掉的不再出現。</p>
+      <div class="row" style="justify-content:flex-end"><span class="small muted" style="margin-right:auto">按套用前不會改動任何資料</span><button class="btn" type="button">取消</button><button class="btn pri" type="button">套用 12 筆</button></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <h2>5　證據報告（Word／Excel／列印）要寫出哪些扣了、哪些沒扣</h2>
+    <p class="small muted">隨上面的開關一起變。</p>
+    <div class="card" id="report"></div>
+  </section>
+
+  <section class="sec">
+    <h2>6　從「檢核結果」進來（配合「表格優先」改版）</h2>
+    <p class="small muted">只在併好的「資料狀態」那一列多一項，不新增按鈕列。矩陣表頭的節數「92／100／105」點下去，也到該科的扣除清單。</p>
+    <div class="card" style="padding:10px 16px"><div class="row small">
+      <b>資料狀態</b><span style="color:var(--ok-text)">✓ 判定前檢查通過</span><span>● 調課反映到 11/27</span><button type="button" class="link" id="statuslink"></button><span style="color:var(--warn-text);font-weight:700">! 待人工確認 21 筆</span>
+    </div></div>
+  </section>
+</div>
+<div id="deskdlg"></div>
+
+<script>
+const RAW = {"公民":[1,"2609025 2609095 2609165 2609235 2609305 2610075 2610145 2610215 2610285 2611045 2611115 2611185 2611255 2612025 2612095 2612165 2612235 2612305 2701065 2701135 2701205","",17,0,20,0,0,21],"化學":[3,"2608316 2609023 2609045 2609076 2609093 2609115 2609146 2609163 2609185 2609216 2609233 2609255 2609286 2609303 2610025 2610056 2610073 2610095 2610126 2610143 2610165 2610196 2610213 2610235 2610266 2610283 2610305 2611026 2611043 2611065 2611096 2611113 2611135 2611166 2611183 2611205 2611236 2611253 2611275 2611306 2612023 2612045 2612076 2612093 2612115 2612146 2612163 2612185 2612216 2612233 2612255 2612286 2612303 2701015 2701046 2701063 2701085 2701116 2701133 2701155 2701186 2701203","",56,0,59,0,0,63],"國文":[5,"2608311 2609012 2609024 2609031 2609043 2609071 2609082 2609094 2609101 2609113 2609141 2609152 2609164 2609171 2609183 2609211 2609222 2609234 2609241 2609253 2609281 2609292 2609304 2610011 2610023 2610051 2610062 2610074 2610081 2610093 2610121 2610132 2610144 2610151 2610163 2610191 2610202 2610214 2610221 2610233 2610261 2610272 2610284 2610291 2610303 2611021 2611032 2611044 2611051 2611063 2611091 2611102 2611114 2611121 2611133 2611161 2611172 2611184 2611191 2611203 2611231 2611242 2611254 2611261 2611273 2611301 2612012 2612024 2612031 2612043 2612071 2612082 2612094 2612101 2612113 2612141 2612152 2612164 2612171 2612183 2612211 2612222 2612234 2612241 2612253 2612281 2612292 2612304 2612311 2701013 2701041 2701052 2701064 2701071 2701083 2701111 2701122 2701134 2701141 2701153 2701181 2701192 2701204","2608311 2609082 2609113 2609211 2609241 2610023 2610074 2610151 2610202 2610284",93,8,100,9,10,105],"地理":[2,"2608315 2609044 2609075 2609086 2609114 2609145 2609184 2609215 2609226 2609254 2609285 2610024 2610055 2610066 2610094 2610125 2610164 2610195 2610206 2610234 2610265 2610304 2611025 2611036 2611064 2611095 2611134 2611165 2611176 2611204 2611235 2611274 2611305 2612044 2612075 2612114 2612145 2612184 2612215 2612254 2612285 2701014 2701045 2701084 2701115 2701154 2701185","",38,0,39,0,0,42],"數學":[5,"2608313 2609011 2609022 2609034 2609041 2609073 2609081 2609092 2609104 2609111 2609143 2609151 2609162 2609174 2609181 2609213 2609221 2609232 2609244 2609251 2609283 2609291 2609302 2610014 2610021 2610053 2610061 2610072 2610084 2610091 2610123 2610142 2610154 2610155 2610161 2610193 2610201 2610212 2610224 2610231 2610263 2610271 2610282 2610294 2610301 2611023 2611031 2611042 2611054 2611061 2611093 2611101 2611112 2611124 2611131 2611163 2611171 2611182 2611194 2611201 2611233 2611241 2611252 2611263 2611264 2611303 2612011 2612022 2612034 2612041 2612073 2612081 2612092 2612104 2612111 2612143 2612151 2612162 2612174 2612181 2612213 2612221 2612232 2612244 2612251 2612283 2612291 2612302 2612314 2701011 2701043 2701051 2701062 2701074 2701081 2701113 2701121 2701132 2701144 2701151 2701183 2701191 2701202","2608313 2609011 2609022 2609034 2609041 2609073 2609081 2609092 2609104 2609111 2609143 2609151 2609162 2609174 2609181 2609213 2609221 2609232 2609244 2609251 2609283 2609291 2609302 2610014 2610021 2610053 2610061 2610072 2610084 2610091 2610123 2610142 2610154 2610155 2610161 2610193 2610201 2610212 2610224 2610231 2610263 2610271",92,36,100,39,42,105],"歷史":[2,"2608314 2609032 2609074 2609102 2609144 2609172 2609214 2609242 2609284 2610012 2610054 2610082 2610124 2610152 2610194 2610222 2610264 2610292 2611024 2611052 2611094 2611122 2611164 2611192 2611234 2611262 2611304 2612032 2612074 2612102 2612144 2612172 2612214 2612242 2612284 2612312 2701044 2701072 2701114 2701142 2701184","2609074 2609102 2609144 2609172 2609214 2609242 2609284 2610012 2610054 2610082 2610124 2610152 2610194 2610222",37,12,41,13,14,42],"物理":[3,"2609013 2609026 2609033 2609083 2609096 2609103 2609153 2609166 2609173 2609223 2609236 2609243 2609293 2609306 2610013 2610063 2610076 2610083 2610133 2610146 2610153 2610203 2610216 2610223 2610273 2610286 2610293 2611033 2611046 2611053 2611103 2611116 2611123 2611173 2611186 2611193 2611243 2611256 2611276 2612013 2612026 2612046 2612083 2612096 2612116 2612153 2612166 2612186 2612223 2612236 2612256 2612293 2612306 2701016 2701053 2701066 2701086 2701123 2701136 2701156 2701193 2701206","",55,0,61,0,0,63],"生物":[2,"2609016 2609035 2609105 2609156 2609175 2609245 2609296 2610015 2610085 2610131 2610136 2610225 2610276 2610295 2611055 2611106 2611125 2611195 2611246 2611265 2612035 2612086 2612105 2612175 2612226 2612245 2612315 2701056 2701075 2701145 2701196","",39,0,42,0,0,42],"美術":[1,"2612016 2612156 2612296 2701126","",21,0,21,0,0,21],"英文":[5,"2608312 2609014 2609021 2609036 2609042 2609072 2609084 2609091 2609106 2609112 2609142 2609154 2609161 2609176 2609182 2609212 2609224 2609231 2609246 2609252 2609282 2609294 2609301 2610016 2610022 2610052 2610064 2610071 2610086 2610092 2610122 2610134 2610141 2610156 2610162 2610192 2610204 2610211 2610226 2610232 2610262 2610274 2610281 2610296 2610302 2611022 2611034 2611041 2611056 2611062 2611092 2611104 2611111 2611126 2611132 2611162 2611174 2611181 2611196 2611202 2611232 2611244 2611251 2611266 2611272 2611302 2612014 2612021 2612036 2612042 2612072 2612084 2612091 2612106 2612112 2612142 2612154 2612161 2612176 2612182 2612212 2612224 2612231 2612246 2612252 2612282 2612294 2612301 2612316 2701012 2701042 2701054 2701061 2701076 2701082 2701112 2701124 2701131 2701146 2701152 2701182 2701194 2701201","",93,0,100,0,0,105],"音樂":[1,"2609046 2609116 2609186 2609256 2610026 2610096 2610166 2610236 2610306 2611066 2611136 2611206 2611271 2612033 2612103 2612173 2612243 2612313 2701073 2701143","",19,0,20,0,0,21],"體育":[2,"2609015 2609047 2609085 2609117 2609155 2609187 2609225 2609257 2609295 2610027 2610065 2610097 2610135 2610167 2610205 2610237 2610275 2610307 2611035 2611067 2611105 2611137 2611175 2611207 2611245 2611277 2612015 2612047 2612085 2612117 2612155 2612187 2612225 2612257 2612295 2701017 2701055 2701087 2701125 2701157 2701195","",39,0,40,0,0,42]};
+const WEEKS = 21, CLASS = '高一甲班', GRADE = '高一', SEM = ['2026-08-31', '2027-01-20'];
+const TYPES = { holiday:'假日', typhoon:'天災停課', exam:'考試', mock:'模擬考', activity:'活動停課', opening:'始業式', closing:'休業式' };
+const BROAD = ['holiday','typhoon','opening','closing'];
+const SUBJECTS = ['數學','歷史','物理','國文'];
+const iso = (s) => `20${s.slice(0,2)}-${s.slice(2,4)}-${s.slice(4,6)}`;
+const DATA = Object.fromEntries(Object.entries(RAW).map(([k, v]) => [k, {
+  credits: v[0],
+  slots: v[1].split(' ').map((x) => ({ date: iso(x), p: +x.slice(6) })),
+  absent: new Set(v[2].split(' ').filter(Boolean).map((x) => iso(x) + '#' + x.slice(6))),
+}]));
+
+const E = (id, date, end, periods, type, label, source, scope = '全校') => ({ id, date, end, periods, type, label, source, scope, actual: null });
+const base = () => [
+  E('open','2026-08-31','2026-08-31',[1,2,3],'opening','始業式','auto'),
+  E('h1','2026-09-28','2026-09-28',null,'holiday','教師節','ics'),
+  E('h2','2026-10-09','2026-10-09',null,'holiday','國慶日補假','ics'),
+  E('x1','2026-10-14','2026-10-15',null,'exam','第一次期中考','ics'),
+  E('k1','2026-11-05','2026-11-05',null,'mock','學測模擬考','ics'),
+  E('a1','2026-11-25','2026-11-25',[5,6,7],'activity','校慶預演','ics'),
+  E('x2','2026-12-02','2026-12-03',null,'exam','第二次期中考','ics'),
+  E('k3','2026-12-15','2026-12-16',null,'mock','第二次學測模擬考','ics','高三'),
+  E('h3','2027-01-01','2027-01-01',null,'holiday','元旦','ics'),
+  E('x3','2027-01-18','2027-01-19',null,'exam','期末考','ics'),
+  E('close','2027-01-20','2027-01-20',null,'closing','休業式','auto'),
+];
+const ALLCATS = () => Object.fromEntries(Object.keys(TYPES).map((k) => [k, true]));
+let S = { entries: base(), cats: ALLCATS(), subject: '數學', showZero: false, dlg: null, scen: 0, seq: 0 };
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const WD = '日一二三四五六';
+const md = (d) => { const [y,m,day] = d.split('-').map(Number); return `${m}/${day}（${WD[new Date(y, m-1, day).getDay()]}）`; };
+const dates = (e) => (e.end && e.end !== e.date ? `${md(e.date)}～${md(e.end)}` : md(e.date));
+const periodText = (ps) => (!ps ? '整天' : ps.length > 2 && ps[ps.length-1]-ps[0] === ps.length-1 ? `第 ${ps[0]}～${ps[ps.length-1]} 節` : `第 ${ps.join('、')} 節`);
+const applies = (e) => e.scope === '全校' || e.scope === GRADE || e.scope === CLASS;
+const eff = (e, cats) => e.actual ?? cats[e.type];
+const hits = (e, sl) => sl.date >= e.date && sl.date <= (e.end || e.date) && (!e.periods || e.periods.includes(sl.p));
+
+/** 一科的計算。full＝true 是比較基準：清單上每一筆都扣 */
+function calc(subject, entries = S.entries, cats = S.cats, full = false) {
+  const d = DATA[subject];
+  const list = entries.filter(applies).sort((a,b) => a.date.localeCompare(b.date));
+  const per = new Map(list.map((e) => [e.id, { n: 0, hit: [], covered: 0 }]));
+  let nar = 0, brd = 0, absN = 0, absB = 0, absL = 0;
+  const byType = {};
+  for (const sl of d.slots) {
+    const m = list.filter((e) => hits(e, sl));
+    const on = full ? m : m.filter((e) => eff(e, cats));
+    for (const e of m) per.get(e.id).hit.push(sl);
+    if (on.length) {
+      nar++; per.get(on[0].id).n++; byType[on[0].type] = (byType[on[0].type] ?? 0) + 1;
+      for (const e of m.filter((x) => x !== on[0])) per.get(e.id).covered++;
+    }
+    const isB = m.some((e) => BROAD.includes(e.type));
+    if (isB) brd++;
+    if (d.absent.has(sl.date + '#' + sl.p)) { absL++; if (!on.length) absN++; if (!isB) absB++; }
+  }
+  const all = d.credits * WEEKS;
+  return { credits: d.credits, all, ded: nar, total: all - nar, broad: all - brd, num: absN, numB: absB, numL: absL, per, byType };
+}
+const judge = (n, t) => (n*3 >= t ? { cls: 'b-hit', text: '✕ 已達 1/3', hit: true } : n*4 >= t ? { cls: 'b-near', text: '! 接近', hit: false } : { cls: 'b-safe', text: '未達', hit: false });
+const pct = (n, t) => (t ? (Math.floor(n * 1000 / t) / 10).toFixed(1) : '0.0');
+const conflicts = () => S.entries.filter((e) => applies(e) && BROAD.includes(e.type) && !eff(e, S.cats));
+const changed = () => S.entries.filter((e) => e.actual !== null && e.actual !== S.cats[e.type]);
+
+const sw = (e) => { const on = eff(e, S.cats); return `<button type="button" role="switch" class="sw" aria-checked="${on}" aria-label="${esc(dates(e) + ' ' + e.label)}：實際上課節數要扣" data-a="toggle" data-id="${e.id}" data-f="t-${e.id}"><i></i>${on ? '扣除' : '不扣'}</button>`; };
+const own = (e) => (e.actual !== null && e.actual !== S.cats[e.type] ? `<div><span class="tag own">單筆指定</span> <button type="button" class="link" data-a="follow" data-id="${e.id}" data-f="f-${e.id}">改回跟類別</button></div>` : '');
+const srcText = (e) => (e.source === 'ics' ? '行事曆' : e.source === 'auto' ? (e.type === 'opening' ? '自動：開學日' : '自動：休業式日期') : e.source === 'edited' ? '行事曆（已修改）' : '手動');
+const actions = (e) => `<div class="act"><button type="button" class="btn sm" data-a="edit" data-id="${e.id}" data-f="e-${e.id}">修改</button><button type="button" class="btn sm dng" data-a="del" data-id="${e.id}" data-f="d-${e.id}">刪除</button></div>`;
+
+function conflictNote(r) {
+  const c = conflicts();
+  if (!c.length) return '';
+  return `<div class="note warn" role="status">! ${c.map((e) => `「${esc(e.label)}」`).join('、')}在「應上課節數」仍扣除，「實際上課節數」卻算成有上課${r.total > r.broad ? `（本科實際 ${r.total} 節 ＞ 應上 ${r.broad} 節）` : ''}。如果這天沒上課，請改回扣除；如果行事曆寫錯、三種算法都該算有上課，請改用「刪除」或「修改」。<div class="row"><button type="button" class="btn sm" data-a="restore" data-f="restore">改回扣除</button></div></div>`;
+}
+
+function subjectList(r) {
+  const rows = S.entries.filter(applies).sort((a,b) => a.date.localeCompare(b.date));
+  const has = (e) => r.per.get(e.id).hit.length > 0;
+  const zero = rows.filter((e) => !has(e)).length;
+  const shown = rows.filter((e) => S.showZero || has(e) || e.id === S.last);
+  return `
+  <div class="tbl"><table class="stack"><thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th class="num">本科扣</th><th>實際上課</th><th>操作</th></tr></thead><tbody>
+  ${shown.map((e) => { const p = r.per.get(e.id); const on = eff(e, S.cats);
+    const which = p.hit.map((s) => `${+s.date.slice(5,7)}/${+s.date.slice(8)} 第${s.p}節`).join('、');
+    const absent = p.hit.filter((s) => DATA[S.subject].absent.has(s.date + '#' + s.p)).length;
+    return `<tr class="${on ? '' : 'off'}">
+      <td class="head">${dates(e)}</td>
+      <td class="full"><span class="nm">${esc(e.label)}</span> ${e.scope !== '全校' ? `<span class="tag">${e.scope}</span>` : ''} <span class="small muted">${srcText(e)}</span>${own(e)}</td>
+      <td data-label="類別">${TYPES[e.type]}</td>
+      <td data-label="節次">${periodText(e.periods)}</td>
+      <td class="num" data-label="本科扣"><b>${p.n} 節</b>${which ? `<div class="small muted" style="white-space:normal;max-width:220px;margin-left:auto">${which}</div>` : '<div class="small muted">本科沒課</div>'}
+        ${on && p.covered ? `<div class="small muted">${p.covered} 節已由另一筆扣除</div>` : ''}
+        ${!on && p.covered ? `<div class="small" style="color:var(--warn-text)">另一筆仍扣 ${p.covered} 節</div>` : ''}
+        ${!on && absent ? `<div class="small" style="color:var(--warn-text)">這幾節有 ${absent} 節缺課，現在計入</div>` : ''}</td>
+      <td>${sw(e)}</td><td>${actions(e)}</td></tr>`; }).join('')}
+  </tbody><tfoot><tr><td></td><td></td><td></td><td>扣除合計</td><td class="num">${r.ded} 節</td><td></td><td></td></tr></tfoot></table></div>
+  ${zero ? `<button type="button" class="link" data-a="zero" data-f="zero">${S.showZero ? '收起' : '顯示'}沒有扣到本科的 ${zero} 筆</button>` : ''}`;
+}
+
+function subjectPage() {
+  const r = calc(S.subject), f = calc(S.subject, S.entries, S.cats, true), j = judge(r.num, r.total);
+  const jf = judge(f.num, f.total);
+  const byType = Object.entries(r.byType).map(([k, n]) => `${TYPES[k]} ${n}`).join('＋') || '沒有扣除';
+  const kept = S.entries.filter((e) => applies(e) && !eff(e, S.cats) && r.per.get(e.id).hit.length).length;
+  const jb = judge(r.numB, r.broad), jl = judge(r.numL, r.all);
+  const cats = Object.keys(TYPES).filter((k) => S.entries.some((e) => e.type === k && applies(e)));
+  return `<div class="page">
+    <div class="crumbs">檢核結果 › 1 林一帆 › ${S.subject}</div>
+    <div class="row between"><h1><span class="muted">${CLASS}</span> 林一帆・${S.subject}</h1>
+      <label class="field">看哪一科<select data-a="subject" data-f="subject">${SUBJECTS.map((s) => `<option ${s === S.subject ? 'selected' : ''}>${s}</option>`).join('')}</select></label></div>
+
+    <section class="card">
+      <div class="row between"><h2>實際上課節數怎麼算</h2><span class="badge ${j.cls}">正式判定：${j.text}</span></div>
+      <div class="formula" aria-label="實際上課節數算式">
+        <div class="term"><b>${r.credits}</b><span>學分</span></div><div class="op">×</div>
+        <div class="term"><b>${WEEKS}</b><span>週</span></div><div class="op">−</div>
+        <div class="term ded"><b>${r.ded}</b><span>扣除節數</span></div>
+        <div class="eq"><div class="op">＝</div><div class="term res" style="flex:1"><b>${r.total}</b><span>實際上課總節數</span></div></div>
+      </div>
+      <div class="small muted">${r.all} − ${r.ded} ＝ ${r.total}；扣除 ${r.ded} 節 ＝ ${byType}</div>
+      <div class="formula" aria-label="缺課比例">
+        <div class="term"><b>${r.num}</b><span>缺課節數（曠＋事）</span></div><div class="op">÷</div>
+        <div class="term res"><b>${r.total}</b><span>總節數</span></div><div class="op">＝</div>
+        <div class="term ${j.hit ? 'hit' : ''}"><b>${pct(r.num, r.total)}%</b><span>${j.hit ? '≥' : '<'} 1/3（${r.num} × 3 ＝ ${r.num*3} ${j.hit ? '≥' : '<'} ${r.total}）</span></div>
+      </div>
+      <div class="small">${j.hit ? `已達門檻。門檻是 ${Math.ceil(r.total/3)} 節，已缺 ${r.num} 節。` : `還能再缺 ${Math.floor((r.total-1)/3) - r.num} 節。`}</div>
+      ${kept ? `<div class="note info" role="status">● 清單上的 ${kept} 筆設成不扣：總節數 ${f.total} → ${r.total}，缺課 ${f.num} → ${r.num}${jf.text !== j.text ? `，判定由「${jf.text}」變成「${j.text}」` : '，判定不變'}（箭頭左邊是清單全部都扣的結果）。</div>` : ''}
+      ${conflictNote(r)}
+    </section>
+
+    <section class="card">
+      <div class="row between"><h2>扣除的日期與事項</h2><button type="button" class="btn" data-a="new" data-f="new">＋ 新增扣除日期</button></div>
+      <p class="small muted">開關只影響實際上課節數。清單和第 3 步是同一份，改了會套到所有適用的班級和科目。</p>
+      <div>
+        <div class="small muted" style="margin-bottom:4px">整類一起切換（和「計算設定」的實際上課欄是同一個設定）</div>
+        <div class="chips">${cats.map((k) => `<label class="chip"><input type="checkbox" data-a="cat" data-id="${k}" data-f="c-${k}" ${S.cats[k] ? 'checked' : ''}>${TYPES[k]}要扣</label>`).join('')}</div>
+      </div>
+      ${subjectList(r)}
+    </section>
+
+    <section class="modes" aria-label="三種算法">
+      <div class="mode on"><div class="small muted">實際上課節數（正式判定）</div><b class="big">${r.num}／${r.total}</b> <span class="badge ${j.cls}">${j.text}</span></div>
+      <div class="mode"><div class="small muted">應上課節數</div><b class="big">${r.numB}／${r.broad}</b><div class="small muted">${jb.text}・開關不影響</div></div>
+      <div class="mode"><div class="small muted">表定上課節數</div><b class="big">${r.numL}／${r.all}</b><div class="small muted">${jl.text}・不扣任何日子</div></div>
+    </section>
+    <p class="small muted">（下面的逐週上課與缺課、調課紀錄照現在的單科明細，不變。）</p>
+  </div>`;
+}
+
+const perSubject = (e) => Object.keys(DATA).map((s) => [s, calc(s).per.get(e.id)?.n ?? 0]).filter(([, n]) => n);
+function schoolPage() {
+  const rows = [...S.entries].sort((a,b) => a.date.localeCompare(b.date));
+  return `<div class="page"><section class="card">
+    <div class="row between"><h2>扣除清單（行事曆）・全校</h2><button type="button" class="btn" data-a="new" data-school="1" data-f="snew">＋ 新增扣除日期</button></div>
+    <p class="small muted">全校共用一份，依「適用」欄套到各班。共扣節數看的是：${CLASS}。</p>
+    ${conflicts().length ? `<div class="note warn">! ${conflicts().length} 筆放假類在應上課節數扣、實際上課節數不扣。</div>` : ''}
+    <div class="tbl"><table class="stack"><thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th>適用</th><th class="num">${CLASS}共扣</th><th>實際上課</th><th>操作</th></tr></thead><tbody>
+    ${rows.map((e) => { const by = applies(e) ? perSubject(e) : []; const sum = by.reduce((a, x) => a + x[1], 0);
+      return `<tr class="${eff(e, S.cats) ? '' : 'off'}"><td class="head">${dates(e)}</td>
+      <td class="full"><span class="nm">${esc(e.label)}</span> <span class="small muted">${srcText(e)}</span>${own(e)}</td>
+      <td data-label="類別">${TYPES[e.type]}</td><td data-label="節次">${periodText(e.periods)}</td><td data-label="適用">${e.scope}</td>
+      <td class="num" data-label="${CLASS}共扣">${!applies(e) ? '<span class="muted">不適用</span>' : sum ? `<details><summary style="cursor:pointer;min-height:24px">${sum} 節</summary><div class="small muted" style="white-space:normal;max-width:180px;margin-left:auto">${by.map(([s, n]) => `${s} ${n}`).join('、')}</div></details>` : '0 節'}</td>
+      <td>${sw(e)}</td><td>${actions(e)}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <details><summary style="cursor:pointer;min-height:40px;font-weight:700">已刪除 1 筆</summary>
+      <div class="row between small"><span>10/20（二）・虛構校外教學（活動停課・整天・全校）　<span class="muted">12/23 刪除</span></span><button type="button" class="btn">復原</button></div></details>
+    </section></div>`;
+}
+
+function reportBlock() {
+  const r = calc(S.subject);
+  const rows = S.entries.filter(applies).sort((a,b) => a.date.localeCompare(b.date)).filter((e) => r.per.get(e.id).hit.length);
+  return `<h3>扣除清單（實際上課節數）・${CLASS} 林一帆 ${S.subject}</h3>
+  <p class="small">${r.credits} 學分 × ${WEEKS} 週 ＝ ${r.all} 節；${r.all} − ${r.ded} ＝ ${r.total} 節。缺課 ${r.num} 節（${r.num} × 3 ＝ ${r.num*3} ${r.num*3 >= r.total ? '≥' : '<'} ${r.total}）。</p>
+  <div class="tbl"><table><thead><tr><th>日期</th><th>事由（類別）</th><th class="num">本科節數</th><th>結果</th><th>依據</th></tr></thead><tbody>
+  ${rows.map((e) => { const p = r.per.get(e.id), on = eff(e, S.cats);
+    return `<tr><td>${dates(e)}</td><td>${esc(e.label)}（${TYPES[e.type]}）</td><td class="num">${p.hit.length}</td><td style="white-space:nowrap;font-weight:700">${on ? '扣除' : p.covered ? '另一筆扣除' : '不扣除'}</td><td class="small">${e.actual !== null && e.actual !== S.cats[e.type] ? '使用者單筆指定（2026-12-23）' : '類別勾選'}；${srcText(e)}</td></tr>`; }).join('')}
+  </tbody></table></div>
+  <p class="small muted">已刪除的項目不列；手動新增與修改過的項目在「依據」欄註明。</p>`;
+}
+
+/* ---------- 對話框 ---------- */
+function formEntry() {
+  const v = S.dlg.v;
+  const old = S.entries.find((e) => e.id === S.dlg.id);
+  const actual = v.actual === 'follow' ? null : v.actual === 'yes';
+  return { id: S.dlg.id ?? 'new', date: v.date, end: v.end || v.date, periods: v.periods.length ? [...v.periods].sort() : null, type: v.type, label: v.label.trim() || TYPES[v.type], scope: v.scope, actual, source: !old ? 'manual' : old.source === 'ics' ? 'edited' : old.source };
+}
+function formError() {
+  const v = S.dlg.v;
+  if (!v.date) return '請填日期';
+  if (v.end && v.end < v.date) return '結束日期不能早於開始日期';
+  if (v.date < SEM[0] || (v.end || v.date) > SEM[1]) return '日期要在學期內（8/31～1/20）';
+  return '';
+}
+function preview() {
+  const err = formError();
+  if (err) return `<div class="note info">● ${esc(err)}</div>`;
+  const e = formEntry();
+  const next = [...S.entries.filter((x) => x.id !== S.dlg.id), e];
+  const lines = Object.keys(DATA).map((s) => [s, calc(s), calc(s, next)]).filter(([, a, b]) => a.total !== b.total || a.num !== b.num);
+  if (!applies(e)) return `<div class="note info">● 適用 ${e.scope}，不影響 ${CLASS}。</div>`;
+  if (!lines.length) return `<div class="note info">● 存檔後 ${CLASS}各科節數不變。</div>`;
+  return `<div class="note info">● 存檔後（${CLASS} 林一帆，總節數／缺課）：<br>${lines.map(([s, a, b]) => `${s} ${a.total}→${b.total}／${a.num}→${b.num}${judge(a.num, a.total).hit !== judge(b.num, b.total).hit ? `<b>（判定改為${judge(b.num, b.total).text}）</b>` : ''}`).join('　')}</div>`;
+}
+function dialogHtml() {
+  const d = S.dlg;
+  if (d.kind === 'del') {
+    const e = S.entries.find((x) => x.id === d.id);
+    const auto = e.source === 'auto';
+    return `<div class="back"><div class="dialog" role="dialog" aria-modal="true" aria-label="刪除確認">
+      <header><h2>${auto ? `停用「${esc(e.label)}」扣除？` : `刪除「${esc(e.label)}」？`}</h2></header>
+      <div class="body"><p>${dates(e)}・${periodText(e.periods)}・適用 ${e.scope}</p>
+        <div class="note warn">! 刪除＝當作沒有這件事：<b>實際上課、應上課節數都不再扣</b>，適用的班級全部一起變。${e.source === 'ics' ? '重新匯入行事曆也不會回來。' : ''}</div>
+        <p class="small">只是不想在實際上課節數扣，請用「只改成不扣」，清單和紀錄都留著。</p></div>
+      <footer><button type="button" class="btn" data-a="close" data-f="close">取消</button><button type="button" class="btn" data-a="keep" data-f="keep">只改成不扣</button><button type="button" class="btn dng" data-a="delok" data-f="delok">${auto ? '停用' : '刪除'}</button></footer>
+    </div></div>`;
+  }
+  const v = d.v;
+  const old = S.entries.find((e) => e.id === d.id);
+  const auto = old?.source === 'auto';
+  return `<div class="back"><div class="dialog" role="dialog" aria-modal="true" aria-label="${d.id ? '修改' : '新增'}扣除日期">
+    <header><h2>${d.id ? '修改扣除日期' : '新增扣除日期'}</h2></header>
+    <div class="body">
+      ${old?.source === 'ics' ? '<p class="small muted">這筆來自行事曆檔。改了日期、節次、事由或類別，重新匯入時保留你的版本。只切換扣／不扣不算修改。</p>' : ''}
+      <div class="row">
+        <label class="field">日期<input type="date" data-k="date" data-f="dv-date" value="${v.date}" min="${SEM[0]}" max="${SEM[1]}"></label>
+        <label class="field">結束日期（單日免填）<input type="date" data-k="end" data-f="dv-end" value="${v.end}" min="${SEM[0]}" max="${SEM[1]}"></label>
+      </div>
+      <fieldset><legend>節次（都不勾＝整天；第 0、8、9 節本來就不計）</legend>${[1,2,3,4,5,6,7].map((p) => `<label><input type="checkbox" data-k="period" data-f="dv-p${p}" value="${p}" ${v.periods.includes(p) ? 'checked' : ''}>第 ${p} 節</label>`).join('')}</fieldset>
+      <label class="field">事由<input type="text" data-k="label" data-f="dv-label" value="${esc(v.label)}" placeholder="例如：班級校外教學（留空＝用類別名稱）"></label>
+      <div class="row">
+        <label class="field">類別<select data-k="type" data-f="dv-type" ${auto ? 'disabled' : ''}>${Object.entries(TYPES).map(([k, n]) => `<option value="${k}" ${k === v.type ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+        <label class="field">適用<select data-k="scope" data-f="dv-scope" ${auto ? 'disabled' : ''}>${['全校','高一','高二','高三',CLASS].map((s) => `<option ${s === v.scope ? 'selected' : ''}>${s}</option>`).join('')}</select></label>
+      </div>
+      <fieldset><legend>實際上課節數</legend>${[['follow', `跟類別（${S.cats[v.type] ? '扣' : '不扣'}）`], ['yes','扣'], ['no','不扣']].map(([k, n]) => `<label><input type="radio" name="actual" data-k="actual" data-f="dv-a${k}" value="${k}" ${v.actual === k ? 'checked' : ''}>${n}</label>`).join('')}</fieldset>
+      <div id="preview">${preview()}</div>
+    </div>
+    <footer><button type="button" class="btn" data-a="close" data-f="close">取消</button><button type="button" class="btn pri" data-a="save" data-f="save" ${formError() ? 'disabled' : ''}>儲存</button></footer>
+  </div></div>`;
+}
+
+/* ---------- 繪製 ---------- */
+const $ = (id) => document.getElementById(id);
+const SCEN = ['清單全部都扣', '模擬考不扣、期中考扣', '第一次期中考不扣（歷史變已達）', '放假日不扣（實際＞應上）', '手動新增校外教學'];
+function render(focus) {
+  const act = document.activeElement;
+  const key = focus ?? act?.dataset?.f;
+  const root = focus ? null : act?.closest('#desk,#mob,#school,#deskdlg,#mobdlg,#scen');
+  const rootId = root?.id ?? S.from;
+  const scroll = $('mob').parentElement.scrollTop;
+  const html = subjectPage();
+  $('desk').innerHTML = html;
+  $('mob').innerHTML = html;
+  $('school').innerHTML = schoolPage();
+  $('report').innerHTML = reportBlock();
+  $('scen').innerHTML = SCEN.map((t, i) => `<button type="button" class="btn sm" aria-pressed="${S.scen === i}" data-a="scen" data-id="${i}" data-f="s-${i}">${t}</button>`).join('');
+  $('statuslink').textContent = `● 扣除清單 ${S.entries.filter(applies).length} 筆${changed().length ? `（${changed().length} 筆單筆指定）` : ''} ›`;
+  $('deskdlg').innerHTML = S.dlg && S.from !== 'mob' ? dialogHtml() : '';
+  $('mobdlg').innerHTML = S.dlg && S.from === 'mob' ? dialogHtml() : '';
+  $('mob').parentElement.scrollTop = scroll;
+  if (key && rootId) {
+    const scope = S.dlg ? $(S.from === 'mob' ? 'mobdlg' : 'deskdlg') : $(rootId.endsWith('dlg') ? (rootId === 'mobdlg' ? 'mob' : S.back || 'desk') : rootId);
+    scope?.querySelector(`[data-f="${key}"]`)?.focus({ preventScroll: true });
+  }
+}
+
+function setScen(i) {
+  S = { ...S, entries: base(), cats: ALLCATS(), subject: '數學', showZero: false, dlg: null, scen: i, last: null };
+  const set = (id, val) => { S.entries.find((e) => e.id === id).actual = val; };
+  if (i === 1) S.cats.mock = false;
+  if (i === 2) { set('x1', false); S.subject = '歷史'; }
+  if (i === 3) { S.cats.exam = false; S.cats.mock = false; set('h1', false); }
+  if (i === 4) { S.entries.push({ ...E('m1','2026-11-12','2026-11-12',null,'activity','班級校外教學','manual',CLASS) }); S.last = 'm1'; }
+}
+
+const openForm = (e) => ({ kind: 'form', id: e?.id ?? null, v: e
+  ? { date: e.date, end: e.end === e.date ? '' : e.end, periods: e.periods ? [...e.periods] : [], label: e.label, type: e.type, scope: e.scope, actual: e.actual === null ? 'follow' : e.actual ? 'yes' : 'no' }
+  : { date: '', end: '', periods: [], label: '', type: 'activity', scope: S.from === 'school' ? '全校' : CLASS, actual: 'follow' } });
+function close() { const k = S.opener; S.dlg = null; S.from = S.back; render(k); }
+
+document.addEventListener('click', (ev) => {
+  if (ev.target.classList.contains('back')) { close(); return; }
+  const t = ev.target.closest('[data-a]');
+  if (!t || t.matches('input,select')) return;
+  const a = t.dataset.a, id = t.dataset.id;
+  const where = t.closest('#desk,#mob,#school')?.id;
+  if (where) S.from = where;
+  const e = S.entries.find((x) => x.id === (id ?? S.dlg?.id));
+  if (['new','edit','del'].includes(a)) {
+    S.back = S.from; S.opener = t.dataset.f;
+    S.dlg = a === 'del' ? { kind: 'del', id } : openForm(a === 'edit' ? e : null);
+    render(a === 'del' ? 'close' : 'dv-date'); return;
+  }
+  if (a === 'scen') setScen(+id);
+  else if (a === 'toggle') { const next = !eff(e, S.cats); e.actual = next === S.cats[e.type] ? null : next; S.scen = -1; }
+  else if (a === 'follow') { e.actual = null; S.scen = -1; }
+  else if (a === 'restore') { for (const x of conflicts()) x.actual = S.cats[x.type] ? null : true; S.scen = -1; }
+  else if (a === 'zero') S.showZero = !S.showZero;
+  else if (a === 'close') { close(); return; }
+  else if (a === 'keep') { e.actual = S.cats[e.type] ? false : null; S.scen = -1; close(); return; }
+  else if (a === 'delok') { S.entries = S.entries.filter((x) => x.id !== S.dlg.id); S.scen = -1; close(); return; }
+  else if (a === 'save') {
+    if (formError()) return;
+    const n = formEntry();
+    if (n.id === 'new') n.id = 'u' + (++S.seq);
+    S.entries = [...S.entries.filter((x) => x.id !== n.id), n]; S.last = n.id; S.scen = -1; close(); return;
+  }
+  render();
+});
+document.addEventListener('change', (ev) => {
+  const t = ev.target;
+  const where = t.closest('#desk,#mob,#school')?.id;
+  if (where) S.from = where;
+  if (t.dataset.a === 'subject') { S.subject = t.value; render(); }
+  else if (t.dataset.a === 'cat') { S.cats[t.dataset.id] = t.checked; S.scen = -1; render(); }
+  else if (t.dataset.k && S.dlg?.v) {
+    const v = S.dlg.v, k = t.dataset.k;
+    if (k === 'period') v.periods = t.checked ? [...v.periods, +t.value] : v.periods.filter((p) => p !== +t.value);
+    else v[k] = t.value;
+    if (k === 'type') { render(); return; }
+    $(S.from === 'mob' ? 'mobdlg' : 'deskdlg').querySelector('#preview').innerHTML = preview();
+    $(S.from === 'mob' ? 'mobdlg' : 'deskdlg').querySelector('[data-a=save]').disabled = !!formError();
+  }
+});
+document.addEventListener('keydown', (ev) => {
+  if (!S.dlg) return;
+  if (ev.key === 'Escape') { close(); return; }
+  if (ev.key === 'Tab') {
+    const f = [...$(S.from === 'mob' ? 'mobdlg' : 'deskdlg').querySelectorAll('button,input,select')].filter((x) => !x.disabled);
+    const first = f[0], last = f[f.length - 1];
+    if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+    else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+  }
+});
+$('statuslink').addEventListener('click', () => $('desk').scrollIntoView({ behavior: 'smooth' }));
+setScen(0);
+render();
+</script>
+</body>
+</html>

@@ -11,7 +11,9 @@ import { overlayOf, rollAbsences, cellKey } from './roll.js';
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
 //    每班多「統計對象」scope（class 整班／students 挑學生／none 不統計）與 trackedStudentIds。
-export const DATA_VERSION = 3;
+// 4：扣除清單（2026-12-23）。行事曆標記多 actual／actualAt（單筆指定實際上課扣不扣），settings.ceremonies
+//    （始業式、休業式的停用與調整），全校行事曆多 trash（刪掉可復原）。舊存檔沒有這些欄位，計算結果不變，不需遷移。
+export const DATA_VERSION = 4;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不統計' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -39,6 +41,7 @@ export function emptyData() {
       signers: '',
       reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
       noMoves: false,              // 使用者按了「本學期沒有調課」：調課單這一步算完成
+      ceremonies: {},              // 始業式、休業式（扣除清單的「自動」兩列）：false＝停用，或 { date, periods, actual, actualAt }
     },
     school: emptySchool(),
     classes: [],
@@ -152,6 +155,7 @@ export function normalizeData(d) {
   const settings = migrateSettings(d.settings ?? {}, from);
   const out = { ...base, ...d, dataVersion: DATA_VERSION, settings: { ...base.settings, ...settings }, semester: { ...base.semester, ...(d.semester ?? {}) } };
   out.settings.modeRules = { ...base.settings.modeRules, ...(settings.modeRules ?? {}) };
+  out.settings.ceremonies = { ...(settings.ceremonies ?? {}) };
   const v3 = from < 3 ? migrateToV3(d) : { school: d.school, classes: d.classes ?? [] };
   out.school = normalizeSchool(v3.school);
   out.classes = v3.classes.map((c) => {
@@ -317,6 +321,8 @@ function buildInput(data, clsOrView) {
     students,
     absences: [...manual, ...att.absences],
   };
+  // 沒動過就不帶：引擎照開學日、休業式日期自動扣，舊資料的輸入（與報告指紋）也不變
+  if (Object.keys(s.ceremonies ?? {}).length) input.ceremonies = s.ceremonies;
   return { input, att };
 }
 

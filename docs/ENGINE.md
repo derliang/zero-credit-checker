@@ -32,9 +32,23 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 - 預設由學期設定自動產生：始業式＝`semester.startDate` 第 1～3 節（`DEFAULT_OPENING_PERIODS`），休業式＝`semester.endDate` 全日。類別代碼 `opening`、`closing`，預設在應上、實際兩模式扣除。
 - 行事曆（`dayMarks`／`periodMarks`）已有 `opening`／`closing` 類型的標記時，以行事曆為準，不再自動產生（行事曆匯入會把「始業式」事件判讀成 `opening`）。
-- `input.ceremonies = { opening?: false | { date?, periods? }, closing?: false | { date? } }`：`false` 關閉，或指定日期、節次。
+- `input.ceremonies = { opening?: false | { date?, periods?, actual?, actualAt? }, closing?: 同左 }`：`false` 關閉，或指定日期、節次、單筆指定。`periods` 沒寫＝預設（始業式第 1～3 節、休業式全日）；`null` 或 `[]`＝全日。
 - 該日不是週一～週五 → 不扣，列 `ceremony_not_school_day`；日期不在學期內 → `ceremony_invalid_date`。
-- 實際採用的始業式、休業式列在 `meta.ceremonies`：`[{ type, date, periods|null, source: 'semester'|'settings'|'calendar' }]`。
+- 實際採用的始業式、休業式列在 `meta.ceremonies`：`[{ type, date, periods|null, source: 'semester'|'settings'|'calendar', actual? }]`。
+
+### 扣除清單：單筆指定（使用者 2026-12-23，`src/deduction.js`）
+
+- 每一筆標記（`dayMarks`、`periodMarks`、`ceremonies`）可帶 `actual`（布林）與 `actualAt`（指定日期）：**這一筆在實際上課節數扣不扣**。有指定照指定，沒有照 `modeRules.narrow` 類別勾選。應上課、表定上課節數不看這個欄位。
+- 同一節被兩筆以上扣到只算一次；任一筆「扣」就扣。`deductedByType` 只歸給真的扣的那些原因。
+- 實際上課有任何一筆指定「要扣」時，週末補課節數照「有扣除項目」處理（加回）。
+- 應上課節數有扣的類別被指定 `actual: false` → 列 `mark_actual_not_nested` 警告（實際可能大於應上），不暫停判定。
+- 扣除原因（`sessions[].deductions[]`）帶出 `actual`、`actualAt`、`manual`、`edited`、`auto`（沒有的不帶）。`entryImpact(科目, 清單項目, modeRules)` 回傳這一筆碰得到的節次，分成 `deducted`（算在這筆扣）、`covered`（由另一筆扣）、`free`（最後沒扣）。
+- 沒有上述欄位的舊資料，計算結果與以前相同。
+
+#### 網頁端資料（`app/`）
+
+- 存檔 `dataVersion` 4：`settings.ceremonies`（始業式、休業式的停用與調整）、行事曆標記的 `actual`／`actualAt`、`data.school.calendar.trash`（已刪除、可復原）。舊存檔不需遷移。
+- 重新匯入行事曆：單筆指定依「來源代碼＋開始日期」帶到同一筆；學校改了日期時依事件代碼（沒有代碼的依名稱）找新日期，對到多筆就不帶。`planActualCarry` 供匯入預覽列出，`applyCalendarImport(…, { dropMovedActual })` 可取消帶過。
 
 #### 規則來源（2026-12-11，詳見 `docs/dispatch/使用者裁決-2026-12-11.md` 第四節）
 
@@ -90,7 +104,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
   semester: { startDate: '2026-08-31', endDate: '2027-01-19', weekOneMonday?: '2026-08-31', weekCount?: 21 },
   totalBasis?: 'credits' | 'slots',
   weekRule?: 'whole' | 'partialActual',          // 預設 whole
-  ceremonies?: { opening?: false | { date?, periods? }, closing?: false | { date? } },
+  ceremonies?: { opening?: false | { date?, periods?, actual? }, closing?: false | { date?, periods?, actual? } },
   timetableVersions: [{
     id, label, startDate, endDate,
     cells: {                       // 1=週一 … 5=週五
@@ -176,6 +190,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | mark_unknown_type / mark_invalid_date | error | 行事曆標記類別不明／標記有問題而沒有正確扣除（日期不存在、結束日早於開始日、逐節標記沒有節次或跨多天、補課日日期錯誤） |
 | mode_rule_unknown_type | error | 扣除項目勾了未定義的類別 |
 | mode_rules_not_nested | warning | 扣除設定不是逐層包含，可能違反 實際 ≤ 應上 ≤ 表定 |
+| mark_actual_not_nested | warning | 放假類的某一筆指定「實際上課不扣」，實際可能大於應上 |
 | ceremony_not_school_day | warning | 始業式／休業式日期不是週一～週五，未扣任何節次 |
 | ceremony_invalid_date | error | 始業式／休業式日期不在學期內，未扣除 |
 

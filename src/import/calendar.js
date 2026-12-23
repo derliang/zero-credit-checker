@@ -223,6 +223,7 @@ function semesterLabel(startDate) {
  * @param {string} text ICS 文字
  * @param {object} [options]
  * @param {{startDate:string,endDate:string}} [options.semester] 指定學期；未指定則自動找開學日→休業式
+ * @param {{startDate:string,endDate:string}} [options.fallbackSemester] 檔案裡找不到開學日→休業式時沿用的學期（semesterSource＝'existing'）
  * @param {string} [options.referenceDate] 自動選學期的基準日（預設今天）
  * @param {object} [options.periodTimes] 各節時間（課表匯入的 periodTimes）
  * @param {string[]} [options.classNames] 班級名單（辨識班級專屬活動）
@@ -262,7 +263,10 @@ export function classifyCalendar(events, options = {}) {
       ?? [...candidates].reverse().find((c) => c.startDate <= ref)
       ?? candidates[candidates.length - 1] ?? null;
     semesterSource = 'calendar';
-    if (!semester) warn(warnings, 'error', 'calendar_no_semester', '行事曆中找不到「開學日」與「休業典禮／休業式」，請手動設定學期起訖');
+    if (!semester && options.fallbackSemester) {
+      semester = options.fallbackSemester;
+      semesterSource = 'existing';
+    } else if (!semester) warn(warnings, 'error', 'calendar_no_semester', '行事曆中找不到「開學日」與「休業典禮／休業式」，請手動設定學期起訖');
     else {
       warn(warnings, 'warning', 'calendar_semester_detected', `自動判讀學期 ${semester.label}：${semester.startDate}（${semester.startEvent}）～${semester.endDate}（${semester.endEvent}），請確認`);
       if (semester.endEvents?.length > 1) warn(warnings, 'warning', 'calendar_multiple_end', `休業式有 ${semester.endEvents.length} 筆：${semester.endEvents.map((e) => `${e.date} ${e.summary}`).join('；')}`);

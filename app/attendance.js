@@ -9,6 +9,7 @@ import {
   parseAttendanceXls, parseAttendanceRows, analyzeAttendance, buildAttendance, toEngineAbsences, reconcileWithEngine, normalizeRules,
   mergeSources, coverRanges, inRange, cellKey, verifyMerged,
 } from '../src/attendance/index.js';
+import { eachDay } from '../src/date.js';
 import { uid } from './model.js';
 
 /** 讀 .xls → 預覽用的結果（還沒存） */
@@ -145,12 +146,14 @@ export function importSummary(data, analysis, imp) {
     const range = ranges.get(c.id);
     const old = [...before.merged.records.values()].filter((r) => r.coverClass === c.id);
     const inside = old.filter((r) => inRange(range, r.date));
+    const cleared = inside.filter((r) => r.date < range.from || r.date > range.to).length;   // 使用者勾了「一併清掉」的範圍外舊紀錄
     const now = (r) => after.records.get(cellKey(r.sid, r.date, r.period));
     const absent = new Map();
     for (const r of inside) if (!inNew.has(r.sid)) absent.set(r.sid, (absent.get(r.sid) ?? 0) + 1);
     return {
       classId: c.id, name: c.name, from: range.from, to: range.to,
       kept: old.length - inside.length,
+      cleared,
       replaced: inside.length,
       removed: inside.filter((r) => !now(r)).length,
       changed: inside.filter((r) => now(r) && now(r).code !== r.code).length,
@@ -163,13 +166,50 @@ export function importSummary(data, analysis, imp) {
   return { matched: m.size, unmatched, nameDiffers, classes: data.classes.filter((c) => ids.has(c.id)), replaces, plan, mergedCheck };
 }
 
+/** 這個檔對每班涵蓋的日期範圍（不含 clears） */
+export function fileRanges(data, analysis, imp) {
+  return coverRanges(sourceOf(data, { ...imp, clears: undefined }, analysis));
+}
+
+/**
+ * 重新匯入「更正後」的檔時，最早或最晚那天的紀錄若已銷掉，新檔的範圍會變窄，那幾天的舊紀錄會留下。
+ * 找出這種可能：和新檔範圍重疊的舊匯入，有超出新檔範圍、目前仍生效的紀錄。只回報，清不清由使用者決定。
+ * 之後匯入、和新檔不重疊的其他檔涵蓋的日期不算（那是另一段資料）。
+ * @param others 同一批其他檔的 fileRanges：它們涵蓋的日期也不算
+ * @returns {Array<{ classId, name, from, to, dates: string[], recordDates: string[], records: number, files: string[] }>}
+ */
+export function staleOutside(data, analysis, imp, others = []) {
+  if (!(data.attendance?.imports ?? []).length) return [];
+  const { sources, merged } = mergedAttendance(data);
+  const out = [];
+  for (const [cls, range] of fileRanges(data, analysis, imp)) {
+    const ranges = sources.map((s) => coverRanges(s).get(cls));
+    const overlaps = ranges.map((r) => !!r && r.from <= range.to && r.to >= range.from);
+    const mine = ranges.filter((r, i) => overlaps[i]);
+    if (!mine.length) continue;
+    const from = mine.map((r) => r.from).sort()[0];
+    const to = mine.map((r) => r.to).sort().at(-1);
+    const keep = (d) => inRange(range, d) || others.some((o) => inRange(o.get(cls), d)) || ranges.some((r, i) => !overlaps[i] && inRange(r, d));
+    const dates = eachDay(from, to).filter((d) => !keep(d));
+    const set = new Set(dates);
+    const hit = [...merged.records.values()].filter((r) => r.coverClass === cls && set.has(r.date));
+    if (!hit.length) continue;
+    out.push({
+      classId: cls, name: data.classes.find((c) => c.id === cls)?.name ?? '', from: range.from, to: range.to, dates,
+      recordDates: [...new Set(hit.map((r) => r.date))].sort(), records: hit.length,
+      files: [...new Set(hit.map((r) => sources[r.sourceIndex].imp.fileName))],
+    });
+  }
+  return out;
+}
+
 /** 舊的那份是否整份都被新的範圍蓋掉（蓋掉了就不用再存） */
 function fullyCovered(old, ranges) {
   const rows = old.preview.rowDates;
   if (!rows.length) return false;
   if (!rows.every((r) => inRange(ranges.get(old.who.get(r.studentKey)?.coverClass), r.date))) return false;
   // 舊檔自己蓋掉更舊紀錄的範圍也要在新範圍內，否則拿掉它會讓更舊的紀錄跑回來
-  return [...coverRanges(old)].every(([cls, r]) => inRange(ranges.get(cls), r.from) && inRange(ranges.get(cls), r.to));
+  return [...coverRanges(old)].every(([cls, r]) => [...eachDay(r.from, r.to), ...(r.extra ?? [])].every((d) => inRange(ranges.get(cls), d)));
 }
 
 /**

@@ -262,7 +262,7 @@ function formDialog(app, cls, student) {
           <label class="field">日期<input type="date" id="cal-date" value="${v.date}" data-action="cal-field"></label>
           <label class="field">結束日期（單日免填）<input type="date" id="cal-end" value="${v.endDate}" data-action="cal-field"></label>
           <label class="field">類別<select id="cal-type" data-action="cal-field">${Object.entries(types).map(([k, n]) => html`<option value="${k}" ${k === v.type ? raw('selected') : ''}>${n}</option>`)}</select></label>
-          <label class="field">補課日上星期幾的課<select id="cal-follow"><option value="">（補課才要填）</option>${WD.map((w, i) => html`<option value="${i + 1}" ${Number(v.followWeekday) === i + 1 ? raw('selected') : ''}>週${w}</option>`)}</select></label>
+          <label class="field">補課日上星期幾的課<select id="cal-follow" data-action="cal-field"><option value="">（補課才要填）</option>${WD.map((w, i) => html`<option value="${i + 1}" ${Number(v.followWeekday) === i + 1 ? raw('selected') : ''}>週${w}</option>`)}</select></label>
         </div>
         <label class="field">事由<input type="text" id="cal-label" value="${v.label}" placeholder="留空＝用類別名稱"></label>
         <fieldset><legend>節次（都不勾＝整天）</legend><div class="actions">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => box('cal-period', p, `第 ${p} 節`, v.periods.includes(p)))}</div></fieldset>

@@ -113,7 +113,7 @@ function actual(app, cls, result) {
         <button class="btn" aria-label="上一週" data-action="tt-week" data-step="-7">${icon('left')}</button>
         <h2>${week ? `第 ${week} 週　` : ''}${fmtDate(days[0])}～${fmtDate(days[4])}</h2>
         <button class="btn" aria-label="下一週" data-action="tt-week" data-step="7">${icon('right')}</button>
-        <label class="check">跳到日期<input type="date" value="${date}" data-action="ui-input" data-key="ttDate"></label>
+        <label class="check no-print">跳到日期<input type="date" value="${date}" data-action="ui-input" data-key="ttDate"></label>
         ${vLabels.length ? html`<span class="pill info">課表版本：${vLabels.join('、')}</span>` : ''}
       </div>
       ${toolBar(app)}

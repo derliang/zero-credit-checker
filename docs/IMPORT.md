@@ -68,7 +68,9 @@ const result = computeClass({ ...input, students, absences });
 `assembleVersions` 合併同一班的多份課表（例如換課前、換課後兩個檔）：內容相同且生效日相同（沒標日期＝開學日）的只留一份；依生效日排序後，**只合併相鄰且內容相同**的版本，所以「X → Y（10/1 起）→ 改回 X（12/1 起）」三段都會保留；沒有日期的舊版從開學日到下一版生效前一天；兩份內容不同都沒有日期時報 `version_order_unknown`。網頁匯入時，若和已存版本生效日相同、內容不同（`app/school.js` `sameDateVersions`，多半是修正後重匯），預覽先問「取代舊版本／兩份都保留」，沒選不能套用。
 `toEngineMoves(preview, check, { classKey, confirmedIds })` 只輸出已接受或使用者確認過的調課（取消的以 `cancelled: true` 帶入作紀錄）。
 
-## 3. 行事曆 ICS：`importCalendar(text, { semester?, referenceDate?, periodTimes?, classNames? })`
+## 3. 行事曆 ICS：`importCalendar(text, { semester?, fallbackSemester?, referenceDate?, periodTimes?, classNames? })`
+
+檔案裡找不到「開學日→休業式」時用 `fallbackSemester`（網站傳入已設定的學期，`semesterSource: 'existing'`）。套用前 `calendarImportChanges` 列出原有標記會移除幾筆（Issue #100）。
 
 ICS 解析（`parseIcs`）：
 

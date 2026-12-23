@@ -6,6 +6,7 @@ import {
   DEFAULT_OPENING_PERIODS,
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
+import { isDeducted } from './deduction.js';
 
 export const ENGINE_VERSION = '0.11.1';
 
@@ -71,7 +72,8 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
 /**
  * 始業式、休業式（使用者 2026-12-11 定案：應上課節數、實際上課節數都扣始業式第 1～3 節、休業式全日）。
  * 來源優先序：行事曆標記（dayMarks／periodMarks 已有 opening／closing 類型）＞ input.ceremonies 設定 ＞ 學期設定（開學日、休業式日期）。
- * input.ceremonies = { opening?: false | { date?, periods? }, closing?: false | { date? } }；false＝不自動產生。
+ * input.ceremonies = { opening?: false | { date?, periods?, actual?, actualAt? }, closing?: 同左 }；false＝不自動產生。
+ * periods 沒寫＝預設（始業式第 1～3 節、休業式全日）；null 或 []＝全日。actual 同行事曆標記的單筆指定。
  * @returns {{ dayMarks: object[], periodMarks: object[], list: object[] }}
  */
 export function resolveCeremonies(input, schedule, anomalies) {
@@ -85,44 +87,50 @@ export function resolveCeremonies(input, schedule, anomalies) {
       anomalies.push({ code: 'ceremony_not_school_day', severity: 'warning', type, date, message: `${label}日期 ${date} 不是上課日（週一～週五），該日不扣任何節次，請確認${label}日期` });
     }
   };
-  // 始業式
-  const calOpen = fromCalendar('opening');
-  if (calOpen.length) {
-    for (const m of calOpen) out.list.push({ type: 'opening', date: m.date, periods: m.periods ? m.periods.map(periodKey) : null, source: 'calendar' });
-  } else if (cfg.opening !== false) {
-    const date = cfg.opening?.date ?? semester.startDate;
-    const periods = (cfg.opening?.periods ?? DEFAULT_OPENING_PERIODS).map(periodKey);
-    const source = cfg.opening?.date ? 'settings' : 'semester';
-    if (!isValidDate(date) || date < semester.startDate || date > semester.endDate) {
-      anomalies.push({ code: 'ceremony_invalid_date', severity: 'error', type: 'opening', date, message: `始業式日期 ${date} 不在學期內，未扣除` });
-    } else {
-      const label = `始業式（第${periods.join('、')}節）`;
-      out.periodMarks.push({ date, periods, kind: 'opening', label, source: source === 'semester' ? '學期設定：開學日' : '計算設定：始業式' });
-      out.list.push({ type: 'opening', date, periods, source });
-      checkSchoolDay('opening', date, '始業式');
+  // 使用者對「自動」這一列的單筆指定
+  const pinned = (c) => (typeof c?.actual === 'boolean' ? { actual: c.actual, ...(c.actualAt ? { actualAt: c.actualAt } : {}) } : {});
+  // 始業式、休業式共用：差別只在預設日期與預設節次
+  const one = (type, name, fallbackDate, fallbackPeriods, fallbackLabel) => {
+    const fromCal = fromCalendar(type);
+    if (fromCal.length) {
+      for (const m of fromCal) out.list.push({ type, date: m.date, periods: m.periods ? m.periods.map(periodKey) : null, source: 'calendar' });
+      return;
     }
-  }
-  // 休業式
-  const calClose = fromCalendar('closing');
-  if (calClose.length) {
-    for (const m of calClose) out.list.push({ type: 'closing', date: m.date, periods: m.periods ? m.periods.map(periodKey) : null, source: 'calendar' });
-  } else if (cfg.closing !== false) {
-    const date = cfg.closing?.date ?? semester.endDate;
-    const source = cfg.closing?.date ? 'settings' : 'semester';
+    const c = cfg[type];
+    if (c === false) return;
+    const date = c?.date ?? fallbackDate;
+    const raw = c?.periods === undefined ? fallbackPeriods : c.periods;
+    const periods = raw?.length ? raw.map(periodKey) : null;
+    const source = c?.date ? 'settings' : 'semester';
     if (!isValidDate(date) || date < semester.startDate || date > semester.endDate) {
-      anomalies.push({ code: 'ceremony_invalid_date', severity: 'error', type: 'closing', date, message: `休業式日期 ${date} 不在學期內，未扣除` });
-    } else {
-      out.dayMarks.push({ date, type: 'closing', label: '休業式（全日）', source: source === 'semester' ? '學期設定：休業式' : '計算設定：休業式' });
-      out.list.push({ type: 'closing', date, periods: null, source });
-      checkSchoolDay('closing', date, '休業式');
+      anomalies.push({ code: 'ceremony_invalid_date', severity: 'error', type, date, message: `${name}日期 ${date} 不在學期內，未扣除` });
+      return;
     }
-  }
+    const markSource = source === 'semester' ? `學期設定：${fallbackLabel}` : `計算設定：${name}`;
+    const extra = { auto: true, ...pinned(c) };
+    if (periods) out.periodMarks.push({ date, periods, kind: type, label: `${name}（第${periods.join('、')}節）`, source: markSource, ...extra });
+    else out.dayMarks.push({ date, type, label: `${name}（全日）`, source: markSource, ...extra });
+    out.list.push({ type, date, periods, source, ...pinned(c) });
+    checkSchoolDay(type, date, name);
+  };
+  one('opening', '始業式', semester.startDate, DEFAULT_OPENING_PERIODS, '開學日');
+  one('closing', '休業式', semester.endDate, null, '休業式');
   return out;
 }
 
+/** 標記上和扣除清單有關的欄位；沒有的不帶，舊資料的扣除原因維持原樣 */
+const listFields = (m) => ({
+  ...(typeof m.actual === 'boolean' ? { actual: m.actual, ...(m.actualAt ? { actualAt: m.actualAt } : {}) } : {}),
+  ...(m.manual ? { manual: true } : {}),
+  ...(m.edited ? { edited: true } : {}),
+  ...(m.auto ? { auto: true } : {}),
+});
+
 function buildMarkIndex(input, anomalies, MARK_TYPES) {
-  const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence}]
+  const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence,…listFields}]
+  let forced = false;       // 有任何一筆指定「實際上課節數要扣」
   const add = (date, m) => {
+    if (m.actual === true) forced = true;
     if (!byDate.has(date)) byDate.set(date, []);
     byDate.get(date).push(m);
   };
@@ -141,7 +149,7 @@ function buildMarkIndex(input, anomalies, MARK_TYPES) {
       continue;
     }
     for (const d of eachDay(m.date, m.endDate ?? m.date)) {
-      add(d, { type: m.type, label: m.label ?? MARK_TYPES[m.type], scope: 'day', periods: null, source: m.source ?? null, confidence: m.confidence ?? null });
+      add(d, { type: m.type, label: m.label ?? MARK_TYPES[m.type], scope: 'day', periods: null, source: m.source ?? null, confidence: m.confidence ?? null, ...listFields(m) });
     }
   }
   for (const m of input.periodMarks ?? []) {
@@ -156,14 +164,33 @@ function buildMarkIndex(input, anomalies, MARK_TYPES) {
       anomalies.push({ code: 'mark_invalid_date', severity: 'error', date: m.date, message: `逐節停課標記「${m.label ?? MARK_TYPES[kind]}」${m.date ?? ''} ${why}，沒有正確扣除，請到「學期與行事曆」修正` });
       continue;
     }
-    add(m.date, { type: kind, label: m.label ?? MARK_TYPES[kind], scope: 'period', periods: new Set((m.periods ?? []).map(periodKey)), source: m.source ?? null, confidence: m.confidence ?? null });
+    add(m.date, { type: kind, label: m.label ?? MARK_TYPES[kind], scope: 'period', periods: new Set((m.periods ?? []).map(periodKey)), source: m.source ?? null, confidence: m.confidence ?? null, ...listFields(m) });
   }
-  return (date, period) => {
+  const marksAt = (date, period) => {
     const list = byDate.get(date) ?? [];
     return list
       .filter((m) => m.periods === null || m.periods.has(periodKey(period)))
-      .map(({ type, label, scope, source, confidence }) => ({ type, label, scope, source, confidence }));
+      .map(({ periods, ...rest }) => rest);
   };
+  return { marksAt, forced };
+}
+
+/** 放假類（應上課節數有扣）的項目被指定「實際上課不扣」：實際上課節數可能大於應上課節數，提醒但不擋判定 */
+function checkActualOverrides(input, semester, modeRules, markTypes, anomalies) {
+  const items = [];
+  for (const m of [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])]) {
+    const type = m.type ?? m.kind ?? 'activity';
+    const end = m.endDate ?? m.date;
+    if (m.actual !== false || !modeRules.broad.includes(type) || !isValidDate(m.date ?? '')) continue;
+    if (end < semester.startDate || m.date > semester.endDate) continue;
+    items.push({ date: m.date, type, label: m.label ?? markTypes[type] ?? type, source: m.source ?? null });
+  }
+  if (!items.length) return;
+  items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  anomalies.push({
+    code: 'mark_actual_not_nested', severity: 'warning', items,
+    message: `${items.map((x) => `${x.date} ${x.label}`).join('、')}在應上課節數有扣，實際上課節數指定不扣，實際上課節數可能大於應上課節數。如果那天沒上課，請改回扣除`,
+  });
 }
 
 /**
@@ -202,10 +229,12 @@ export function computeClass(input) {
     });
   }
   const ceremonies = resolveCeremonies(input, schedule, anomalies);
-  const marksAt = buildMarkIndex({
+  const allMarks = {
     dayMarks: [...(input.dayMarks ?? []), ...ceremonies.dayMarks],
     periodMarks: [...(input.periodMarks ?? []), ...ceremonies.periodMarks],
-  }, anomalies, markTypes);
+  };
+  const { marksAt, forced } = buildMarkIndex(allMarks, anomalies, markTypes);
+  checkActualOverrides(allMarks, semester, modeRules, markTypes, anomalies);
 
   // 調課落在假日/考試日
   for (const mv of schedule.moveLog) {
@@ -234,7 +263,7 @@ export function computeClass(input) {
       }
       const deductions = marksAt(date, slot.period);
       const inMode = {};
-      for (const mode of MODES) inMode[mode] = !deductions.some((d) => modeRules[mode].includes(d.type));
+      for (const mode of MODES) inMode[mode] = !deductions.some((d) => isDeducted(d, mode, modeRules));
       const s = subjects.get(slot.subject);
       if (slot.teacher) s.teachers.add(slot.teacher);
       // 週末補課：這一節原本（追到最早一次調課前）排在週六、週日。學分×週數不含週末，
@@ -288,7 +317,9 @@ export function computeClass(input) {
         const by = {};
         for (const x of s.sessions) {
           if (x.inMode[mode]) continue;
-          const t = modeRules[mode].find((r) => x.deductions.some((d) => d.type === r));
+          // 只看在這個模式真的扣的原因；單筆指定扣除、但類別沒勾的，歸給它自己的類別
+          const hits = x.deductions.filter((d) => isDeducted(d, mode, modeRules));
+          const t = modeRules[mode].find((r) => hits.some((d) => d.type === r)) ?? hits[0].type;
           by[t] = (by[t] ?? 0) + 1;
         }
         deductedByType[mode] = by;
@@ -296,7 +327,7 @@ export function computeClass(input) {
       // 週末補課節數（學分×週數沒有包含）：有扣除項目的模式才加回，「不扣除」模式本來就不扣假日，不加
       const makeupCount = s.sessions.filter((x) => x.makeup).length;
       const added = {};
-      for (const mode of MODES) added[mode] = modeRules[mode].length ? makeupCount : 0;
+      for (const mode of MODES) added[mode] = modeRules[mode].length || (mode === 'narrow' && forced) ? makeupCount : 0;
       const cr = resolveCredits(s.subject, subjectSettings, input.timetableVersions ?? [], semester, countedPeriods);
       let creditTotals = null;
       let weekAllotment = null;

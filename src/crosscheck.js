@@ -212,42 +212,48 @@ export function recompute(input) {
     for (const p of day.keys()) if (!here.has(`${iso}|${p}`) && isoWeekday(dayNo(iso)) >= 6) makeupAt.add(`${iso}|${p}`);
   }
 
-  // 扣除標記（含始業式、休業式）
+  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）只影響實際上課節數（narrow）：有指定照指定，沒有照類別勾選
   const known = new Set([...BUILTIN_MARKS, ...Object.keys(input.markTypes ?? {})]);
   const rules = { ...RULES, ...(input.modeRules ?? {}) };
   const marks = new Map();
-  const mark = (iso, type, periods) => { if (!marks.has(iso)) marks.set(iso, []); marks.get(iso).push({ type, periods }); };
+  let forced = false;   // 有任何一筆指定「要扣」
+  const mark = (iso, type, periods, pin) => {
+    if (pin === true) forced = true;
+    if (!marks.has(iso)) marks.set(iso, []);
+    marks.get(iso).push({ type, periods, pin: typeof pin === 'boolean' ? pin : null });
+  };
   for (const m of input.dayMarks ?? []) {
     if (m.type === 'makeup' || !known.has(m.type)) continue;
     if (!okDate(m.date) || (m.endDate && !okDate(m.endDate))) continue;
-    for (let n = dayNo(m.date); n <= dayNo(m.endDate ?? m.date); n++) mark(isoOf(n), m.type, null);
+    for (let n = dayNo(m.date); n <= dayNo(m.endDate ?? m.date); n++) mark(isoOf(n), m.type, null, m.actual);
   }
   for (const m of input.periodMarks ?? []) {
     const type = m.kind ?? 'activity';
     if (!known.has(type)) continue;
     if (!okDate(m.date) || !m.periods?.length || (m.endDate && m.endDate !== m.date)) continue;   // 引擎會列錯誤、整班暫停判定
-    mark(m.date, type, new Set((m.periods ?? []).map(pk)));
+    mark(m.date, type, new Set((m.periods ?? []).map(pk)), m.actual);
   }
   const all = [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])];
   const cer = input.ceremonies ?? {};
-  if (!all.some((m) => (m.type ?? m.kind) === 'opening') && cer.opening !== false) {
-    const d = cer.opening?.date ?? sem.startDate;
-    if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, 'opening', new Set((cer.opening?.periods ?? [1, 2, 3]).map(pk)));
+  // 行事曆沒有始業式／休業式時自動產生；節次沒寫＝預設（第 1～3 節／全日），空的＝全日
+  for (const [type, fallback, preset] of [['opening', sem.startDate, [1, 2, 3]], ['closing', sem.endDate, null]]) {
+    const c = cer[type];
+    if (c === false || all.some((m) => (m.type ?? m.kind) === type)) continue;
+    const d = c?.date ?? fallback;
+    const list = c?.periods === undefined ? preset : c.periods;
+    if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, type, list?.length ? new Set(list.map(pk)) : null, c?.actual);
   }
-  if (!all.some((m) => (m.type ?? m.kind) === 'closing') && cer.closing !== false) {
-    const d = cer.closing?.date ?? sem.endDate;
-    if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, 'closing', null);
-  }
-  const typesAt = (iso, p) => new Set((marks.get(iso) ?? []).filter((m) => m.periods === null || m.periods.has(p)).map((m) => m.type));
+  const marksOn = (iso, p) => (marks.get(iso) ?? []).filter((m) => m.periods === null || m.periods.has(p));
+  const takesOff = (m, mode) => (mode === 'narrow' && m.pin !== null ? m.pin : rules[mode].includes(m.type));
 
   // 各科每一節在各模式是否上課
   const sessions = new Map();   // subject -> Map('date|p' -> {narrow,broad,loose})
   for (const [iso, day] of actual) {
     for (const [p, subject] of day) {
       if (!counted.has(p) || !credited(subject, settings)) continue;
-      const ts = typesAt(iso, p);
+      const here = marksOn(iso, p);
       const inMode = {};
-      for (const mode of MODES) inMode[mode] = !rules[mode].some((t) => ts.has(t));
+      for (const mode of MODES) inMode[mode] = !here.some((m) => takesOff(m, mode));
       if (!sessions.has(subject)) sessions.set(subject, new Map());
       inMode.makeup = makeupAt.has(`${iso}|${p}`);
       sessions.get(subject).set(`${iso}|${p}`, inMode);
@@ -286,7 +292,8 @@ export function recompute(input) {
     const extra = [...list.values()].filter((x) => x.makeup).length;
     for (const mode of MODES) {
       const held = [...list.values()].filter((x) => x[mode]).length;
-      t[mode] = cr == null ? held : cr * weeks - (list.size - held) + (rules[mode].length ? extra : 0);
+      const anyOff = rules[mode].length > 0 || (mode === 'narrow' && forced);
+      t[mode] = cr == null ? held : cr * weeks - (list.size - held) + (anyOff ? extra : 0);
     }
     totals.set(subject, t);
   }

@@ -5,6 +5,7 @@ import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { SCOPES } from '../model.js';
 import { defaultTimetableChoice, sameDateVersions, calendarImportChanges } from '../school.js';
 import { attPreview, failedFiles } from './attendance.js';
+import { carryBlock } from './deductions.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
@@ -62,6 +63,7 @@ function icsPreview(app, cal) {
       ${!sem ? html`<div class="note info ics-removed">● 目前不能套用，原有的行事曆標記維持不變。</div>` : removed.length ? html`<div class="note warn ics-removed">! 套用後會移除原有的 ${removed.length} 筆行事曆標記（這個檔案裡沒有）：${names(removed)}。手動新增、改過、採用過的會保留。</div>`
         : html`<div class="note info ics-removed">● 套用後不會移除任何原有的行事曆標記。</div>`}
       ${held.length ? html`<div class="note warn">! 原本採用中的 ${held.length} 筆會改成待確認、不再扣除：${names(held)}。要保留請在下面勾選。</div>` : ''}
+      ${sem ? carryBlock(app, cal) : ''}
       ${warnList(sem ? cal.warnings : cal.warnings.filter((w) => w.code !== 'calendar_no_semester'))}
       ${review.length ? html`<h3>待確認（勾選要採用的項目）</h3>
         <div class="scroll"><table class="t"><thead><tr><th>採用</th><th>日期</th><th>判讀</th><th>名稱</th><th>理由</th><th>適用</th><th>節次</th></tr></thead>

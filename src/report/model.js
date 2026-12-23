@@ -10,6 +10,7 @@ export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t])
 export const OTHER_LEAVE_TEXT = Object.keys(LEAVE_TYPES).filter((t) => !COUNTED_LEAVE_TYPES.includes(t) && t !== 'other').map((t) => LEAVE_TYPES[t]).join('、');
 import { weekdayOf, addDays, weekSpan } from '../date.js';
 import { abbreviationMatches } from '../schedule.js';
+import { isDeducted } from '../deduction.js';
 import { sha256Hex, stableStringify } from './sha256.js';
 
 export const REPORT_VERSION = '1.3.0';
@@ -316,13 +317,24 @@ export function buildSubjectReport(result, opts) {
     sessions: subj.sessions.filter((x) => x.versionId === v.id).length,
   }));
 
-  // ---- 行事曆依據（本科有被扣到的標記） ----
+  // ---- 行事曆依據（本科有扣除事由的標記，逐筆寫出實際上課節數扣不扣） ----
+  const withReason = subj.sessions.filter((x) => x.deductions.length);
+  const narrowRule = meta.modeRules.narrow ?? [];
+  const narrowOf = (type, m, from, to, periods) => {
+    const pinned = typeof m.actual === 'boolean' && m.actual !== narrowRule.includes(type);
+    const on = isDeducted({ type, actual: m.actual }, 'narrow', meta.modeRules);
+    const wanted = periods?.length ? new Set(periods.map(String)) : null;
+    const other = on ? 0 : withReason.filter((x) => x.date >= from && x.date <= to && (!wanted || wanted.has(String(x.period))) && !x.inMode.narrow).length;
+    const who = pinned ? `（使用者指定${m.actualAt ? `，${fd(m.actualAt, false)}` : ''}）` : '';
+    return { pinned, narrow: `${on ? '扣除' : '不扣除'}${who}${other ? `；其中 ${other} 節另有事由扣除` : ''}` };
+  };
   const calendar = [];
+  const reasonDates = new Set([...deductedSessions, ...withReason].map((d) => d.date));
   if (opts.input) {
-    const touched = new Set(deductedSessions.map((d) => d.date));
+    const touched = reasonDates;
     for (const m of opts.input.dayMarks ?? []) {
       if (m.type === 'makeup') {
-        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '' });
+        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '', narrow: '—', pinned: false });
         continue;
       }
       const end = m.endDate ?? m.date;
@@ -330,23 +342,23 @@ export function buildSubjectReport(result, opts) {
       if (!hit) continue;
       calendar.push({
         dateText: end !== m.date ? `${fd(m.date)}～${fd(end)}` : fd(m.date), type: typeLabel(m.type), label: m.label ?? '',
-        scope: '整天', source: sourceText(m.source, m.label), confidence: m.confidence ?? '',
+        scope: '整天', source: sourceText(m.source, m.label), confidence: m.confidence ?? '', ...narrowOf(m.type, m, m.date, end, null),
       });
     }
     for (const m of opts.input.periodMarks ?? []) {
       if (!touched.has(m.date)) continue;
-      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '' });
+      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '', ...narrowOf(m.kind ?? 'activity', m, m.date, m.date, m.periods) });
     }
   }
   // 由學期設定（開學日、休業式日期）或計算設定自動產生的始業式、休業式（行事曆來源的已在上面列出）
   {
-    const touched = new Set(deductedSessions.map((d) => d.date));
+    const touched = reasonDates;
     for (const c of meta.ceremonies ?? []) {
       if (c.source === 'calendar' || !touched.has(c.date)) continue;
       calendar.push({
         dateText: fd(c.date), type: typeLabel(c.type), label: c.type === 'opening' ? '始業式' : '休業式',
         scope: c.periods ? `第${c.periods.join('、')}節` : '整天',
-        source: c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '',
+        source: c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '', ...narrowOf(c.type, c, c.date, c.date, c.periods),
       });
     }
   }

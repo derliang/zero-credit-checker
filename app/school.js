@@ -281,7 +281,7 @@ export function coverageInSemester(cov, sem) {
 }
 
 /** 匯入這份行事曆之後的全校行事曆（不改 data） */
-function nextCalendar(data, cal, acceptedSources) {
+function nextCalendar(data, cal, acceptedSources, dropMovedActual = []) {
   const ok = new Set(acceptedSources);
   const take = (m) => m.accepted || ok.has(m.source);
   const strip = ({ needsReview, accepted, reason, ...rest }) => rest;
@@ -289,7 +289,8 @@ function nextCalendar(data, cal, acceptedSources) {
   const pick = (list, yes, f) => (list ?? []).filter((m) => take(m) === yes).map(f);
   return mergeImport(data.school.calendar,
     { dayMarks: pick(cal.dayMarks, true, strip), periodMarks: pick(cal.periodMarks, true, strip) },
-    { dayMarks: pick(cal.dayMarks, false, hold), periodMarks: pick(cal.periodMarks, false, hold) });
+    { dayMarks: pick(cal.dayMarks, false, hold), periodMarks: pick(cal.periodMarks, false, hold) },
+    { dropMoved: dropMovedActual });
 }
 
 /**
@@ -310,10 +311,10 @@ export function calendarImportChanges(data, cal, { acceptedSources = [] } = {}) 
   };
 }
 
-export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '' } = {}) {
+export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '', dropMovedActual = [] } = {}) {
   if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
   fillVersionDates(data);
-  data.school.calendar = nextCalendar(data, cal, acceptedSources);
+  data.school.calendar = nextCalendar(data, cal, acceptedSources, dropMovedActual);
   // 舊版留在班級裡的行事曆標記（理論上遷移時已搬走）一併清掉，避免重複
   const keep = (x) => !String(x.source ?? '').startsWith('ics:');
   data.classes = data.classes.map((c) => ({ ...c, dayMarks: c.dayMarks.filter(keep), periodMarks: c.periodMarks.filter(keep) }));

@@ -93,6 +93,18 @@ export function buildWarningSlip(result, opts) {
   const excludeMajor = variant === 'majorExcluded';
   const isCounted = (a) => a.status === 'counted' && a.counted?.[mode] && !(excludeMajor && a.majorEvent);
 
+  // 實際上課節數有沒有「使用者指定扣不扣」的事項（影響本生科目的才算）
+  const pins = new Set();
+  if (mode === 'narrow') {
+    const mine = new Set(st.subjects.map((s) => s.subject));
+    for (const s of result.subjects) {
+      if (!mine.has(s.subject)) continue;
+      for (const x of s.sessions) for (const d of x.deductions) {
+        if (typeof d.actual === 'boolean' && d.actual !== result.meta.modeRules.narrow.includes(d.type)) pins.add(`${d.source ?? ''}|${d.type}|${d.label}`);
+      }
+    }
+  }
+
   const subjects = [];
   const detail = [];
   for (const s of st.subjects) {
@@ -144,7 +156,7 @@ export function buildWarningSlip(result, opts) {
     headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length)),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
-      `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}。`,
+      `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
       `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
     ],
   };

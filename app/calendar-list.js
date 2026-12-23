@@ -113,6 +113,8 @@ function storeOf(data, ref) {
   return { list: { day: cal.dayMarks, period: cal.periodMarks, pending: cal.pending }[ref.store], cls: null };
 }
 
+export const byDate = (a, b) => a.date.localeCompare(b.date) || (a.periods?.[0] ?? -1) - (b.periods?.[0] ?? -1) || a.label.localeCompare(b.label);
+
 /** 全部項目，依日期、節次排序 */
 export function listEntries(data) {
   const out = [];
@@ -131,7 +133,23 @@ export function listEntries(data) {
     (c.dayMarks ?? []).forEach((m, i) => add(m, { store: 'clsDay', i, classId: c.id }, { classes: [c.name] }));
     (c.periodMarks ?? []).forEach((m, i) => add(m, { store: 'clsPeriod', i, classId: c.id }, { classes: [c.name] }));
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.periods?.[0] ?? -1) - (b.periods?.[0] ?? -1) || a.label.localeCompare(b.label));
+  return out.sort(byDate);
+}
+
+/** 這一班套得到的項目（扣除清單用）：班級手動標記、適用的全校項目、始業式休業式。不含待確認與補課日 */
+export function entriesForClass(data, cls) {
+  const real = data.classes.find((c) => c.id === cls.id) ?? cls;
+  const excluded = new Set(real.calendarExcluded ?? []);
+  const grade = normGrade(real.grade ?? data.school?.classes?.[real.classKey]?.grade);
+  const mine = (e) => {
+    if (e.pending || e.type === 'makeup') return false;
+    if (e.ref.store === 'clsDay' || e.ref.store === 'clsPeriod') return e.ref.classId === real.id;
+    if (excluded.has(e.source)) return false;
+    if (e.classes) return e.classes.some((n) => classKeyOf(n) === real.classKey);
+    if (e.grades) return grade != null && e.grades.includes(grade);
+    return true;
+  };
+  return [...listEntries(data).filter(mine), ...ceremonyEntries(data, real)].sort(byDate);
 }
 
 /** 班名 → 年級 1～3（先看全校課表，沒有就看班名） */

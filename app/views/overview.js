@@ -1,10 +1,16 @@
 // 班級總覽：矩陣（預設）／風險清單
-import { html, modeLabel, verdictView, fmtDate } from '../ui.js';
-import { subjectOrder, duplicateMessages } from '../model.js';
-import { moveNote } from './movenote.js';
+import { html, raw, modeLabel, verdictView, fmtDate } from '../ui.js';
+import { subjectOrder, duplicateMessages, trackedClasses } from '../model.js';
+import { moveNoteOf, coverageThrough } from './movenote.js';
 import { stepHead } from './shell.js';
+import { fixLink } from './fixlink.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
+/** 空間不足處的算法縮寫（DESIGN.md §5〈三種算法〉） */
+const MODE_SHORT = { narrow: '實際', broad: '應上', loose: '表定' };
+
+/** 標題與清單裡的學生寫法：「1 號 林一帆」（DESIGN.md §6） */
+export const seatName = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name}`;
 
 /** 學生頁、單科頁連結；跨班總覽時帶 ?class= 讓頁面切到該生所在班級 */
 export const stuHref = (st) => `#/student/${encodeURIComponent(st.student.id)}${st.classId ? `?class=${encodeURIComponent(st.classId)}` : ''}`;
@@ -14,11 +20,36 @@ export const subjHref = (st, subject) => `#/subject/${encodeURIComponent(st.stud
  * 班級總覽。cross＝true 時是跨班總覽（Issue #9 最小版）：所有被統計的學生一張表，多一欄「班級」；
  * result 由 computeAll 合併而來，學生各帶 classId、className。
  */
-/** 主動警示：有科目缺課達 1/4 的學生（以實際上課節數計，最早提醒） */
-function quarterNote(result, variant) {
+/** 有科目缺課達 1/4 的學生（以實際上課節數計，最早提醒）→ 可下載預警單 */
+function slipLinks(result, variant) {
   const hit = (result.students ?? []).filter((st) => !st.pendingVerify && st.subjects.some((s) => !s.hold?.length && ['reached', 'near'].includes(s.modes.narrow[variant].level)));
   if (!hit.length) return '';
-  return html`<div class="note warn">! ${hit.length} 位學生有科目缺課達 1/4 以上，可到學生頁下載預警單：${hit.map((st, i) => html`${i ? '、' : ''}<a href="#/student/${encodeURIComponent(st.student.id)}">${st.student.name}</a>`)}</div>`;
+  const max = 8;
+  return html`<span class="st-slip">缺課達 1/4，可下載預警單：${hit.slice(0, max).map((st, i) => html`${i ? '、' : ''}<a href="#/student/${encodeURIComponent(st.student.id)}">${st.student.name}</a>`)}${hit.length > max ? html`<a href="#/dashboard">…等 ${hit.length} 人</a>` : ''}</span>`;
+}
+
+const checksOf = (result, cross) => (cross ? (result.classes ?? []).flatMap(({ cls, result: r }) => (r.readiness ?? []).map((c) => ({ ...c, who: cls.name, classId: cls.id }))) : result.readiness ?? []);
+
+/** 頁首下方一條「資料狀態」：檢查結果、調課與缺曠算到哪一天、待確認筆數、預警單 */
+function statusCard(app, cls, result, { cross, held, anomalies, variant }) {
+  const bad = checksOf(result, cross).filter((c) => !c.ok);
+  const cc = cross ? null : result.crosscheck;
+  const classes = cross ? trackedClasses(app.data) : [cls];
+  const cov = coverageThrough(app.data, classes);
+  const covDate = (x) => (x.through ? fmtDate(x.through, false) : '（沒有匯入）');
+  const sameCov = cov.every((x) => x.through === cov[0]?.through);
+  const move = moveNoteOf(app, cls);
+  return html`<section class="card status-card" aria-label="資料狀態">
+    <b class="m-long">資料狀態</b>
+    ${held.length ? html`<span class="st-danger">✕ ${held.length} 科暫停判定</span>`
+      : bad.length ? html`<span class="st-warn">! 判定前檢查有 ${bad.length} 項提醒</span>`
+        : html`<span class="st-ok">✓ 判定前檢查全部通過${cc && !cc.skipped ? html`<span class="m-long">（第二套算法 ${cc.checked} 個數字一致）</span>` : ''}</span>`}
+    <span>● ${move}</span>
+    ${!cov.length ? '' : cov.every((x) => !x.through) ? html`<span>● 尚未匯入缺曠檔<span class="m-long">（只算手動登記、貼上與補登）</span></span>`
+      : html`<span class="${cov.some((x) => x.stale) ? 'st-warn strong' : ''}">${cov.some((x) => x.stale) ? '!' : '●'} 缺曠統計到 ${sameCov ? covDate(cov[0]) : cov.map((x) => `${x.name} ${covDate(x)}`).join('、')}${cov.some((x) => x.stale) ? '，超過一週沒有匯入' : html`<span class="m-long">（之後尚未匯入，不是定案）</span>`}</span>`}
+    ${anomalies ? html`<button class="st-link st-warn" data-action="show-anomalies">! 待人工確認 ${anomalies} 筆</button>` : ''}
+    ${slipLinks(result, variant)}
+  </section>`;
 }
 
 export function overviewView(app, cls, result, { cross = false } = {}) {
@@ -47,41 +78,42 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const alerts = students.filter((s) => s.absentAlert);
   const anomalies = result.anomalies.length + students.reduce((n, s) => n + s.anomalies.length, 0);
 
-  const modeBtns = [['combined', '正式判定'], ['narrow', '實際', '上課節數'], ['broad', '應上', '課節數'], ['loose', '表定', '上課節數'], ['all', '三種並列']];
   const sem = app.data.semester;
 
+  const near2 = app.data.settings.near;
+  const absentAlert = app.data.settings.absentAlert;
+  const bundle = (extra) => (cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary ${extra}" data-action="report-bundle" data-scope="flagged" ${all.length ? '' : 'disabled'} title="已達 1/3 的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length} 科）</button>`);
+  const pickItem = cross ? '' : html`<button class="btn sm ghost" data-action="pick-open" data-scope="flagged" ${all.length ? '' : 'disabled'}>證據報告：選擇項目…</button>`;
+  const stat = (kind, num, more, label, detail) => html`<div class="stat ${kind}"><b>${num}${more ? html`<span class="m-long">${more}</span>` : ''}</b><span><strong>${label}</strong><span class="m-long stat-d">${detail}</span></span></div>`;
+
   return html`
-  <div class="page">
-    ${stepHead('overview', '檢核結果', html`${cls.name}${!cross && cls.scope === 'students' ? '（只統計挑選的學生）' : ''}・${sem.label || ''}（${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}）・${students.length} 位學生・${result.meta.engineVersion ? `計算引擎 ${result.meta.engineVersion}` : ''}`, html`
+  <div class="page ov">
+    ${stepHead('overview', '檢核結果', html`${cls.name}${!cross && cls.scope === 'students' ? '（只統計挑選的學生）' : ''}・${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生`, html`
         <a class="btn" href="#/leave">登記請假</a>
         <details class="more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">
           <button class="btn sm ghost" data-action="print">列印</button>
-          ${cross ? '' : html`<button class="btn sm ghost" data-action="pick-open" data-scope="flagged" ${all.length ? '' : 'disabled'}>證據報告：選擇項目…</button>`}
+          ${pickItem}
         </div></details>
-        ${cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary" data-action="report-bundle" data-scope="flagged" ${all.length ? '' : 'disabled'} title="已達 1/3 的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length} 科）</button>`}`)}
+        ${bundle('')}`)}
 
-    ${quarterNote(result, variant)}
+    ${statusCard(app, cls, result, { cross, held, anomalies, variant })}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
-    ${moveNote(app, cls)}
     ${readinessCard(app, result, held, cross)}
     ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到「請假與缺曠」查看</a></div>` : ''}
 
-    <section class="grid-auto" aria-label="摘要">
-      <div class="tile all"><span class="t">✕ 已達 1/3（依實際上課節數）</span><span class="n">${ppl(all)} 人・${all.length} 科</span><span class="d">${brief(all) || '無'}</span></div>
-      <div class="tile near"><span class="t">! 接近（≥ ${app.data.settings.near.numerator}/${app.data.settings.near.denominator}）</span><span class="n">${ppl(near)} 人・${near.length} 科</span><span class="d">${brief(near) || '無'}</span></div>
-      <div class="tile plain"><span class="t">曠課累計達 ${app.data.settings.absentAlert} 節</span><span class="n">${alerts.length} 人</span><span class="d">${alerts.map((s) => `${s.student.name} ${s.absentTotal} 節`).join('；') || '無'}</span></div>
-      <a class="tile plain" href="#/overview?anomalies=1"><span class="t" style="color: var(--warn-text)">! 待人工確認</span><span class="n">${anomalies} 筆</span><span class="d">課表、調課、缺席資料的異常 →</span></a>
+    <section class="stats" aria-label="摘要">
+      ${stat('all', `${ppl(all)} 人`, `・${all.length} 科`, '✕ 已達 1/3', brief(all) || '無')}
+      ${stat('near', `${ppl(near)} 人`, `・${near.length} 科`, `! 接近（≥ ${near2.numerator}/${near2.denominator}）`, brief(near) || '無')}
+      ${stat('plain', `${alerts.length} 人`, '', `曠課累計達 ${absentAlert} 節`, alerts.map((s) => `${s.student.name} ${s.absentTotal} 節`).join('；') || '無')}
     </section>
 
-    <section class="card">
+    <section class="card desk-only">
       <div class="toolbar no-print">
         <div class="seg" role="group" aria-label="版型">
           <button aria-pressed="${ui.overviewView === 'matrix'}" data-action="ui" data-key="overviewView" data-value="matrix">全班矩陣</button>
           <button aria-pressed="${ui.overviewView === 'list'}" data-action="ui" data-key="overviewView" data-value="list">風險清單</button>
         </div>
-        ${ui.overviewView === 'matrix' ? html`<div class="seg" role="group" aria-label="計算模式">
-          ${modeBtns.map(([k, l, more]) => html`<button aria-pressed="${ui.mode === k}" data-action="ui" data-key="mode" data-value="${k}">${l}${more ? html`<span class="m-long">${more}</span>` : ''}</button>`)}
-        </div>` : ''}
+        ${ui.overviewView === 'matrix' ? modeSeg(ui) : ''}
         ${variantSeg(ui)}
         <label class="check"><input type="checkbox" data-action="ui-check" data-key="onlyAlerts" ${ui.onlyAlerts ? 'checked' : ''}> 只看有警示的學生</label>
       </div>
@@ -89,8 +121,85 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       <p class="small muted">點格子看該生該科的逐週明細與每一次缺席；點姓名看該生全部科目與請假紀錄。${result.nonCreditSubjects?.length ? `不列入檢核：${result.nonCreditSubjects.map((s) => s.subject ?? s).join('、')}（可在「計算設定」修改）。` : ''}</p>
     </section>
 
+    <div class="mob-only ov-mobile">
+      <div class="ov-mtools no-print">
+        <div class="seg" role="group" aria-label="版型">
+          <button aria-pressed="${ui.mobileView !== 'matrix'}" data-m="1" data-action="ui" data-key="mobileView" data-value="list">學生清單</button>
+          <button aria-pressed="${ui.mobileView === 'matrix'}" data-m="1" data-action="ui" data-key="mobileView" data-value="matrix">矩陣</button>
+        </div>
+        <button class="btn sm" data-action="ui-toggle" data-key="ovFilters" aria-expanded="${Boolean(ui.ovFilters)}">判定與篩選 ${ui.ovFilters ? '▴' : '▾'}</button>
+      </div>
+      ${ui.ovFilters ? html`<div class="card ov-filters no-print">
+        ${modeSeg(ui, true)}
+        ${variantSeg(ui)}
+        <label class="check"><input type="checkbox" data-m="1" data-action="ui-check" data-key="onlyAlerts" ${ui.onlyAlerts ? 'checked' : ''}> 只看有警示的學生</label>
+      </div>` : ''}
+      ${ui.mobileView === 'matrix' ? html`<section class="card">${matrix(app, subjects, rows, variant, cross, cls)}</section>` : studentCards(app, students, subjects, variant, cross, cls)}
+    </div>
+
     ${anomalyCard(app, result, students)}
+
+    <div class="m-actions no-print">
+      <details class="more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">
+        <a class="btn sm ghost" href="#/leave">登記請假</a>
+        <button class="btn sm ghost" data-action="print">列印</button>
+        ${pickItem}
+      </div></details>
+      ${bundle('grow')}
+    </div>
   </div>`;
+}
+
+function modeSeg(ui, mobile = false) {
+  const btns = [['combined', '正式判定'], ['narrow', '實際', '上課節數'], ['broad', '應上', '課節數'], ['loose', '表定', '上課節數'], ['all', '三種並列']];
+  return html`<div class="seg" role="group" aria-label="計算模式">
+    ${btns.map(([k, l, more]) => html`<button aria-pressed="${ui.mode === k}" ${mobile ? raw('data-m="1"') : ''} data-action="ui" data-key="mode" data-value="${k}">${l}${more ? html`<span class="m-long">${more}</span>` : ''}</button>`)}
+  </div>`;
+}
+
+/**
+ * 手機的學生清單：有警示的學生一人一張卡（條上的直線＝1/3），其餘收合。
+ * 選「應上／表定」時依該算法，其他情況依實際上課節數（正式判定）。
+ */
+function studentCards(app, students, subjects, variant, cross, cls) {
+  if (!students.length) return html`<div class="card"><div class="empty-state">${emptyText(app, cls)}</div></div>`;
+  const mode = MODES.includes(app.ui.mode) ? app.ui.mode : 'narrow';
+  const order = new Map(subjects.map((s, i) => [s.subject, i]));
+  const items = students.map((st) => {
+    if (st.pendingVerify) return { st, rank: 2, risk: [], held: [] };
+    const risk = [], held = [];
+    for (const sr of st.subjects) {
+      if (sr.hold?.length) { held.push(sr); continue; }
+      const r = sr.modes[mode][variant];
+      if (r.reached || r.level === 'near') risk.push({ sr, r });
+    }
+    risk.sort((a, b) => Number(b.r.reached) - Number(a.r.reached) || order.get(a.sr.subject) - order.get(b.sr.subject));
+    const rank = risk.some((x) => x.r.reached) ? 0 : risk.length ? 1 : held.length ? 2 : st.absentAlert ? 3 : 9;
+    return { st, rank, risk, held };
+  });
+  const flagged = items.filter((x) => x.rank < 9).sort((a, b) => a.rank - b.rank);
+  const others = items.filter((x) => x.rank === 9);
+  const name = (st) => `${cross ? `${st.className} ` : ''}${seatName(st.student)}`;
+  const line = (st, { sr, r }) => {
+    const pct = r.total ? Math.min(100, r.numerator / r.total * 200) : 0;
+    return html`<a class="sline" href="${subjHref(st, sr.subject)}" aria-label="${st.student.name} ${sr.subject} ${r.numerator}／${r.total}">
+      <span class="s">${sr.subject}</span><span class="meter ${r.reached ? 'reached' : 'near'}"><i style="width:${pct.toFixed(1)}%"></i><u></u></span><span class="v">${r.numerator}／${r.total}</span><span class="n">${r.reached ? '✕ 已達' : r.remaining > 0 ? `還能缺 ${r.remaining} 節` : '再缺 1 節就達'}</span></a>`;
+  };
+  return html`${flagged.map(({ st, risk, held }) => {
+    const reached = risk.filter((x) => x.r.reached).length;
+    return html`<section class="card scard">
+      <div class="scard-head"><a class="scard-name" href="${stuHref(st)}">${name(st)}</a>${st.pendingVerify ? html`<span class="pill danger">✕ 待驗算</span>`
+        : reached ? html`<span class="badge v-all">✕ 已達 ${reached} 科</span>` : risk.length ? html`<span class="badge v-near">! 接近</span>` : held.length ? html`<span class="pill danger">✕ 暫停判定</span>` : html`<span class="pill warn">! 曠課 ${st.absentTotal} 節</span>`}</div>
+      ${st.pendingVerify ? html`<p class="small muted">缺曠驗算不一致，各科先不判定。</p>` : ''}
+      ${risk.map((x) => line(st, x))}
+      ${held.map((sr) => html`<a class="sline held" href="${subjHref(st, sr.subject)}"><span class="s">${sr.subject}</span><span>✕ 暫停判定 ›</span></a>`)}
+    </section>`;
+  })}
+  ${flagged.length ? '' : html`<div class="card"><div class="empty-state">沒有需要警示的學生。</div></div>`}
+  ${others.length && !app.ui.onlyAlerts ? html`<section class="card scard">
+    <div class="scard-head"><span class="muted">${flagged.length ? '其他 ' : ''}${others.length} 位沒有警示</span><button class="btn sm" data-action="ui-toggle" data-key="ovOthers" aria-expanded="${Boolean(app.ui.ovOthers)}">${app.ui.ovOthers ? '收起 ▴' : '展開 ▾'}</button></div>
+    ${app.ui.ovOthers ? others.map(({ st }) => html`<a class="sline plain" href="${stuHref(st)}"><span class="s">${name(st)}</span><span class="muted">曠課 ${st.absentTotal} 節 ›</span></a>`) : ''}
+  </section>` : ''}`;
 }
 
 export function variantSeg(ui) {
@@ -115,6 +224,8 @@ function cellFor(sr, mode, variant) {
   if (mode === 'all') {
     const v = verdictView(sr, variant);
     const r = MODES.map((m) => sr.modes[m][variant]);
+    // 三種算法都沒缺課：只顯示灰色 0（DESIGN.md §4〈判定徽章〉）
+    if (v.cls === 'safe' && r.every((x) => !x.numerator)) return { cls: 'none', main: '0', sub: '' };
     return { cls: v.cls, main: `${r[0].numerator}／${r[1].numerator}／${r[2].numerator}`, sub: r.map((x) => x.reached ? '達' : `剩${x.remaining}`).join('・') };
   }
   const r = sr.modes[mode][variant];
@@ -124,17 +235,18 @@ function cellFor(sr, mode, variant) {
   return { cls, main: `${r.reached ? '✕ ' : r.level === 'near' ? '! ' : ''}${r.numerator}／${r.total}`, sub: r.reached ? '已達 1/3' : `剩 ${r.remaining}` };
 }
 
+const emptyText = (app, cls) => (cls?.scope === 'none' ? html`這個班「不統計」。到「班級與學生」設定統計對象（整班或挑學生）。<a class="btn" href="#/classes">設定統計對象</a>`
+  : cls?.scope === 'students' ? '這個班還沒有挑選要統計的學生。到「班級與學生」勾選。' : '這個班還沒有學生。');
+
 function matrix(app, subjects, rows, variant, cross = false, cls = null) {
   const mode = app.ui.mode;
   const head = (s) => {
     const t = s.totals;
     const tot = mode === 'combined' || mode === 'all' ? `${t.narrow}/${t.broad}/${t.loose}` : t[mode];
-    return html`<th scope="col"><div class="s">${s.subject}</div><div>${s.credits ?? '?'} 學分・${tot} 節</div></th>`;
+    return html`<th scope="col"><div class="s">${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2">${tot}</div></th>`;
   };
-  const empty = cls?.scope === 'none' ? html`這個班「不統計」。到「班級與學生」設定統計對象（整班或挑學生）。<a class="btn" href="#/classes">設定統計對象</a>`
-    : cls?.scope === 'students' ? '這個班還沒有挑選要統計的學生。到「班級與學生」勾選。' : '這個班還沒有學生。';
-  if (!rows.length) return html`<div class="empty-state">${app.ui.onlyAlerts ? '目前沒有需要警示的學生。' : empty}</div>`;
-  return html`<div class="scroll"><table class="mx">
+  if (!rows.length) return html`<div class="empty-state">${app.ui.onlyAlerts ? '目前沒有需要警示的學生。' : emptyText(app, cls)}</div>`;
+  return html`<div class="scroll"><table class="mx ${mode === 'combined' ? 'compact' : ''}">
     <thead><tr>${cross ? html`<th scope="col">班級</th>` : ''}<th scope="col">座號</th><th scope="col" style="text-align:left">姓名</th><th scope="col" style="white-space:nowrap">曠課累計</th>${subjects.map(head)}</tr></thead>
     <tbody>${rows.map((st) => html`<tr>
       ${cross ? html`<td style="white-space:nowrap">${st.className}</td>` : ''}
@@ -147,12 +259,12 @@ function matrix(app, subjects, rows, variant, cross = false, cls = null) {
         if (st.pendingVerify) return html`<td><a class="c pend" href="${stuHref(st)}" aria-label="${st.student.name} ${s.subject} 缺曠待驗算"><b>待驗算</b><span></span></a></td>`;
         if (sr.hold?.length) return html`<td><a class="c pend" href="${subjHref(st, s.subject)}" aria-label="${st.student.name} ${s.subject} 暫停判定" title="${sr.hold[0].message}"><b>暫停判定</b><span></span></a></td>`;
         const c = cellFor(sr, mode, variant);
-        return html`<td><a class="c ${c.cls}" href="${subjHref(st, s.subject)}" aria-label="${st.student.name} ${s.subject} ${c.main} ${c.sub}"><b>${c.main}</b><span>${c.sub}</span></a></td>`;
+        return html`<td><a class="c ${c.cls}" href="${subjHref(st, s.subject)}" aria-label="${st.student.name} ${s.subject} ${c.main} ${c.sub}" title="${c.sub}"><b>${c.main}</b><span>${c.sub}</span></a></td>`;
       })}
     </tr>`)}</tbody></table></div>
     <div class="small" style="display:flex;gap:16px;flex-wrap:wrap;color:var(--ink-2)">
       <span><b style="color:var(--danger)">✕</b> 已達 1/3${mode === 'combined' ? '（正式判定：依實際上課節數）' : ''}</span><span><b style="color:var(--warn)">!</b> 接近</span>
-      <span>「剩」＝還能再缺幾節；表頭節數：${mode === 'combined' || mode === 'all' ? '實際上課節數／應上課節數／表定上課節數' : modeLabel(mode)}${mode === 'all' ? '；格內：三種模式的缺課節數' : ''}</span>
+      <span>${mode === 'combined' ? html`格內為缺課節數<span class="m-long">，停在格子上看還能缺幾節</span>` : '「剩」＝還能再缺幾節'}；表頭節數：${mode === 'combined' || mode === 'all' ? '實際上課節數／應上課節數／表定上課節數' : modeLabel(mode)}${mode === 'all' ? '；格內：三種算法的缺課節數' : ''}</span>
     </div>`;
 }
 
@@ -173,12 +285,12 @@ function riskList(app, students, subjects, variant, cross = false) {
   const credits = new Map(subjects.map((s) => [s.subject, s.credits]));
   const rest = students.filter((st) => !st.pendingVerify && !items.some((i) => i.st === st)).length;
   return html`<div>
-    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>正式判定</span><span>三種模式（缺課／總節數，刻度＝1/3）</span><span>還能缺（實際上課節數）</span></div>
+    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>正式判定</span><span>三種算法（缺課／總節數，刻度＝1/3）</span><span>還能缺（實際上課節數）</span></div>
     ${items.length ? items.map(({ st, sr, v }) => html`<a class="risk-row" href="${subjHref(st, sr.subject)}">
-      <div><div class="strong">${cross ? `${st.className} ` : ''}${st.student.seat ?? ''} ${st.student.name}</div><div class="small muted">${sr.subject}（${credits.get(sr.subject) ?? '?'} 學分）</div></div>
+      <div><div class="strong">${cross ? `${st.className} ` : ''}${seatName(st.student)}</div><div class="small muted">${sr.subject}（${credits.get(sr.subject) ?? '?'} 學分）</div></div>
       <span><span class="badge v-${v.cls}">${v.badge}</span></span>
       <div class="bars">${MODES.map((m) => { const r = sr.modes[m][variant]; const pct = r.total ? Math.min(100, r.numerator / r.total * 100) : 0;
-        return html`<div class="bar"><span>${modeLabel(m)}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
+        return html`<div class="bar"><span title="${modeLabel(m)}">${MODE_SHORT[m]}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
       <span class="strong">${sr.modes.narrow[variant].reached ? '已達' : `${sr.modes.narrow[variant].remaining} 節`}</span>
     </a>`) : html`<div class="empty-state">沒有接近或達到 1/3 的科目。</div>`}
     ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 科暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
@@ -189,32 +301,29 @@ function riskList(app, students, subjects, variant, cross = false) {
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 
 /**
- * 判定前檢查（驗算機制 D）：全部通過時一行 ok 提示；有沒過的項目時列出清單。
+ * 判定前檢查（驗算機制 D）：全部通過時只在「資料狀態」寫一句；有沒過的項目時列出清單。
  * 會讓整班暫停判定的項目用 danger，其餘用 warn。
  */
 function readinessCard(app, result, held, cross) {
-  const checks = cross ? (result.classes ?? []).flatMap(({ cls, result: r }) => (r.readiness ?? []).map((c) => ({ ...c, who: cls.name }))) : result.readiness ?? [];
-  const bad = checks.filter((c) => !c.ok);
-  const cc = cross ? null : result.crosscheck;
-  const ccText = cc && !cc.skipped ? `第二套算法逐項驗算 ${cc.checked} 個數字一致` : '';
-  if (!bad.length && !held.length) return html`<div class="note ok">✓ 判定前檢查全部通過${ccText ? `；${ccText}` : ''}。</div>`;
+  const bad = checksOf(result, cross).filter((c) => !c.ok);
+  if (!bad.length && !held.length) return '';
   return html`<section class="card" aria-label="判定前檢查">
     <div class="card-head"><h2>判定前檢查</h2>${held.length ? html`<span class="pill danger">✕ ${held.length} 科暫停判定</span>` : ''}</div>
     <ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">
-      ${bad.map((c) => html`<li class="note ${c.blocking ? 'danger' : 'warn'}">${c.blocking ? '✕' : '!'} ${c.who ? html`<b>${c.who}</b>：` : ''}<b>${c.label}</b>：${c.message}${c.blocking ? (c.subjects?.length ? `（${c.subjects.join('、')}暫停判定）` : '（整班暫停判定）') : ''}</li>`)}
+      ${bad.map((c) => html`<li class="note ${c.blocking ? 'danger' : 'warn'}">${c.blocking ? '✕' : '!'} ${c.who ? html`<b>${c.who}</b>：` : ''}<b>${c.label}</b>：${c.message}${c.blocking ? (c.subjects?.length ? `（${c.subjects.join('、')}暫停判定）` : '（整班暫停判定）') : ''}${fixLink(c, { classId: c.classId })}</li>`)}
     </ul>
     <p class="small muted">暫停判定的科目不顯示是否達 1/3，也不出證據報告與預警單。把上面的問題處理好後會自動重新判定。</p>
   </section>`;
 }
 function anomalyCard(app, result, students) {
-  const list = [...result.anomalies.map((a) => ({ ...a, who: '' })), ...students.flatMap((s) => s.anomalies.map((a) => ({ ...a, who: `${s.className ? `${s.className} ` : ''}${s.student.name}` })))];
+  const list = [...result.anomalies.map((a) => ({ ...a, who: '' })), ...students.flatMap((s) => s.anomalies.map((a) => ({ ...a, who: `${s.className ? `${s.className} ` : ''}${s.student.name}`, studentId: s.student.id, classId: s.classId })))];
   if (!list.length) return '';
   const open = app.ui.showAnomalies;
   return html`<section class="card" id="anomalies">
     <div class="card-head"><h2>待人工確認（${list.length}）</h2>
       <button class="btn sm no-print" data-action="ui-toggle" data-key="showAnomalies">${open ? '收起' : '展開'}</button></div>
     ${open ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">
-      ${list.map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}</li>`)}
+      ${list.map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}${a.severity === 'error' ? fixLink(a, a) : ''}</li>`)}
     </ul>` : html`<p class="small muted">錯誤 ${list.filter((a) => a.severity === 'error').length} 筆、提醒 ${list.filter((a) => a.severity !== 'error').length} 筆。有錯誤的科目暫停判定，處理後才顯示結果；提醒請逐筆核對。</p>`}
   </section>`;
 }

@@ -2,8 +2,9 @@
 import { daySlots, LEAVE_TYPES, MODE_LABELS } from '../../src/index.js';
 import { html, raw, fmtDate, periodLabel, verdictView, todayIso } from '../ui.js';
 import { subjectOrder, attendanceState } from '../model.js';
-import { variantSeg } from './overview.js';
+import { variantSeg, seatName } from './overview.js';
 import { attendanceTab } from './attendance.js';
+import { coverageNote } from './movenote.js';
 import { effectiveAttendance } from '../roll.js';
 
 const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
@@ -50,9 +51,9 @@ export function studentView(app, cls, result, studentId) {
   const absences = [...st.absences].sort((a, b) => (b.date + String(b.period).padStart(2, '0')).localeCompare(a.date + String(a.period).padStart(2, '0')));
 
   return html`<div class="page">
-    <nav class="crumbs no-print"><a href="#/overview">檢核結果</a><span>›</span><span>${st.student.name}</span></nav>
+    <nav class="crumbs no-print"><a href="#/overview">檢核結果</a><span>›</span><span>${seatName(st.student)}</span></nav>
     <div class="page-head">
-      <div><h1><span class="muted">${cls.name}</span> ${st.student.seat ?? ''} ${st.student.name}</h1>
+      <div><h1><span class="muted">${cls.name}</span> ${seatName(st.student)}</h1>
         <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・計入 1/3 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節${row ? ' ✓ 驗算通過' : ''}`}` : ''}</p></div>
       <div class="actions no-print">
         ${prev ? html`<a class="btn" href="#/student/${encodeURIComponent(prev.student.id)}">‹ ${prev.student.name}</a>` : ''}
@@ -60,6 +61,7 @@ export function studentView(app, cls, result, studentId) {
       </div>
     </div>
     ${warningCard(app, st, subs, variant, pend)}
+    ${coverageNote(app, [cls])}
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
     ${tab === 'subjects' ? html`
@@ -94,19 +96,45 @@ export function studentView(app, cls, result, studentId) {
         <button class="btn primary" data-action="add-absence" data-student="${studentId}" ${slots.length ? '' : 'disabled'}>加入請假紀錄</button>
       </div>
       <div class="card main">
-        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">曠課、事假、缺計入 1/3・<a class="no-print" href="#/leave">從 Excel 批次貼上 →</a></span></div>
-        ${absences.length ? html`<div class="scroll"><table class="t stack">
+        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><span class="small muted">曠課、事假、缺計入 1/3<span class="no-print">・<a href="#/leave">從 Excel 批次貼上 →</a></span></span></div>
+        ${absences.length ? leaveList(app, studentId, absences) : html`<div class="empty-state">還沒有請假紀錄。</div>`}
+      </div>
+    </section>` : ''}
+  </div>`;
+}
+
+const typeOf = (a) => a.typeLabel ?? a.type;
+
+/** 請假紀錄：按月分段可收合，可依科目、假別篩選。收合的月份只在畫面上藏起來，列印時全部印出 */
+function leaveList(app, studentId, absences) {
+  const uniq = (f) => [...new Set(absences.map(f))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
+  const subjects = uniq((a) => a.subject ?? '—');
+  const types = uniq(typeOf);
+  const subject = subjects.includes(app.ui.absSubject) ? app.ui.absSubject : '';
+  const type = types.includes(app.ui.absKind) ? app.ui.absKind : '';
+  const rows = absences.filter((a) => (!subject || (a.subject ?? '—') === subject) && (!type || typeOf(a) === type));
+  const months = [...new Set(rows.map((a) => a.date.slice(0, 7)))];
+  const isOpen = (m, i) => app.ui.absMonths?.[`${studentId}|${m}`] ?? i === 0;
+  const select = (key, label, list, cur) => html`<label class="field">${label}<select data-action="ui-input" data-key="${key}"><option value="">全部</option>${list.map((x) => html`<option value="${x}" ${x === cur ? raw('selected') : ''}>${x}</option>`)}</select></label>`;
+  return html`<div class="toolbar no-print">
+      ${select('absSubject', '科目', subjects, subject)}${select('absKind', '假別', types, type)}
+      <span class="small muted">顯示 ${rows.length}／${absences.length} 筆</span>
+    </div>
+    ${rows.length ? html`<div class="scroll"><table class="t stack abs-list">
           <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>假別</th><th>狀態</th><th class="no-print"></th></tr></thead>
-          <tbody>${absences.map((a) => html`<tr>
+          ${months.map((m, i) => { const list = rows.filter((a) => a.date.startsWith(m)); const open = isOpen(m, i); return html`<tbody class="abs-month"><tr><td colspan="6" class="td-full"><button class="month-toggle" data-action="abs-month" data-key="${studentId}|${m}" data-value="${open ? '' : '1'}" aria-expanded="${open}"><span class="no-print">${open ? '▾' : '▸'} </span>${Number(m.slice(5))} 月・${list.length} 筆</button></td></tr></tbody>
+          <tbody class="${open ? '' : 'collapsed'}">${list.map((a) => leaveRow(app, studentId, a))}</tbody>`; })}
+        </table></div>` : html`<div class="empty-state">沒有符合篩選的紀錄。</div>`}`;
+}
+
+function leaveRow(app, studentId, a) {
+  return html`<tr>
             <td class="td-head">${fmtDate(a.date)}</td><td>${periodLabel(a.period)}</td><td>${a.subject ?? '—'}</td>
             <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
             <td class="small td-end ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.narrow ? '計入' : '計入（部分模式）') : STATUS[a.status] ?? a.status}</td>
             <td class="no-print td-full">${a.source === '缺曠匯入' || a.source === '週課表補登' ? html`<div class="actions">${a.source === '週課表補登' ? html`<a class="small" href="#/roll">週課表補登 ›</a>` : html`<span class="small muted">來自缺曠檔</span>`}
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major-att" data-student="${studentId}" data-date="${a.date}" data-period="${a.period}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}</div>` : html`<div class="actions">
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major" data-id="${a.id}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}
-              <button class="btn sm danger" data-action="del-absence" data-id="${a.id}">刪除</button></div>`}</td>
-          </tr>`)}</tbody></table></div>` : html`<div class="empty-state">還沒有請假紀錄。</div>`}
-      </div>
-    </section>` : ''}
-  </div>`;
+              <button class="btn sm row-del ${app.ui.confirmDelAbs === a.id ? 'confirm' : ''}" data-action="del-absence" data-id="${a.id}">${app.ui.confirmDelAbs === a.id ? '確定刪除？' : '刪除'}</button></div>`}</td>
+          </tr>`;
 }

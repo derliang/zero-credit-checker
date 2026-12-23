@@ -1,5 +1,5 @@
 // 計算設定與備份：各模式扣除項目、零星週、警示門檻、科目學分、備份與還原（學期日期在第 3 步）
-import { MARK_TYPES } from '../../src/index.js';
+import { MARK_TYPES, ENGINE_VERSION } from '../../src/index.js';
 import { html, modeLabel } from '../ui.js';
 import { allMarkTypes, subjectOrder } from '../model.js';
 import { stepHead, fileButton } from './shell.js';
@@ -15,7 +15,7 @@ export function settingsView(app, cls, result) {
   const credAnom = new Set((result?.anomalies ?? []).filter((a) => a.code === 'credits_unknown').map((a) => a.subject));
   const mism = new Map((result?.anomalies ?? []).filter((a) => a.code === 'total_basis_mismatch').map((a) => [a.subject, a.message]));
   return html`<div class="page">
-    ${stepHead(null, '計算設定與備份', '決定三種模式的總節數各扣除哪些節次。修改後所有判定立即重算，報表會記下使用的規則。', html`<button class="btn" data-action="settings-reset">扣除規則還原預設</button>`)}
+    ${stepHead(null, '計算設定與備份', '決定三種算法的總節數各扣除哪些節次。修改後所有判定立即重算，報表會記下使用的規則。', html`<button class="btn" data-action="settings-reset">扣除規則還原預設</button>`)}
     <div class="cols">
       <section class="card main">
         <h2>總節數要扣除的節次</h2>
@@ -25,7 +25,7 @@ export function settingsView(app, cls, result) {
             ${['narrow', 'broad', 'loose'].map((m) => html`<td style="text-align:center"><label class="check" style="justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}扣除" data-action="rule" data-mode="${m}" data-type="${k}" ${s.modeRules[m].includes(k) ? 'checked' : ''}></label></td>`)}
             <td>${k in MARK_TYPES ? '' : html`<button class="btn sm danger" data-action="marktype-del" data-type="${k}">刪除</button>`}</td></tr>`)}</tbody></table>
         <div class="actions"><input type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學" style="width:220px"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
-        <p class="small muted">新增的類別會出現在課表的標示工具裡。表定上課節數依學期週數計，預設不扣任何節次。三種模式的扣除應逐層包含，才能保證 實際 ≤ 應上 ≤ 表定。</p>
+        <p class="small muted">新增的類別會出現在課表的標示工具裡。表定上課節數依學期週數計，預設不扣任何節次。三種算法的扣除應逐層包含，才能保證 實際 ≤ 應上 ≤ 表定。</p>
       </section>
       <div class="side" style="display:flex;flex-direction:column;gap:24px">
         <section class="card" id="backup" tabindex="-1">
@@ -38,6 +38,7 @@ export function settingsView(app, cls, result) {
           <h2>證據報告</h2>
           <label class="field">學校名稱（印在報表標題）<input type="text" value="${s.schoolName ?? ''}" data-action="set" data-key="schoolName" placeholder="例如：○○高級中學"></label>
           <label class="field">簽核欄（以頓號分隔）<input type="text" value="${s.signers ?? ''}" data-action="set" data-key="signers" placeholder="製表人、導師、教務處、學務處"></label>
+          <p class="small muted">計算引擎 ${ENGINE_VERSION}（報表上也會寫）。</p>
         </section>
         <section class="card">
           <h2>零星週與週數</h2>

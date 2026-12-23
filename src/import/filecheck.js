@@ -28,10 +28,12 @@ export function checkImportFile(kind, { name, size, head }) {
 
   if (kind === 'tt' || kind === 'mv') {
     if (isOle(b)) return `「${name}」是舊版 Word 檔（.doc）。請用 Word 開啟後「另存新檔」成 .docx，再匯入${label}。`;
+    if (!isZip(b) && (ext === 'docx' || ext === 'docm')) return `「${name}」的副檔名是 .${ext}，但內容損壞或不是真正的 Word 檔。請重新下載，或用 Word 開啟後另存新檔，再匯入${label}。`;
     if (!isZip(b)) return `「${name}」不是 Word 文件（.docx）。${label}要選 ${want}${ext ? `；這個檔案的副檔名是 .${ext}` : ''}。`;
     if (ext && ext !== 'docx' && ext !== 'docm') return `「${name}」的副檔名是 .${ext}，不是 .docx。${label}要選 ${want}。`;
   } else if (kind === 'att') {
     if (isZip(b)) return `「${name}」是 .xlsx 或其他壓縮格式的檔案。目前缺曠檔只支援學校系統匯出的 .xls；請用原本匯出的 .xls，不要另存成 .xlsx。`;
+    if (!isOle(b) && ext === 'xls') return `「${name}」的副檔名是 .xls，但內容損壞或不是真正的 Excel 檔。請從學校系統重新匯出缺曠檔再匯入。`;
     if (!isOle(b)) return `「${name}」不是 .xls 檔（Excel 97-2003）。缺曠檔要選 ${want}${ext ? `；這個檔案的副檔名是 .${ext}` : ''}。`;
   } else if (kind === 'ics') {
     if (isZip(b) || isOle(b)) return `「${name}」不是行事曆文字檔。行事曆要選 ${want}。`;

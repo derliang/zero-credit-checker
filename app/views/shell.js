@@ -45,13 +45,14 @@ export function flowMobileButton(flow, current, open, here = false) {
   return html`<button class="btn sm flow-m" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog">${here ? '工作流程' : html`${phase}・${s ? (s.phase === 'prep' ? `第 ${s.num} 步，共 6 步` : s.label) : '計算設定與備份'}`}<span class="small">${right} ${open ? '▴' : '▾'}</span></button>`;
 }
 
-export function stepMenu(flow, current) {
+export function stepMenu(flow, current, scope = '') {
   const row = (s) => html`<a href="${s.route}" class="sr" aria-current="${s.key === current ? 'page' : 'false'}" data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="small muted" style="display:block">${summaryOf(s, current)}</span></span></a>`;
   const weekly = flow.steps.filter((s) => s.phase === 'weekly');
   const prep = flow.steps.filter((s) => s.phase === 'prep');
   return html`<div class="sheet-back" data-action="close-menu"></div>
   <section class="sheet" role="dialog" aria-modal="true" aria-label="工作流程">
     <div class="grip" aria-hidden="true"></div>
+    ${scope ? html`<button class="btn sheet-scope" data-action="scope-open"><span class="muted">統計對象</span>&nbsp;${scope}<span class="small">挑選 ›</span></button>` : ''}
     <div class="lbl">每週例行</div>${weekly.map(row)}
     <div class="lbl">一次準備${flow.prepDone ? '（已完成）' : ''}</div>${prep.map(row)}
     <div class="actions"><a class="btn" href="#/settings" data-action="close-menu">計算設定</a><a class="btn" href="#/settings?backup=1" data-action="close-menu">備份與還原</a></div>

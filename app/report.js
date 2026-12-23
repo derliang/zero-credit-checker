@@ -1,6 +1,7 @@
 // 證據報告下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
-import { exportSubjectReport, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME } from '../src/report/index.js';
+import { exportSubjectReport, formatDate, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME } from '../src/report/index.js';
 import { engineInput } from './model.js';
+import { dataDates, dataDatesText } from './datadates.js';
 
 /** 報表共用選項 */
 export function reportOptions(data, cls, studentId, subject, sections, input = engineInput(data, cls)) {
@@ -13,6 +14,7 @@ export function reportOptions(data, cls, studentId, subject, sections, input = e
     termLabel: data.semester?.label ?? '',
     className: cls.name,
     dateStyle: 'roc',
+    dataDates: dataDatesText(dataDates(data), (d) => formatDate(d, 'roc', false)),
     ...(signers.length ? { signers } : {}),
     ...(sections ? { sections } : {}),
   };

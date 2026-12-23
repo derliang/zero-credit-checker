@@ -13,13 +13,32 @@ export function defaultTimetableChoice(data, tt) {
 }
 
 /**
+ * 這次匯入的課表裡，和已存版本「生效日相同、內容不同」的班：兩份都留會日期重疊、判定暫停，要問使用者是否取代。
+ * 沒標生效日＝開學日（學期還沒設定時，沒標日期的彼此算同一天）。
+ * @returns {Array<{ classKey, className, startDate: string, old: object[] }>}
+ */
+export function sameDateVersions(data, tt, semester = null) {
+  const start = (d) => d || semester?.startDate || '';
+  const out = [];
+  for (const tc of tt.classes) {
+    const at = start(tc.version.startsFromRemark ? tc.version.startDate : null);
+    const old = (data.school?.classes?.[tc.classKey]?.timetableVersions ?? []).filter((v) => start(v.startDate) === at);
+    if (old.some((v) => JSON.stringify(v.cells ?? {}) !== JSON.stringify(tc.version.cells ?? {}))) out.push({ classKey: tc.classKey, className: tc.className, startDate: at, old });
+  }
+  return out;
+}
+
+/**
  * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「統計」）；
  * 勾選的班級若還沒有班級資料就建立（整班統計），原本「不統計」的改成整班，已是「挑學生」的不動。
- * @returns {{ added: number, stored: number }}
+ * replaceSameDate：同一生效日的舊版本由這次的取代（只刪匯入前就在的版本）。
+ * @returns {{ added: number, stored: number, replaced?: number }} replaced＝有舊版本被取代的班數
  */
-export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId } = {}) {
+export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId, replaceSameDate = false } = {}) {
   const chosen = new Set(chosenKeys);
   let added = 0;
+  const conflicts = replaceSameDate ? sameDateVersions(data, tt, semester) : [];
+  const drop = new Map(conflicts.map((c) => [c.classKey, new Set(c.old.map((v) => v.id))]));
   for (const tc of tt.classes) {
     const sc = ensureSchoolClass(data, tc.classKey, tc.className);
     sc.className = tc.className;
@@ -29,7 +48,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    const all = [...sc.timetableVersions.map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
+    const all = [...sc.timetableVersions.filter((x) => !drop.get(tc.classKey)?.has(x.id)).map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
     const { versions } = importers.assembleVersions(all, sem);
     sc.timetableVersions = versions.map(({ id, label, startDate, endDate, cells, source }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
@@ -44,7 +63,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
   }
   data.school.sources = [...(data.school.sources ?? []), { kind: 'timetable', fileName: tt.fileName ?? '', importedAt: new Date().toISOString() }];
   if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
-  return { added, stored: tt.classes.length };
+  return { added, stored: tt.classes.length, ...(drop.size ? { replaced: drop.size } : {}) };
 }
 
 /**

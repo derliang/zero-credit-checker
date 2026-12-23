@@ -309,6 +309,11 @@ window.addEventListener('hashchange', () => {
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
+  const ded = r.name === 'subject' && r.query.get('at') === 'ded' ? document.getElementById('ded') : null;
+  if (ded) {   // 頂部導覽列固定在上方、高度隨寬度換行而變
+    ded.style.scrollMarginTop = `${(document.querySelector('.nav')?.offsetHeight ?? 0) + 12}px`;
+    ded.scrollIntoView({ block: 'start' });
+  }
 });
 
 function toast(msg) {

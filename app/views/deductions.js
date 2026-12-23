@@ -102,7 +102,7 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
     : r.level === 'no_sessions' ? html`<span class="badge v-none">無法判定</span>`
       : html`<span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : 'v-safe'}">${r.reached ? '✕ 已達 1/3' : r.level === 'near' ? '! 接近' : '未達'}</span>`;
 
-  const formula = html`<section class="card ded-formula">
+  const formula = html`<section class="card ded-formula" id="ded">
     <div class="card-head"><h2>實際上課節數怎麼算</h2>${verdict}</div>
     <p class="ded-eq"><b>${baseText}</b> − <b>${s.deducted.narrow}</b> <span class="muted">扣除節數</span>${makeup ? html` ＋ <b>${makeup}</b> <span class="muted">週末補課</span>` : ''} ＝ <b>${r.total}</b> <span class="muted">實際上課總節數</span></p>
     <p class="small">${base} − ${s.deducted.narrow}${makeup ? ` ＋ ${makeup}` : ''} ＝ ${r.total}；扣除 ${s.deducted.narrow} 節 ＝ ${byType}</p>

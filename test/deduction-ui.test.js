@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { compute, engineInput } from '../app/model.js';
 import { subjectView } from '../app/views/subject.js';
+import { overviewView } from '../app/views/overview.js';
 import { calendarView } from '../app/views/calendar.js';
 import { carryBlock, formPreview, pinnedCount, refKey } from '../app/views/deductions.js';
 import { listEntries, setActual, deleteEntry } from '../app/calendar-list.js';
@@ -140,4 +141,21 @@ test('報告與預警單：逐筆寫出實際上課扣不扣，使用者指定�
   assert.match(slip().notes[0], /扣除事項有 1 筆由使用者指定扣除與否/);
   assert.ok(renderDocx(model).length > 0);
   assert.ok(renderXlsx(model).length > 0);
+});
+
+test('檢核結果矩陣：科目標頭連到單科的扣除清單', () => {
+  const s = setup();
+  Object.assign(s.app.ui, { mode: 'combined', overviewView: 'matrix', mobileView: 'list', onlyAlerts: false });
+  const out = String(overviewView(s.app, s.cls, s.result));
+  const head = out.slice(out.indexOf('<thead>'), out.indexOf('</thead>'));
+  const links = [...head.matchAll(/<a class="mx-head" href="#\/subject\/([^\/]+)\/([^"?]+)\?at=ded"/g)];
+  assert.equal(links.length, s.result.subjects.length);
+  for (const [, id, subject] of links) {
+    const st = s.result.students.find((x) => x.student.id === decodeURIComponent(id));
+    assert.ok(st.subjects.some((x) => x.subject === decodeURIComponent(subject)));
+  }
+  // 跨班：帶班級參數，單科頁才會切到該班
+  const cross = { ...s.result, students: s.result.students.map((x) => ({ ...x, classId: s.cls.id, className: s.cls.name })), classes: [{ cls: s.cls, result: s.result }] };
+  assert.match(String(overviewView(s.app, s.cls, cross, { cross: true })), new RegExp(`class="mx-head" href="#/subject/[^"]+\\?class=${encodeURIComponent(s.cls.id)}&amp;at=ded"`));
+  assert.match(subjectPage(s), /<section class="card ded-formula" id="ded">/);
 });

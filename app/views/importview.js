@@ -3,7 +3,7 @@
 import { html, fmtDate, periodLabel, readableDates } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { SCOPES } from '../model.js';
-import { defaultTimetableChoice } from '../school.js';
+import { defaultTimetableChoice, sameDateVersions } from '../school.js';
 import { attPreview, failedFiles } from './attendance.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
@@ -75,6 +75,15 @@ function ttPreview(app, tt) {
   const chosen = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt));
   const warnN = tt.classes.filter((c) => c.warnings?.some((w) => w.severity !== 'info')).length;
   const bad = (tt.skipped ?? []).filter((s) => s.reason !== '非高中部班級');
+  const { startDate, endDate } = app.data.semester;
+  const same = sameDateVersions(app.data, tt, startDate && endDate ? { startDate, endDate } : null);
+  const sameKeys = new Set(same.map((s) => s.classKey));
+  const choice = app.ui.impTtReplace;
+  const option = (value, text) => html`<label class="check"><input type="radio" name="tt-replace" data-action="tt-replace" data-value="${value}" ${choice === value ? 'checked' : ''}> ${text}</label>`;
+  const ask = same.length ? html`<div class="note warn tt-same" role="radiogroup" aria-label="同一生效日的舊版本"><span class="strong">! ${same.length} 班已經有同一生效日、內容不同的課表，要取代舊版本嗎？</span>
+      <div>${same.slice(0, 10).map((s) => `${s.className}${s.startDate ? `（${fmtDate(s.startDate, false)} 起）` : ''}`).join('、')}${same.length > 10 ? ` 等 ${same.length} 班` : ''}</div>
+      ${option('replace', '取代舊版本（舊版本刪除，在網站上手動改過的格子也一起換掉）')}
+      ${option('keep', '兩份都保留（日期重疊，相關班級會暫停判定，要到課表頁刪掉一份）')}</div>` : '';
   return {
     title: '匯入全校課表：先確認再套用',
     sub: `${tt.fileName ?? ''}${tt.academicYear ? `・${tt.academicYear} 學年度第 ${tt.term ?? ''} 學期` : ''}`,
@@ -82,6 +91,7 @@ function ttPreview(app, tt) {
     body: html`
       <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。勾「統計整班」＝整班統計；只挑幾位學生請到「班級與學生」。</p>
       ${warnList(tt.warnings.filter((w) => !w.className))}
+      ${ask}
       <div class="scroll"><table class="t"><thead><tr><th>班級</th><th>導師</th><th>生效</th><th>統計整班</th><th>檢查</th></tr></thead>
         <tbody>${tt.classes.map((c) => { const exist = app.data.classes.find((x) => x.classKey === c.classKey); const had = app.data.school?.classes?.[c.classKey]?.timetableVersions?.length;
           const ws = (c.warnings ?? []).filter((w) => w.severity !== 'info');
@@ -90,10 +100,10 @@ function ttPreview(app, tt) {
           <td class="strong">${c.className}</td><td>${c.homeroomTeacher ?? ''}</td>
           <td>${c.version.startsFromRemark ? `${fmtDate(c.version.startDate)} 起` : '整學期'}</td>
           <td><label class="check"><input type="checkbox" data-action="tt-choose" data-key="${c.classKey}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="${c.className} 整班統計"> <span class="small muted">${exist?.scope === 'students' ? `已挑 ${exist.trackedStudentIds?.length ?? 0} 人` : exist ? `目前${SCOPES[exist.scope] ?? ''}` : ''}</span></label></td>
-          <td class="small">${had ? html`<div class="muted">加入全校課表既有版本</div>` : ''}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
+          <td class="small">${sameKeys.has(c.classKey) ? html`<div>! 同一生效日已有舊版本</div>` : had ? html`<div class="muted">加入全校課表既有版本</div>` : ''}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="muted">—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>`,
-    note: '按套用前不會改動任何資料。',
-    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length ? '' : 'disabled'}>套用：建立 ${tt.classes.length} 班課表${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>`,
+    note: same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。' : '按套用前不會改動任何資料。',
+    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && (!same.length || choice) ? '' : 'disabled'}>套用：建立 ${tt.classes.length} 班課表${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>`,
   };
 }
 

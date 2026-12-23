@@ -63,13 +63,14 @@ export function dateItems(records) {
 
 const linesOf = (items) => Math.max(1, Math.ceil(items.join('、').length / LINE_UNITS));
 
-/** 太長時從最長的那列去掉最早的日期，並註明少列幾天 */
+/** 太長時從最長的那列去掉最早的日期，並註明少列幾天。只刪佔兩行以上的列：一行的列刪了也不會少行（#115） */
 export function fitDetail(rows, maxLines = DETAIL_LINES) {
   const out = rows.map((r) => ({ ...r, items: [...r.items], omitted: 0 }));
   const total = () => out.reduce((n, r) => n + linesOf(r.items), 0);
   while (total() > maxLines) {
-    const longest = out.reduce((a, b) => (b.items.length > a.items.length ? b : a));
-    if (longest.items.length <= 1) break;
+    const long = out.filter((r) => r.items.length > 1 && linesOf(r.items) > 1);
+    if (!long.length) break;
+    const longest = long.reduce((a, b) => (b.items.length > a.items.length ? b : a));
     const drop = Math.min(longest.items.length - 1, 4);
     longest.items.splice(0, drop);
     longest.omitted += drop;

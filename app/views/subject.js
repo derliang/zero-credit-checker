@@ -1,9 +1,10 @@
 // 單科證據明細：判定、三模式算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
-import { weeklyBreakdown, LEAVE_TYPES, dates } from '../../src/index.js';
+import { weeklyBreakdown, LEAVE_TYPES, dates, isDeducted } from '../../src/index.js';
 import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
 import { allMarkTypes, classView } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { coverageNote } from './movenote.js';
+import { subjectDeductions, deductionDialogs } from './deductions.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 const MODE_DESC = { narrow: '應上再扣考試、模擬考、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
@@ -49,7 +50,7 @@ export function subjectView(app, cls, result, studentId, subject) {
     const sessions = s.sessions.filter((x) => x.week === w.week);
     const dedNotes = {};
     for (const x of sessions) for (const d of x.deductions) {
-      const k = d.label || markNames[d.type] || d.type;
+      const k = `${d.label || markNames[d.type] || d.type}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '（實際上課不扣）'}`;
       dedNotes[k] = (dedNotes[k] ?? 0) + 1;
     }
     const counted = w.absences.filter((a) => a.countsTowardThird);
@@ -96,6 +97,8 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div class="mode-cards">${cards}</div>
     </section>
 
+    ${subjectDeductions(app, cls, result, studentId, subject)}
+
     <section class="card">
       <div class="card-head"><h2>逐週上課與缺課</h2><span class="small muted no-print">點缺席標籤可追溯：課表版本、調課、行事曆標記、請假資料來源</span></div>
       <div class="cols">
@@ -139,6 +142,7 @@ export function subjectView(app, cls, result, studentId, subject) {
         <div>計算引擎 ${result.meta.engineVersion}・產生於 ${new Date().toLocaleString('zh-TW', { hour12: false })}</div>
       </div>
     </section>
+    ${deductionDialogs(app, cls, st.student)}
   </div>`;
 }
 
@@ -150,7 +154,7 @@ function trace(app, cls, result, s, a, markNames) {
     <div class="card-head"><h3>${fmtDate(a.date)} ${periodLabel(a.period)}・${a.typeLabel}</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
     <div><b>課表：</b>${ver ? `版本「${ver.label}」` : '—'}${sess?.parity ? `（${sess.parity === 'odd' ? '單週' : '雙週'}）` : ''}，本節 ${s.subject}${sess?.teacher ? `（${sess.teacher}）` : ''}</div>
     <div><b>調課：</b>${sess?.move ? `單 ${result.moveLog.find((m) => m.id === sess.move.id)?.sheetId ?? ''}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
-    <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}）`).join('、') : '一般上課日，無扣除'}</div>
+    <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '，實際上課不扣'}）`).join('、') : '一般上課日，無扣除'}</div>
     <div><b>請假資料：</b>${a.source || '人工登記'}${a.note ? `；備註：${a.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>
     <a class="btn sm" href="#/timetable?date=${encodeURIComponent(a.date)}">看當天實際課表</a>`;

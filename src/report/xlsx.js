@@ -283,15 +283,17 @@ export function renderXlsx(model) {
 
   // ---------------- 行事曆依據 ----------------
   const cal = new Sheet(S.cal);
-  cal.merge(1, 1, 1, 6, { v: '行事曆依據（影響本科節數者）', s: 'title' });
-  cal.row(3, ['日期', '類別', '名稱', '範圍', '資料來源', '信心度'], 'th');
+  cal.merge(1, 1, 1, 7, { v: '行事曆依據（影響本科節數者）', s: 'title' });
+  const pins = model.calendar.filter((c) => c.pinned).length;
+  if (pins) cal.merge(2, 1, 2, 7, { v: `其中 ${pins} 筆的「實際上課節數」扣不扣由使用者指定，與類別的預設不同。`, s: 'note' });
+  cal.row(3, ['日期', '類別', '名稱', '範圍', '資料來源', '信心度', '實際上課節數'], 'th');
   let cr = 4;
-  if (!model.calendar.length) { cal.merge(cr, 1, cr, 6, { v: '本科沒有被扣除的節次', s: 'tdc' }); cr++; }
+  if (!model.calendar.length) { cal.merge(cr, 1, cr, 7, { v: '本科沒有被扣除的節次', s: 'tdc' }); cr++; }
   for (const c of model.calendar) {
-    cal.row(cr, [{ v: c.dateText, s: 'tdc' }, { v: c.type, s: 'tdc' }, c.label, { v: c.scope, s: 'tdc' }, c.source, { v: c.confidence, s: c.confidence === 'high' || c.confidence === '' ? 'tdc' : 'warn' }]);
+    cal.row(cr, [{ v: c.dateText, s: 'tdc' }, { v: c.type, s: 'tdc' }, c.label, { v: c.scope, s: 'tdc' }, c.source, { v: c.confidence, s: c.confidence === 'high' || c.confidence === '' ? 'tdc' : 'warn' }, { v: c.narrow ?? '', s: c.pinned ? 'warn' : 'tdc' }]);
     cr++;
   }
-  cal.layout({ caps: { 1: 34, 3: 24, 5: 24 } });
+  cal.layout({ caps: { 1: 34, 3: 24, 5: 24, 7: 30 } });
 
   // ---------------- 家長異議 ----------------
   let disp = null;

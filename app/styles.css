@@ -434,6 +434,35 @@ table.cal-list { min-width: 760px; }
 table.cal-list .actions { flex-wrap: nowrap; }
 table.cal-list .btn { white-space: nowrap; }
 
+/* 扣除日期清單（DESIGN.md §5〈扣除清單〉） */
+table.ded-list { min-width: 760px; }
+table.ded-list .actions { flex-wrap: nowrap; }
+table.ded-list .btn { white-space: nowrap; }
+@media screen and (min-width: 720px) { table.ded-list td:nth-child(3), table.ded-list td:nth-child(4), table.cal-list td:nth-child(3), table.cal-list td:nth-child(4) { white-space: nowrap; } }
+.sw { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink); white-space: nowrap; }
+.sw i { width: 36px; height: 20px; border-radius: 999px; background: var(--surface-sunk); border: 1px solid var(--control-border); position: relative; flex: none; }
+.sw i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--control-border); }
+.sw[aria-checked="true"] i { background: var(--accent); border-color: var(--accent); }
+.sw[aria-checked="true"] i::after { left: 18px; background: var(--on-accent); }
+.tag.own { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); }
+.link { font: inherit; font-size: 13px; background: none; border: 0; padding: 0; min-height: 36px; color: var(--accent-text); text-decoration: underline; cursor: pointer; }
+.ded-eq { margin: 0; font-size: 18px; line-height: 28px; font-variant-numeric: tabular-nums; }
+.ded-eq .muted { font-size: 13px; }
+.ded-absent { color: var(--warn-text); }
+.ded-cats { display: flex; flex-direction: column; gap: 4px; }
+.ded-by { display: inline-block; }
+.ded-by summary { cursor: pointer; white-space: nowrap; }
+@media screen and (min-width: 720px) and (max-width: 999px) {
+  table.ded-list, table.cal-list { min-width: 0; }
+  table.ded-list th, table.ded-list td, table.cal-list th, table.cal-list td { padding-left: 6px; padding-right: 6px; }
+  table.ded-list .actions, table.cal-list .actions { flex-direction: column; align-items: stretch; gap: 4px; }
+}
+.ded-trash summary { cursor: pointer; min-height: 40px; line-height: 40px; font-weight: 700; }
+.ded-trash ul { list-style: none; margin: 0; padding: 0; }
+.ded-trash li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; padding: 6px 0; border-top: 1px solid var(--line); }
+.ics-carry ul { margin: 4px 0 0; padding-left: 20px; }
+@media print { table.ded-list, table.cal-list { min-width: 0; } .sw i { display: none; } }
+
 /* 缺曠儀表板（DESIGN.md §5〈缺曠儀表板〉、模擬頁 缺曠儀表板.html） */
 .btn.on { background: var(--accent-soft); border-color: transparent; color: var(--accent-text); font-weight: 700; }
 .dash-nw { white-space: nowrap; }

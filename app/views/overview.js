@@ -4,6 +4,7 @@ import { subjectOrder, duplicateMessages, trackedClasses } from '../model.js';
 import { moveNoteOf, coverageThrough } from './movenote.js';
 import { stepHead } from './shell.js';
 import { fixLink } from './fixlink.js';
+import { countedEntries, pinnedCount } from './deductions.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 /** 空間不足處的算法縮寫（DESIGN.md §5〈三種算法〉） */
@@ -49,6 +50,7 @@ function statusCard(app, cls, result, { cross, held, anomalies, variant }) {
       : html`<span class="${cov.some((x) => x.stale) ? 'st-warn strong' : ''}">${cov.some((x) => x.stale) ? '!' : '●'} 缺曠統計到 ${sameCov ? covDate(cov[0]) : cov.map((x) => `${x.name} ${covDate(x)}`).join('、')}${cov.some((x) => x.stale) ? '，超過一週沒有匯入' : html`<span class="m-long">（之後尚未匯入，不是定案）</span>`}</span>`}
     ${anomalies ? html`<button class="st-link st-warn" data-action="show-anomalies">! 待人工確認 ${anomalies} 筆</button>` : ''}
     ${slipLinks(result, variant)}
+    <a href="#/calendar">● 扣除清單 ${countedEntries(app.data).length} 筆${pinnedCount(app.data) ? `（${pinnedCount(app.data)} 筆單筆指定）` : ''} ›</a>
   </section>`;
 }
 

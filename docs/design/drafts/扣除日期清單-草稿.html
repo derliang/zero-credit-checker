@@ -349,7 +349,10 @@ function schoolPage() {
       <td data-label="類別">${TYPES[e.type]}</td><td data-label="節次">${periodText(e.periods)}</td><td data-label="適用">${e.scope}</td>
       <td class="num" data-label="${CLASS}共扣">${!applies(e) ? '<span class="muted">不適用</span>' : sum ? `<details><summary style="cursor:pointer;min-height:24px">${sum} 節</summary><div class="small muted" style="white-space:normal;max-width:180px;margin-left:auto">${by.map(([s, n]) => `${s} ${n}`).join('、')}</div></details>` : '0 節'}</td>
       <td>${sw(e)}</td><td>${actions(e)}</td></tr>`; }).join('')}
-    </tbody></table></div></section></div>`;
+    </tbody></table></div>
+    <details><summary style="cursor:pointer;min-height:40px;font-weight:700">已刪除 1 筆</summary>
+      <div class="row between small"><span>10/20（二）・虛構校外教學（活動停課・整天・全校）　<span class="muted">12/23 刪除</span></span><button type="button" class="btn">復原</button></div></details>
+    </section></div>`;
 }
 
 function reportBlock() {

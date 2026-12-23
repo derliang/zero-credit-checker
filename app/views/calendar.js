@@ -84,7 +84,7 @@ function listCard(app) {
           <td class="td-full"><div class="actions">
             ${e.pending ? html`<button class="btn sm" data-action="cal-adopt" ${refAttrs(e.ref)}>採用</button>` : ''}
             <button class="btn sm" data-action="cal-edit" ${refAttrs(e.ref)}>編輯</button>
-            <button class="btn sm danger" data-action="cal-del" ${refAttrs(e.ref)}>${del ? '確定刪除' : '刪除'}</button>
+            <button class="btn sm row-del ${del ? 'confirm' : ''}" data-action="cal-del" ${refAttrs(e.ref)}>${del ? '確定刪除' : '刪除'}</button>
           </div></td></tr>`;
       })}</tbody></table></div>
     ${rows.length ? '' : html`<div class="empty-state">${all.length ? '沒有符合篩選的項目。' : '還沒有任何項目。匯入行事曆檔，或按「新增項目」。'}</div>`}

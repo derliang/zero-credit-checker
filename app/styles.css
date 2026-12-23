@@ -633,6 +633,51 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 /* 長短兩種寫法：手機只顯示短的 */
 .m-short { display: none; }
 
+/* 頁首：說明限寬，按鈕固定在右側，放不下才換行 */
+.page-head > div:first-child { flex: 1 1 440px; min-width: 0; }
+.page-head .sub { max-width: 46em; }
+.page-head > h1 { flex: 1 1 auto; }
+
+/* 列內刪除：平常是無框灰字，按一下變紅色再確認（DESIGN.md §4〈按鈕〉） */
+.btn.row-del { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.row-del:hover { border-color: var(--line-strong); color: var(--ink); }
+.btn.row-del.confirm { border-color: var(--danger); color: var(--danger-text); }
+
+/* 「前往處理」連結 */
+.fix-link { font-weight: 700; color: inherit; white-space: nowrap; }
+
+/* 請假紀錄按月分段（收合只藏畫面，列印全部印出） */
+.month-toggle { font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 0; min-height: 36px; width: 100%; text-align: left; cursor: pointer; }
+table.abs-list > tbody.abs-month td { background: var(--surface-sunk); }
+@media screen { table.abs-list > tbody.collapsed { display: none; } }
+/* 字級不同的欄位垂直置中；刪除鈕固定靠右對齊 */
+table.abs-list td { vertical-align: middle; }
+@media screen and (min-width: 720px) { table.abs-list .actions { justify-content: flex-end; } }
+
+/* 匯入缺曠預覽：摘要固定四格（手機 2×2）、多檔總表的短欄位不折行 */
+.grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 719px) { .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { white-space: nowrap; }
+
+/* 檢核結果摘要：4 格一列，放不下就 2×2（不排成 3＋1） */
+.sum-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media screen and (max-width: 999px) { .sum-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } }
+
+/* 三種並列的分子不拆行 */
+.mx a.c b { white-space: nowrap; }
+/* 長判定文字在窄卡片內換行，不超出卡片 */
+.toolbar > .badge { white-space: normal; max-width: 100%; box-sizing: border-box; }
+
+/* 平板：頂部第一列擠得下「缺曠儀表板」「計算設定」，不掉到第二行 */
+@media screen and (min-width: 720px) and (max-width: 1100px) {
+  .top { column-gap: 8px; }
+  .top .class-pick { max-width: 11em; }
+}
+@media screen and (min-width: 720px) and (max-width: 899px) { .top .brand-text { display: none; } }
+
+/* 儀表板表格：姓名連結比較高，整列垂直置中才對得齊 */
+.dash-wide table.t td { vertical-align: middle; }
+
 /* 週課表補登學生清單：標籤放第二列，姓名不被擠成直排（Issue #88） */
 .rs { grid-template-columns: 32px minmax(0, 1fr) auto; flex: none; }
 .rs .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -714,4 +759,8 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   input[type=text], input[type=search], input[type=date], input[type=number], select { min-height: 44px; }
   .check, .cls-add summary { min-height: 44px; }
   .mx td.name a, table.t td > a, .crumbs a, .actions > a.small { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .month-toggle { min-height: 44px; }
+  .fix-link { display: inline-flex; align-items: center; min-height: 44px; }
+  table.abs-list > tbody.abs-month > tr { padding: 0 8px; background: var(--surface-sunk); }
+  table.abs-list > tbody.abs-month > tr > td { background: none; }
 }

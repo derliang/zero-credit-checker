@@ -301,7 +301,7 @@ test('補登頁：多選模式開關、複製到指定日期、「缺請標曠�
   assert.match(off, /data-action="roll-multi" aria-pressed="false">多選模式：關/);
   assert.match(off, /id="roll-until"/);
   assert.match(off, /data-action="roll-copy-until"/);
-  assert.match(off, /缺請標「曠」/);
+  assert.match(off, /缺請標曠/);
   const sid = c.students[0].id;
   assert.match(page({ rollMulti: true, rollSid: sid, rollAnchor: { studentId: sid, date: '2026-11-23', period: 2 } }), /起點 11\/23 第 2 節/);
   assert.doesNotMatch(page({ rollMode: 'period' }), /roll-multi/);

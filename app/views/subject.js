@@ -2,7 +2,8 @@
 import { weeklyBreakdown, LEAVE_TYPES } from '../../src/index.js';
 import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, classView } from '../model.js';
-import { variantSeg } from './overview.js';
+import { variantSeg, seatName } from './overview.js';
+import { coverageNote } from './movenote.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 const MODE_DESC = { narrow: '應上再扣考試、模擬考、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
@@ -71,10 +72,10 @@ export function subjectView(app, cls, result, studentId, subject) {
   const moves = (result.moveLog ?? []).filter((m) => m.resolvedSubject === subject);
 
   return html`<div class="page">
-    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">檢核結果</a><span>›</span><a href="#/student/${encodeURIComponent(studentId)}">${st.student.seat ?? ''} ${st.student.name}</a><span>›</span><span>${subject}</span></nav>
+    <nav class="crumbs no-print" aria-label="位置"><a href="#/overview">檢核結果</a><span>›</span><a href="#/student/${encodeURIComponent(studentId)}">${seatName(st.student)}</a><span>›</span><span>${subject}</span></nav>
     <div class="page-head">
-      <div><h1><span class="muted">${cls.name}</span> ${st.student.name}・${subject}（座號 ${st.student.seat ?? '—'}${st.student.studentNo ? `，學號 ${st.student.studentNo}` : ''}）</h1>
-        <p class="sub">${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${cls.name}・${app.data.semester.label || ''}</p></div>
+      <div><h1><span class="muted">${cls.name}</span> ${seatName(st.student)}・${subject}</h1>
+        <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}</p></div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
         <button class="btn" data-action="pick-open" data-scope="subject" data-student="${studentId}" data-subject="${subject}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
@@ -83,6 +84,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       </div>
     </div>
 
+    ${coverageNote(app, [cls])}
     ${held ? html`<div class="note danger">✕ 這一科暫停判定，不顯示是否達 1/3，也不出證據報告。下面的數字只供核對，處理好以下問題後會自動重新判定：
       <ul style="margin:4px 0 0;padding-left:20px">${held.map((h) => html`<li>${h.message}</li>`)}</ul></div>` : ''}
     <section class="card">
@@ -130,7 +132,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       </div>
       <div class="card side small">
         <h2>規定依據與資料版本</h2>
-        <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。</div>
+        <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計；第 5 條：每週 1 節為 1 學分。（本工具把「缺」當曠課一起計。）</div>
         <div>課表：${cls.timetableVersions.map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`).join('、') || '無'}</div>
         <div>調課 ${cls.moves.filter((m) => !m.pending).length} 筆${cls.moves.some((m) => m.pending) ? `（另有 ${cls.moves.filter((m) => m.pending).length} 筆待確認，未套用）` : ''}・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・請假紀錄 ${cls.absences.filter((a) => a.studentId === studentId).length} 筆</div>
         <div>扣除規則：實際上課節數 ${app.data.settings.modeRules.narrow.map((k) => markNames[k] ?? k).join('、') || '不扣'}；應上課節數 ${app.data.settings.modeRules.broad.map((k) => markNames[k] ?? k).join('、') || '不扣'}；表定上課節數 ${app.data.settings.modeRules.loose.map((k) => markNames[k] ?? k).join('、') || '不扣'}</div>

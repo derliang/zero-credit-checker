@@ -2,7 +2,7 @@
 import { html, fmtDate, periodLabel } from '../ui.js';
 import { moveNote } from './movenote.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
-import { trackedKeys } from '../school.js';
+import { trackedKeys, leftoverMovesOf } from '../school.js';
 import { schoolClassOf } from '../model.js';
 import { resolveMoves, issuedDateOf } from '../../src/schedule.js';
 
@@ -29,7 +29,7 @@ export function movesView(app, cls, result) {
   }
   const schoolN = Object.values(app.data.school?.classes ?? {}).reduce((n, sc) => n + (sc.moves?.length ?? 0), 0);
   const toggle = html`<div class="seg" role="group" aria-label="顯示範圍"><button aria-pressed="${!all}" data-action="ui" data-key="movesAll" data-value="">${cls.name}（${cls.moves.length} 筆）</button><button aria-pressed="${!!all}" data-action="ui" data-key="movesAll" data-value="1">全校（${schoolN} 筆）</button></div>`;
-  return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${all ? schoolMoves(app) : html`${elsewhere}${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
+  return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${leftoverNotes(app, all ? Object.keys(app.data.school?.classes ?? {}) : [cls.classKey])}${all ? schoolMoves(app) : html`${elsewhere}${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
 }
 
 /** 導覽列的「N 筆待確認」算的是所有統計班；不在目前班級的要指出是哪一班 */
@@ -39,6 +39,15 @@ function pendingElsewhere(app, cls) {
     .filter((r) => r.n);
   if (!rows.length) return '';
   return html`<div class="note warn">! ${rows.map((r) => `${r.name}有 ${r.n} 筆待確認`).join('、')}，目前顯示的是${cls.name}。 <button class="dash-link" data-action="ui" data-key="movesAll" data-value="1">看全校調課</button></div>`;
+}
+
+/** 學校重發調課單只改一部分：舊單剩下的列造成同節多課，提示並可一鍵取消（不自動取消） */
+export function leftoverNotes(app, keys) {
+  const slot = (x) => `${fmtDate(x.date)} ${periodLabel(x.period)}`;
+  return keys.flatMap((k) => leftoverMovesOf(app.data, k).map((g) => html`<div class="note warn leftover">! ${app.data.school.classes[k].className ?? k} ${slot(g)} 同節多課（${g.subjects.join('、')}）：可能是學校重發調課單時沒有一併作廢的舊調課。
+    <ul>${g.moves.map((m) => html`<li>${issuedDateOf(m) ? `${fmtDate(issuedDateOf(m), false)} 發的舊單：` : ''}${m.subject ?? ''} ${slot(m.from)} → ${slot(m.to)}</li>`)}</ul>
+    <span class="small">請先向學校確認；取消後可在調課紀錄按「恢復」。</span>
+    <button class="btn sm" data-action="move-cancel-leftover" data-ck="${k}" data-ids="${JSON.stringify(g.moves.map((m) => m.id))}">取消這 ${g.moves.length} 筆舊調課</button></div>`));
 }
 
 /** 被取代或重複的那筆：寫出以哪一張單為準 */

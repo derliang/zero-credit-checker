@@ -3,7 +3,7 @@ import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } fro
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
-import { applyTimetableImport, applyCalendarImport, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, previouslyDeleted } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, previouslyDeleted } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView } from './views/overview.js';
@@ -1129,7 +1129,13 @@ root.addEventListener('change', async (e) => {
         catch (err) { toast(err.message); } break;
       }
       case 'import-file': { const files = [...(t.files ?? [])]; t.value = ''; await readImport(d.kind, files); break; }
-      case 'ics-accept': { const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s]; break; }
+      case 'ics-accept': {
+        const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s];
+        // 重畫會更新移除筆數；先記住對話框裡改過的學期起訖
+        const cal = app.ui.imp.ics;
+        if (val('ics-start') && val('ics-end')) cal.semester = { ...cal.semester, startDate: val('ics-start'), endDate: val('ics-end') };
+        render(); break;
+      }
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
       case 'att-clear': { const att = app.ui.imp.att; app.ui.impAttClear = t.checked; att.items = prepareAttendance(app.data, att.items, { clearStale: t.checked }); render(); break; }
@@ -1167,7 +1173,7 @@ function removePeriod(marks, date, p) {
 async function parseImport(kind, file) {
   if (kind === 'ics') {
     const names = [...new Set([...app.data.classes.map((c) => c.name), ...Object.values(app.data.school.classes).map((c) => c.className)])];
-    const cal = importers.importCalendar(await file.text(), { classNames: names });
+    const cal = importers.importCalendar(await file.text(), { classNames: names, fallbackSemester: semesterOrNull() });
     cal.fileName = file.name;
     return cal;
   }
@@ -1279,9 +1285,11 @@ function applyIcs() {
   const cal = app.ui.imp.ics;
   const startDate = val('ics-start') || cal.semester?.startDate;
   const endDate = val('ics-end') || cal.semester?.endDate;
-  change((data) => { applyCalendarImport(data, cal, { acceptedSources: app.ui.impIcsAccept ?? [], startDate, endDate, fileName: cal.fileName ?? '' }); }, { rerender: false });
+  const acceptedSources = app.ui.impIcsAccept ?? [];
+  const { removed } = calendarImportChanges(app.data, cal, { acceptedSources });
+  change((data) => { applyCalendarImport(data, cal, { acceptedSources, startDate, endDate, fileName: cal.fileName ?? '' }); }, { rerender: false });
   app.ui.imp = {};
-  toast('已套用行事曆（全校一份，依年級、班級套到各班）');
+  toast(`已套用行事曆（全校一份，依年級、班級套到各班）${removed.length ? `；移除原有標記 ${removed.length} 筆` : ''}`);
   render();
 }
 

@@ -7,7 +7,7 @@ import { coverageNote, coverageThrough } from '../app/views/movenote.js';
 
 test('前往處理：缺曠錯誤到學生請假紀錄的那個月', () => {
   const t = fixTarget({ code: 'absence_unknown', date: '2026-10-22' }, { studentId: 's1', classId: 'c1' });
-  assert.equal(t.href, '#/student/s1?tab=leave&month=2026-10&class=c1');
+  assert.equal(t.href, '#/student/s1?tab=leave&month=2026-10&at=2026-10-22&class=c1');
 });
 
 test('前往處理：依代碼分到對應頁面', () => {

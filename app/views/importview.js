@@ -47,7 +47,13 @@ function icsPreview(app, cal) {
   const n = auto.length + accepted.size;
   const fromFile = sem && cal.semesterSource !== 'existing';
   const { removed, held } = sem ? calendarImportChanges(app.data, cal, { acceptedSources: [...accepted] }) : { removed: [], held: [] };   // 沒有學期不能套用
-  const names = (list) => `${list.slice(0, 8).map((m) => `${fmtDate(m.date, false)} ${m.label ?? ''}`.trim()).join('、')}${list.length > 8 ? ` 等 ${list.length} 筆` : ''}`;
+  // 超過 8 筆先列前 8 筆，可展開看全部（展開狀態記在 ui，勾選重繪後不會收回）
+  const names = (list, key) => {
+    const all = !!app.ui[key];
+    const text = (all ? list : list.slice(0, 8)).map((m) => `${fmtDate(m.date, false)} ${m.label ?? ''}`.trim()).join('、');
+    if (list.length <= 8) return text;
+    return html`${text}${all ? '' : ` 等 ${list.length} 筆`} <button class="dash-link" data-action="ui-toggle" data-key="${key}" aria-expanded="${all}">${all ? '收合' : `看全部 ${list.length} 筆`}</button>`;
+  };
   return {
     title: '匯入行事曆：先確認再套用',
     sub: `${cal.fileName ?? ''}${cal.calendarName ? `・${cal.calendarName}` : ''}`,
@@ -60,19 +66,20 @@ function icsPreview(app, cal) {
         <span class="small muted">由「${sem.startEvent ?? ''}」與「${sem.endEvent ?? ''}」判讀，請確認</span></div>` : (sem
         ? html`<div class="note info">● 檔案裡沒有開學日與休業式，沿用已設定的學期 ${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)} 判讀。</div>`
         : html`<div class="note warn">! 檔案裡沒有開學日與休業式，也還沒設定學期，讀不出任何項目。請先在「學期與行事曆」填寫開學日與休業式，再匯入一次。</div>`)}
-      ${!sem ? html`<div class="note info ics-removed">● 目前不能套用，原有的行事曆標記維持不變。</div>` : removed.length ? html`<div class="note warn ics-removed">! 套用後會移除原有的 ${removed.length} 筆行事曆標記（這個檔案裡沒有）：${names(removed)}。手動新增、改過、採用過的會保留。</div>`
+      ${!sem ? html`<div class="note info ics-removed">● 目前不能套用，原有的行事曆標記維持不變。</div>` : removed.length ? html`<div class="note warn ics-removed">! 套用後會移除原有的 ${removed.length} 筆行事曆標記（這個檔案裡沒有）：${names(removed, 'impIcsAllRemoved')}。手動新增、改過、在清單按「採用」的會保留。</div>`
         : html`<div class="note info ics-removed">● 套用後不會移除任何原有的行事曆標記。</div>`}
-      ${held.length ? html`<div class="note warn">! 原本採用中的 ${held.length} 筆會改成待確認、不再扣除：${names(held)}。要保留請在下面勾選。</div>` : ''}
+      ${held.length ? html`<div class="note warn">! 原本採用中的 ${held.length} 筆沒有勾選，套用後會改成待確認、不再扣除：${names(held, 'impIcsAllHeld')}。要保留請在下面勾選。</div>` : ''}
       ${sem ? carryBlock(app, cal) : ''}
       ${warnList(sem ? cal.warnings : cal.warnings.filter((w) => w.code !== 'calendar_no_semester'))}
       ${review.length ? html`<h3>待確認（勾選要採用的項目）</h3>
+        <p class="small muted">目前採用中的項目已先勾好；取消勾選就不再扣除。</p>
         <div class="scroll"><table class="t"><thead><tr><th>採用</th><th>日期</th><th>判讀</th><th>名稱</th><th>理由</th><th>適用</th><th>節次</th></tr></thead>
         <tbody>${review.map((i) => { const src = srcOf(i); return html`<tr class="row-warn"><td><input type="checkbox" data-action="ics-accept" data-src="${src}" ${accepted.has(src) ? 'checked' : ''} aria-label="採用 ${i.event.summary}"></td>
           <td>${fmtDate(i.startDate)}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`; })}</tbody></table></div>` : ''}
       <details ${review.length ? '' : 'open'}><summary class="strong" style="min-height:40px;cursor:pointer">自動採用的項目（${auto.length}）</summary>
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>判讀</th><th>名稱</th><th>適用</th><th>節次</th></tr></thead>
         <tbody>${auto.map((i) => html`<tr><td>${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>`,
-    note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單按「採用」。重新匯入時，手動新增、改過、採用過、刪掉的都維持原樣。',
+    note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單按「採用」。重新匯入時，手動新增、改過、在清單按「採用」、刪掉的都維持原樣；這裡勾選過的會先幫你勾好。',
     apply: html`<button class="btn primary" data-action="ics-apply" ${sem ? '' : 'disabled'}>套用 ${n} 個標記${removed.length ? `、移除 ${removed.length} 筆` : ''}</button>`,
   };
 }

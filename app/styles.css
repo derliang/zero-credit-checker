@@ -363,6 +363,8 @@ span.num.blocked { border-style: dashed; }
 .paste-pair > :last-child { flex: 2 1 420px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .row-warn td { background: var(--warn-soft); }
 .row-danger td { background: var(--danger-soft); }
+/* 「前往處理」指到的那一列 */
+tr.row-focus { outline: 3px solid var(--select); outline-offset: -3px; }
 
 @media screen and (max-width: 719px) {
   .flow { display: none; }
@@ -772,8 +774,13 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
 
 /* 平板：頂部第一列擠得下「缺曠儀表板」「計算設定」，不掉到第二行 */
 @media screen and (min-width: 720px) and (max-width: 1100px) {
-  .top { column-gap: 8px; }
-  .top .class-pick { max-width: 11em; }
+  .top { column-gap: 8px; flex-wrap: nowrap; }
+  .top .class-pick { max-width: 11em; min-width: 0; flex: 0 1 auto; }
+  .top .save-wrap { flex: 0 1 auto; min-width: 0; }
+  .top .save-wrap .actions { flex-wrap: nowrap; }
+  .top .save-wrap .pill { white-space: normal; }
+  .top .btn, .top .scope-btn { white-space: nowrap; }
+  .top .tab-long { display: none; }
 }
 @media screen and (min-width: 720px) and (max-width: 899px) { .top .brand-text { display: none; } }
 

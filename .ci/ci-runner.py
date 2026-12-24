@@ -14,7 +14,8 @@
 
 級別：none 無變更；doc／其他 tiers 的 run 為空＝不跑測試；scoped＝只跑對應測試；full＝全套快速測試。
 快取：同一個檔案樹、同一組要跑的指令、同一份設定測過全綠，就直接略過（只存在 .git 底下，不進版控）。
-鎖：每個 repo 一把（.git/ci-lock），後來的 push 等前面的跑完；等待逾時 30 分鐘，鎖超過 60 分鐘視為殘留。
+鎖：每個 repo 一把（.git/ci-lock），後來的 push 等前面的跑完；等待逾時 30 分鐘。沒有 info 的空鎖（超過 10 秒）
+或超過 60 分鐘的鎖視為殘留；離開時只刪自己的鎖。
 """
 import contextlib
 import fnmatch
@@ -23,6 +24,7 @@ import json
 import os
 import re
 import shlex
+import stat
 import subprocess
 import sys
 import time
@@ -220,6 +222,7 @@ def plan(files, cfg, tracked, read=None):
 class Lock:
     def __init__(self, path):
         self.path = path
+        self.token = None
 
     def __enter__(self):
         start = time.time()
@@ -228,50 +231,71 @@ class Lock:
             try:
                 os.mkdir(self.path)
                 with open(os.path.join(self.path, 'info'), 'w', encoding='utf-8') as f:
-                    f.write('pid=%d time=%d\n' % (os.getpid(), time.time()))
+                    self.token = 'pid=%d time=%d\n' % (os.getpid(), time.time())
+                    f.write(self.token)
                 return self
             except FileExistsError:
-                try:
-                    age = time.time() - os.path.getmtime(self.path)
-                except OSError:
+                pass
+            # 逾時檢查一定要在每一輪都跑：清不掉殘留鎖時不能無聲空轉（2026-12-20 Windows 上 rmdir 被拒，
+            # 舊版在「空鎖目錄」分支 continue 跳過逾時與睡眠，push 卡了 79 分鐘沒有任何輸出）
+            if time.time() - start > LOCK_WAIT:
+                raise TimeoutError('等鎖超過 30 分鐘，鎖在 %s；確認沒有別的測試在跑再刪掉它' % self.path)
+            try:
+                age = time.time() - os.path.getmtime(self.path)
+            except OSError:
+                time.sleep(0.2)
+                continue  # 鎖剛好被放掉，馬上重試
+            has_info = os.path.exists(os.path.join(self.path, 'info'))
+            if age > LOCK_STALE or (age > 10 and not has_info):
+                # 殘留的鎖（超過 60 分鐘），或 Windows 上前一次 rmdir 被暫時拒絕留下的沒有 info 的空鎖目錄
+                if self.release(drop_info=has_info):
                     continue
-                if age > LOCK_STALE:
-                    self.release()  # 殘留的鎖
-                    continue
-                if age > 10 and not os.path.exists(os.path.join(self.path, 'info')):
-                    # Windows 上前一次 rmdir 偶爾被暫時拒絕，留下沒有 info 的空鎖目錄；不清掉會卡到逾時
-                    try:
-                        os.rmdir(self.path)
-                    except OSError:
-                        pass
-                    continue
-                if time.time() - start > LOCK_WAIT:
-                    raise TimeoutError('等鎖超過 30 分鐘，鎖在 %s；確認沒有別的測試在跑再刪掉它' % self.path)
                 if not warned:
-                    try:
-                        info = open(os.path.join(self.path, 'info'), encoding='utf-8').read().strip()
-                    except OSError:
-                        info = '未知'
-                    print('[ci] 別的測試正在跑（%s），排隊等待…' % info, flush=True)
+                    print('[ci] 殘留的鎖清不掉（%s），繼續等；逾時會停下並告訴你路徑' % self.path, flush=True)
                     warned = True
-                time.sleep(3)
+                time.sleep(1)
+                continue
+            if not warned:
+                try:
+                    info = open(os.path.join(self.path, 'info'), encoding='utf-8').read().strip()
+                except OSError:
+                    info = '未知'
+                print('[ci] 別的測試正在跑（%s），排隊等待…' % info, flush=True)
+                warned = True
+            time.sleep(3)
 
-    def release(self):
-        try:
-            os.remove(os.path.join(self.path, 'info'))
-        except OSError:
-            pass
-        for _ in range(20):  # Windows 上 rmdir 可能被暫時拒絕（防毒／索引器握著目錄），重試約 5 秒
+    def release(self, drop_info=True):
+        """移除鎖目錄；回傳是否已不存在。Windows 上 rmdir 可能被暫時拒絕（防毒／索引器握著目錄），重試約 5 秒。
+        drop_info=False 用在清「沒有 info 的空鎖」：判定後別人剛好拿到鎖、寫了 info，目錄非空就刪不掉。"""
+        if drop_info:
+            try:
+                os.remove(os.path.join(self.path, 'info'))
+            except OSError:
+                pass
+        for _ in range(20):
             try:
                 os.rmdir(self.path)
-                break
+                return True
             except FileNotFoundError:
-                break
+                return True
             except OSError:
+                # 2026-12-20 實測：鎖目錄帶「唯讀」屬性時 Windows 的 os.rmdir 一律 PermissionError，
+                # 清不掉就永遠卡住。先拿掉唯讀再重試；其餘情況（防毒／索引器握著）等一下再試
+                try:
+                    os.chmod(self.path, stat.S_IWRITE | stat.S_IREAD | stat.S_IEXEC)
+                except OSError:
+                    pass
                 time.sleep(0.25)
+        return not os.path.exists(self.path)
 
     def __exit__(self, *a):
-        self.release()
+        try:
+            with open(os.path.join(self.path, 'info'), encoding='utf-8') as f:
+                owner = f.read()
+        except OSError:
+            owner = self.token
+        if owner == self.token:  # 跑超過 60 分鐘時鎖可能已被當殘留清掉、換人持有，不可刪別人的
+            self.release()
 
 
 def cache_dir(cd):

@@ -181,32 +181,46 @@ const slipLines = (m) => [
   `導師：${m.homeroom || '______________'}　聯絡方式：______________`,
 ];
 
+/**
+ * Word 版面密度：依表格列數（日期換行算多列）決定字級、行距、邊界，維持一頁 A4。
+ * 只縮小字級不夠時（科目多、每科又分好幾種假別時 Word 會跨到第二頁），再壓行距與頁邊。
+ */
+export function warningDensity(m) {
+  const rows = m.subjects.length + m.detail.reduce((n, d) => n + linesOf([d.dates]), 0);
+  if (rows > 46) return { rows, tight: true, sz: 11, line: 170, margin: 340, small: 14, gap: 0.3 };
+  if (rows > 34) return { rows, tight: true, sz: 12, line: 180, margin: 400, small: 15, gap: 0.5 };
+  if (rows > 20) return { rows, tight: true, sz: 13, line: 200, margin: 560, small: 16, gap: 1 };
+  return { rows, tight: false, margin: 560, small: 16, gap: 1 };
+}
+
 export function renderWarningDocx(m) {
-  const tight = m.subjects.length + m.detail.length > 20;   // 科目很多時縮小字級、壓縮行距，維持一頁
-  const fit = (rows) => (tight ? rows.map((r) => r.map((c) => ({ ...(typeof c === 'object' ? c : { content: c }), line: 200, sz: 13 }))) : rows);
+  const d = warningDensity(m);
+  const { tight } = d;
+  const fit = (rows) => (tight ? rows.map((r) => r.map((c) => ({ ...(typeof c === 'object' ? c : { content: c }), line: d.line, sz: d.sz }))) : rows);
+  const sp = (n) => Math.round(n * d.gap);
   const head = (row) => row.map((content) => ({ content, fill: 'EEEEEE', b: true, align: 'center' }));
   const body = [
-    para('學生缺曠預警單', { align: 'center', b: true, sz: 32, after: 40 }),
-    para(metaLine(m), { align: 'center', sz: 18, after: m.dataDates ? 20 : 80 }),
-    ...(m.dataDates ? [para(`資料更新：${m.dataDates}`, { align: 'center', sz: 16, after: 80 })] : []),
-    para(m.headline, { b: true, sz: 22, after: 120, shade: 'EEEEEE' }),
+    para('學生缺曠預警單', { align: 'center', b: true, sz: 32, after: sp(40) }),
+    para(metaLine(m), { align: 'center', sz: 18, after: sp(m.dataDates ? 20 : 80) }),
+    ...(m.dataDates ? [para(`資料更新：${m.dataDates}`, { align: 'center', sz: 16, after: sp(80) })] : []),
+    para(m.headline, { b: true, sz: 22, after: sp(120), shade: 'EEEEEE' }),
   ];
   if (m.subjects.length) {
     body.push(
-      para('一、各科累計（只列有計入缺曠的科目）', { b: true, sz: 20, after: 40 }),
+      para('一、各科累計（只列有計入缺曠的科目）', { b: true, sz: 20, after: sp(40) }),
       table(fit([head(SUMMARY_HEAD), ...m.subjects.map((s) => summaryRow(s).map((v, i) => ({ content: String(v), align: i ? 'center' : 'left', fill: FILL[s.level] })))]),
         [2400, 1300, 1100, 1000, 1100, 1200, 1500], { headerRows: 1, sz: 17, padV: tight ? 0 : 10, borderColor: '666666' }),
-      para('二、缺曠日期明細（括號為節次）', { b: true, sz: 20, before: 120, after: 40 }),
+      para('二、缺曠日期明細（括號為節次）', { b: true, sz: 20, before: sp(120), after: sp(40) }),
       table(fit([head(['科目', '假別', '日期（節次）', '節數']), ...m.detail.map((d) => [d.subject, d.type, d.dates, { content: String(d.count), align: 'center' }])]),
         [1700, 800, 6300, 800], { headerRows: 1, sz: 16, padV: tight ? 0 : 10, borderColor: '666666' }),
     );
   }
-  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`, { sz: 17, before: 60, after: 40 }));
-  body.push(para('三、說明', { b: true, sz: 20, before: 120, after: 40 }), ...m.notes.map((n) => para(n, { sz: 16, after: 10, line: 240 })));
+  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`, { sz: 17, before: sp(60), after: sp(40) }));
+  body.push(para('三、說明', { b: true, sz: 20, before: sp(120), after: sp(40) }), ...m.notes.map((n) => para(n, { sz: d.small, after: sp(10), line: d.gap < 1 ? 220 : 240 })));
   const [title, ...rest] = slipLines(m);
-  body.push(para(`－－－－－－－－－－－－－－－－－－－－－－－－－－－－－－`, { sz: 16, before: 120, after: 40, align: 'center' }),
-    para(title, { b: true, sz: 20, after: 40 }), ...rest.map((t) => para(t, { sz: 18, after: 20 })));
-  return buildDocx({ body, margins: { top: 560, bottom: 560, left: 800, right: 800 }, title: '學生缺曠預警單' });
+  body.push(para(`－－－－－－－－－－－－－－－－－－－－－－－－－－－－－－`, { sz: 16, before: sp(120), after: sp(40), align: 'center' }),
+    para(title, { b: true, sz: 20, after: sp(40) }), ...rest.map((t) => para(t, { sz: 18, after: sp(20), ...(d.gap < 1 ? { line: 260 } : {}) })));
+  return buildDocx({ body, margins: { top: d.margin, bottom: d.margin, left: 800, right: 800 }, title: '學生缺曠預警單' });
 }
 
 export function renderWarningXlsx(m) {

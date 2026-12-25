@@ -921,4 +921,20 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   .mx td.name { padding: 0 3px; }
   .mx td.seat { width: auto; }
   a { color: inherit; text-decoration: none; }
+  /* 表格的最小寬度只給螢幕捲動用；留著會讓 Chrome 把整頁縮小（單科明細的逐週表） */
+  .scroll > table.t, .scroll > table.t th { min-width: 0 !important; }
+  /* 週課表補登：學生清單是切換用的（列印會被捲動區裁掉），複製與操作說明是編輯工具 */
+  .roll-body.student { grid-template-columns: minmax(0, 1fr); }
+  .roll-body.student > .roll-side, .roll-copy, .roll-help-m { display: none !important; }
+  .rg .ph, .rg .dh { min-height: 0; }
+  /* 課表壓在同一頁，格線表沒有 thead、跨頁後看不出星期 */
+  .tt { font-size: 8.5pt; line-height: 11pt; min-width: 0; grid-template-columns: 80px repeat(5, minmax(0, 1fr)); break-inside: avoid; }
+  .tt > * { min-height: 0 !important; padding: 2px 4px !important; }
+  .tt .small, .tt .tag { font-size: 7.5pt; line-height: 9.5pt; }
+  .tt .dh .dn { font-size: 11pt; line-height: 13pt; }
+  /* 課表頁：說明文字與右側點格子的編輯欄不印，整張格線才放得進第一頁 */
+  .page:has(.tt) .page-head .sub, .page:has(.tt) .card.side, .page:has(.tt) .note { display: none !important; }
+  .page:has(.tt) .tt { zoom: .85; }
+  /* 表單控制：手動新增調課、扣除清單的篩選 */
+  .card.side:has(#mv-from-d), .toolbar:has([data-action="cal-filter"]) { display: none !important; }
 }

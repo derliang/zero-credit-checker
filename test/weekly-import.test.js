@@ -1,7 +1,8 @@
 // 每週匯入簡化：缺曠檔建名單、調課單與缺曠檔一起拖、匯入後新增「接近／已達」（2026-12-25）
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rosterCandidates, addRoster, prepareAttendance, applyAttendanceBatch, levelSnapshot, newlyFlagged, planDrop } from '../app/importbatch.js';
+import { readFileSync } from 'node:fs';
+import { rosterCandidates, addRoster, prepareAttendance, applyAttendanceBatch, levelSnapshot, newlyFlagged, noChangeText, planDrop } from '../app/importbatch.js';
 import { readAttendanceFile, matchStudents } from '../app/attendance.js';
 import { emptyData, newClass } from '../app/model.js';
 import { importDialog } from '../app/views/importview.js';
@@ -96,4 +97,21 @@ test('levelSnapshot：同一份資料前後比較沒有新增；某科升級才�
   const after = new Map(before).set(k, { ...before.get(k), rank: 2 });
   assert.deepEqual(newlyFlagged(before, after).list.map((x) => [x.studentId, x.subject]), [[studentId, subject]]);
   assert.ok(classId);
+});
+
+test('手機：匯入後清單的長標題不把關閉鈕擠到下一行，完成訊息不蓋住對話框底部按鈕', () => {
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.dialog > header h2 \{ flex: 1 1 0; min-width: 0; \}/);
+  assert.match(css, /body:has\(\.dialog-back\) \.toast \{ top: 12px; bottom: auto; \}/);
+});
+
+test('長訊息停留久一點：兩個分頁互相覆蓋的提示 3 秒讀不完', () => {
+  const src = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  assert.match(src, /setTimeout\(\(\) => el\.remove\(\), Math\.max\(3000, msg\.length \* 100\)\)/);
+});
+
+test('整班暫停判定時，匯入完成訊息不能說「沒有學生新變成接近或已達」', () => {
+  assert.match(noChangeText({ held: 7 }), /7 人次暫停判定，沒辦法確認/);
+  assert.doesNotMatch(noChangeText({ held: 7 }), /沒有學生/);
+  assert.equal(noChangeText({ held: 0 }), '；沒有學生新變成「接近」或「已達」');
 });

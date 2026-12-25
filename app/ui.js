@@ -1,5 +1,5 @@
 // 介面小工具
-import { MODE_LABELS } from '../src/index.js';
+import { MODE_LABELS, officialModeOf } from '../src/index.js';
 import { weekdayOf } from './model.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -40,6 +40,10 @@ export function periodLabel(p) {
   return `第 ${p} 節`;
 }
 export const modeLabel = (m) => MODE_LABELS[m];
+/** 資料目前設定的正式判定算法 */
+export const officialOf = (data) => officialModeOf(data?.settings?.officialMode);
+/** 這一科這位學生，正式判定那一種算法的數字 */
+export const officialResult = (sr, variant) => sr.modes[officialModeOf(sr.verdict?.[variant]?.mode)][variant];
 export const todayIso = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -59,16 +63,16 @@ export function icon(name, size = 20) {
 }
 
 /**
- * 正式判定（依實際上課節數，使用者 2026-12-15 定案）→ 樣式與文字。
- * cls 'all'＝已達 1/3（沿用原本「已達」的樣式名稱）；應上、表定上課節數只供參考，不影響判定。
+ * 正式判定（依學校選定的算法，預設「實際有上課」）→ 樣式與文字。
+ * cls 'all'＝已達 1/3（沿用原本「已達」的樣式名稱）；另外兩種算法只供參考，不影響判定。
  */
 export function verdictView(sr, variant) {
   // 暫停判定（src/gate.js）：有錯誤、驗算不一致或判定前檢查沒過，不顯示達標與否
   if (sr.hold?.length) return { cls: 'held', badge: '✕ 暫停判定', text: sr.hold[0].message };
   const v = sr.verdict[variant];
-  if (v.status === 'reached') return { cls: 'all', badge: '✕ 已達', text: '依實際上課節數已達 1/3' };
+  if (v.status === 'reached') return { cls: 'all', badge: '✕ 已達', text: `依「${MODE_LABELS[officialModeOf(v.mode)]}」已達 1/3` };
   if (v.status === 'no_sessions') return { cls: 'none', badge: '無課', text: '' };
-  const near = sr.modes.narrow[variant].level === 'near';
+  const near = officialResult(sr, variant).level === 'near';
   return { cls: near ? 'near' : 'safe', badge: near ? '! 接近' : '未達', text: '' };
 }
 

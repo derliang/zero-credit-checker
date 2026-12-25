@@ -1,6 +1,6 @@
 // 計算設定與備份（四個分頁籤，DESIGN.md §5 第 25 輪頁面規則）：扣除節次、週數與學分、警示與報告、備份與還原
-import { MARK_TYPES, ENGINE_VERSION } from '../../src/index.js';
-import { html, modeLabel, fmtDate } from '../ui.js';
+import { MARK_TYPES, ENGINE_VERSION, MODES, deductionText } from '../../src/index.js';
+import { html, modeLabel, fmtDate, officialOf } from '../ui.js';
 import { allMarkTypes } from '../model.js';
 import { stepHead, fileButton } from './shell.js';
 import { pinnedCount } from './deductions.js';
@@ -8,31 +8,34 @@ import { creditStats, weeklyText, versionNo, SEMESTER_CREDITS } from '../credits
 import { creditBadge, creditInput, creditedBox, sortedRows } from './creditstats.js';
 
 const DESC = { holiday: '國定假日、補假、放假', typhoon: '颱風、地震等停課', exam: '期中考、期末考', mock: '學測模擬考等', activity: '校慶、運動會等學生活動（可逐節標）', opening: '開學日第1～3節（行事曆有「始業式」時依行事曆）', closing: '休業式當天全日' };
-const MODES = ['narrow', 'broad', 'loose'];
 export const SETTINGS_TABS = [['rules', '扣除節次'], ['credits', '週數與學分'], ['report', '警示與報告'], ['backup', '備份與還原']];
 
 /** 扣除節次上方的說明：照實際勾選寫，改了勾選跟著變 */
 export function ruleSummary(modeRules, types) {
-  return MODES.map((m) => {
-    const names = Object.entries(types).filter(([k]) => modeRules[m].includes(k)).map(([, l]) => l);
-    return { mode: modeLabel(m), text: names.length ? `扣 ${names.join('、')}` : '不扣任何節次' };
-  });
+  return MODES.map((m) => ({ key: m, mode: modeLabel(m), text: deductionText(modeRules, types, m) }));
 }
 
 function rulesTab(app) {
   const s = app.data.settings;
   const types = allMarkTypes(app.data);
+  const official = officialOf(app.data);
+  const mark = (m) => (m === official ? '（正式）' : '');
+  const weeksText = s.weekRule === 'count' ? '指定的週數' : '學期涵蓋週數（開學週、休業式週不滿一週也算整週）';
   return html`<section class="card">
+      <h2>正式判定依哪一種算法</h2>
+      <p class="small">總覽、各頁、預警單、證據報告與缺課二分之一提示都依這一項。下面寫的扣除內容是目前的勾選，改勾選會跟著變。</p>
+      <div class="rule-summary" role="radiogroup" aria-label="正式判定依哪一種算法">${ruleSummary(s.modeRules, types).map((x) => html`<label class="check" style="align-items:flex-start"><input type="radio" name="officialMode" data-action="set" data-key="officialMode" value="${x.key}" ${x.key === official ? 'checked' : ''} style="margin-top:3px"><span><b>${x.mode}</b><br><span class="small muted">${x.text}</span></span></label>`)}</div>
+    </section>
+    <section class="card">
     <div class="card-head"><h2>總節數要扣除的節次</h2><button class="btn sm" data-action="settings-reset">${app.ui.armed === 'settings-reset' ? '再按一次還原預設' : '扣除規則還原預設'}</button></div>
-    <p class="small">總節數 ＝ 學分 × 學期涵蓋週數（開學週、休業式週不滿一週也算整週）− 勾選的扣除節數。目前的勾選：</p>
-    <ul class="rule-summary small">${ruleSummary(s.modeRules, types).map((x) => html`<li><b>${x.mode}</b>：${x.text}</li>`)}</ul>
-    <div class="scroll"><table class="t stack"><thead><tr><th>扣除類別</th>${MODES.map((m) => html`<th>${modeLabel(m)}</th>`)}<th>操作</th></tr></thead>
+    <p class="small">總節數 ＝ 學分 × ${weeksText} − 勾選的扣除節數。</p>
+    <div class="scroll"><table class="t stack"><thead><tr><th>扣除類別</th>${MODES.map((m) => html`<th>${modeLabel(m)}${mark(m)}</th>`)}<th>操作</th></tr></thead>
       <tbody>${Object.entries(types).map(([k, l]) => html`<tr><td class="td-head td-full l"><div class="strong">${l}</div><div class="small muted">${DESC[k] ?? '自訂類別'}</div></td>
         ${MODES.map((m) => html`<td data-label="${modeLabel(m)}"><label class="check" style="justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}扣除" data-action="rule" data-mode="${m}" data-type="${k}" ${s.modeRules[m].includes(k) ? 'checked' : ''}></label></td>`)}
         <td class="td-end">${k in MARK_TYPES ? '' : html`<button class="btn sm row-del ${app.ui.armed === `marktype-del:${k}` ? 'confirm' : ''}" data-action="marktype-del" data-type="${k}">${app.ui.armed === `marktype-del:${k}` ? '確定刪除？' : '刪除'}</button>`}</td></tr>`)}</tbody></table></div>
-    ${pinnedCount(app.data) ? html`<p class="small"><a href="#/calendar">另有 ${pinnedCount(app.data)} 筆單筆指定 ›</a> <span class="muted">單筆指定的項目不跟著上面的「實際上課」欄。</span></p>` : ''}
+    ${pinnedCount(app.data) ? html`<p class="small"><a href="#/calendar">另有 ${pinnedCount(app.data)} 筆單筆指定 ›</a> <span class="muted">單筆指定的項目不跟著上面的「${modeLabel('narrow')}」欄。</span></p>` : ''}
     <div class="actions"><input type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學" style="width:220px"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
-    <p class="small muted">新增的類別會出現在課表的標示工具裡。表定上課節數依學期週數計，預設不扣任何節次。三種算法的扣除應逐層包含，才能保證 實際 ≤ 應上 ≤ 表定。</p>
+    <p class="small muted">新增的類別會出現在課表的標示工具裡。三種算法的扣除應逐層包含，才能保證 ${MODES.map(modeLabel).join(' ≤ ')}。</p>
   </section>`;
 }
 

@@ -4,7 +4,7 @@ import { importers } from '../src/index.js';
 import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf } from './attendance.js';
 import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, setTracked } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
-import { verdictView } from './ui.js';
+import { verdictView, officialResult } from './ui.js';
 
 /** 可以一次選多個檔的種類；課表、行事曆、備份檔一次只能一個 */
 export const MULTI_KINDS = new Set(['mv', 'att']);
@@ -157,7 +157,7 @@ export function levelSnapshot(data, rev, variant) {
     if (!r || r.error) continue;
     for (const st of r.students) for (const sr of st.subjects) {
       const v = verdictView(sr, variant).cls;
-      const m = sr.modes?.narrow?.[variant];
+      const m = sr.modes && officialResult(sr, variant);
       out.set(`${c.id}|${st.student.id}|${sr.subject}`, {
         rank: v === 'all' ? 2 : v === 'near' ? 1 : 0, held: v === 'held',
         className: c.name, seat: st.student.seat ?? null, name: st.student.name ?? '', studentId: st.student.id,

@@ -48,13 +48,13 @@ export function renderDocx(model) {
   const num = () => `${['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'][n++]}、`;
   const S = model.sections;
 
-  // ---------- 正式判定（依實際上課節數） ----------
+  // ---------- 正式判定（依學校選定的算法） ----------
   if (S.conclusion) {
     body.push(para('', { after: 60 }));
     const main = model.conclusion[0];
     const [fg, bg] = TONE[main.verdict.tone];
     const verdictParas = [
-      para([{ text: '正式判定（實際上課節數）　', color: fg, sz: 20 }, { text: main.verdict.label, b: true, color: fg, sz: 32 }], { after: 40, before: 40 }),
+      para([{ text: `正式判定（${MODE_LABELS[model.officialMode]}）　`, color: fg, sz: 20 }, { text: main.verdict.label, b: true, color: fg, sz: 32 }], { after: 40, before: 40 }),
       para({ text: main.verdict.explain, color: fg, sz: 19 }, { after: 40 }),
     ];
     if (model.hasMajor) {
@@ -67,7 +67,7 @@ export function renderDocx(model) {
   // ---------- 一、結論與算式 ----------
   if (S.conclusion) {
     body.push(heading('結論與算式', num()));
-    body.push(note('判定式：（曠課＋事假＋缺）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。正式判定依實際上課節數；應上、表定上課節數並列供參考。'));
+    body.push(note('判定式：（曠課＋事假＋缺）× 3 ≥ 全學期總修習節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。正式判定依「' + MODE_LABELS[model.officialMode] + '」；其他算法並列供參考。'));
     for (const block of model.conclusion) {
       if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
       body.push(sub(block.label));
@@ -111,14 +111,14 @@ export function renderDocx(model) {
     body.push(heading('週次對照表', num()));
     const byCredits = model.basis === 'credits';
     body.push(note(byCredits
-      ? `每週上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週被扣除的節數＋該週週末補課節數（實際上課、應上課節數才加）。缺課只計曠課、事假、缺；其他假別列出但不計入。`
+      ? `每週上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週被扣除的節數＋該週週末補課節數（只加在有扣除項目的算法）。缺課只計曠課、事假、缺；其他假別列出但不計入。`
       : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課、事假、缺；其他假別列出但不計入。'));
     const mw = 640; // 每個模式欄寬
     const widths = byCredits ? [560, 1290, 620, mw, mw, mw, mw, mw, mw, mw, mw, mw] : [560, 1910, mw, mw, mw, mw, mw, mw, mw, mw, mw];
     const fixed = byCredits ? 3 : 2;
     const used = widths.reduce((a, b) => a + b, 0);
     widths[1] += W - used;
-    const head1 = [th('週次', { vMerge: 'restart' }), th('日期', { vMerge: 'restart' }), ...(byCredits ? [th('應上', { vMerge: 'restart' })] : []),
+    const head1 = [th('週次', { vMerge: 'restart' }), th('日期', { vMerge: 'restart' }), ...(byCredits ? [th('原定', { vMerge: 'restart' })] : []),
       th('上課節數', { span: 3 }), th('計入缺課', { span: 3 }), th('累計缺課', { span: 3 })];
     const head2 = [th('', { vMerge: 'continue' }), th('', { vMerge: 'continue' }), ...(byCredits ? [th('', { vMerge: 'continue' })] : []),
       ...[0, 1, 2].flatMap(() => MODES.map((m) => th2(MODE_LABELS[m])))];
@@ -189,8 +189,8 @@ export function renderDocx(model) {
     if (model.calendar.length) {
       body.push(sub('行事曆依據'));
       const pins = model.calendar.filter((c) => c.pinned).length;
-      if (pins) body.push(note(`其中 ${pins} 筆的「實際上課節數」扣不扣由使用者指定，與類別的預設不同。`));
-      const crows = [[th('日期'), th('類別'), th('名稱'), th('範圍'), th('資料來源'), th('實際上課節數')]];
+      if (pins) body.push(note(`其中 ${pins} 筆的「實際有上課」扣不扣由使用者指定，與類別的預設不同。`));
+      const crows = [[th('日期'), th('類別'), th('名稱'), th('範圍'), th('資料來源'), th(MODE_LABELS.narrow)]];
       for (const c of model.calendar) crows.push([td(c.dateText), tc(c.type), td(c.label), tc(c.scope), td(`${c.source}${c.confidence && c.confidence !== 'high' ? `（信心度：${confidenceText(c.confidence)}）` : ''}`), td(c.narrow ?? '')]);
       body.push(table(crows, [2600, 1000, 1700, 1100, 1800, 1666], { headerRows: 1 }));
     }

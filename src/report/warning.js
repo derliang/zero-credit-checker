@@ -2,7 +2,7 @@
 // 不論缺課比例多少都可下載；數字一律取自引擎結果，和明細對不起來就停止輸出。
 import { para, table, buildDocx } from './docx-writer.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
-import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
+import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf } from '../constants.js';
 import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
 
 const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
@@ -85,7 +85,9 @@ export function fitDetail(rows, maxLines = DETAIL_LINES) {
  *   skipHeld：有科目暫停判定時不停止，改把那些科目拿掉、列在 held（只給儀表板；下載的預警單一律停止輸出）
  */
 export function buildWarningSlip(result, opts) {
-  const { studentId, mode = 'narrow', variant = 'noExclusion' } = opts;
+  const officialMode = officialModeOf(result.meta?.officialMode);
+  const { studentId, mode = officialMode, variant = 'noExclusion' } = opts;
+  const trial = mode !== officialMode;   // 不是學校的正式算法：只供參考
   const st = result.students.find((s) => s.student.id === studentId);
   if (!st) throw new Error('找不到這位學生');
   if (st.pendingVerify) throw new Error('缺曠驗算不一致，請先處理後再下載');
@@ -94,7 +96,7 @@ export function buildWarningSlip(result, opts) {
   const excludeMajor = variant === 'majorExcluded';
   const isCounted = (a) => a.status === 'counted' && a.counted?.[mode] && !(excludeMajor && a.majorEvent);
 
-  // 實際上課節數有沒有「使用者指定扣不扣」的事項（影響本生科目的才算）
+  // 「實際有上課」有沒有「使用者指定扣不扣」的事項（影響本生科目的才算）
   const pins = new Set();
   if (mode === 'narrow') {
     const mine = new Set(st.subjects.map((s) => s.subject));
@@ -152,13 +154,13 @@ export function buildWarningSlip(result, opts) {
     className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
     through: opts.through ?? '', generatedAt: opts.generatedAt ?? taiwanDate(),
     dataDates: opts.dataDates ?? '',
-    mode, modeLabel: MODE_LABELS[mode],
+    mode, modeLabel: trial ? `${MODE_LABELS[mode]}（參考試算）` : MODE_LABELS[mode], trial,
     nearText, periodText,
     held: held.map((s) => ({ subject: s.subject, counted: s.modes[mode][variant].numerator, reasons: s.hold })),
-    headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 26 - subjects.length - (opts.dataDates ? 1 : 0))),
+    headline: trial ? `【參考試算，非正式判定】${headline}` : headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 26 - subjects.length - (opts.dataDates ? 1 : 0))),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
-      `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
+      `節數算法：${MODE_LABELS[mode]}${trial ? `（參考試算，非正式判定；本校正式判定依「${MODE_LABELS[officialMode]}」）` : ''}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
       `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
       '學期成績未達及格基準時：依同辦法第10條，及格基準 50～60 分者達 40 分以上、40～49 分者達 30 分以上才予補考；第11條，可申請重修。',
     ],

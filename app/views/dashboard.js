@@ -1,7 +1,7 @@
 // 缺曠儀表板（DESIGN.md §5〈缺曠儀表板〉、mockups/缺曠儀表板.html）：全校 → 年級 → 班級 → 學生。
 // 路由：#/dashboard、#/dashboard/grade/1、#/dashboard/class/班級、#/dashboard/student/班級/學生
 import { MODE_LABELS } from '../../src/index.js';
-import { html, raw, fmtDate, todayIso } from '../ui.js';
+import { html, raw, fmtDate, todayIso, officialOf } from '../ui.js';
 import {
   dashboardData, tally, attentionList, searchStudents, findGaps, gapsInScope, calendarBasis, movesBasis, movesReach,
   schoolDays, uncoveredRuns, mdRange, localDate, GRADE_NAMES, ATT_BREAK_DAYS,
@@ -62,9 +62,9 @@ function scopeCard(classes, { title, grade, classId }) {
 }
 
 function toolbar(app, { search }) {
-  const mode = app.ui.slipMode ?? 'narrow';
+  const mode = app.ui.slipMode ?? officialOf(app.data);
   return html`<div class="toolbar no-print">
-    <label class="field">節數算法<select id="dash-mode" data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}</option>`)}</select></label>
+    <label class="field">節數算法<select id="dash-mode" data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}${k === officialOf(app.data) ? '（正式）' : ''}</option>`)}</select></label>
     ${variantSeg(app.ui)}
     ${search ? html`<label class="field">找學生<input type="search" id="dash-q" data-action="dash-search" placeholder="姓名、學號或座號" value="${app.ui.dashQuery ?? ''}"></label>` : ''}
   </div>`;
@@ -314,7 +314,7 @@ function studentHalf(app, c, s) {
 }
 
 export function dashboardView(app, args = []) {
-  const data = dashboardData(app.data, app.rev, { mode: app.ui.slipMode ?? 'narrow', variant: app.ui.variant, generatedAt: todayIso() });
+  const data = dashboardData(app.data, app.rev, { mode: app.ui.slipMode ?? officialOf(app.data), variant: app.ui.variant, generatedAt: todayIso() });
   if (!data.ready) return emptyPage(app);
   const { classes } = data;
   const gaps = findGaps(app.data, classes);

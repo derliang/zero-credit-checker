@@ -7,7 +7,7 @@ import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
-import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
+import { html, icon, fmtDate, todayIso, verdictView, officialOf, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView, isClassHold } from './views/overview.js';
 import { dashboardView } from './views/dashboard.js';
 import { subjectView } from './views/subject.js';
@@ -493,7 +493,7 @@ function downloadSlip(cls, studentId, kind) {
   if (!result || result.error) { toast('還不能計算，無法產生預警單'); return; }
   const dates = result.students.flatMap((s) => s.absences.map((a) => a.date)).sort();   // 含缺曠檔匯入的
   const model = buildWarningSlip(result, {
-    studentId, mode: app.ui.slipMode ?? 'narrow', variant: app.ui.variant,
+    studentId, mode: app.ui.slipMode ?? officialOf(app.data), variant: app.ui.variant,
     className: cls.name, termLabel: app.data.semester.label ?? '',
     homeroom: app.data.school?.classes?.[cls.classKey]?.homeroomTeacher ?? cls.homeroomTeacher ?? '',
     through: dates.at(-1) ?? '', generatedAt: todayIso(),
@@ -737,7 +737,7 @@ root.addEventListener('click', async (e) => {
         if (!name) return;
         const key = `custom_${Date.now().toString(36)}`;
         change((data) => { data.settings.markTypes = { ...data.settings.markTypes, [key]: name }; data.settings.modeRules = { ...data.settings.modeRules, narrow: [...data.settings.modeRules.narrow, key] }; });
-        toast(`已新增「${name}」，預設只在實際上課節數扣除`); break;
+        toast(`已新增「${name}」，預設只在「實際有上課」扣除`); break;
       }
       case 'marktype-del': if (!armed(`marktype-del:${d.type}`)) break; change((data) => {
         const { [d.type]: _, ...rest } = data.settings.markTypes; data.settings.markTypes = rest;
@@ -1336,7 +1336,9 @@ root.addEventListener('change', async (e) => {
         data.settings.modeRules = { ...data.settings.modeRules, [d.mode]: [...list] };
       }); break;
       case 'sem': change((data) => { data.semester = { ...data.semester, [d.key]: t.value }; fillVersionDates(data); }); break;
-      case 'set': change((data) => { data.settings[d.key] = t.value; }); break;
+      case 'set':
+        if (d.key === 'officialMode') app.ui.slipMode = undefined;   // 預警單與儀表板跟著回到正式算法
+        change((data) => { data.settings[d.key] = t.value; }); break;
       case 'set-check': change((data) => { data.settings[d.key] = t.checked; }); break;
       case 'set-num': change((data) => { const n = parseInt(t.value, 10); data.settings[d.key] = Number.isFinite(n) && n > 0 ? n : null; }); break;
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); break; }

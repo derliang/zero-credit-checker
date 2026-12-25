@@ -1,5 +1,6 @@
 // 班級總覽：矩陣（預設）／風險清單
-import { html, raw, modeLabel, verdictView, fmtDate } from '../ui.js';
+import { html, raw, modeLabel, verdictView, fmtDate, officialOf, officialResult } from '../ui.js';
+import { MODES, MODE_SHORT } from '../../src/index.js';
 import { subjectOrder, duplicateMessages, trackedClasses } from '../model.js';
 import { moveNoteOf, coverageThrough } from './movenote.js';
 import { stepHead } from './shell.js';
@@ -7,10 +8,6 @@ import { fixLink } from './fixlink.js';
 import { countedEntries, pinnedCount } from './deductions.js';
 import { hasAbsenceData } from '../flow.js';
 import { calendarBasis } from '../dashboard.js';
-
-const MODES = ['narrow', 'broad', 'loose'];
-/** 空間不足處的算法縮寫（DESIGN.md §5〈三種算法〉） */
-const MODE_SHORT = { narrow: '實際', broad: '應上', loose: '表定' };
 
 /** 標題與清單裡的學生寫法：「1 號 林一帆」（DESIGN.md §6） */
 export const seatName = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name}`;
@@ -25,9 +22,9 @@ export const dedHref = (st, subject) => `${subjHref(st, subject)}${st.classId ? 
  * 班級總覽。cross＝true 時是跨班總覽（Issue #9 最小版）：所有被統計的學生一張表，多一欄「班級」；
  * result 由 computeAll 合併而來，學生各帶 classId、className。
  */
-/** 有科目缺課達 1/4 的學生（以實際上課節數計，最早提醒）→ 可下載預警單 */
+/** 有科目缺課達 1/4 的學生（以正式判定的算法計）→ 可下載預警單 */
 function slipLinks(result, variant) {
-  const hit = (result.students ?? []).filter((st) => !st.pendingVerify && st.subjects.some((s) => !s.hold?.length && ['reached', 'near'].includes(s.modes.narrow[variant].level)));
+  const hit = (result.students ?? []).filter((st) => !st.pendingVerify && st.subjects.some((s) => !s.hold?.length && ['reached', 'near'].includes(officialResult(s, variant).level)));
   if (!hit.length) return '';
   const max = 8;
   return html`<span class="st-slip">缺課達 1/4，可下載預警單：${hit.slice(0, max).map((st, i) => html`${i ? '、' : ''}<a href="#/student/${encodeURIComponent(st.student.id)}">${st.student.name}</a>`)}${hit.length > max ? html`<a href="#/dashboard">…等 ${hit.length} 人</a>` : ''}</span>`;
@@ -176,19 +173,19 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 }
 
 function modeSeg(ui, mobile = false) {
-  const btns = [['combined', '正式判定'], ['narrow', '實際', '上課節數'], ['broad', '應上', '課節數'], ['loose', '表定', '上課節數'], ['all', '三種並列']];
+  const btns = [['combined', '正式判定'], ...MODES.map((m) => [m, modeLabel(m)]), ['all', '三種並列']];
   return html`<div class="seg" role="group" aria-label="計算模式">
-    ${btns.map(([k, l, more]) => html`<button aria-pressed="${ui.mode === k}" ${mobile ? raw('data-m="1"') : ''} data-action="ui" data-key="mode" data-value="${k}">${l}${more ? html`<span class="m-long">${more}</span>` : ''}</button>`)}
+    ${btns.map(([k, l]) => html`<button aria-pressed="${ui.mode === k}" ${mobile ? raw('data-m="1"') : ''} data-action="ui" data-key="mode" data-value="${k}">${l}</button>`)}
   </div>`;
 }
 
 /**
  * 手機的學生清單：有警示的學生一人一張卡（條上的直線＝1/3），其餘收合。
- * 選「應上／表定」時依該算法，其他情況依實際上課節數（正式判定）。
+ * 選了某一種算法時依它，其他情況依正式判定的算法。
  */
 function studentCards(app, students, subjects, variant, cross, cls) {
   if (!students.length) return html`<div class="card"><div class="empty-state">${emptyText(app, cls)}</div></div>`;
-  const mode = MODES.includes(app.ui.mode) ? app.ui.mode : 'narrow';
+  const mode = MODES.includes(app.ui.mode) ? app.ui.mode : officialOf(app.data);
   const order = new Map(subjects.map((s, i) => [s.subject, i]));
   const items = students.map((st) => {
     if (st.pendingVerify) return { st, rank: 2, risk: [], held: [] };
@@ -240,11 +237,11 @@ export function variantSeg(ui) {
 function cellFor(sr, mode, variant) {
   if (mode === 'combined') {
     const v = verdictView(sr, variant);
-    const n = sr.modes.narrow[variant];
+    const n = officialResult(sr, variant);
     if (v.cls === 'all') return { cls: 'all', main: `✕ ${n.numerator}／${n.total}`, sub: '已達 1/3' };
     if (v.cls === 'none') return { cls: 'none', main: '—', sub: '無課' };
     if (v.cls === 'safe' && !n.numerator) return { cls: 'none', main: '0', sub: '' };
-    return { cls: v.cls, main: `${v.cls === 'near' ? '! ' : ''}${n.numerator} 節`, sub: `實際剩 ${n.remaining}` };
+    return { cls: v.cls, main: `${v.cls === 'near' ? '! ' : ''}${n.numerator} 節`, sub: `剩 ${n.remaining}` };
   }
   if (mode === 'all') {
     const v = verdictView(sr, variant);
@@ -292,8 +289,8 @@ function matrix(app, subjects, rows, variant, cross = false, cls = null) {
       })}
     </tr>`)}</tbody></table></div>
     <div class="small" style="display:flex;gap:16px;flex-wrap:wrap;color:var(--ink-2)">
-      <span><b style="color:var(--danger)">✕</b> 已達 1/3${mode === 'combined' ? '（正式判定：依實際上課節數）' : ''}</span><span><b style="color:var(--warn)">!</b> 接近</span>
-      <span>${mode === 'combined' ? html`格內為缺課節數<span class="m-long">，停在格子上看還能再缺幾節</span>` : '「剩」＝還能再缺幾節'}；表頭節數：${mode === 'combined' || mode === 'all' ? '實際上課節數／應上課節數／表定上課節數' : modeLabel(mode)}${mode === 'all' ? '；格內：三種算法的缺課節數' : ''}</span>
+      <span><b style="color:var(--danger)">✕</b> 已達 1/3${mode === 'combined' ? `（正式判定：依「${modeLabel(officialOf(app.data))}」）` : ''}</span><span><b style="color:var(--warn)">!</b> 接近</span>
+      <span>${mode === 'combined' ? html`格內為缺課節數<span class="m-long">，停在格子上看還能再缺幾節</span>` : '「剩」＝還能再缺幾節'}；表頭節數：${mode === 'combined' || mode === 'all' ? MODES.map(modeLabel).join('／') : modeLabel(mode)}${mode === 'all' ? '；格內：三種算法的缺課節數' : ''}</span>
     </div>`;
 }
 
@@ -307,20 +304,20 @@ function riskList(app, students, subjects, variant, cross = false) {
     if (v.cls === 'held') { heldCount++; continue; }
     if (v.cls in rank) items.push({ st, sr, v });
   }
-  items.sort((a, b) => rank[a.v.cls] - rank[b.v.cls] || (a.sr.modes.narrow[variant].remaining ?? 0) - (b.sr.modes.narrow[variant].remaining ?? 0));
+  items.sort((a, b) => rank[a.v.cls] - rank[b.v.cls] || (officialResult(a.sr, variant).remaining ?? 0) - (officialResult(b.sr, variant).remaining ?? 0));
   if (app.ui.onlyAlerts === false) {
     // 清單本來就只列有風險者
   }
   const credits = new Map(subjects.map((s) => [s.subject, s.credits]));
   const rest = students.filter((st) => !st.pendingVerify && !items.some((i) => i.st === st)).length;
   return html`<div>
-    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>正式判定</span><span>三種算法（缺課／總節數，刻度＝1/3）</span><span>還能再缺（實際上課節數）</span></div>
+    <div class="risk-row small muted" style="border-bottom:1px solid var(--line)"><span>學生・科目</span><span>正式判定</span><span>三種算法（缺課／總節數，刻度＝1/3）</span><span>還能再缺（${modeLabel(officialOf(app.data))}）</span></div>
     ${items.length ? items.map(({ st, sr, v }) => html`<a class="risk-row" href="${subjHref(st, sr.subject)}">
       <div><div class="strong">${cross ? `${st.className} ` : ''}${seatName(st.student)}</div><div class="small muted">${sr.subject}（${credits.get(sr.subject) ?? '?'} 學分）</div></div>
       <span><span class="badge v-${v.cls}">${v.badge}</span></span>
       <div class="bars">${MODES.map((m) => { const r = sr.modes[m][variant]; const pct = r.total ? Math.min(100, r.numerator / r.total * 100) : 0;
         return html`<div class="bar"><span title="${modeLabel(m)}">${MODE_SHORT[m]}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
-      <span class="strong">${sr.modes.narrow[variant].reached ? '已達' : `${sr.modes.narrow[variant].remaining} 節`}</span>
+      <span class="strong">${officialResult(sr, variant).reached ? '已達' : `${officialResult(sr, variant).remaining} 節`}</span>
     </a>`) : html`<div class="empty-state">沒有接近或達到 1/3 的科目。</div>`}
     ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 人次科暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
     ${rest ? html`<p class="small muted" style="padding:12px">其餘 ${rest} 位學生，所有科目都在警示門檻以下。</p>` : ''}

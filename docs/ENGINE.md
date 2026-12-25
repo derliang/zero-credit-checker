@@ -14,12 +14,12 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 | 模式（代碼） | 總節數 |
 |---|---|
-| 表定上課節數（loose） | 學分 × 學期涵蓋週數（零星週算整週），不扣任何日子 |
-| 應上課節數（broad） | 表定 − 該科落在假期、颱風假、始業式第 1～3 節、休業式全日的節數 |
-| 實際上課節數（narrow） | 應上 − 再落在考試、學校活動的節數（模擬考預設不扣，2026-12-26） |
+| 學分×週數（loose） | 學分 × 學期涵蓋週數（零星週算整週），不扣任何日子 |
+| 扣掉放假（broad） | 學分×週數 − 該科落在假期、颱風假、始業式第 1～3 節、休業式全日的節數 |
+| 實際有上課（narrow） | 應上 − 再落在考試、學校活動的節數（模擬考預設不扣，2026-12-26） |
 
 - 扣除依實際課表（含調課）逐節判斷；一節同時符合多個扣除類別只扣一次。
-- 週末補課（2026-12-15 使用者定案）：週六、週日上課的節次（行事曆補課日、或調課移到週末），只要該模式有扣除項目（實際、應上），就把這些節次**加回總節數**：總節數＝學分×週數 − 扣除 ＋ 週末補課。表定上課節數不扣也不加。調課連鎖時看最早的原訂日期：原本就在週末的課被調走再調回來，仍算週末補課。結果附 `added`（各模式加回節數）與 `makeupCount`。
+- 週末補課（2026-12-15 使用者定案）：週六、週日上課的節次（行事曆補課日、或調課移到週末），只要該模式有扣除項目（實際、應上），就把這些節次**加回總節數**：總節數＝學分×週數 − 扣除 ＋ 週末補課。學分×週數不扣也不加。調課連鎖時看最早的原訂日期：原本就在週末的課被調走再調回來，仍算週末補課。結果附 `added`（各模式加回節數）與 `makeupCount`。
 - 學分：`subjectSettings[科目].credits` 優先；未設定時由課表推算（學期內每個版本、單雙週的每週節數都一樣才採用，否則標 `credits_unknown` 並暫用逐節計數）。
 - 週數（`weekRule`）：預設 `whole`＝開學日所在週到休業式所在週，每一週都以「學分」計（零星週也算整週）。例：3 學分、跨 21 週＝63。
   可給 `semester.weekCount`（行事曆正式週數，學分×週數；結果的 `meta.weekRule` 為 `fixed`）。舊算法 `weekRule: 'partialActual'`（零星週只算原始課表實際節數，2026-12-05 決定、2026-12-11 推翻）仍可指定，供相容。
@@ -38,10 +38,10 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ### 扣除清單：單筆指定（使用者 2026-12-23，`src/deduction.js`）
 
-- 每一筆標記（`dayMarks`、`periodMarks`、`ceremonies`）可帶 `actual`（布林）與 `actualAt`（指定日期）：**這一筆在實際上課節數扣不扣**。有指定照指定，沒有照 `modeRules.narrow` 類別勾選。應上課、表定上課節數不看這個欄位。
+- 每一筆標記（`dayMarks`、`periodMarks`、`ceremonies`）可帶 `actual`（布林）與 `actualAt`（指定日期）：**這一筆在實際有上課扣不扣**。有指定照指定，沒有照 `modeRules.narrow` 類別勾選。應上課、學分×週數不看這個欄位。
 - 同一節被兩筆以上扣到只算一次；任一筆「扣」就扣。`deductedByType` 只歸給真的扣的那些原因。
 - 實際上課有任何一筆指定「要扣」時，週末補課節數照「有扣除項目」處理（加回）。
-- 應上課節數有扣的類別被指定 `actual: false` → 列 `mark_actual_not_nested` 警告（實際可能大於應上），不暫停判定。
+- 扣掉放假有扣的類別被指定 `actual: false` → 列 `mark_actual_not_nested` 警告（實際可能大於應上），不暫停判定。
 - 扣除原因（`sessions[].deductions[]`）帶出 `actual`、`actualAt`、`manual`、`edited`、`auto`（沒有的不帶）。`entryImpact(科目, 清單項目, modeRules)` 回傳這一筆碰得到的節次，分成 `deducted`（算在這筆扣）、`covered`（由另一筆扣）、`free`（最後沒扣）。
 - 沒有上述欄位的舊資料，計算結果與以前相同。
 
@@ -63,7 +63,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ### 判定
 
-- 正式判定 `verdict`（2026-12-15 使用者定案）：**以實際上課節數（narrow）為準**。實際上課節數達標＝`reached`「已達 1/3」，未達＝`none`「未達 1/3」，實際上課節數為 0＝`no_sessions`「無上課節數」。`mode: 'narrow'`；`reachedModes` 列出三種模式中達標的，應上、表定只並列供參考，不影響判定。舊的「三種都達標／部分達標（有爭議）」已取消。
+- 正式判定 `verdict`（2026-12-26 使用者定案）：依 `input.officialMode`（`narrow`／`broad`／`loose`，省略＝`narrow`，其他值丟出錯誤）。該算法達標＝`reached`「已達 1/3」，未達＝`none`「未達 1/3」，節數為 0＝`no_sessions`「無上課節數」。`verdict.mode` 與 `meta.officialMode` 記錄用的是哪一種；`reachedModes` 列出三種中達標的。`enrolled`（第26條修習總節數）同樣依它。舊的「三種都達標／部分達標（有爭議）」已取消。
 
 - 全程整數：達標 ⇔ `(曠課+事假+缺) × 3 ≥ 總節數`（剛好 1/3 算達標）。
 - 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假+缺)`。
@@ -75,12 +75,12 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 | 模式 | 預設扣除 |
 |---|---|
-| narrow 實際上課節數 | 假期 holiday、颱風假 typhoon、始業式 opening、休業式 closing、考試 exam、學校活動 activity（模擬考 mock 自 2026-12-26 起預設不扣；舊資料升級時一次移除並提示使用者） |
-| broad 應上課節數 | 假期、颱風假、始業式、休業式 |
-| loose 表定上課節數 | 不扣 |
+| narrow 實際有上課 | 假期 holiday、颱風假 typhoon、始業式 opening、休業式 closing、考試 exam、學校活動 activity（模擬考 mock 自 2026-12-26 起預設不扣；舊資料升級時一次移除並提示使用者） |
+| broad 扣掉放假 | 假期、颱風假、始業式、休業式 |
+| loose 學分×週數 | 不扣 |
 
   可用 `markTypes` 新增自訂類別（例 `{ fieldtrip: '校外教學' }`），再加進任一模式的 `modeRules`。每科輸出 `deductedByType` 列出各模式依類別扣了幾節（一節符合多類時，歸給該模式扣除清單中排在前面的類別，例如颱風假與始業式同一天歸颱風假）。
-  扣除清單不是逐層包含（表定扣的應上要扣、應上扣的實際要扣）時，列 `mode_rules_not_nested` 警告。
+  扣除清單不是逐層包含（「學分×週數」扣的「扣掉放假」要扣、「扣掉放假」扣的「實際有上課」要扣）時，列 `mode_rules_not_nested` 警告。
 
 - 一節缺席只有在該節屬於某模式的分母時，才計入該模式的分子。
 - 重大變故：只排除勾了 `majorEvent` 的「事假」；結果同時給 `noExclusion`（不排除）與 `majorExcluded`（排除）。
@@ -189,7 +189,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | absence_unknown_student | error | 學生不在名單 |
 | mark_unknown_type / mark_invalid_date | error | 行事曆標記類別不明／標記有問題而沒有正確扣除（日期不存在、結束日早於開始日、逐節標記沒有節次或跨多天、補課日日期錯誤） |
 | mode_rule_unknown_type | error | 扣除項目勾了未定義的類別 |
-| mode_rules_not_nested | warning | 扣除設定不是逐層包含，可能違反 實際 ≤ 應上 ≤ 表定 |
+| mode_rules_not_nested | warning | 扣除設定不是逐層包含，可能違反 實際有上課 ≤ 扣掉放假 ≤ 學分×週數 |
 | mark_actual_not_nested | warning | 放假類的某一筆指定「實際上課不扣」，實際可能大於應上 |
 | ceremony_not_school_day | warning | 始業式／休業式日期不是週一～週五，未扣任何節次 |
 | ceremony_invalid_date | error | 始業式／休業式日期不在學期內，未扣除 |

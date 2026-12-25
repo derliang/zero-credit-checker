@@ -33,7 +33,7 @@ test('科目頁逐週表：有「缺」時每週、小計、總計都分欄，�
   const out = String(subjectView({ data: d, ui: { variant: 'noExclusion', selAbs: null } }, cls, r, st.id, subject));
 
   assert.match(out, /<th class="num">事假<\/th><th class="num">缺<\/th><th class="num">累計<\/th>/);
-  assert.match(out, /曠課、事假、缺、累計以實際上課節數計/);
+  assert.match(out, /曠課、事假、缺、累計以正式判定的「實際有上課」計/);
   // 計入的「缺」標籤用 missing 樣式，與曠課同色（缺就是曠）
   assert.match(out, /class="chip missing"/);
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf-8');

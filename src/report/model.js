@@ -2,7 +2,7 @@
 // 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
 
 import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
-import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES } from '../constants.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf } from '../constants.js';
 
 /** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
 export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
@@ -106,13 +106,15 @@ export function weekdayLabel(iso) {
 const VERDICT_SHORT = { reached: '達標', none: '未達標', no_sessions: '無課' };
 const VERDICT_TONE = { reached: 'bad', none: 'ok', no_sessions: 'muted' };
 
-/** 正式判定：直接採用引擎的 verdict（依實際上課節數：已達 1/3／未達 1/3），只補報表用文字 */
+/** 正式判定：直接採用引擎的 verdict（依學校選定的算法：已達 1/3／未達 1/3），只補報表用文字 */
 function reportVerdict(v) {
-  const others = MODES.filter((m) => m !== 'narrow');
+  const mode = officialModeOf(v.mode);
+  const name = `「${MODE_LABELS[mode]}」`;
+  const others = MODES.filter((m) => m !== mode);
   const ref = others.map((m) => `${MODE_LABELS[m]}${v.reachedModes.includes(m) ? '達' : '未達'}`).join('、');
-  const explain = v.status === 'reached' ? `依實際上課節數已達 1/3（參考：${ref}）`
-    : v.status === 'none' ? `依實際上課節數未達 1/3（參考：${ref}）`
-      : '實際上課節數為 0，無法判定';
+  const explain = v.status === 'reached' ? `依${name}已達 1/3（參考：${ref}）`
+    : v.status === 'none' ? `依${name}未達 1/3（參考：${ref}）`
+      : `${name}的節數為 0，無法判定`;
   return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
 }
 
@@ -319,7 +321,7 @@ export function buildSubjectReport(result, opts) {
     sessions: subj.sessions.filter((x) => x.versionId === v.id).length,
   }));
 
-  // ---- 行事曆依據（本科有扣除事由的標記，逐筆寫出實際上課節數扣不扣） ----
+  // ---- 行事曆依據（本科有扣除事由的標記，逐筆寫出「實際有上課」扣不扣） ----
   const withReason = subj.sessions.filter((x) => x.deductions.length);
   const narrowRule = meta.modeRules.narrow ?? [];
   const narrowOf = (type, m, from, to, periods) => {
@@ -411,6 +413,7 @@ export function buildSubjectReport(result, opts) {
       fingerprint, fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
       dateStyle: ds,
     },
+    officialMode: officialModeOf(meta.officialMode),
     basis: subj.basis,
     basisText: subj.basis === 'credits' ? '學分 × 週數（第5條第2項：每週修習一節為一學分）' : '實際課表逐節計數',
     creditFormula: subj.creditFormula,
@@ -429,7 +432,7 @@ export function buildSubjectReport(result, opts) {
     absentTotal: st.absentTotal, absentAlert: st.absentAlert,
     regulations: REGULATIONS,
     regulationNote: subj.basis === 'credits'
-      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算全學期總修習節數（即表定上課節數）；應上課節數、實際上課節數再扣除依設定不列入的節數（扣除類別見計算設定）。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。'
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算基準節數，各算法再扣除依設定不列入的節數（扣除類別見計算設定）。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。'
       : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。',
     settings: {
       modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),

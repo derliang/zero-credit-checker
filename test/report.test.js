@@ -59,7 +59,7 @@ test('範例：實際上課節數達標、應上與表定未達 → 正式判定
   const [noEx, ex] = model.conclusion;
   assert.equal(noEx.verdict.status, 'reached');
   assert.equal(noEx.verdict.short, '達標');
-  assert.equal(noEx.verdict.explain, '依實際上課節數已達 1/3（參考：應上課節數未達、表定上課節數未達）');
+  assert.equal(noEx.verdict.explain, '依「實際有上課」已達 1/3（參考：扣掉放假未達、學分×週數未達）');
   assert.deepEqual(noEx.rows.map((r) => r.total), [71, 78, 84]);
   assert.deepEqual(noEx.rows.map((r) => r.numerator), [24, 25, 25]);
   assert.equal(ex.verdict.status, 'none');
@@ -136,7 +136,7 @@ test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () =>
   const files = readZip(renderDocx(model));
   const doc = dec.decode(files.get('word/document.xml'));
   assert.match(doc, /<w:pgSz w:w="11906" w:h="16838"\/>/);
-  assert.ok(doc.includes('正式判定（實際上課節數）'));
+  assert.ok(doc.includes('正式判定（實際有上課）'));
   assert.ok(!doc.includes('有爭議'));
   assert.ok(doc.includes('第25條第1項'));
   assert.ok(doc.includes(model.header.fingerprint));
@@ -200,7 +200,7 @@ test('簽核欄預設含家長簽收；第5條第2項全文引用並附推算說
   assert.deepEqual(model.signers, ['製表人', '導師', '教務處', '學務處', '家長簽收']);
   assert.ok(model.regulations[0].text.includes('或總修習節數達十八節'));
   const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
-  assert.ok(doc.includes('以「學分 × 週數」推算全學期總修習節數'));
+  assert.ok(doc.includes('以「學分 × 週數」推算基準節數'));
 });
 
 test('選擇版：只輸出勾選的區塊，基本資料一律保留', async () => {
@@ -252,7 +252,7 @@ test('Excel 列印：每頁一頁寬、固定內容欄寬足夠、缺席明細�
 
 test('三種節數名稱與始業式／休業式：報表用新名稱，休業式扣除列入行事曆依據', () => {
   const { result, model } = demo();
-  assert.deepEqual(model.conclusion[0].rows.map((r) => r.modeLabel ?? r.label ?? r.mode), ['實際上課節數', '應上課節數', '表定上課節數']);
+  assert.deepEqual(model.conclusion[0].rows.map((r) => r.modeLabel ?? r.label ?? r.mode), ['實際有上課', '扣掉放假', '學分×週數']);
   // 範例休業式 116/01/21（四）全日：數學第2、3節（第二版課表）
   assert.deepEqual(result.subjects.find((s) => s.subject === '數學').deductedByType.broad, { holiday: 2, typhoon: 2, closing: 2 });
   const row = model.calendar.find((c) => c.type === '休業式');
@@ -261,7 +261,7 @@ test('三種節數名稱與始業式／休業式：報表用新名稱，休業�
   assert.equal(row.source, '學期設定：休業式');
   assert.match(model.weekRuleText, /零星週也算整週/);
   const doc = dec.decode(readZip(exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions }).docx.bytes).get('word/document.xml'));
-  for (const name of ['實際上課節數', '應上課節數', '表定上課節數']) assert.ok(doc.includes(name), name);
+  for (const name of ['實際有上課', '扣掉放假', '學分×週數']) assert.ok(doc.includes(name), name);
   for (const old of ['扣除假日', '>全學期<']) assert.ok(!doc.includes(old), old);
 });
 

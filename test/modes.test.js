@@ -29,8 +29,8 @@ const marks = {
   periodMarks: [{ date: '2026-10-26', periods: [2], kind: 'activity', label: '校慶預演' }], // 週一第2節：數學 1
 };
 
-test('名稱：實際上課節數、應上課節數、表定上課節數（程式代號 narrow／broad／loose 不變）', () => {
-  assert.deepEqual(MODE_LABELS, { narrow: '實際上課節數', broad: '應上課節數', loose: '表定上課節數' });
+test('名稱：實際有上課、扣掉放假、學分×週數（程式代號 narrow／broad／loose 不變）', () => {
+  assert.deepEqual(MODE_LABELS, { narrow: '實際有上課', broad: '扣掉放假', loose: '學分×週數' });
 });
 
 test('預設扣除：應上扣假期、颱風假、始業式、休業式；實際再扣考試、學校活動（模擬考預設列為上課）；表定不扣', () => {

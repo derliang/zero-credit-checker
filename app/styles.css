@@ -698,7 +698,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .page-head > h1 { flex: 1 1 auto; }
 
 /* 列內刪除：平常是無框灰字，按一下變紅色再確認（DESIGN.md §4〈按鈕〉） */
-.btn.row-del { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.row-del { border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap; }
 .btn.row-del:hover { border-color: var(--line-strong); color: var(--ink); }
 .btn.row-del.confirm { border-color: var(--danger); color: var(--danger-text); }
 

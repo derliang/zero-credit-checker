@@ -115,3 +115,10 @@ test('整班暫停判定時，匯入完成訊息不能說「沒有學生新變�
   assert.doesNotMatch(noChangeText({ held: 7 }), /沒有學生/);
   assert.equal(noChangeText({ held: 0 }), '；沒有學生新變成「接近」或「已達」');
 });
+
+test('手機：列內刪除鈕的確認字樣不折成直排', () => {
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.btn\.row-del \{[^}]*white-space: nowrap;/);
+  const view = readFileSync(new URL('../app/views/settings.js', import.meta.url), 'utf8');
+  assert.match(view, /<div class="scroll"><table class="t"><thead><tr><th>扣除類別/);
+});

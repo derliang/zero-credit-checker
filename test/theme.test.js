@@ -24,3 +24,13 @@ test('步驟圓圈只套在 span.num：表格的 td.num／th.num 是數字欄，
 test('版面斷點只限螢幕：A4 直向約 718px，沒寫 screen 列印會變手機版面', () => {
   assert.deepEqual(css.match(/^@media \((?:min|max)-width[^{]*/gm) ?? [], []);
 });
+
+test('列印：寬表不撐縮整頁、週課表補登不印切換清單、課表壓在一頁', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  const print = css.slice(css.indexOf('@media print {\n  .nav') >= 0 ? css.indexOf('@media print {\n  .nav') : css.indexOf('@media print {\r\n  .nav'));
+  assert.match(print, /\.scroll > table\.t, \.scroll > table\.t th \{ min-width: 0 !important; \}/);
+  assert.match(print, /\.roll-body\.student > \.roll-side, \.roll-copy, \.roll-help-m \{ display: none !important; \}/);
+  assert.match(print, /\.tt \{[^}]*break-inside: avoid/);
+  assert.match(print, /\.toolbar:has\(\[data-action="cal-filter"\]\) \{ display: none !important; \}/);
+});

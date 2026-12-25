@@ -62,8 +62,8 @@ function icsPreview(app, cal) {
     body: html`
       <p class="small muted">開學日、休業式、假日、考試會自動判讀；不確定的標黃，勾選要採用的項目。標記存成全校一份，依年級、班級套到各班。</p>
       ${fromFile ? html`<div class="toolbar"><span class="strong">學期</span>
-        <label class="check">開學日<input type="date" id="ics-start" value="${sem.startDate}"></label>
-        <label class="check">休業式<input type="date" id="ics-end" value="${sem.endDate}"></label>
+        <label class="check">開學日<input type="date" id="ics-start" data-action="ics-sem" value="${sem.startDate}"></label>
+        <label class="check">休業式<input type="date" id="ics-end" data-action="ics-sem" value="${sem.endDate}"></label>
         <span class="small muted">由「${sem.startEvent ?? ''}」與「${sem.endEvent ?? ''}」判讀，請確認</span></div>` : (sem
         ? html`<div class="note info">● 檔案裡沒有開學日與休業式，沿用已設定的學期 ${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)} 判讀。</div>`
         : html`<div class="note warn">! 檔案裡沒有開學日與休業式，也還沒設定學期，讀不出任何項目。請先在「學期與行事曆」填寫開學日與休業式，再匯入一次。</div>`)}
@@ -152,6 +152,9 @@ function mvPreview(app, mv) {
       ${deletedN ? html`<p class="small muted">標「先前刪除過」的列是你之前按「刪除」的，預設不加回；要加回請勾「仍要加回」。</p>` : ''}
       ${failedFiles(mv.failed)}
       ${mv.unmatched.length ? html`<div class="note warn">✕ ${mv.unmatched.length} 張調課單對不到課表，裡面的調課不會套用：<ul>${mv.unmatched.map((u) => html`<li>${mv.many ? `${u.fileName}：` : ''}第 ${u.tableIndex} 張表：${u.reason ?? `班級欄「${u.text ?? '讀不到'}」・${u.count} 筆`}</li>`)}</ul>請確認課表已匯入、班名開頭和課表一致。</div>` : ''}
+      ${mv.missing?.length ? html`<div class="note warn"><span class="strong">! 之前從同一張單匯入的 ${mv.missing.length} 筆調課，這次的檔案裡沒有：</span>
+        <ul>${mv.missing.slice(0, 12).map((m) => html`<li>${m.className} ${m.subject ?? ''}：${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}</li>`)}${mv.missing.length > 12 ? html`<li>⋯ 另外 ${mv.missing.length - 12} 筆</li>` : ''}</ul>
+        <label class="check"><input type="checkbox" data-action="ui-check" data-key="impMvDropMissing" ${app.ui.impMvDropMissing ? 'checked' : ''}> 這次是更正版，一併刪除這 ${mv.missing.length} 筆（不勾就保留）</label></div>` : ''}
       ${warnList(mv.warnings)}
       ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有統計對象；一樣會存進全校調課）</label>` : ''}
       <div class="scroll"><table class="t" style="min-width:760px"><thead><tr>${mv.many ? html`<th>檔案</th>` : ''}<th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>

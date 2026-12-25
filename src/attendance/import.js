@@ -195,14 +195,38 @@ export function parseAttendanceRows(rows, opts = {}) {
   };
 }
 
-/** 讀 .xls 檔並解析第一個看得出缺曠欄位的工作表 */
+/** 第二張以後的工作表接到第一張後面：依欄名對到第一張的欄位位置；少了日期、學號、座號或節次欄就回傳 null */
+function alignSheet(first, sh) {
+  const need = { ...first.cols, ...Object.fromEntries(Object.entries(first.periodCols).map(([p, c]) => [`p${p}`, c])) };
+  const have = { ...sh.header.cols, ...Object.fromEntries(Object.entries(sh.header.periodCols).map(([p, c]) => [`p${p}`, c])) };
+  const key = (f) => /^p\d$/.test(f) || ['date', 'studentNo', 'seat'].includes(f);
+  if ([...Object.keys(need), ...Object.keys(have)].some((f) => key(f) && !(f in need && f in have))) return null;
+  return sh.rows.slice(sh.header.headerRow + 1).map((row) => {
+    const out = [];
+    for (const [f, c] of Object.entries(need)) out[c] = f in have ? (row ?? [])[have[f]] ?? null : null;
+    return Array.from(out, (v) => v ?? null);
+  });
+}
+
+/**
+ * 讀 .xls 檔並解析缺曠工作表。有好幾張缺曠工作表時全部接成一張讀（只讀第一張會漏掉其他班或後半段）；
+ * 欄位對不起來的不猜，整份不匯入並說明原因。
+ */
 export function parseAttendanceXls(data, opts = {}) {
   const wb = readXls(data, opts);
-  for (const sh of wb.sheets) {
-    if (!findHeader(sh.rows)) continue;
-    return { workbook: { biff: wb.biff, codepage: wb.codepage, date1904: wb.date1904 }, rows: sh.rows, preview: parseAttendanceRows(sh.rows, { ...opts, date1904: wb.date1904, sheetName: sh.name }) };
+  const sheets = wb.sheets.map((sh) => ({ ...sh, header: findHeader(sh.rows) })).filter((sh) => sh.header);
+  if (!sheets.length) throw new Error('檔案裡沒有缺曠記錄格式的工作表（需要「日期」「學號或座號」與節次欄）');
+  let rows = sheets[0].rows;
+  const parts = [];
+  for (const sh of sheets.slice(1)) {
+    const more = alignSheet(sheets[0].header, sh);
+    if (!more) throw new Error(`工作表「${sheets[0].name}」和「${sh.name}」都是缺曠記錄，但欄位不同，無法一起讀。請刪掉不要的工作表，或分開存成兩個檔再匯入`);
+    parts.push(`「${sh.name}」從第 ${rows.length + 1} 列起`);
+    rows = [...rows, ...more];
   }
-  throw new Error('檔案裡沒有缺曠記錄格式的工作表（需要「日期」「學號或座號」與節次欄）');
+  const preview = parseAttendanceRows(rows, { ...opts, date1904: wb.date1904, sheetName: sheets.map((s) => s.name).join('、') });
+  if (parts.length) preview.anomalies.unshift({ code: 'multiple_sheets', severity: 'info', message: `檔案有 ${sheets.length} 張缺曠工作表，已接在一起讀：「${sheets[0].name}」之後，${parts.join('、')}（下面的列號是接起來後的列號）` });
+  return { workbook: { biff: wb.biff, codepage: wb.codepage, date1904: wb.date1904 }, rows, preview };
 }
 
 /**

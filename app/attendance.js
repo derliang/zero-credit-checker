@@ -46,8 +46,27 @@ export function classesOfFile(classes, st) {
   }));
 }
 
+/** 比對用的學號：去空白；純數字的去掉前導零（Excel 可能把學號存成數字） */
+const noOf = (v) => { const t = norm(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
+
 /**
- * 缺曠檔的學生 → 名單上的學生。先用學號（全校唯一才算），再用班級＋座號。
+ * 名單上同一個學號有好幾筆時挑哪一筆：先看缺曠檔寫的班級，再看有統計的班（轉班後舊班名單還留著）。
+ * 剩下的都在同一班＝名單重複輸入同一人：姓名相同優先，再看座號，仍相同就固定取第一筆。
+ * 不同班或姓名不同而分不出來時回傳 null（列在「對不到」，不猜）。
+ */
+function pickSameNo(hits, inFile, st) {
+  const narrow = (list, f) => { const x = list.filter(f); return x.length ? x : list; };
+  let h = narrow(hits, ({ c }) => inFile.has(c));
+  h = narrow(h, ({ c }) => c.scope !== 'none');
+  if (h.length > 1 && st.name) h = narrow(h, ({ s }) => norm(s.name) === norm(st.name));
+  if (h.length > 1 && st.seat) h = narrow(h, ({ s }) => Number(s.seat) === Number(st.seat));
+  const one = h.every(({ c, s }) => c === h[0].c && norm(s.name) === norm(h[0].s.name));
+  return one ? h[0] : null;
+}
+
+/**
+ * 缺曠檔的學生 → 名單上的學生。先用學號；檔案或名單沒有學號時才用班級＋座號。
+ * 兩邊都有學號而且不同＝不同人，座號相同也不配對（轉出後座號遞補）。
  * @returns {Map<string, { cls, student, nameDiffers: boolean }>} key＝缺曠檔的學生鍵
  */
 export function matchStudents(data, analysis) {
@@ -56,12 +75,11 @@ export function matchStudents(data, analysis) {
   for (const { student: st } of analysis.attendance.students) {
     const inFile = new Set(classesOfFile(data.classes, st));
     let hit = null;
-    if (st.studentNo) {
-      const h = all.filter(({ s }) => String(s.studentNo ?? '') === String(st.studentNo));
-      if (h.length === 1) hit = h[0];
-    }
-    if (!hit && st.seat) {
-      const h = all.filter(({ c, s }) => inFile.has(c) && Number(s.seat) === Number(st.seat));
+    const no = noOf(st.studentNo);
+    const same = no ? all.filter(({ s }) => noOf(s.studentNo) === no) : [];
+    if (same.length) hit = pickSameNo(same, inFile, st);
+    else if (st.seat) {
+      const h = all.filter(({ c, s }) => inFile.has(c) && Number(s.seat) === Number(st.seat) && !(no && noOf(s.studentNo)));
       if (h.length === 1) hit = h[0];
     }
     if (hit) out.set(st.key, { cls: hit.c, student: hit.s, nameDiffers: !!st.name && !!hit.s.name && norm(st.name) !== norm(hit.s.name) });
@@ -92,7 +110,7 @@ function sourceOf(data, imp, analysis) {
 }
 
 // 合併結果快取（Issue #62）：全校合併＋驗算很重，計算、畫面、流程導覽每次都會呼叫。
-// 以匯入清單陣列為鍵；另核對「每份匯入的物件」與「名單上影響對名單的欄位（班 id、班名、班級代號、學生 id、座號、學號）」，
+// 以匯入清單陣列為鍵；另核對「每份匯入的物件」與「名單上影響對名單的欄位（班 id、班名、班級代號、是否統計、學生 id、座號、學號、姓名）」，
 // 任何一項變了（換掉陣列、陣列內增刪、改名單）就重算。每份匯入的原始格子視為存入後不再改（analysisOf 同樣假設）。
 // 結果是共用的：呼叫端只能讀，不能改。
 const mergedMemo = new WeakMap();   // imports 陣列 → { sig, result }
@@ -100,7 +118,7 @@ const impSerial = new WeakMap();
 let impSeq = 0;
 const impId = (imp) => impSerial.get(imp) ?? (impSerial.set(imp, ++impSeq), impSeq);
 function mergeSignature(data, imports) {
-  const roster = (data.classes ?? []).map((c) => [c.id, c.name, c.classKey, ...(c.students ?? []).map((s) => `${s.id}:${s.seat ?? ''}:${s.studentNo ?? ''}`)].join('\u0001'));
+  const roster = (data.classes ?? []).map((c) => [c.id, c.name, c.classKey, c.scope === 'none' ? 'x' : '', ...(c.students ?? []).map((s) => `${s.id}:${s.seat ?? ''}:${s.studentNo ?? ''}:${s.name ?? ''}`)].join('\u0001'));
   return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}`;
 }
 
@@ -281,11 +299,16 @@ export function attendanceFor(data, cls, trackedIds) {
   // 舊紀錄只被驗算沒過的檔案蓋掉：移除本身不可信
   for (const r of merged.removed) if (bySid.has(r.sid) && r.coveredBy.every((j) => blockOf[j])) bySid.get(r.sid).live.add(r.coveredBy.at(-1));
 
-  // 每位學生被缺曠檔涵蓋的日期範圍（依這筆紀錄所屬班級；手動登記落在範圍內就以缺曠檔為準）
+  // 每位學生被缺曠檔涵蓋的日期範圍（手動登記落在範圍內就以缺曠檔為準）：
+  // - 本班的檔涵蓋全班，沒出現在檔案裡的學生也算（那幾天沒有缺曠；使用者 2026-12-25 裁示）。驗算沒過的檔不能這樣推論
+  // - 出現在別班檔案裡的學生（轉班生）另加那一班的範圍
   sources.forEach((src, i) => {
+    const add = (sid, r) => (res.coverOf.get(sid) ?? res.coverOf.set(sid, []).get(sid)).push(r);
+    const own = blockOf[i] ? null : merged.ranges[i].get(cls.id);
+    if (own) for (const sid of roster.keys()) add(sid, own);
     for (const w of src.who.values()) {
       const r = w.sid && roster.has(w.sid) ? merged.ranges[i].get(w.coverClass) : null;
-      if (r) (res.coverOf.get(w.sid) ?? res.coverOf.set(w.sid, []).get(w.sid)).push(r);
+      if (r && r !== own) add(w.sid, r);
     }
   });
   for (const [sid, { info, live }] of bySid) {

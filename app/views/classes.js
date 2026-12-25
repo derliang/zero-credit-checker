@@ -3,7 +3,11 @@ import { html } from '../ui.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { SCOPES, trackedStudents, duplicateMessages } from '../model.js';
 
-/** 解析貼上的名單：每行一位；欄位可為 學號、座號、姓名 任意順序，缺的留空 */
+const ID_RE = /^[A-Za-z]?\d{3,}$/;
+/**
+ * 解析貼上的名單：每行一位；欄位可為 學號、座號、姓名 任意順序，缺的留空。
+ * 一行有兩個以上像學號的數字時（多了班級代號欄，例如 101），取最長的當學號，一樣長取後面的；「高一甲班」這種班名欄略過。
+ */
 export function parseRoster(text) {
   const rows = [];
   for (const line of String(text).split(/\r?\n/)) {
@@ -11,16 +15,25 @@ export function parseRoster(text) {
     const cells = line.split(/\t|,|，/).map((s) => s.trim());
     const tokens = cells.length > 1 ? cells : line.trim().split(/\s+/);
     const r = { studentNo: '', seat: null, name: '' };
+    const no = tokens.filter((t) => ID_RE.test(t)).reduce((a, t) => (t.length >= a.length ? t : a), '');
     for (const t of tokens) {
-      if (!t) continue;
+      if (!t || (ID_RE.test(t) && t !== no) || /^[高國初][一二三].{0,4}班$/.test(t)) continue;
       if (/^\d{1,2}$/.test(t) && r.seat == null) r.seat = Number(t);
-      else if (/^[A-Za-z]?\d{3,}$/.test(t) && !r.studentNo) r.studentNo = t;
+      else if (t === no && !r.studentNo) r.studentNo = t;
       else if (!r.name) r.name = t;
     }
-    if (/^(座號|學號|姓名)$/.test(r.name)) continue; // 標題列
+    if (/^(班級|班級代[碼號]|班級名稱|座號|學號|姓名)$/.test(r.name)) continue; // 標題列
     if (r.name || r.studentNo) rows.push(r);
   }
   return rows;
+}
+
+/** 貼上的名單扣掉已經在名單上的學號（含貼上內容自己重複的）。沒有學號的不比對。回傳 { rows, skipped } */
+export function skipExisting(existing, rows) {
+  const key = (s) => String(s.studentNo ?? '').trim();
+  const seen = new Set(existing.map(key).filter(Boolean));
+  const out = rows.filter((r) => { const k = key(r); if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; });
+  return { rows: out, skipped: rows.length - out.length };
 }
 
 /** 補座號：缺的依序接在最大座號後面 */

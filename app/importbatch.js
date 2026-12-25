@@ -2,7 +2,7 @@
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { importers } from '../src/index.js';
 import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside } from './attendance.js';
-import { applyMovesImport } from './school.js';
+import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves } from './school.js';
 
 /** 可以一次選多個檔的種類；課表、行事曆、備份檔一次只能一個 */
 export const MULTI_KINDS = new Set(['mv', 'att']);
@@ -13,10 +13,21 @@ export const KIND_NAME = { tt: '課表', mv: '調課單', att: '缺曠檔', ics:
 /**
  * 缺曠檔的匯入順序：最後日期早的先匯入，後匯入的取代同一段日期（和一週一週匯入相同）。
  * 最後日期相同時，檔案修改時間早的先；再相同依檔名，結果不受選檔順序影響。
+ * 日期範圍重疊的兩個檔，修改時間晚的一定排在後面：更正檔若把最後一天銷掉，最後日期反而比舊檔早，
+ * 只看最後日期會讓舊檔蓋回更正。因此改了順序的檔標 byModified（預覽會說明）。
  */
 export function orderAttendance(reads) {
   const to = (r) => r.analysis.preview.dateRange?.to ?? '';
-  return [...reads].sort((a, b) => to(a).localeCompare(to(b)) || (a.modified ?? 0) - (b.modified ?? 0) || String(a.imp.fileName).localeCompare(String(b.imp.fileName)));
+  const base = [...reads].sort((a, b) => to(a).localeCompare(to(b)) || (a.modified ?? 0) - (b.modified ?? 0) || String(a.imp.fileName).localeCompare(String(b.imp.fileName)));
+  const span = new Map(base.map((r) => { const d = r.analysis.preview.rowDates.map((x) => x.date).sort(); return [r, [d[0] ?? '', d.at(-1) ?? '']]; }));
+  const before = (a, b) => !!a.modified && !!b.modified && a.modified < b.modified && span.get(a)[0] <= span.get(b)[1] && span.get(b)[0] <= span.get(a)[1];
+  const out = [];
+  const left = [...base];
+  while (left.length) out.push(...left.splice(left.findIndex((r) => !left.some((x) => before(x, r))), 1));
+  return out.map((r, i) => {
+    const { byModified, ...rest } = r;
+    return base.slice(base.indexOf(r) + 1).some((x) => out.indexOf(x) < i) ? { ...rest, byModified: true } : rest;
+  });
 }
 
 /**
@@ -56,6 +67,37 @@ export function applyAttendanceBatch(data, items) {
 
 // ---------------------------------------------------------------- 調課單
 
+/** 一個調課單檔的預覽：每一列對全校課表核對（每一班都核對，不只統計中的班） */
+function movePreview(data, preview, fileName, sem) {
+  const check = sem ? importers.checkMovesAgainstTimetable(preview, versionsByClass(data), sem, movesContext(data)) : { results: [] };
+  const byId = new Map(check.results.map((r) => [r.moveId, r]));
+  const tracked = trackedKeys(data);
+  const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), deleted: previouslyDeleted(data, sh.classKey, m, sh.issuedDate, fileName), subject: m.subject, from: m.from, to: m.to })));
+  // 對不到正式課表的單不會套用，一定要列出來
+  const hasTimetable = (k) => !!data.school?.classes?.[k]?.timetableVersions?.length;
+  const unmatched = [
+    ...preview.sheets.filter((s) => s.moves.length && !hasTimetable(s.classKey)).map((s) => ({ tableIndex: s.source.tableIndex, text: s.classText, count: s.moves.length })),
+    ...preview.skipped.filter((s) => s.reason !== '國中部班級').map((s) => ({ tableIndex: s.tableIndex, text: null, count: null, reason: s.reason })),
+  ];
+  return { fileName, preview, check, rows: rows.map((r) => ({ ...r, unmatched: !hasTimetable(r.classKey) })), unmatched };
+}
+
+/**
+ * 調課單的預覽：每一個檔都以「前面幾個檔已經匯入」的狀態核對，跨檔的連鎖調課才會和一個一個匯入相同；不改動 data。
+ * @param {Array<{ preview, fileName }>} reads parseMovesDocx 的結果
+ * @param {{ startDate, endDate }} [semester] 學期未設定時不核對
+ */
+export function previewMoves(data, reads, failed = [], semester = undefined) {
+  const school = { ...data.school, classes: Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, { ...c }])) };
+  const sim = { ...data, school };
+  const files = reads.map(({ preview, fileName }) => {
+    const f = movePreview(sim, preview, fileName, semester);
+    applyMovesImport(sim, f.preview, f.check, { fileName });
+    return f;
+  });
+  return { ...combineMoves(files, failed), missing: missingMoves(sim, files) };
+}
+
 /** 多個調課單檔的預覽合併成一份。key＝第幾個檔＋單號：不同檔案的單號可能相同 */
 export function combineMoves(files, failed = []) {
   const many = files.length > 1;
@@ -72,8 +114,8 @@ export function combineMoves(files, failed = []) {
   };
 }
 
-/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡勾選的 key */
-export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = []) {
+/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡勾選的 key；dropMissing＝更正單上已經沒有的舊調課一併刪除 */
+export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], { dropMissing = false } = {}) {
   const n = { applied: 0, pending: 0, cancelled: 0, cleaned: 0 };
   mv.files.forEach((f, i) => {
     const mine = `${i}|`;
@@ -81,6 +123,13 @@ export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = []) 
     const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName });
     for (const [k, v] of Object.entries(one)) n[k] = (n[k] ?? 0) + v;
   });
+  if (dropMissing) {
+    for (const m of missingMoves(data, mv.files)) {
+      const sc = data.school.classes[m.classKey];
+      sc.moves = sc.moves.filter((x) => x.id !== m.id);
+      n.dropped = (n.dropped ?? 0) + 1;
+    }
+  }
   return n;
 }
 

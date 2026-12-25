@@ -7,6 +7,8 @@ export const BACKUP_DIR = '備份';
 export const FORMAT = 'zero-credit-checker';
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_KEEP_BACKUPS = 10;
+/** 最近幾份之外，每天第一份另外保留的天數 */
+export const DAILY_BACKUP_DAYS = 14;
 export const DEFAULT_BACKUP_INTERVAL_MS = 10 * 60 * 1000;
 
 /** 這個瀏覽器能不能直接存到資料夾 */
@@ -27,7 +29,7 @@ export function unwrap(text) {
   if (!Number.isInteger(obj.schemaVersion) || obj.schemaVersion > SCHEMA_VERSION) {
     throw new Error(`存檔版本 ${obj.schemaVersion} 比程式新，請更新程式後再開啟。`);
   }
-  if (!obj.data || typeof obj.data !== 'object') throw new Error('存檔裡沒有資料。');
+  if (!obj.data || typeof obj.data !== 'object' || Array.isArray(obj.data)) throw new Error('存檔裡沒有資料。');
   return obj;
 }
 
@@ -66,6 +68,7 @@ export class FolderStore {
     this.now = now;
     this.appVersion = appVersion;
     this.lastBackupAt = null;
+    this.lastText = undefined;   // 這個分頁上次讀到或寫入的內容；undefined＝還沒讀過，null＝讀過但沒有檔案
   }
 
   get name() { return this.dir.name; }
@@ -81,29 +84,37 @@ export class FolderStore {
 
   /** 讀取資料；資料夾內沒有存檔時回傳 null */
   async load() {
-    let text;
-    try { text = await readText(this.dir, DATA_FILE); } catch (e) {
+    const text = await this.readCurrent();
+    this.lastText = text;
+    return text === null ? null : unwrap(text).data;
+  }
+
+  /** 磁碟上目前的資料檔內容；沒有檔案時回傳 null */
+  async readCurrent() {
+    try { return await readText(this.dir, DATA_FILE); } catch (e) {
       if (e && e.name === 'NotFoundError') return null;
       throw e;
     }
-    return unwrap(text).data;
   }
 
   /**
    * 存檔：先備份、再寫入、讀回驗證。
    * 備份的是「寫入前」磁碟上的資料檔：每次開頁後第一次寫入、以及距上次備份超過間隔時，
    * 先把目前的資料檔複製到「備份」子資料夾，避免改壞的內容蓋掉唯一的一份舊資料。
+   * 磁碟上的內容和這個分頁上次讀寫的不同（另一個分頁或另一台電腦存過）時一定先備份，並回傳 conflict＝備份檔名供畫面提示。
    */
   async save(data) {
     const now = this.now();
-    if (this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs) {
-      await this.backupCurrent(now);
-    }
+    const disk = await this.readCurrent();
+    const changed = !!disk && this.lastText !== undefined && disk !== this.lastText;
+    const due = this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs;
+    const name = disk && (due || changed) ? await this.backup(disk, now) : null;
     const text = serialize(data, { now, appVersion: this.appVersion });
     await writeText(this.dir, DATA_FILE, text);
     const back = await readText(this.dir, DATA_FILE);
+    this.lastText = back;
     if (back !== text) throw new Error('存檔後讀回的內容不一致，請改用「匯出備份檔」。');
-    return { savedAt: now };
+    return { savedAt: now, ...(changed ? { conflict: name } : {}) };
   }
 
   /**
@@ -111,18 +122,18 @@ export class FolderStore {
    * 資料夾裡還沒有資料檔時不備份，回傳 null；否則回傳備份檔名。
    */
   async backupCurrent(now = this.now()) {
-    let text;
-    try { text = await readText(this.dir, DATA_FILE); } catch (e) {
-      if (e && e.name === 'NotFoundError') return null;   // 第一次存檔：沒有舊檔可備份，下次寫入再備份
-      throw e;
-    }
-    if (!text) return null;
+    const text = await this.readCurrent();
+    if (!text) return null;   // 第一次存檔：沒有舊檔可備份，下次寫入再備份
     return this.backup(text, now);
   }
 
   async backup(text, now = this.now()) {
     const bdir = await this.dir.getDirectoryHandle(BACKUP_DIR, { create: true });
-    const name = backupName(now);
+    // 同一秒內備份兩次（兩個分頁輪流存）：往後找沒用過的時間，不蓋掉前一份
+    const used = new Set(await this.listBackups());
+    let at = now;
+    while (used.has(backupName(at))) at = new Date(at.getTime() + 1000);
+    const name = backupName(at);
     await writeText(bdir, name, text);
     this.lastBackupAt = now;
     await this.pruneBackups(bdir);
@@ -137,9 +148,18 @@ export class FolderStore {
     return names.sort().reverse();   // 新的在前（檔名即時間）
   }
 
+  /** 留最近 keepBackups 份；更早的每天留第一份，保留 DAILY_BACKUP_DAYS 天（連續操作一兩小時就會用完最近幾份） */
   async pruneBackups(bdir) {
     const names = await this.listBackups();
-    for (const name of names.slice(this.keepBackups)) await bdir.removeEntry(name);
+    const dayOf = (n) => n.slice(6, 14);   // 0學分資料-20261205-…
+    const limit = new Date(this.now());
+    limit.setDate(limit.getDate() - DAILY_BACKUP_DAYS);
+    const oldest = dayOf(backupName(limit));
+    const firstOfDay = new Map(names.map((n) => [dayOf(n), n]));   // 新的在前，最後寫入的就是當天最早那份
+    for (const name of names.slice(this.keepBackups)) {
+      if (dayOf(name) > oldest && firstOfDay.get(dayOf(name)) === name) continue;
+      await bdir.removeEntry(name);
+    }
   }
 
   async loadBackup(name) {
@@ -191,9 +211,9 @@ export class AutoSaver {
           return;
         }
         this.onStatus({ state: 'saving' });
-        const { savedAt } = await this.store.save(data);
+        const { savedAt, conflict } = await this.store.save(data);
         if (this.pending === null) this.dirty = false;
-        this.onStatus({ state: 'saved', savedAt });
+        this.onStatus({ state: 'saved', savedAt, ...(conflict ? { conflict } : {}) });
       } catch (error) {
         this.pending = this.pending ?? data;           // 留著，下次再試
         this.onStatus({ state: 'error', error });

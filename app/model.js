@@ -148,8 +148,28 @@ function normalizeSchool(s) {
   return out;
 }
 
-/** 舊資料補齊欄位，並依 dataVersion 遷移 */
+/** 存檔的大架構不對就先擋下，用看得懂的話說明；否則會在別的地方出現英文錯誤，或被當成空資料 */
+function checkShape(d) {
+  const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const bad = (what) => { throw new Error(`存檔內容不完整（${what}格式不對），可能已損壞，沒有開啟。請改用「備份」資料夾裡的檔案。`); };
+  if (!obj(d)) bad('資料');
+  if (Number.isInteger(d.dataVersion) && d.dataVersion > DATA_VERSION) throw new Error(`這份資料是較新版的程式存的（資料版本 ${d.dataVersion}，這個程式只到 ${DATA_VERSION}）。請重新整理網頁更新程式後再開啟。`);
+  const need = (x, ok, what) => { if (x != null && !ok(x)) bad(what); };
+  need(d.semester, obj, '學期');
+  need(d.settings, obj, '計算設定');
+  need(d.classes, Array.isArray, '班級');
+  need(d.school, obj, '全校課表');
+  need(d.school?.classes, obj, '全校課表');
+  need(d.attendance?.imports, Array.isArray, '缺曠');
+  for (const c of [...(d.classes ?? []), ...Object.values(d.school?.classes ?? {})]) {
+    if (!obj(c)) bad('班級');
+    for (const [k, what] of [['students', '名單'], ['absences', '請假'], ['timetableVersions', '課表'], ['moves', '調課']]) need(c[k], Array.isArray, what);
+  }
+}
+
+/** 舊資料補齊欄位，並依 dataVersion 遷移。格式不對或版本比程式新時丟出中文訊息 */
 export function normalizeData(d) {
+  checkShape(d);
   const base = emptyData();
   const from = Number.isInteger(d.dataVersion) ? d.dataVersion : 1;
   const settings = migrateSettings(d.settings ?? {}, from);
@@ -274,9 +294,23 @@ export function duplicateTracked(data) {
     .map(([studentNo, entries]) => ({ studentNo, entries }));
 }
 
+/** 同一班名單裡學號重複（多半是名單貼了兩次）。回傳 [{ classId, className, studentNo, names }] */
+export function duplicateInClass(data) {
+  return data.classes.flatMap((c) => {
+    const byNo = new Map();
+    for (const s of trackedStudents(c)) {
+      const no = String(s.studentNo ?? '').trim();
+      if (no) byNo.set(no, [...(byNo.get(no) ?? []), s.name]);
+    }
+    return [...byNo].filter(([, names]) => names.length > 1).map(([studentNo, names]) => ({ classId: c.id, className: c.name, studentNo, names }));
+  });
+}
+
 /** 提醒文字（班級頁、跨班總覽共用） */
 export function duplicateMessages(data) {
-  return duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被統計。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
+  const inClass = duplicateInClass(data).map((g) => `${g.className}名單有 ${g.names.length} 筆相同學號 ${g.studentNo}（${g.names.join('、')}）。缺曠檔只會算到其中一筆，請刪除重複的或更正學號。`);
+  const across = duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被統計。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
+  return [...inClass, ...across];
 }
 
 /** 有統計對象的班級（跨班總覽用） */

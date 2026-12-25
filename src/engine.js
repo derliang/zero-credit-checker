@@ -126,7 +126,7 @@ const listFields = (m) => ({
   ...(m.auto ? { auto: true } : {}),
 });
 
-function buildMarkIndex(input, anomalies, MARK_TYPES) {
+function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence,…listFields}]
   let forced = false;       // 有任何一筆指定「實際上課節數要扣」
   const add = (date, m) => {
@@ -148,7 +148,10 @@ function buildMarkIndex(input, anomalies, MARK_TYPES) {
       anomalies.push({ code: 'mark_invalid_date', severity: 'error', date: m.date, message: `不上課標記「${m.label ?? MARK_TYPES[m.type]}」的結束日 ${m.endDate} 早於開始日 ${m.date}，沒有扣除，請到「學期與行事曆」修正` });
       continue;
     }
-    for (const d of eachDay(m.date, m.endDate ?? m.date)) {
+    // 只展開學期內的日子：結束日打錯年份（9999 年）時不會展開幾百萬天
+    const { startDate, endDate } = semester;
+    const [from, to] = [m.date > startDate ? m.date : startDate, (m.endDate ?? m.date) < endDate ? m.endDate ?? m.date : endDate];
+    for (const d of from <= to ? eachDay(from, to) : []) {
       add(d, { type: m.type, label: m.label ?? MARK_TYPES[m.type], scope: 'day', periods: null, source: m.source ?? null, confidence: m.confidence ?? null, ...listFields(m) });
     }
   }
@@ -233,7 +236,7 @@ export function computeClass(input) {
     dayMarks: [...(input.dayMarks ?? []), ...ceremonies.dayMarks],
     periodMarks: [...(input.periodMarks ?? []), ...ceremonies.periodMarks],
   };
-  const { marksAt, forced } = buildMarkIndex(allMarks, anomalies, markTypes);
+  const { marksAt, forced } = buildMarkIndex(allMarks, semester, anomalies, markTypes);
   checkActualOverrides(allMarks, semester, modeRules, markTypes, anomalies);
 
   // 調課落在假日/考試日

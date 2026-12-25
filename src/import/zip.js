@@ -18,8 +18,12 @@ export const MAX_TOTAL_BYTES = 300 * 1024 * 1024;
 
 async function inflateRaw(bytes) {
   if (typeof DecompressionStream === 'undefined') throw new Error('此瀏覽器不支援 DecompressionStream，無法讀取 docx');
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch (cause) {
+    throw new Error('檔案內容損毀，無法解壓縮。請重新下載或另存一份再試', { cause });
+  }
 }
 
 /**

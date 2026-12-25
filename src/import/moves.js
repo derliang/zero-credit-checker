@@ -2,7 +2,7 @@
 import { readDocx, tableGrid } from './docx.js';
 import { toHalfWidth, parseChineseNumber, parseWeekday, ymd, nearestYearDate, classKey, classKeyBoundaryOk, gradeOfClass, isJuniorClassName, warn } from './common.js';
 import { weekdayOf, weekIndex, mondayOf } from '../date.js';
-import { abbreviationMatches, periodKey } from '../schedule.js';
+import { abbreviationMatches, periodKey, buildActualSchedule } from '../schedule.js';
 
 // 時段分三段解析（不跨段回溯，避免「27」被拆成日 2、節 7）：日期 → 星期（可空白）→ 節次（必填）
 const SLOT_DATE_RE = /(?<!\d)(?:\d{2,3}\s*[年/]\s*)?(\d{1,2})\s*[月/]\s*(\d{1,2})(?!\d)\s*日?/;
@@ -331,11 +331,11 @@ function parseSheet(grid, ctx) {
   return { sheets, skipped };
 }
 
-/** 依課表版本找某日某節（未調課）的課 */
-function baseSlot(versions, date, period, weekOneMonday) {
+/** 依課表版本找某日某節（未調課）的課；makeup＝補課日 → 上星期幾的課 */
+function baseSlot(versions, date, period, weekOneMonday, makeup = new Map()) {
   const v = versions.filter((x) => x.startDate && x.endDate && x.startDate <= date && date <= x.endDate).sort((a, b) => (a.startDate < b.startDate ? 1 : -1))[0];
   if (!v) return { version: null, entry: null };
-  const wd = weekdayOf(date);
+  const wd = makeup.get(date) ?? weekdayOf(date);
   const cell = v.cells?.[wd]?.[periodKey(period)] ?? v.cells?.[String(wd)]?.[periodKey(period)];
   if (!cell) return { version: v, entry: null };
   if (cell.odd !== undefined || cell.even !== undefined) {
@@ -350,9 +350,11 @@ function baseSlot(versions, date, period, weekOneMonday) {
  * 不符（標紅）的調課 accepted=false，須使用者確認後才套用。
  * @param {object} movesPreview parseMovesDocx 的結果
  * @param {Record<string, object[]>} versionsByClass classKey → 課表版本（需有 startDate/endDate）
+ * 課表上沒有課或科目不符時，再看「套用先前調課後」的課表：調進來的課又調走一次（連鎖調課）也算對得到。
  * @param {{startDate:string,endDate:string,weekOneMonday?:string}} semester
+ * @param {Record<string, { moves?: object[], dayMarks?: object[] }>} [context] classKey → 已存的調課與補課日
  */
-export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semester) {
+export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semester, context = {}) {
   const weekOneMonday = semester.weekOneMonday ?? mondayOf(semester.startDate);
   const results = [];
   // 同班在這個檔案裡所有被移出的節次（循環調課、分成兩張單時，改訂節次會被另一筆移出）
@@ -361,9 +363,31 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     if (!vacatedByClass.has(s.classKey)) vacatedByClass.set(s.classKey, new Set());
     for (const m of s.moves) if (m.from && !m.cancelled) vacatedByClass.get(s.classKey).add(`${m.from.date}#${m.from.period}`);
   }
+  const chained = new Map();   // classKey → 對不上原課表、要再看調課後課表的列
+  const makeupOf = new Map();
   for (const sheet of movesPreview.sheets) {
     const versions = versionsByClass[sheet.classKey] ?? null;
     const vacated = vacatedByClass.get(sheet.classKey);
+    if (!makeupOf.has(sheet.classKey)) {
+      const ctx = context[sheet.classKey] ?? {};
+      makeupOf.set(sheet.classKey, new Map((ctx.dayMarks ?? []).filter((m) => m.type === 'makeup').map((m) => [m.date, Number(m.followWeekday)])));
+      for (const m of ctx.moves ?? []) if (!m.cancelled && !m.pending && m.from) vacated.add(`${m.from.date}#${m.from.period}`);
+    }
+    const makeup = makeupOf.get(sheet.classKey);
+    // 第1～7節與第0、8、9節之間互調、改訂節次原本有課：套用但提醒
+    const remind = (r, mv) => {
+      const counted = (p) => /^[1-7]$/.test(String(p));
+      if (counted(mv.from.period) !== counted(mv.to.period)) {
+        r.crossWarning = `原訂第${mv.from.period}節 → 改訂第${mv.to.period}節：${counted(mv.from.period) ? '計入的節次移到不計入的時段（如課後輔導）' : '不計入的時段（如課後輔導）移進第1～7節'}，請確認`;
+        if (r.severity !== 'error') r.severity = 'warning';
+      }
+      // 改訂節次原本有課、又沒有被其他調課移出 → 會變同節兩課
+      const target = baseSlot(versions, mv.to.date, mv.to.period, weekOneMonday, makeup).entry;
+      if (target && !vacated.has(`${mv.to.date}#${mv.to.period}`)) {
+        r.targetWarning = `改訂 ${mv.to.date} 第${mv.to.period}節 原本有「${target.subject}」，且沒有被這個檔案的單調走`;
+        if (r.severity !== 'error') r.severity = 'warning';
+      }
+    };
     for (const mv of sheet.moves) {
       const r = { moveId: mv.id, sheetId: sheet.id, className: sheet.className, subject: mv.subject, status: 'ok', severity: null, message: '', timetableSubject: null, timetableTeacher: null, accepted: false };
       if (mv.cancelled) {
@@ -373,7 +397,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       } else if (!versions) {
         Object.assign(r, { status: 'no_timetable', severity: 'error', message: `沒有 ${sheet.className} 的課表` });
       } else {
-        const { version, entry } = baseSlot(versions, mv.from.date, mv.from.period, weekOneMonday);
+        const { version, entry } = baseSlot(versions, mv.from.date, mv.from.period, weekOneMonday, makeup);
         if (!version) Object.assign(r, { status: 'no_version', severity: 'error', message: `${mv.from.date} 沒有課表版本涵蓋` });
         else if (!entry) Object.assign(r, { status: 'from_empty', severity: 'error', message: `原訂 ${mv.from.date} 第${mv.from.period}節 課表上沒有課` });
         else {
@@ -383,23 +407,17 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
           const ok = !mv.subject || candidates.some((s) => abbreviationMatches(mv.subject, s));
           if (ok) Object.assign(r, { status: 'ok', accepted: true, message: `「${mv.subject ?? ''}」＝課表「${entry.subject}」` });
           else Object.assign(r, { status: 'mismatch', severity: 'error', message: `單據「${mv.subject}」與課表「${entry.subject}」不符，請確認後才套用` });
-          // 第1～7節與第0、8、9節之間互調：一邊計入、一邊不計入
-          const counted = (p) => /^[1-7]$/.test(String(p));
-          if (counted(mv.from.period) !== counted(mv.to.period)) {
-            r.crossWarning = `原訂第${mv.from.period}節 → 改訂第${mv.to.period}節：${counted(mv.from.period) ? '計入的節次移到不計入的時段（如課後輔導）' : '不計入的時段（如課後輔導）移進第1～7節'}，請確認`;
-            if (r.severity !== 'error') r.severity = 'warning';
-          }
-          // 改訂節次原本有課、又沒有被其他調課移出 → 會變同節兩課
-          const target = baseSlot(versions, mv.to.date, mv.to.period, weekOneMonday).entry;
-          if (target && !vacated.has(`${mv.to.date}#${mv.to.period}`)) {
-            r.targetWarning = `改訂 ${mv.to.date} 第${mv.to.period}節 原本有「${target.subject}」，且沒有被這個檔案的單調走`;
-            if (r.severity !== 'error') r.severity = 'warning';
-          }
+          remind(r, mv);
+        }
+        if (r.status === 'from_empty' || r.status === 'mismatch') {
+          if (!chained.has(sheet.classKey)) chained.set(sheet.classKey, []);
+          chained.get(sheet.classKey).push({ r, mv, sheet, remind });
         }
       }
       results.push(r);
     }
   }
+  for (const [ck, list] of chained) resolveChained(movesPreview, results, list, versionsByClass[ck], semester, context[ck] ?? {}, ck);
   return {
     results,
     stats: {
@@ -413,6 +431,36 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       crossWarnings: results.filter((r) => r.crossWarning).length,
     },
   };
+}
+
+/**
+ * 連鎖調課：原訂節次的課是先前調課調進來的。直接用計算引擎的課表還原來判斷，核對結果才會和實際套用一致。
+ * 只處理「有別的調課調進這一節」的列；一筆對上後，後面接著它的列才可能對上，所以重複到沒有變化為止。
+ */
+function resolveChained(movesPreview, results, list, versions, semester, ctx, ck) {
+  const accepted = new Set(results.filter((r) => r.accepted).map((r) => r.moveId));
+  const at = (x) => `${x.date}#${periodKey(x.period)}`;
+  const engineMove = (sheet, mv) => ({ id: mv.id, sheetId: sheet.id, subject: mv.subject, from: mv.from, to: mv.to, ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}) });
+  const mine = movesPreview.sheets.filter((s) => s.classKey === ck).flatMap((s) => s.moves.filter((m) => m.from && m.to).map((m) => ({ s, m })));
+  // 重新匯入同一張單：已存的同一筆不重複算
+  const inFile = new Set(mine.map(({ m }) => `${at(m.from)}>${at(m.to)}`));
+  const stored = (ctx.moves ?? []).filter((m) => m.from && m.to && !m.pending && !inFile.has(`${at(m.from)}>${at(m.to)}`));
+  let todo = list;
+  for (let changed = true; changed && todo.length;) {
+    changed = false;
+    todo = todo.filter(({ r, mv, sheet, remind }) => {
+      const others = [...stored, ...mine.filter(({ m }) => accepted.has(m.id)).map(({ s, m }) => engineMove(s, m))];
+      if (!others.some((m) => !m.cancelled && at(m.to) === at(mv.from))) return true;
+      const { moveLog } = buildActualSchedule({ semester, timetableVersions: versions, moves: [...others, engineMove(sheet, mv)], dayMarks: ctx.dayMarks ?? [] });
+      const e = moveLog.at(-1);
+      if (e.status !== 'applied' || !e.chainedFrom || (mv.subject && !abbreviationMatches(mv.subject, e.resolvedSubject))) return true;
+      Object.assign(r, { status: 'ok', severity: null, accepted: true, timetableSubject: e.resolvedSubject, timetableTeacher: e.resolvedTeacher ?? '', message: `「${mv.subject ?? ''}」＝先前調課調進這一節的「${e.resolvedSubject}」` });
+      remind(r, mv);
+      accepted.add(mv.id);
+      changed = true;
+      return false;
+    });
+  }
 }
 
 /**

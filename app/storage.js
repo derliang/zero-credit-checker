@@ -295,9 +295,7 @@ export const rememberFolder = (handle) => idbDo('readwrite', (s) => s.put(handle
 export const recallFolder = () => idbDo('readonly', (s) => s.get(IDB_KEY)).then((h) => h ?? null);
 export const forgetFolder = () => idbDo('readwrite', (s) => s.delete(IDB_KEY));
 
-/** 讓使用者選資料夾 */
+/** 讓使用者選資料夾。只回傳代號；決定要用它了才由呼叫端 rememberFolder（按取消不能改掉下次開啟的資料夾） */
 export async function pickFolder(g = globalThis) {
-  const dir = await g.showDirectoryPicker({ id: 'zero-credit-data', mode: 'readwrite', startIn: 'documents' });
-  await rememberFolder(dir);
-  return dir;
+  return g.showDirectoryPicker({ id: 'zero-credit-data', mode: 'readwrite', startIn: 'documents' });
 }

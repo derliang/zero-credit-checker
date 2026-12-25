@@ -44,7 +44,7 @@ export function themeSwitch(theme = 'system') {
   return html`<span class="seg theme-seg" role="group" aria-label="配色">${opt('light', '淺色', 'sun')}${opt('dark', '深色', 'moon')}${opt('system', '跟隨系統', 'monitor')}</span>`;
 }
 
-export function stepMenu(flow, current, scope = '', theme = 'system') {
+export function stepMenu(flow, current, scope = '', theme = 'system', folder = false) {
   const row = (s) => html`<a href="${s.route}" class="sr" aria-current="${s.key === current ? 'page' : 'false'}" data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="small muted" style="display:block">${summaryOf(s, current)}</span></span></a>`;
   const weekly = flow.steps.filter((s) => s.phase === 'weekly');
   const prep = flow.steps.filter((s) => s.phase === 'prep');
@@ -55,7 +55,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system') {
     <div class="lbl">一次準備${flow.prepDone ? '（已完成）' : ''}</div>${prep.map(row)}
     <div class="lbl">每週例行</div>${weekly.map(row)}
     <div class="sheet-theme"><span class="small muted">配色</span>${themeSwitch(theme)}</div>
-    <div class="actions"><a class="btn" href="#/settings" data-action="close-menu">計算設定</a><a class="btn" href="#/settings?backup=1" data-action="close-menu">備份與還原</a></div>
+    <div class="actions"><a class="btn" href="#/settings" data-action="close-menu">計算設定</a><a class="btn" href="#/settings?backup=1" data-action="close-menu">備份與還原</a>${folder ? html`<button class="btn" data-action="folder-change">${icon('folder', 18)} 更換資料夾…</button>` : ''}</div>
   </section>`;
 }
 

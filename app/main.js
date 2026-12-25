@@ -1,6 +1,8 @@
 // 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
-import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
+import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
+import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
+import { folderPopover, folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
@@ -89,12 +91,70 @@ function setStatus(s) {
   el.outerHTML = String(saveStatus());
 }
 
-async function useFolder(dir, { fresh = false } = {}) {
+/**
+ * 使用中按「更換資料夾」：先讀兩邊、開對話框讓使用者決定；按下之前不寫任何檔案（Issue #146）。
+ */
+async function askFolderSwitch(dir) {
+  if (await app.store.dir.isSameEntry?.(dir)) { toast(`現在用的就是資料夾「${dir.name}」`); return; }
+  const store = new FolderStore(dir, { appVersion: ENGINE_VERSION });
+  if (!(await store.ensurePermission(true))) { toast('沒有取得資料夾的存取權限'); return; }
+  await app.saver.flush().catch(() => {});
+  let there, here;
+  try {
+    there = await readFolder(store);
+    here = await readFolder(app.store).catch(() => null);
+  } catch (e) { toast(`讀不了資料夾「${dir.name}」裡的資料檔：${e.message}`); return; }
+  app.folderStore = store;
+  app.ui.folderAsk = {
+    kind: there ? 'has' : 'empty', name: dir.name, from: app.store.name,
+    here: { savedAt: here?.savedAt ?? '', ...dataSummary(app.data) },
+    there: there ? { savedAt: there.savedAt, ...dataSummary(there.data) } : null,
+  };
+  render();
+  document.getElementById('folder-title')?.focus();
+}
+
+function closeFolderAsk() {
+  app.ui.folderAsk = null;
+  app.folderStore = null;
+  render();
+}
+
+/** 對話框按下決定：寫得進去才換過去，失敗就留在原資料夾 */
+async function switchFolder(how) {
+  const store = app.folderStore;
+  if (!store) return;
+  await app.saver.flush().catch(() => {});
+  // 換過去後目前這份就不在畫面上了：還有沒寫進原資料夾的修改時不能換
+  if ((how === 'load' || how === 'blank') && app.saver.dirty) { toast('目前資料夾還有修改沒寫入。請先按右上角重新允許或下載存檔，再換資料夾。'); return; }
+  let out;
+  try {
+    out = await applyFolderChoice(store, how, { current: app.data, blank: emptyData });
+  } catch (e) { toast(`沒有換資料夾：${e.message}`); return; }
+  app.store = store;
+  app.saver = new AutoSaver(store, { onStatus: setStatus });
+  app.folderStore = null;
+  app.ui.folderAsk = null;
+  if (how === 'load' || how === 'blank') { app.data = out.data; app.ui = resetUi(app.ui); }
+  app.save = how === 'load' ? { state: 'saved', savedAt: null, loaded: true } : { state: 'saved', savedAt: new Date(out.savedAt) };
+  app.rev++;
+  await rememberFolder(store.dir).catch(() => {});
+  if (how === 'blank') location.hash = '#/classes';
+  else if (how === 'load') location.hash = '#/overview';
+  render();
+  toast(`已換到資料夾「${store.name}」`);
+}
+
+async function useFolder(dir, { fresh = false, intent = '' } = {}) {
   if (app.saver) await app.saver.flush().catch(() => {});   // 換資料夾前先把舊資料夾還沒寫入的修改寫完
   const store = new FolderStore(dir, { appVersion: ENGINE_VERSION });
   if (!(await store.ensurePermission(true))) { toast('沒有取得資料夾的存取權限'); return; }
   let data = null;
   try { data = await store.load(); if (data) data = normalizeData(data); } catch (e) { toast(`讀取失敗：${e.message}`); return; }
+  // 要接著做之前的工作卻選到空資料夾：不建立任何東西，請使用者重選
+  if (!data && intent === 'open') { toast(`資料夾「${dir.name}」裡沒有 0學分資料.json，請選放資料的那個資料夾。要建立新資料請按「選資料夾，建立新資料」。`); return; }
+  await rememberFolder(dir).catch(() => {});
+  if (data && intent === 'new') toast('這個資料夾裡已經有資料，已經載入，沒有覆蓋。');
   app.store = store;
   app.saver = new AutoSaver(store, { onStatus: setStatus });
   app.mode = 'folder';
@@ -145,7 +205,12 @@ function saveStatus() {
   if (s.state === 'needs-permission') return html`<button id="save-status" class="pill warn" data-action="regrant">! <span>${wide('需要')}重新允許${wide('存取資料夾（按這裡）')}</span></button>`;
   if (s.state === 'error') return html`<button id="save-status" class="pill danger" data-action="manual-download" title="${s.error?.message ?? ''}">✕ <span>未儲存${wide('：資料夾無法寫入')}，按這裡下載${wide('存檔')}</span></button>`;
   const t = s.savedAt ? new Date(s.savedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-  return html`<span id="save-status" class="pill ok">${icon('check', 14)} <span>${t ? html`${wide('已自動')}儲存 ${t}` : '已開啟'}${wide(`・資料夾「${name}」`)}</span></span>`;
+  return html`<button id="save-status" class="pill ok save-btn" data-action="folder-pop" aria-haspopup="dialog" aria-expanded="${!!app.ui.folderPop}" title="資料位置：更換資料夾、載入備份">${icon('check', 14)} <span>${t ? html`${wide('已自動')}儲存 ${t}` : '已開啟'}${wide(`・資料夾「${name}」`)}</span> ▾</button>`;
+}
+/** 浮層「上次儲存」：這次開頁後存過就用那個時間，剛載入就用資料檔裡記的時間 */
+function lastSavedAt() {
+  if (app.save.savedAt) return new Date(app.save.savedAt).toISOString();
+  try { return app.store?.lastText ? JSON.parse(app.store.lastText).savedAt ?? '' : ''; } catch { return ''; }
 }
 
 // ---------- 配色（只記在這台裝置的外觀偏好，不含任何資料） ----------
@@ -170,7 +235,7 @@ function nav(route, flow) {
       ${focusedClass(route)}
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
-      <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}</span>
+      <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}${app.ui.folderPop && app.mode === 'folder' ? folderPopover(app, lastSavedAt()) : ''}</span>
       ${themeSwitch(app.theme)}
       <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" aria-current="${here ? 'page' : 'false'}">缺曠儀表板</a>
       <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" aria-current="${route === 'settings' ? 'page' : 'false'}">計算設定</a>
@@ -294,8 +359,8 @@ function render() {
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
-    + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app))
-    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '', app.theme)) : '');
+    + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app)) + String(folderDialog(app.ui.folderAsk))
+    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '', app.theme, app.mode === 'folder')) : '');
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
@@ -369,6 +434,7 @@ window.addEventListener('hashchange', () => {
   const r = parseRoute();
   const key = `${r.name}/${r.args.join('/')}`;
   app.ui.scopePop = false;
+  app.ui.folderPop = false;
   if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { app.ui.setTab = 'backup'; history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
@@ -478,7 +544,16 @@ root.addEventListener('click', async (e) => {
         app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui = resetUi(app.ui); app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
       case 'goto-setup': app.recalled = await recallFolder().catch(() => null); location.hash = '#/setup'; render(); break;
       case 'pick-folder': { let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); return; }
-        await useFolder(dir, { fresh: app.mode === 'demo' }); break; }
+        await useFolder(dir, { fresh: app.mode === 'demo', intent: d.intent }); break; }
+      case 'folder-pop': app.ui.folderPop = !app.ui.folderPop; render(); if (app.ui.folderPop) document.getElementById('folder-pop-title')?.focus(); break;
+      case 'folder-change': {
+        app.ui.folderPop = false; app.ui.stepMenu = false;
+        let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); render(); return; }
+        render(); await askFolderSwitch(dir); break;
+      }
+      case 'folder-apply': await switchFolder(d.how); break;
+      case 'folder-cancel': closeFolderAsk(); break;
+      case 'folder-backdrop': if (e.target === t) closeFolderAsk(); break;
       case 'use-recalled': await useFolder(app.recalled, { fresh: app.mode === 'demo' }); break;
       case 'regrant': if (await app.store.ensurePermission(true)) { await app.saver.flush(); } break;
       case 'manual-new': if (!(await okToSwitchSource('manual-new'))) break;
@@ -852,10 +927,17 @@ root.addEventListener('click', async (e) => {
 
 // 點浮層以外的地方就收起。只拿掉浮層、不重畫：重畫會把正要打開的選單換掉
 document.addEventListener('click', (e) => {
-  if (!app.ui.scopePop || !e.target.isConnected || e.target.closest('.scope-wrap')) return;
-  app.ui.scopePop = false;
-  document.querySelector('.scope-pop')?.remove();
-  document.getElementById('scope-btn')?.setAttribute('aria-expanded', 'false');
+  if (!e.target.isConnected) return;
+  if (app.ui.scopePop && !e.target.closest('.scope-wrap')) {
+    app.ui.scopePop = false;
+    document.querySelector('.scope-wrap .scope-pop')?.remove();
+    document.getElementById('scope-btn')?.setAttribute('aria-expanded', 'false');
+  }
+  if (app.ui.folderPop && !e.target.closest('.save-wrap')) {
+    app.ui.folderPop = false;
+    document.querySelector('.folder-pop')?.remove();
+    document.getElementById('save-status')?.setAttribute('aria-expanded', 'false');
+  }
 });
 
 // 對話框打開時，Tab／Shift+Tab 只在對話框裡循環
@@ -870,7 +952,9 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (app.ui.rollMenu || app.ui.rollAnchor) { app.ui.rollMenu = null; app.ui.rollAnchor = null; render(); return; }
-  if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
+  if (app.ui.folderAsk) closeFolderAsk();
+  else if (app.ui.folderPop) { app.ui.folderPop = false; render(); document.getElementById('save-status')?.focus(); }
+  else if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
   else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.dedDel) { app.ui.dedDel = ''; render(); }
   else if (app.ui.scopeDraft) closeScope();
@@ -1276,7 +1360,7 @@ root.addEventListener('change', async (e) => {
         try { app.data = normalizeData(await readDataFile(f)); app.ui = resetUi(app.ui); app.mode = 'manual'; app.manualDirty = 0; app.rev++; location.hash = '#/overview'; render(); }
         catch (err) { toast(err.message); } break;
       }
-      case 'import-file': { const files = [...(t.files ?? [])]; t.value = ''; await readImport(d.kind, files); break; }
+      case 'import-file': { const files = [...(t.files ?? [])]; t.value = ''; app.ui.folderPop = false; await readImport(d.kind, files); break; }
       case 'ics-accept': {
         const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s];
         // 重畫會更新移除筆數；先記住對話框裡改過的學期起訖

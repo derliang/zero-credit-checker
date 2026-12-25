@@ -41,7 +41,7 @@ export function setupView(app, { folderAccess }) {
       <section class="card side">
         <h2>先看看</h2>
         <p class="small">用一個虛構班級的範例資料試用所有功能。範例模式不會存檔。</p>
-        <button class="btn ${unsaved && ask === 'demo' ? 'danger' : ''}" data-action="demo">${again('demo', '試用範例資料')}</button>
+        <button class="btn ${unsaved && ask === 'demo' ? 'danger' : ''}" data-action="demo" style="align-self:flex-start">${again('demo', '試用範例資料')}</button>
       </section>
     </div>
   </div>`;

@@ -17,7 +17,7 @@ import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
 import { refKey, schoolEntries, conflictsOf, formPreview } from './views/deductions.js';
 import { saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass } from './calendar-list.js';
-import { movesView } from './views/moves.js';
+import { movesView, pickedDate, weekdayNote } from './views/moves.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
@@ -286,6 +286,7 @@ function render() {
   const y = window.scrollY;
   const focus = captureFocus();
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
+  const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
     + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app))
@@ -293,9 +294,23 @@ function render() {
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
+  keepRollList(rollScroll);
   restoreFocus(focus);
   const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核小幫手`;
+}
+
+/** 週課表補登的學生清單：重畫後停在原捲動位置；換到清單外的學生（↑↓）時捲到看得到 */
+function keepRollList(top) {
+  const list = document.querySelector('.roll-list');
+  if (!list) return;
+  if (top != null) list.scrollTop = top;
+  const on = list.querySelector('.rs.on');
+  if (!on) return;
+  const box = list.getBoundingClientRect();
+  const row = on.getBoundingClientRect();
+  if (row.top < box.top) list.scrollTop -= box.top - row.top;
+  else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
 }
 
 /** 重繪前記下焦點的穩定鍵（id，或 data-action 等 data-* 屬性），重繪後找回同一個元件 */
@@ -380,6 +395,16 @@ function toast(msg) {
 
 // ---------- 事件 ----------
 const val = (id) => document.getElementById(id)?.value ?? '';
+const checkedValue = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value ?? '';
+/** 手動新增調課的日期：月份單選＋日（沒有學期起訖時是一般日期欄） */
+const moveFormDate = (side) => (document.getElementById(`mv-${side}-day`) ? pickedDate(checkedValue(`mv-${side}-m`), val(`mv-${side}-day`)) : val(`mv-${side}-d`));
+/** 記下手動新增的選擇（重畫不清掉），並更新日期旁的星期 */
+function keepMoveField(t) {
+  app.ui.mv = { ...app.ui.mv, [t.dataset.key]: t.value };
+  const side = t.dataset.key.split('-')[0];
+  const note = document.getElementById(`mv-${side}-wd`);
+  if (note) note.textContent = weekdayNote(checkedValue(`mv-${side}-m`), val(`mv-${side}-day`));
+}
 const calRef = (d) => (d.store === 'ceremony' ? { store: 'ceremony', which: d.which } : { store: d.store, i: Number(d.i), ...(d.class ? { classId: d.class } : {}) });
 /** 表單預設值（e 為清單項目；沒有就是新增） */
 const calValues = (e) => ({ date: e?.date ?? '', endDate: e?.endDate ?? '', type: e?.type ?? 'holiday', followWeekday: e?.followWeekday ?? null, label: e?.label ?? '', periods: e?.periods ?? [], grades: e?.grades ?? [], classes: e?.classes ?? [], actual: e?.actual ?? null });
@@ -557,15 +582,17 @@ root.addEventListener('click', async (e) => {
         toast('已更新'); break;
       }
       case 'move-add': {
-        const from = { date: val('mv-from-d'), period: Number(val('mv-from-p')) };
-        const to = { date: val('mv-to-d'), period: Number(val('mv-to-p')) };
+        const from = { date: moveFormDate('from'), period: Number(checkedValue('mv-from-p')) };
+        const to = { date: moveFormDate('to'), period: Number(checkedValue('mv-to-p')) };
         if (!from.date || !to.date) { toast('請填原訂與改訂日期'); return; }
+        for (const key of ['from-day', 'to-day']) if (app.ui.mv) delete app.ui.mv[key];   // 月份、節次留著，下一筆填日期就好
         change(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: val('mv-subj').trim() || undefined, from, to, source: '人工登記' }]; });
         toast('已新增調課'); break;
       }
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復」`); break; }
       case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, c.classKey, d.id); }); break;
+      case 'mv-filter-clear': app.ui.mvf = {}; render(); break;
       case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
       // 學生缺曠預警單
       case 'slip-dl': downloadSlip(app.data.classes.find((x) => x.id === d.cls) ?? c, d.student, d.kind); break;
@@ -1104,6 +1131,14 @@ root.addEventListener('input', (e) => {
   const t = e.target;
   const a = t.dataset?.action;
   if (a === 'roll-until') { app.ui.rollUntil = t.value; return; }
+  if (a === 'mv-field') { keepMoveField(t); return; }
+  if (a === 'mv-filter') {
+    if (t.type !== 'search') return;   // 下拉與日期在 change 處理
+    app.ui.mvf = { ...app.ui.mvf, subj: t.value };
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(render, 250);
+    return;
+  }
   if (a === 'cls-search') {
     app.ui.clsQuery = t.value;
     clearTimeout(previewTimer);
@@ -1147,6 +1182,8 @@ root.addEventListener('change', async (e) => {
   try {
     switch (a) {
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'mv-field': keepMoveField(t); break;
+      case 'mv-filter': if (t.type !== 'search') { app.ui.mvf = { ...app.ui.mvf, [d.key]: t.value }; app.ui.moveAt = null; render(); } break;
       case 'cal-filter': app.ui[d.key] = t.value; render(); break;
       case 'cal-field': {
         // 只換試算那一塊：整頁重畫會打斷日期輸入

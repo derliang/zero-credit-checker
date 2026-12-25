@@ -762,6 +762,16 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .btn.row-del:hover { background: var(--danger-soft); border-color: var(--danger); color: var(--danger-text); }
 .btn.row-del.confirm { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
 
+/* 區塊標題要醒目（調課紀錄、全校調課） */
+.title-bar { border-left: 6px solid var(--accent); padding-left: 10px; }
+
+/* 手動新增調課：月份、節次單選，日期直接填數字 */
+.mv-side { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--line); border-radius: var(--radius-md); padding: 10px 12px; }
+.mv-side .pick-radios span { min-width: 40px; padding: 0 6px; }
+.mv-day { display: flex; align-items: center; gap: 8px; }
+.mv-day input { width: 72px; }
+.move-filter { align-items: flex-end; padding: 12px; background: var(--surface-sunk); border-radius: var(--radius-md); }
+
 /* 「前往處理」連結 */
 .fix-link { font-weight: 700; color: inherit; white-space: nowrap; }
 

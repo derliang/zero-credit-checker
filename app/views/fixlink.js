@@ -17,7 +17,7 @@ export function fixTarget(item, { studentId = '', classId = '' } = {}) {
     return { href: `#/moves${q({ class: classId, move })}`, label: '到調課單' };
   }
   if (/^(calendar|ceremony|mark|makeup|mode_rule)/.test(code)) return { href: code.startsWith('mode') ? '#/settings' : '#/calendar', label: code.startsWith('mode') ? '到計算設定' : '到行事曆' };
-  if (code === 'credits_unknown') return { href: `#/settings${q({ class: classId })}`, label: '到計算設定填學分' };
+  if (code === 'credits_unknown') return { href: `#/settings${q({ class: classId, tab: 'credits' })}`, label: '到計算設定填學分' };
   if (/^(timetable|no_timetable)/.test(code)) return { href: `#/timetable${q({ date: item.date, class: classId })}`, label: '到課表' };
   if (code === 'leave' || code === 'attendance') return { href: `#/leave${q({ class: classId })}`, label: '到請假與缺曠' };
   return null;

@@ -772,6 +772,8 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .mv-day input { width: 72px; }
 .move-filter { align-items: flex-end; padding: 12px; background: var(--surface-sunk); border-radius: var(--radius-md); }
 
+.rule-summary { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+
 /* 「前往處理」連結 */
 .fix-link { font-weight: 700; color: inherit; white-space: nowrap; }
 

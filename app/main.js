@@ -219,6 +219,11 @@ function render() {
     const qs = String(r.query);
     history.replaceState(null, '', `#/${r.name}${qs ? `?${qs}` : ''}`);
   }
+  // 計算設定：?tab= 指定分頁籤（「前往處理」連結用）
+  if (r.name === 'settings' && r.query.get('tab')) {
+    app.ui.setTab = r.query.get('tab');
+    history.replaceState(null, '', '#/settings');
+  }
   // ?move=單號,單號 或 pending：標出那幾筆；目前班級沒有就切到全校
   if (r.name === 'moves' && r.query.get('move')) {
     const want = r.query.get('move');
@@ -366,7 +371,7 @@ window.addEventListener('hashchange', () => {
   app.ui.scopePop = false;
   if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
   lastRoute = key;
-  if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
+  if (r.name === 'settings' && r.query.get('backup')) { app.ui.setTab = 'backup'; history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
   const ded = r.name === 'subject' && r.query.get('at') === 'ded' ? document.getElementById('ded') : null;
   if (ded) {   // 頂部導覽列固定在上方、高度隨寬度換行而變
@@ -1211,6 +1216,7 @@ root.addEventListener('change', async (e) => {
       }); break;
       case 'roll-pick': app.ui.rollSid = t.value; app.ui.rollAnchor = null; render(); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
+      case 'dash-class': if (t.value) location.hash = `#/dashboard/class/${encodeURIComponent(t.value)}`; break;
       case 'class-switch': {
         app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';
         if (t.value === '__all__') { app.ui.cross = true; location.hash = '#/overview'; render(); break; }

@@ -34,7 +34,9 @@ test('單科明細：算式、清單、開關；總節數和引擎一致', () =>
   assert.match(out, new RegExp(`＝ <b>${r.total}</b> <span class="muted">實際上課總節數`));
   assert.match(out, new RegExp(`${r.numerator} × 3 ＝ ${r.numerator * 3}`));
   assert.match(out, /扣除的日期與事項/);
-  assert.match(out, /role="switch" class="sw" aria-checked="true"/);
+  assert.match(out, /data-action="ded-set" data-v="off" aria-pressed="true"/);
+  assert.match(out, /不列上課<\/button>/);
+  assert.match(out, /列為上課<\/button>/);
   assert.match(out, /＋ 新增扣除日期/);
   assert.doesNotMatch(out, /單筆指定<\/span>/);
 });
@@ -49,13 +51,13 @@ test('單筆改成不扣：標「單筆指定」、算式多一段前後對照�
   assert.ok(after > before, '考試那天有數學課，不扣之後總節數變多');
   const out = subjectPage(s);
   assert.match(out, /單筆指定<\/span>/);
-  assert.match(out, new RegExp(`清單上的 1 筆設成不扣：總節數 ${before} → ${after}`));
-  assert.match(out, /aria-checked="false"/);
-  assert.match(out, /（實際上課不扣）/);
+  assert.match(out, new RegExp(`清單上的 1 筆列為上課：總節數 ${before} → ${after}`));
+  assert.match(out, /data-action="ded-set" data-v="on" aria-pressed="true"/);
+  assert.match(out, /（列為上課）/);
   assert.equal(pinnedCount(s.data), 1);
 });
 
-test('放假設成不扣：顯示警告和「改回扣除」', () => {
+test('放假設成列為上課：顯示警告和「改回不列上課」', () => {
   const s = setup();
   setActual(s.data, find(s.data, '教師節').ref, false);
   recompute(s);
@@ -77,12 +79,12 @@ test('第 3 步全校清單：含自動的始業式、休業式，列出該班�
   assert.match(out, /<details class="ded-by"><summary>\d+ 節<\/summary>/);
 });
 
-test('刪除的項目列在「已刪除」可復原；刪除前的對話框提供「只改成不扣」', () => {
+test('刪除的項目列在「已刪除」可復原；刪除前的對話框提供「只改成列為上課」', () => {
   const s = setup();
   s.app.ui.dedDel = refKey(find(s.data, '學測模擬考').ref);
   const asking = String(calendarView(s.app, s.cls));
   assert.match(asking, /刪除「學測模擬考」？/);
-  assert.match(asking, /只改成不扣/);
+  assert.match(asking, /只改成列為上課/);
   assert.match(asking, /重新匯入行事曆也不會回來/);
   s.app.ui.dedDel = '';
   deleteEntry(s.data, find(s.data, '學測模擬考').ref);
@@ -99,7 +101,7 @@ test('對話框試算：新增一天會寫出各科總節數的變化；不動�
   const snapshot = JSON.stringify(engineInput(s.data, s.cls));
   const out = String(formPreview(s.app, s.cls, values, null, s.st.student));
   assert.match(out, /存檔後 高一甲班 各科實際上課總節數：.*\d+→\d+/);
-  assert.match(out, /「跟類別」目前是扣/);
+  assert.match(out, /「跟類別」目前是不列上課/);
   assert.equal(JSON.stringify(engineInput(s.data, s.cls)), snapshot);
   assert.match(String(formPreview(s.app, s.cls, { ...values, actual: false }, null)), /總節數不變/);
   assert.equal(formPreview(s.app, s.cls, { ...values, date: '' }, null), '');
@@ -114,10 +116,10 @@ test('重新匯入預覽：日期改了才問要不要帶過去', () => {
   const after = s.data.school.calendar;
   const move = (m) => (m.label === '第一次期中考' ? { ...m, date: '2026-10-15', source: m.source.replace('2026-10-14', '2026-10-15') } : m);
   const moved = String(carryBlock(s.app, { dayMarks: after.dayMarks.map(move), periodMarks: after.periodMarks }));
-  assert.match(moved, /你指定過扣不扣的 1 筆/);
+  assert.match(moved, /你單筆指定過算不算上課的 1 筆/);
   assert.match(moved, /data-action="ics-carry"/);
   const same = String(carryBlock(s.app, { dayMarks: after.dayMarks, periodMarks: after.periodMarks }));
-  assert.match(same, /保留「實際上課不扣」/);
+  assert.match(same, /保留「列為上課」/);
   assert.doesNotMatch(same, /data-action="ics-carry"/);
   assert.equal(carryBlock({ data: demoData(), ui: {} }, after), '');
 });

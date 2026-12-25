@@ -1,4 +1,4 @@
-// 0 學分檢核：網頁介面入口（純前端，資料只存在使用者電腦）
+// 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
@@ -21,7 +21,7 @@ import { movesView } from './views/moves.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
-import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect } from './views/shell.js';
+import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect, themeSwitch } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShort } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
@@ -147,26 +147,45 @@ function saveStatus() {
   return html`<span id="save-status" class="pill ok">${icon('check', 14)} <span>${t ? html`${wide('已自動')}儲存 ${t}` : '已開啟'}${wide(`・資料夾「${name}」`)}</span></span>`;
 }
 
-/** 頂部兩列（DESIGN.md §3）：第一列品牌、班級選單、儲存狀態、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
+// ---------- 配色（只記在這台裝置的外觀偏好，不含任何資料） ----------
+const THEME_KEY = 'zcc-theme';
+function readTheme() {
+  try { const v = localStorage.getItem(THEME_KEY); return v === 'light' || v === 'dark' ? v : 'system'; } catch { return 'system'; }
+}
+function setTheme(v) {
+  app.theme = v;
+  if (v === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  try { localStorage.setItem(THEME_KEY, v); } catch { /* 隱私模式不能寫入：這次仍套用 */ }
+}
+
+/** 頂部（DESIGN.md §3）：第一列品牌、目前班級、統計對象、儲存狀態、配色、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
 function nav(route, flow) {
   const cur = stepOfRoute(route);
   const here = route === 'dashboard' ? '缺曠儀表板' : '';
   const title = route === 'roll' ? '週課表補登' : STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '計算設定與備份' : here);
   return html`<header class="nav no-print">
     <div class="top">
-      <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核</span><span class="brand-page">${title}</span></div>
-      ${classSelect(app.data, { label: route === 'overview' ? '範圍' : '班級', allowCross: route === 'overview', cross: app.ui.cross })}
+      <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核小幫手</span><span class="brand-page">${title}</span></div>
+      ${focusedClass(route)}
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
       <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}</span>
+      ${themeSwitch(app.theme)}
       <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" aria-current="${here ? 'page' : 'false'}">缺曠儀表板</a>
       <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" aria-current="${route === 'settings' ? 'page' : 'false'}">計算設定</a>
     </div>
-    ${flowNav(flow, cur, { prepOpen: app.ui.prepOpen })}
+    ${flowNav(flow, cur)}
     <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">儀表板</a></div>
     <div class="data-dates small muted"><span class="strong">資料更新</span>　${dataDatesText(dataDates(app.data), (d) => fmtDate(d, false))}</div>
   </header>
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
+}
+
+/** 目前班級：全頁最醒目的控制項，標籤寫清楚是「目前班級」還是檢核「範圍」 */
+function focusedClass(route) {
+  const label = route === 'overview' ? '範圍' : '班級';
+  const select = classSelect(app.data, { label, allowCross: route === 'overview', cross: app.ui.cross });
+  return select ? html`<span class="class-focus"><span class="lbl" aria-hidden="true">目前${label}</span>${select}</span>` : '';
 }
 
 // ---------- 路由 ----------
@@ -182,7 +201,7 @@ function render() {
     const f = captureFocus();
     root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() }));
     restoreFocus(f);
-    document.title = '0 學分檢核'; return;
+    document.title = '0 學分檢核小幫手'; return;
   }
   if (r.name === 'import') { location.replace('#/classes'); return; }   // 舊「匯入資料」頁已取消：入口分散到各步驟
   if (['student', 'subject'].includes(r.name) && r.query.get('class')) {
@@ -268,13 +287,13 @@ function render() {
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
     + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app))
-    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '')) : '');
+    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '', app.theme)) : '');
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
   restoreFocus(focus);
   const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
-  document.title = `${page}・0 學分檢核`;
+  document.title = `${page}・0 學分檢核小幫手`;
 }
 
 /** 重繪前記下焦點的穩定鍵（id，或 data-action 等 data-* 屬性），重繪後找回同一個元件 */
@@ -419,6 +438,7 @@ root.addEventListener('click', async (e) => {
       case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) { app.ui.rollMenu = null; app.ui.rollAnchor = null; } render(); break;
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
+      case 'theme': setTheme(d.value); render(); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
       case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
       case 'demo': if (!(await okToSwitchSource('demo'))) break;
@@ -577,14 +597,16 @@ root.addEventListener('click', async (e) => {
       case 'cal-del': app.ui.dedDel = refKey(calRef(d)); render(); break;
       case 'ded-del-cancel': app.ui.dedDel = ''; render(); break;
       case 'ded-del-backdrop': if (e.target === t) { app.ui.dedDel = ''; render(); } break;
-      case 'ded-del-keep': app.ui.dedDel = ''; change((data) => { setActual(data, calRef(d), false); }); toast('實際上課節數改成不扣'); break;
+      case 'ded-del-keep': app.ui.dedDel = ''; change((data) => { setActual(data, calRef(d), false); }); toast('已改成列為上課'); break;
       case 'ded-del-ok': app.ui.dedDel = ''; change((data) => { deleteEntry(data, calRef(d)); }); toast('已移到「已刪除」'); break;
       case 'ded-restore': {
         let error = null;
         change((data) => { error = restoreEntry(data, Number(d.index)); });
         toast(error ?? '已復原'); break;
       }
-      case 'ded-toggle': change((data) => { setActual(data, calRef(d), t.getAttribute('aria-checked') !== 'true'); }); break;
+      case 'ded-set':   // 按目前已選的那一邊不動作（不必因此變成「單筆指定」）
+        if (t.getAttribute('aria-pressed') !== 'true') change((data) => { setActual(data, calRef(d), d.v === 'off'); });
+        break;
       case 'ded-follow': change((data) => { setActual(data, calRef(d), null); }); break;
       case 'ded-restore-all': change((data) => {
         const list = d.scope === 'class' ? entriesForClass(data, c) : schoolEntries(data);
@@ -1471,6 +1493,7 @@ function detachCalendar(data, c, pred, kind) {
 
 // ---------- 啟動 ----------
 (async function start() {
+  setTheme(readTheme());
   if (supportsFolderAccess()) app.recalled = await recallFolder().catch(() => null);
   render();
 })();

@@ -95,7 +95,7 @@ test('備份檔名用本地時間、可排序', () => {
 
 test('格式錯誤的檔案會給中文錯誤訊息', () => {
   assert.throws(() => unwrap('{壞掉'), /不是有效的 JSON/);
-  assert.throws(() => unwrap('{"a":1}'), /不是 0 學分檢核的存檔/);
+  assert.throws(() => unwrap('{"a":1}'), /不是 0 學分檢核小幫手的存檔/);
   assert.throws(() => unwrap(JSON.stringify({ format: FORMAT, schemaVersion: 99, data: {} })), /比程式新/);
   assert.deepEqual(unwrap(serialize(sample)).data, sample);
 });

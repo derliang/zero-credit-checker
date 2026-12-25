@@ -25,7 +25,7 @@ export function wrap(data, { now = new Date(), appVersion = '' } = {}) {
 export function unwrap(text) {
   let obj;
   try { obj = JSON.parse(text); } catch { throw new Error('檔案不是有效的 JSON，可能已損壞。'); }
-  if (!obj || obj.format !== FORMAT) throw new Error('這不是 0 學分檢核的存檔檔案。');
+  if (!obj || obj.format !== FORMAT) throw new Error('這不是 0 學分檢核小幫手的存檔檔案。');
   if (!Number.isInteger(obj.schemaVersion) || obj.schemaVersion > SCHEMA_VERSION) {
     throw new Error(`存檔版本 ${obj.schemaVersion} 比程式新，請更新程式後再開啟。`);
   }

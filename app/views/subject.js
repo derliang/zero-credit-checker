@@ -58,7 +58,7 @@ export function subjectView(app, cls, result, studentId, subject) {
     const sessions = s.sessions.filter((x) => x.week === w.week);
     const dedNotes = {};
     for (const x of sessions) for (const d of x.deductions) {
-      const k = `${d.label || markNames[d.type] || d.type}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '（實際上課不扣）'}`;
+      const k = `${d.label || markNames[d.type] || d.type}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '（列為上課）'}`;
       dedNotes[k] = (dedNotes[k] ?? 0) + 1;
     }
     const counted = w.absences.filter((a) => a.countsTowardThird);
@@ -162,7 +162,7 @@ function trace(app, cls, result, s, a, markNames) {
     <div class="card-head"><h3>${fmtDate(a.date)} ${periodLabel(a.period)}・${a.typeLabel}</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
     <div><b>課表：</b>${ver ? `版本「${ver.label}」` : '—'}${sess?.parity ? `（${sess.parity === 'odd' ? '單週' : '雙週'}）` : ''}，本節 ${s.subject}${sess?.teacher ? `（${sess.teacher}）` : ''}</div>
     <div><b>調課：</b>${sess?.move ? `${sheetLabel(result.moveLog.find((m) => m.id === sess.move.id) ?? {}) || '調課'}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
-    <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '，實際上課不扣'}）`).join('、') : '一般上課日，無扣除'}</div>
+    <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '，列為上課'}）`).join('、') : '一般上課日，無扣除'}</div>
     <div><b>請假資料：</b>${a.source || '人工登記'}${a.note ? `；備註：${a.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>
     <a class="btn sm" href="#/timetable?date=${encodeURIComponent(a.date)}">看當天實際課表</a>`;

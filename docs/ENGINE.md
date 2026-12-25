@@ -68,7 +68,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 - 全程整數：達標 ⇔ `(曠課+事假+缺) × 3 ≥ 總節數`（剛好 1/3 算達標）。
 - 還能再缺幾節：`floor((總節數−1)/3) − (曠課+事假+缺)`。
 - 計入假別＝`COUNTED_LEAVE_TYPES`（`src/constants.js`，預設 曠課 absent、事假 personal、缺 missing；「缺」為 2026-12-11 使用者裁決新增）。分子＝該模式所有計入記錄的筆數（`variantResult` 不寫死假別），另附 `absent`、`personal`、`missing` 與 `byType`；算式 `formula` 一定列出曠課＋事假，其他計入假別有數字才列，各項加總必為分子（`test/engine.test.js` 鎖定）。
-- 遲到 late、早退 early、自 self 等假別記錄但不計入（遲到早退不折算；「自」使用者裁示只記錄）。
+- 遲到 late、早退 early、自 self、身心調適假 wellbeing、產假／育嬰假 maternity 等假別記錄但不計入（遲到早退不折算；「自」使用者裁示只記錄）。
 - 警示：`reached` 已達標／`near` 接近（預設 ≥ 1/4，可設定）／`safe` 低風險／`no_sessions` 無課。
 - 只計第 1～7 節；科目名含「自主學習、彈性、社團、自治、(輔)、課後」預設無學分（課後輔導的科目被調進第1～7節時不當成正課），可逐科覆寫。
 - 三模式扣除項目由使用者勾選（`modeRules`），預設：

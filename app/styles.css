@@ -215,6 +215,8 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--select); color: var(--on-select); padding: 10px 18px; border-radius: var(--radius-md); box-shadow: var(--shadow-pop); z-index: 50; }
 /* 對話框開著時訊息改放頂端，才不會蓋住底部的「關閉」「看缺曠儀表板」等按鈕 */
 body:has(.dialog-back) .toast { top: 12px; bottom: auto; }
+/* 缺曠檔建名單：姓名清單對齊上面勾選框的文字 */
+.att-roster .att-list li > div { padding-left: 33px; }
 .empty-state { text-align: center; padding: 48px 16px; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .avatar { width: 28px; height: 28px; border-radius: 999px; color: var(--on-grade); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; flex: none; }
 .list-nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: var(--radius-md); text-decoration: none; color: var(--ink-2); }

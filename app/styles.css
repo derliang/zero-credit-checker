@@ -938,3 +938,6 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   /* 表單控制：手動新增調課、扣除清單的篩選 */
   .card.side:has(#mv-from-d), .toolbar:has([data-action="cal-filter"]) { display: none !important; }
 }
+
+/* 缺曠學生清單超過 40 人時畫面只先顯示 30 人，列印一律全部 */
+@media screen { table.att-students > tbody > tr.att-more { display: none; } }

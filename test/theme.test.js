@@ -34,3 +34,11 @@ test('列印：寬表不撐縮整頁、週課表補登不印切換清單、課�
   assert.match(print, /\.tt \{[^}]*break-inside: avoid/);
   assert.match(print, /\.toolbar:has\(\[data-action="cal-filter"\]\) \{ display: none !important; \}/);
 });
+
+test('列印：缺曠學生清單超過畫面上限的人也要印出', () => {
+  const view = readFileSync(new URL('../app/views/attendance.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.match(view, /<tbody>\$\{list\.map\(\(r, i\) =>/);
+  assert.match(view, /i >= 30 \? ' att-more'/);
+  assert.match(css, /@media screen \{ table\.att-students > tbody > tr\.att-more \{ display: none; \} \}/);
+});

@@ -2,5 +2,10 @@
 # 範本：複製成 .githooks/pre-push（或 hooks/pre-push）。範圍化與快取邏輯全在 .ci/ci-runner.py，這裡只轉呼叫。
 # 不提供跳過旗標；PRE_PUSH_FULL=1 強制全套；PRE_PUSH_DRYRUN=1 只印計畫。
 root=$(git rev-parse --show-toplevel) || exit 1
-py=$(command -v python3 || command -v python) || { echo "[pre-push] 找不到 python，無法執行 .ci/ci-runner.py，已擋下" >&2; exit 1; }
+# 要實際跑得動才採用：Windows 的 python3 可能是 Microsoft Store 空殼，command -v 找得到但不能執行
+py=
+for c in python3 python; do
+  "$c" -c 'import sys; sys.exit(sys.version_info[0] < 3)' >/dev/null 2>&1 && py=$c && break
+done
+[ -n "$py" ] || { echo "[pre-push] 找不到可執行的 python 3，無法執行 .ci/ci-runner.py，已擋下" >&2; exit 1; }
 exec "$py" "$root/.ci/ci-runner.py" pre-push

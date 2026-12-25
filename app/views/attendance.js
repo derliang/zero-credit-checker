@@ -192,7 +192,6 @@ export function attendanceList(app, cls, att, tracked) {
   const key = (r) => (sort === 'total' ? r.att?.total ?? 0 : sort === 'counted' ? (att.pending.has(r.student.id) ? -1 : r.att?.counted ?? 0) : r.student.seat ?? 999);
   list.sort((a, b) => (key(a) - key(b)) * dir || (a.student.seat ?? 999) - (b.student.seat ?? 999));
   const showAll = app.ui.attAll || list.length <= 40;
-  const shown = showAll ? list : list.slice(0, 30);
   const last = att.imports.at(-1);
   const head = (k) => html`<th class="${k === 'seat' ? '' : 'num'}"><button class="btn ghost sm" data-action="att-sort" data-value="${k}" aria-sort="${sort === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${SORTS[k]} ${sort === k ? (dir > 0 ? '▲' : '▼') : '⇅'}</button></th>`;
   return html`
@@ -204,16 +203,16 @@ export function attendanceList(app, cls, att, tracked) {
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
       <div class="scroll"><table class="t att-students stack">
         <thead><tr>${head('seat')}<th class="m-hide">姓名</th>${head('total')}${head('counted')}<th class="m-hide">驗算</th><th class="m-hide"></th></tr></thead>
-        <tbody>${shown.map((r) => {
+        <tbody>${list.map((r, i) => {
           const pend = att.pending.has(r.student.id);
           const href = `#/student/${encodeURIComponent(r.student.id)}?tab=att`;
-          return html`<tr class="${pend ? 'row-danger' : ''}"><td>${r.student.seat ?? ''}</td><td class="td-name"><a class="strong" href="${href}">${r.student.name}</a></td>
+          return html`<tr class="${pend ? 'row-danger' : ''}${!showAll && i >= 30 ? ' att-more' : ''}"><td>${r.student.seat ?? ''}</td><td class="td-name"><a class="strong" href="${href}">${r.student.name}</a></td>
             <td class="num td-total" data-label="全部缺曠">${r.att?.total ?? 0}</td>
             <td class="num td-counted" data-label="計入 1/3">${pend ? html`<span class="strong" style="color:var(--danger-text)">✕ 不一致</span>` : r.att?.counted ?? 0}</td>
             <td class="td-ok">${pend ? html`<span class="pill danger" title="${att.pending.get(r.student.id)}">✕ 不一致</span>` : html`<span class="pill ok">✓ 通過</span>`}</td>
             <td class="td-go"><a class="small" href="${href}">看統計 ›</a></td></tr>`;
         })}
-        ${showAll ? '' : html`<tr><td colspan="6" class="small muted td-all">⋯ 另外 ${list.length - shown.length} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
+        ${showAll ? '' : html`<tr class="no-print"><td colspan="6" class="small muted td-all">⋯ 另外 ${list.length - 30} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
     </section>`;
 }

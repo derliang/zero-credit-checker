@@ -87,3 +87,13 @@ test('預警單 Excel：日期換行時列高放得下全部行數（#82）', ()
   // 欄寬約 39 個半形字，一行最多 5 個日期，每行至少 15 點
   for (const n of [1, 5, 6, 14, 27]) assert.ok(heightOf(n) >= Math.ceil(n / 5) * 15, `${n} 個日期列高 ${heightOf(n)}`);
 });
+
+test('Word 預警單：列數越多版面越緊，避免跨到第二頁', async () => {
+  const { warningDensity } = await import('../src/report/warning.js');
+  const m = (s, d) => ({ subjects: Array(s).fill({}), detail: Array(d).fill({ dates: '12/1(1)' }) });
+  assert.equal(warningDensity(m(5, 5)).tight, false);
+  assert.equal(warningDensity(m(8, 16)).sz, 13);
+  const dense = warningDensity(m(15, 25));
+  assert.deepEqual([dense.sz, dense.line, dense.margin], [12, 180, 400]);
+  assert.equal(warningDensity(m(15, 45)).sz, 11);
+});

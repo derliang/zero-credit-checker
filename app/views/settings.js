@@ -21,10 +21,10 @@ export function settingsView(app, cls, result) {
       <section class="card main">
         <h2>總節數要扣除的節次</h2>
         <p class="small">總節數 ＝ 學分 × 學期涵蓋週數（開學週、休業式週不滿一週也算整週）− 勾選的扣除節數。預設：表定上課節數不扣；應上課節數扣假期、颱風假、始業式第1～3節、休業式全日；實際上課節數再扣考試、模擬考、學校活動。</p>
-        <table class="t"><thead><tr><th>扣除類別</th>${['narrow', 'broad', 'loose'].map((m) => html`<th style="text-align:center">${modeLabel(m)}</th>`)}<th></th></tr></thead>
+        <div class="scroll"><table class="t"><thead><tr><th>扣除類別</th>${['narrow', 'broad', 'loose'].map((m) => html`<th style="text-align:center">${modeLabel(m)}</th>`)}<th></th></tr></thead>
           <tbody>${Object.entries(types).map(([k, l]) => html`<tr><td><div class="strong">${l}</div><div class="small muted">${DESC[k] ?? '自訂類別'}</div></td>
             ${['narrow', 'broad', 'loose'].map((m) => html`<td style="text-align:center"><label class="check" style="justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}扣除" data-action="rule" data-mode="${m}" data-type="${k}" ${s.modeRules[m].includes(k) ? 'checked' : ''}></label></td>`)}
-            <td>${k in MARK_TYPES ? '' : html`<button class="btn sm row-del ${app.ui.armed === `marktype-del:${k}` ? 'confirm' : ''}" data-action="marktype-del" data-type="${k}">${app.ui.armed === `marktype-del:${k}` ? '確定刪除？' : '刪除'}</button>`}</td></tr>`)}</tbody></table>
+            <td>${k in MARK_TYPES ? '' : html`<button class="btn sm row-del ${app.ui.armed === `marktype-del:${k}` ? 'confirm' : ''}" data-action="marktype-del" data-type="${k}">${app.ui.armed === `marktype-del:${k}` ? '確定刪除？' : '刪除'}</button>`}</td></tr>`)}</tbody></table></div>
         ${pinnedCount(app.data) ? html`<p class="small"><a href="#/calendar">另有 ${pinnedCount(app.data)} 筆單筆指定 ›</a> <span class="muted">單筆指定的項目不跟著上面的「實際上課」欄。</span></p>` : ''}
         <div class="actions"><input type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學" style="width:220px"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
         <p class="small muted">新增的類別會出現在課表的標示工具裡。表定上課節數依學期週數計，預設不扣任何節次。三種算法的扣除應逐層包含，才能保證 實際 ≤ 應上 ≤ 表定。</p>

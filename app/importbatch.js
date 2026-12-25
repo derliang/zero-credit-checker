@@ -178,6 +178,11 @@ export function newlyFlagged(before, after) {
   return { list, held: [...after.values()].filter((x) => x.held).length };
 }
 
+/** 沒有新增可列時的完成訊息：有暫停判定就不能說「沒有」 */
+export function noChangeText({ held }) {
+  return held ? `；有 ${held} 人次暫停判定，沒辦法確認是否新變成「接近」或「已達」，請到「檢核結果」處理` : '；沒有學生新變成「接近」或「已達」';
+}
+
 // ---------------------------------------------------------------- 調課單
 
 /** 一個調課單檔的預覽：每一列對全校課表核對（每一班都核對，不只統計中的班） */

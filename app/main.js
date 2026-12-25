@@ -27,7 +27,7 @@ import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShor
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
 import { readAttendanceFile } from './attendance.js';
-import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindOfFile, planDrop, rosterCandidates, addRoster, levelSnapshot, newlyFlagged } from './importbatch.js';
+import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindOfFile, planDrop, rosterCandidates, addRoster, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { formatShortDate } from '../src/report/model.js';
@@ -349,7 +349,7 @@ function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
   document.body.appendChild(el);
-  setTimeout(() => el.remove(), 3000);
+  setTimeout(() => el.remove(), Math.max(3000, msg.length * 100));
 }
 
 // ---------- 事件 ----------
@@ -1290,7 +1290,7 @@ function finishImportBatch() {
   const after = levelSnapshot(app.data, app.rev, app.ui.variant);
   if (!after.size) return '';   // 還不能計算（沒有學期、課表）
   const changes = newlyFlagged(before, after);
-  if (!changes.list.length) return '；沒有學生新變成「接近」或「已達」';
+  if (!changes.list.length) return noChangeText(changes);
   app.ui.imp = { changes };
   return '';
 }

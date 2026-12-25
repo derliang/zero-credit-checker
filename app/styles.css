@@ -212,7 +212,9 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
 .note.danger { background: var(--danger-soft); color: var(--danger-text); }
 .note.info { background: var(--info-soft); color: var(--info-text); }
 .pop { border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 16px; background: var(--surface); font-size: 13px; line-height: 20px; color: var(--ink-2); display: flex; flex-direction: column; gap: 6px; }
-.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--select); color: var(--on-select); padding: 10px 18px; border-radius: var(--radius-md); box-shadow: var(--shadow-pop); z-index: 50; }
+.toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); background: var(--select); color: var(--on-select); padding: 10px 18px; border-radius: var(--radius-md); box-shadow: var(--shadow-pop); z-index: 50; }
+/* 對話框開著時訊息改放頂端，才不會蓋住底部的「關閉」「看缺曠儀表板」等按鈕 */
+body:has(.dialog-back) .toast { top: 12px; bottom: auto; }
 .empty-state { text-align: center; padding: 48px 16px; color: var(--muted); display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .avatar { width: 28px; height: 28px; border-radius: 999px; color: var(--on-grade); font-size: 12px; font-weight: 700; display: inline-grid; place-items: center; flex: none; }
 .list-nav a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 10px; border-radius: var(--radius-md); text-decoration: none; color: var(--ink-2); }
@@ -352,7 +354,7 @@ span.num.blocked { border-style: dashed; }
 .dialog { width: min(880px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; background: var(--surface); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); border: 1px solid var(--line); }
 .dialog > header { padding: 20px 20px 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
 .dialog > header .row { display: flex; align-items: flex-start; gap: 8px 16px; flex-wrap: wrap; }
-.dialog > header h2 { flex: 1 1 auto; }
+.dialog > header h2 { flex: 1 1 0; min-width: 0; }
 .dialog > .body { padding: 16px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .dialog > footer { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .dialog > footer .small { margin-right: auto; }
@@ -696,7 +698,7 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .page-head > h1 { flex: 1 1 auto; }
 
 /* 列內刪除：平常是無框灰字，按一下變紅色再確認（DESIGN.md §4〈按鈕〉） */
-.btn.row-del { border-color: transparent; background: transparent; color: var(--muted); }
+.btn.row-del { border-color: transparent; background: transparent; color: var(--muted); white-space: nowrap; }
 .btn.row-del:hover { border-color: var(--line-strong); color: var(--ink); }
 .btn.row-del.confirm { border-color: var(--danger); color: var(--danger-text); }
 

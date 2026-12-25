@@ -85,6 +85,7 @@ function attBatch(app, { items, failed }) {
     pills: html`<span class="pill ok">✓ 可匯入 ${live.length} 個檔</span>${failed.length + items.length - live.length ? html`<span class="pill danger">✕ 不會匯入 ${failed.length + items.length - live.length} 個檔</span>` : ''}${conflicts ? html`<span class="pill danger">✕ 衝突 ${conflicts} 格</span>` : ''}`,
     body: html`
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
+      ${items.some((x) => x.byModified) ? html`<div class="note info">● 日期重疊的檔案中，${items.filter((x) => x.byModified).map((x) => `「${x.imp.fileName}」`).join('、')}的檔案修改時間比較晚，當成更正版排在後面。如果不是，請取消，改成一個一個依序匯入。</div>` : ''}
       ${failedFiles(failed)}
       ${staleAsk(app, items)}
       <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>

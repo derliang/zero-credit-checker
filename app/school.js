@@ -148,9 +148,12 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
     if (!sc) { for (const mv of sheet.moves) skip(sheet, mv, sheet.classKey === null ? '讀不出班級' : '沒有這班的課表'); continue; }
     const add = [];
     // 不同檔案的單可能算出同一個單號：內容不同就另給單號，不可蓋掉先前的調課
-    const content = (m) => `${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}`;
+    const slot = (x) => `${x.date}#${x.period}`;
+    const content = (m) => `${slot(m.from)}>${slot(m.to)}`;
+    // 沒有發單日又同檔名（例如每週都叫「調課單.docx」）時單號一定相同：原訂節次不同就是另一筆，不是更正
+    const otherSlip = (x, m) => x.source !== m.source || (!x.issuedDate && !m.issuedDate && slot(x.from) !== slot(m.from));
     const unique = (m) => {
-      const taken = (id) => add.some((x) => x.id === id) || sc.moves.some((x) => x.id === id && x.source !== m.source && content(x) !== content(m));
+      const taken = (id) => add.some((x) => x.id === id) || sc.moves.some((x) => x.id === id && otherSlip(x, m) && content(x) !== content(m));
       if (!taken(m.id)) return m;
       let k = 2;
       while (taken(`${m.id}~${k}`)) k++;
@@ -225,6 +228,28 @@ function cleanMisread(data, preview, fileName) {
     });
   }
   return cleaned;
+}
+
+/**
+ * 更正後的調課單（同檔名、同發單日）少了幾列：舊的那幾筆仍在，不會自動刪（寧可多留也不誤刪），列出來讓使用者決定。
+ * 在「這次的檔都套用之後」的資料上找，已被新內容取代的就不會列出。沒有發單日的認不出是不是同一張單，不列。
+ * @param {Array<{ preview, fileName }>} files
+ */
+export function missingMoves(data, files) {
+  const sig = (m) => `${m.subject ?? ''}|${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}`;
+  const slips = new Set(files.flatMap((f) => f.preview.sheets.filter((s) => s.issuedDate).map((s) => `${f.fileName}|${s.issuedDate}`)));
+  const inFile = new Set(files.flatMap((f) => [...f.preview.sheets, ...(f.preview.skipped ?? [])].flatMap((s) => (s.moves ?? []).filter((m) => m.from && m.to).map(sig))));
+  return Object.entries(data.school?.classes ?? {}).flatMap(([ck, sc]) => (sc.moves ?? [])
+    .filter((m) => m.issuedDate && !m.cancelled && m.from && m.to && slips.has(`${m.source}|${m.issuedDate}`) && !inFile.has(sig(m)))
+    .map((m) => ({ classKey: ck, className: sc.className, id: m.id, subject: m.subject, from: m.from, to: m.to, fileName: m.source })));
+}
+
+/** 調課核對用：每班已存的調課與補課日（checkMovesAgainstTimetable 的 context） */
+export function movesContext(data) {
+  return Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([ck, sc]) => {
+    const cls = data.classes.find((c) => c.classKey === ck) ?? { classKey: ck, name: sc.className, grade: null };
+    return [ck, { moves: sc.moves ?? [], dayMarks: marksOf(data, cls).dayMarks }];
+  }));
 }
 
 /** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */

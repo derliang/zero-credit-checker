@@ -33,9 +33,9 @@ test('名稱：實際上課節數、應上課節數、表定上課節數（程�
   assert.deepEqual(MODE_LABELS, { narrow: '實際上課節數', broad: '應上課節數', loose: '表定上課節數' });
 });
 
-test('預設扣除：應上扣假期、颱風假、始業式、休業式；實際再扣考試、模擬考、學校活動；表定不扣', () => {
+test('預設扣除：應上扣假期、颱風假、始業式、休業式；實際再扣考試、學校活動（模擬考預設列為上課）；表定不扣', () => {
   assert.deepEqual([...DEFAULT_MODE_RULES.broad], ['holiday', 'typhoon', 'opening', 'closing']);
-  assert.deepEqual([...DEFAULT_MODE_RULES.narrow], ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'mock', 'activity']);
+  assert.deepEqual([...DEFAULT_MODE_RULES.narrow], ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity']);
   assert.deepEqual([...DEFAULT_MODE_RULES.loose], []);
   // 包含關係保證 實際 ≤ 應上 ≤ 表定
   for (const t of DEFAULT_MODE_RULES.broad) assert.ok(DEFAULT_MODE_RULES.narrow.includes(t));

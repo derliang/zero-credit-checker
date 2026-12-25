@@ -51,7 +51,8 @@ test('單筆改成不扣：標「單筆指定」、算式多一段前後對照�
   assert.ok(after > before, '考試那天有數學課，不扣之後總節數變多');
   const out = subjectPage(s);
   assert.match(out, /單筆指定<\/span>/);
-  assert.match(out, new RegExp(`清單上的 1 筆列為上課：總節數 ${before} → ${after}`));
+  // 模擬考預設就列為上課，所以這裡是 2 筆
+  assert.match(out, new RegExp(`清單上的 2 筆列為上課：總節數 ${before - 1} → ${after}`));
   assert.match(out, /data-action="ded-set" data-v="on" aria-pressed="true"/);
   assert.match(out, /（列為上課）/);
   assert.equal(pinnedCount(s.data), 1);
@@ -81,9 +82,9 @@ test('第 3 步全校清單：含自動的始業式、休業式，列出該班�
 
 test('刪除的項目列在「已刪除」可復原；刪除前的對話框提供「只改成列為上課」', () => {
   const s = setup();
-  s.app.ui.dedDel = refKey(find(s.data, '學測模擬考').ref);
+  s.app.ui.dedDel = refKey(find(s.data, '第一次期中考').ref);
   const asking = String(calendarView(s.app, s.cls));
-  assert.match(asking, /刪除「學測模擬考」？/);
+  assert.match(asking, /刪除「第一次期中考」？/);
   assert.match(asking, /只改成列為上課/);
   assert.match(asking, /重新匯入行事曆也不會回來/);
   s.app.ui.dedDel = '';
@@ -130,7 +131,7 @@ test('報告與預警單：逐筆寫出實際上課扣不扣，使用者指定�
   const slip = () => buildWarningSlip(s.result, { studentId: s.st.student.id, className: s.cls.name, skipHeld: true });
   const plain = report();
   assert.ok(plain.calendar.length > 0);
-  assert.ok(plain.calendar.every((c) => c.narrow === '扣除' && !c.pinned), '沒有單筆指定時全部是照類別扣除');
+  assert.ok(plain.calendar.every((c) => !c.pinned && (c.label.includes('模擬考') ? c.narrow.startsWith('不扣除') : c.narrow.startsWith('扣除'))), '沒有單筆指定時全部照類別：模擬考列為上課，其他扣除');
   assert.doesNotMatch(slip().notes[0], /使用者指定/);
 
   setActual(s.data, find(s.data, '第一次期中考').ref, false, { now: new Date('2026-12-23T03:00:00Z') });

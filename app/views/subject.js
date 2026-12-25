@@ -8,7 +8,7 @@ import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions, deductionDialogs } from './deductions.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
-const MODE_DESC = { narrow: '應上再扣考試、模擬考、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
+const MODE_DESC = { narrow: '應上再扣考試、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
 
 /** 本生的缺曠紀錄來自哪裡（匯入的缺曠檔、週課表補登、手動登記與貼上分開寫） */
 function absenceCounts(st) {

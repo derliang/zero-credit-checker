@@ -35,6 +35,7 @@ import { reportPickView, customSections, pickedSections } from './views/reportpi
 import { REPORT_SECTIONS } from '../src/report/index.js';
 import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart } from '../src/report/index.js';
 import { daySlots } from '../src/index.js';
+import { creditsInput } from './credits.js';
 
 const root = document.getElementById('app');
 const app = {
@@ -178,6 +179,7 @@ function nav(route, flow) {
     <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">儀表板</a></div>
     <div class="data-dates small muted"><span class="strong">資料更新</span>　${dataDatesText(dataDates(app.data), (d) => fmtDate(d, false))}</div>
   </header>
+  ${app.data.settings.mockNotice ? html`<div class="note info no-print" role="status" style="border-radius:0;text-align:center">● 模擬考已改為預設「列為上課」（原本不列上課），這份資料的總節數與判定會跟著變。要改回，到<a href="#/settings">計算設定</a>勾回「模擬考」。<button class="btn sm" data-action="mock-notice-ok" style="margin-left:8px">知道了</button></div>` : ''}
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
 }
 
@@ -439,6 +441,7 @@ root.addEventListener('click', async (e) => {
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
       case 'theme': setTheme(d.value); render(); break;
+      case 'mock-notice-ok': change((data) => { delete data.settings.mockNotice; }); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
       case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
       case 'demo': if (!(await okToSwitchSource('demo'))) break;
@@ -1210,12 +1213,7 @@ root.addEventListener('change', async (e) => {
       case 'set-check': change((data) => { data.settings[d.key] = t.checked; }); break;
       case 'set-num': change((data) => { const n = parseInt(t.value, 10); data.settings[d.key] = Number.isFinite(n) && n > 0 ? n : null; }); break;
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); break; }
-      case 'subj-credits': change(() => {
-        const n = parseInt(t.value, 10);
-        const cur = { ...(c.subjectSettings[d.subject] ?? {}) };
-        if (Number.isFinite(n) && n >= 0) cur.credits = n; else delete cur.credits;
-        c.subjectSettings = { ...c.subjectSettings, [d.subject]: cur };
-      }); break;
+      case 'subj-credits': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
       case 'subj-credited': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
       case 'class-field': change((data) => {
         c[d.key] = d.key === 'grade' ? (t.value ? Number(t.value) : null) : t.value;

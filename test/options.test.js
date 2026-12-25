@@ -7,6 +7,7 @@ import { baseInput, subjectOf, codes } from './fixtures.js';
 const creditInput = (o = {}) => {
   const x = baseInput(o);
   if (!('totalBasis' in o)) delete x.totalBasis;
+  if (!('modeRules' in o)) delete x.modeRules;   // 這裡驗證的是預設扣除
   return x;
 };
 

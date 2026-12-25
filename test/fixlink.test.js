@@ -16,7 +16,7 @@ test('前往處理：依代碼分到對應頁面', () => {
   assert.equal(fixTarget({ code: 'move_unmatched' }).href, '#/moves');
   assert.equal(fixTarget({ code: 'calendar_missing' }).href, '#/calendar');
   assert.equal(fixTarget({ code: 'mode_rule' }).href, '#/settings');
-  assert.equal(fixTarget({ code: 'credits_unknown' }).href, '#/settings');
+  assert.equal(fixTarget({ code: 'credits_unknown' }).href, '#/settings?tab=credits');
   assert.equal(fixTarget({ code: 'no_timetable', date: '2026-09-01' }).href, '#/timetable?date=2026-09-01');
   assert.equal(fixTarget({ code: 'attendance' }).href, '#/leave');
   assert.equal(fixTarget({ code: 'something_else' }), null);

@@ -25,7 +25,7 @@ export function wrap(data, { now = new Date(), appVersion = '' } = {}) {
 export function unwrap(text) {
   let obj;
   try { obj = JSON.parse(text); } catch { throw new Error('檔案不是有效的 JSON，可能已損壞。'); }
-  if (!obj || obj.format !== FORMAT) throw new Error('這不是 0 學分檢核的存檔檔案。');
+  if (!obj || obj.format !== FORMAT) throw new Error('這不是 0 學分檢核小幫手的存檔檔案。');
   if (!Number.isInteger(obj.schemaVersion) || obj.schemaVersion > SCHEMA_VERSION) {
     throw new Error(`存檔版本 ${obj.schemaVersion} 比程式新，請更新程式後再開啟。`);
   }
@@ -295,9 +295,7 @@ export const rememberFolder = (handle) => idbDo('readwrite', (s) => s.put(handle
 export const recallFolder = () => idbDo('readonly', (s) => s.get(IDB_KEY)).then((h) => h ?? null);
 export const forgetFolder = () => idbDo('readwrite', (s) => s.delete(IDB_KEY));
 
-/** 讓使用者選資料夾 */
+/** 讓使用者選資料夾。只回傳代號；決定要用它了才由呼叫端 rememberFolder（按取消不能改掉下次開啟的資料夾） */
 export async function pickFolder(g = globalThis) {
-  const dir = await g.showDirectoryPicker({ id: 'zero-credit-data', mode: 'readwrite', startIn: 'documents' });
-  await rememberFolder(dir);
-  return dir;
+  return g.showDirectoryPicker({ id: 'zero-credit-data', mode: 'readwrite', startIn: 'documents' });
 }

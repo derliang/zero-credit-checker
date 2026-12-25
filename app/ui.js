@@ -50,9 +50,12 @@ export function icon(name, size = 20) {
     left: 'M15 6l-6 6 6 6', right: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6', check: 'M5 12l5 5 9-10',
     cal: 'M3 9h18M8 2v4M16 2v4M8 14h3M8 17h6', print: 'M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z',
     folder: 'M3 6h6l2 2h10v11H3z', upload: 'M12 16V4M7 9l5-5 5 5M4 20h16', download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
+    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', edit: 'M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4',
+    sun: 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4',
+    moon: 'M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z', monitor: 'M8 20h8M12 16v4',
   };
-  const extra = name === 'cal' ? '<rect x="3" y="4" width="18" height="17" rx="2"></rect>' : '';
-  return raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${extra}<path d="${paths[name]}"></path></svg>`);
+  const extra = { cal: '<rect x="3" y="4" width="18" height="17" rx="2"></rect>', sun: '<circle cx="12" cy="12" r="4"></circle>', monitor: '<rect x="3" y="4" width="18" height="12" rx="2"></rect>' }[name] ?? '';
+  return raw(`<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${extra}<path d="${paths[name]}"></path></svg>`);
 }
 
 /**
@@ -158,7 +161,7 @@ export function freshUi() {
 }
 
 /** 換整份資料時保留的顯示偏好（不指向任何一筆資料）；其餘暫存（預覽、表單、草稿、日期、選取）一律清掉 */
-const UI_PREFS = ['mode', 'variant', 'overviewView', 'mobileView', 'onlyAlerts', 'slipMode', 'pickMode', 'pickModeSet', 'pickWord', 'pickExcel', 'attSort', 'attDir', 'prepOpen'];
+const UI_PREFS = ['mode', 'variant', 'overviewView', 'mobileView', 'onlyAlerts', 'slipMode', 'pickMode', 'pickModeSet', 'pickWord', 'pickExcel', 'attSort', 'attDir'];
 export function resetUi(ui = {}) {
   const out = freshUi();
   for (const k of UI_PREFS) if (k in ui) out[k] = ui[k];

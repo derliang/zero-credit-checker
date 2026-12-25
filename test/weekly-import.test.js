@@ -127,5 +127,5 @@ test('手機版面：建名單的姓名縮排、訊息不蓋住關閉鈕、扣�
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   assert.match(read('../app/styles.css'), /\.att-roster \.att-list li > div \{ padding-left: 33px; \}/);
   assert.match(read('../app/main.js'), /dialog > header'\);\s*if \(head\)/);
-  assert.match(read('../app/views/settings.js'), /<td class="td-head td-full">[\s\S]*<td data-label=[\s\S]*<td class="td-end">/);
+  assert.match(read('../app/views/settings.js'), /<td class="td-head td-full l">[\s\S]*<td data-label=[\s\S]*<td class="td-end">/);
 });

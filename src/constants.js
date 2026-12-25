@@ -77,11 +77,11 @@ export const MODE_LABELS = Object.freeze({ narrow: '實際上課節數', broad: 
  * 也可用 input.markTypes 新增自訂類別（例：{ fieldtrip: '校外教學' }）。
  * 表定上課節數＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
  * 應上課節數＝表定 − 假期、颱風假、始業式第 1～3 節、休業式全日。
- * 實際上課節數＝應上 − 考試、模擬考、學校活動。
+ * 實際上課節數＝應上 − 考試、學校活動。模擬考預設列為上課（使用者 2026-12-26，推翻 2026-12-11 的扣模擬考）。
  * 預設下 實際 ≤ 應上 ≤ 表定。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
-  narrow: Object.freeze(['holiday', 'typhoon', 'opening', 'closing', 'exam', 'mock', 'activity']),
+  narrow: Object.freeze(['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity']),
   broad: Object.freeze(['holiday', 'typhoon', 'opening', 'closing']),
   loose: Object.freeze([]),
 });

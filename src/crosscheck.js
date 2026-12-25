@@ -20,7 +20,7 @@ const COUNTED = ['absent', 'personal', 'missing'];
 const NON_CREDIT_WORDS = ['自主學習', '彈性', '社團', '自治', '(輔)', '（輔）', '課後'];
 const BUILTIN_MARKS = ['holiday', 'typhoon', 'exam', 'mock', 'activity', 'opening', 'closing'];
 const RULES = {
-  narrow: ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'mock', 'activity'],
+  narrow: ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity'],
   broad: ['holiday', 'typhoon', 'opening', 'closing'],
   loose: [],
 };

@@ -1,6 +1,8 @@
-// 0 學分檢核：網頁介面入口（純前端，資料只存在使用者電腦）
+// 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
-import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
+import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
+import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
+import { folderPopover, folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
@@ -17,11 +19,11 @@ import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
 import { refKey, schoolEntries, conflictsOf, formPreview } from './views/deductions.js';
 import { saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass } from './calendar-list.js';
-import { movesView } from './views/moves.js';
+import { movesView, pickedDate, weekdayNote } from './views/moves.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
-import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect } from './views/shell.js';
+import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect, themeSwitch } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShort } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
@@ -35,6 +37,7 @@ import { reportPickView, customSections, pickedSections } from './views/reportpi
 import { REPORT_SECTIONS } from '../src/report/index.js';
 import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart } from '../src/report/index.js';
 import { daySlots } from '../src/index.js';
+import { creditsInput } from './credits.js';
 
 const root = document.getElementById('app');
 const app = {
@@ -88,12 +91,70 @@ function setStatus(s) {
   el.outerHTML = String(saveStatus());
 }
 
-async function useFolder(dir, { fresh = false } = {}) {
+/**
+ * 使用中按「更換資料夾」：先讀兩邊、開對話框讓使用者決定；按下之前不寫任何檔案（Issue #146）。
+ */
+async function askFolderSwitch(dir) {
+  if (await app.store.dir.isSameEntry?.(dir)) { toast(`現在用的就是資料夾「${dir.name}」`); return; }
+  const store = new FolderStore(dir, { appVersion: ENGINE_VERSION });
+  if (!(await store.ensurePermission(true))) { toast('沒有取得資料夾的存取權限'); return; }
+  await app.saver.flush().catch(() => {});
+  let there, here;
+  try {
+    there = await readFolder(store);
+    here = await readFolder(app.store).catch(() => null);
+  } catch (e) { toast(`讀不了資料夾「${dir.name}」裡的資料檔：${e.message}`); return; }
+  app.folderStore = store;
+  app.ui.folderAsk = {
+    kind: there ? 'has' : 'empty', name: dir.name, from: app.store.name,
+    here: { savedAt: here?.savedAt ?? '', ...dataSummary(app.data) },
+    there: there ? { savedAt: there.savedAt, ...dataSummary(there.data) } : null,
+  };
+  render();
+  document.getElementById('folder-title')?.focus();
+}
+
+function closeFolderAsk() {
+  app.ui.folderAsk = null;
+  app.folderStore = null;
+  render();
+}
+
+/** 對話框按下決定：寫得進去才換過去，失敗就留在原資料夾 */
+async function switchFolder(how) {
+  const store = app.folderStore;
+  if (!store) return;
+  await app.saver.flush().catch(() => {});
+  // 換過去後目前這份就不在畫面上了：還有沒寫進原資料夾的修改時不能換
+  if ((how === 'load' || how === 'blank') && app.saver.dirty) { toast('目前資料夾還有修改沒寫入。請先按右上角重新允許或下載存檔，再換資料夾。'); return; }
+  let out;
+  try {
+    out = await applyFolderChoice(store, how, { current: app.data, blank: emptyData });
+  } catch (e) { toast(`沒有換資料夾：${e.message}`); return; }
+  app.store = store;
+  app.saver = new AutoSaver(store, { onStatus: setStatus });
+  app.folderStore = null;
+  app.ui.folderAsk = null;
+  if (how === 'load' || how === 'blank') { app.data = out.data; app.ui = resetUi(app.ui); }
+  app.save = how === 'load' ? { state: 'saved', savedAt: null, loaded: true } : { state: 'saved', savedAt: new Date(out.savedAt) };
+  app.rev++;
+  await rememberFolder(store.dir).catch(() => {});
+  if (how === 'blank') location.hash = '#/classes';
+  else if (how === 'load') location.hash = '#/overview';
+  render();
+  toast(`已換到資料夾「${store.name}」`);
+}
+
+async function useFolder(dir, { fresh = false, intent = '' } = {}) {
   if (app.saver) await app.saver.flush().catch(() => {});   // 換資料夾前先把舊資料夾還沒寫入的修改寫完
   const store = new FolderStore(dir, { appVersion: ENGINE_VERSION });
   if (!(await store.ensurePermission(true))) { toast('沒有取得資料夾的存取權限'); return; }
   let data = null;
   try { data = await store.load(); if (data) data = normalizeData(data); } catch (e) { toast(`讀取失敗：${e.message}`); return; }
+  // 要接著做之前的工作卻選到空資料夾：不建立任何東西，請使用者重選
+  if (!data && intent === 'open') { toast(`資料夾「${dir.name}」裡沒有 0學分資料.json，請選放資料的那個資料夾。要建立新資料請按「選資料夾，建立新資料」。`); return; }
+  await rememberFolder(dir).catch(() => {});
+  if (data && intent === 'new') toast('這個資料夾裡已經有資料，已經載入，沒有覆蓋。');
   app.store = store;
   app.saver = new AutoSaver(store, { onStatus: setStatus });
   app.mode = 'folder';
@@ -144,29 +205,54 @@ function saveStatus() {
   if (s.state === 'needs-permission') return html`<button id="save-status" class="pill warn" data-action="regrant">! <span>${wide('需要')}重新允許${wide('存取資料夾（按這裡）')}</span></button>`;
   if (s.state === 'error') return html`<button id="save-status" class="pill danger" data-action="manual-download" title="${s.error?.message ?? ''}">✕ <span>未儲存${wide('：資料夾無法寫入')}，按這裡下載${wide('存檔')}</span></button>`;
   const t = s.savedAt ? new Date(s.savedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-  return html`<span id="save-status" class="pill ok">${icon('check', 14)} <span>${t ? html`${wide('已自動')}儲存 ${t}` : '已開啟'}${wide(`・資料夾「${name}」`)}</span></span>`;
+  return html`<button id="save-status" class="pill ok save-btn" data-action="folder-pop" aria-haspopup="dialog" aria-expanded="${!!app.ui.folderPop}" title="資料位置：更換資料夾、載入備份">${icon('check', 14)} <span>${t ? html`${wide('已自動')}儲存 ${t}` : '已開啟'}${wide(`・資料夾「${name}」`)}</span> ▾</button>`;
+}
+/** 浮層「上次儲存」：這次開頁後存過就用那個時間，剛載入就用資料檔裡記的時間 */
+function lastSavedAt() {
+  if (app.save.savedAt) return new Date(app.save.savedAt).toISOString();
+  try { return app.store?.lastText ? JSON.parse(app.store.lastText).savedAt ?? '' : ''; } catch { return ''; }
 }
 
-/** 頂部兩列（DESIGN.md §3）：第一列品牌、班級選單、儲存狀態、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
+// ---------- 配色（只記在這台裝置的外觀偏好，不含任何資料） ----------
+const THEME_KEY = 'zcc-theme';
+function readTheme() {
+  try { const v = localStorage.getItem(THEME_KEY); return v === 'light' || v === 'dark' ? v : 'system'; } catch { return 'system'; }
+}
+function setTheme(v) {
+  app.theme = v;
+  if (v === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  try { localStorage.setItem(THEME_KEY, v); } catch { /* 隱私模式不能寫入：這次仍套用 */ }
+}
+
+/** 頂部（DESIGN.md §3）：第一列品牌、目前班級、統計對象、儲存狀態、配色、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
 function nav(route, flow) {
   const cur = stepOfRoute(route);
   const here = route === 'dashboard' ? '缺曠儀表板' : '';
   const title = route === 'roll' ? '週課表補登' : STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '計算設定與備份' : here);
   return html`<header class="nav no-print">
     <div class="top">
-      <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核</span><span class="brand-page">${title}</span></div>
-      ${classSelect(app.data, { label: route === 'overview' ? '範圍' : '班級', allowCross: route === 'overview', cross: app.ui.cross })}
+      <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核小幫手</span><span class="brand-page">${title}</span></div>
+      ${focusedClass(route)}
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
-      <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}</span>
+      <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}${app.ui.folderPop && app.mode === 'folder' ? folderPopover(app, lastSavedAt()) : ''}</span>
+      ${themeSwitch(app.theme)}
       <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" aria-current="${here ? 'page' : 'false'}">缺曠儀表板</a>
       <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" aria-current="${route === 'settings' ? 'page' : 'false'}">計算設定</a>
     </div>
-    ${flowNav(flow, cur, { prepOpen: app.ui.prepOpen })}
+    ${flowNav(flow, cur)}
     <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">儀表板</a></div>
     <div class="data-dates small muted"><span class="strong">資料更新</span>　${dataDatesText(dataDates(app.data), (d) => fmtDate(d, false))}</div>
   </header>
+  ${app.data.settings.mockNotice ? html`<div class="note info no-print" role="status" style="border-radius:0;text-align:center">● 模擬考已改為預設「列為上課」（原本不列上課），這份資料的總節數與判定會跟著變。要改回，到<a href="#/settings">計算設定</a>勾回「模擬考」。<button class="btn sm" data-action="mock-notice-ok" style="margin-left:8px">知道了</button></div>` : ''}
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
+}
+
+/** 目前班級：全頁最醒目的控制項，標籤寫清楚是「目前班級」還是檢核「範圍」 */
+function focusedClass(route) {
+  const label = route === 'overview' ? '範圍' : '班級';
+  const select = classSelect(app.data, { label, allowCross: route === 'overview', cross: app.ui.cross });
+  return select ? html`<span class="class-focus"><span class="lbl" aria-hidden="true">目前${label}</span>${select}</span>` : '';
 }
 
 // ---------- 路由 ----------
@@ -182,7 +268,7 @@ function render() {
     const f = captureFocus();
     root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() }));
     restoreFocus(f);
-    document.title = '0 學分檢核'; return;
+    document.title = '0 學分檢核小幫手'; return;
   }
   if (r.name === 'import') { location.replace('#/classes'); return; }   // 舊「匯入資料」頁已取消：入口分散到各步驟
   if (['student', 'subject'].includes(r.name) && r.query.get('class')) {
@@ -197,6 +283,11 @@ function render() {
     r.query.delete('class');
     const qs = String(r.query);
     history.replaceState(null, '', `#/${r.name}${qs ? `?${qs}` : ''}`);
+  }
+  // 計算設定：?tab= 指定分頁籤（「前往處理」連結用）
+  if (r.name === 'settings' && r.query.get('tab')) {
+    app.ui.setTab = r.query.get('tab');
+    history.replaceState(null, '', '#/settings');
   }
   // ?move=單號,單號 或 pending：標出那幾筆；目前班級沒有就切到全校
   if (r.name === 'moves' && r.query.get('move')) {
@@ -265,16 +356,31 @@ function render() {
   const y = window.scrollY;
   const focus = captureFocus();
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
+  const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
   root.innerHTML = String(nav(r.name, flow)) + String(body)
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
-    + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app))
-    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '')) : '');
+    + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app)) + String(folderDialog(app.ui.folderAsk))
+    + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '', app.theme, app.mode === 'folder')) : '');
   window.scrollTo(0, y);
   const dlg = document.querySelector('.dialog > .body');
   if (dlg && dlgScroll) dlg.scrollTop = dlgScroll;
+  keepRollList(rollScroll);
   restoreFocus(focus);
   const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
-  document.title = `${page}・0 學分檢核`;
+  document.title = `${page}・0 學分檢核小幫手`;
+}
+
+/** 週課表補登的學生清單：重畫後停在原捲動位置；換到清單外的學生（↑↓）時捲到看得到 */
+function keepRollList(top) {
+  const list = document.querySelector('.roll-list');
+  if (!list) return;
+  if (top != null) list.scrollTop = top;
+  const on = list.querySelector('.rs.on');
+  if (!on) return;
+  const box = list.getBoundingClientRect();
+  const row = on.getBoundingClientRect();
+  if (row.top < box.top) list.scrollTop -= box.top - row.top;
+  else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom;
 }
 
 /** 重繪前記下焦點的穩定鍵（id，或 data-action 等 data-* 屬性），重繪後找回同一個元件 */
@@ -328,9 +434,10 @@ window.addEventListener('hashchange', () => {
   const r = parseRoute();
   const key = `${r.name}/${r.args.join('/')}`;
   app.ui.scopePop = false;
+  app.ui.folderPop = false;
   if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
   lastRoute = key;
-  if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
+  if (r.name === 'settings' && r.query.get('backup')) { app.ui.setTab = 'backup'; history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
   const ded = r.name === 'subject' && r.query.get('at') === 'ded' ? document.getElementById('ded') : null;
   if (ded) {   // 頂部導覽列固定在上方、高度隨寬度換行而變
@@ -359,6 +466,16 @@ function toast(msg) {
 
 // ---------- 事件 ----------
 const val = (id) => document.getElementById(id)?.value ?? '';
+const checkedValue = (name) => document.querySelector(`input[name="${name}"]:checked`)?.value ?? '';
+/** 手動新增調課的日期：月份單選＋日（沒有學期起訖時是一般日期欄） */
+const moveFormDate = (side) => (document.getElementById(`mv-${side}-day`) ? pickedDate(checkedValue(`mv-${side}-m`), val(`mv-${side}-day`)) : val(`mv-${side}-d`));
+/** 記下手動新增的選擇（重畫不清掉），並更新日期旁的星期 */
+function keepMoveField(t) {
+  app.ui.mv = { ...app.ui.mv, [t.dataset.key]: t.value };
+  const side = t.dataset.key.split('-')[0];
+  const note = document.getElementById(`mv-${side}-wd`);
+  if (note) note.textContent = weekdayNote(checkedValue(`mv-${side}-m`), val(`mv-${side}-day`));
+}
 const calRef = (d) => (d.store === 'ceremony' ? { store: 'ceremony', which: d.which } : { store: d.store, i: Number(d.i), ...(d.class ? { classId: d.class } : {}) });
 /** 表單預設值（e 為清單項目；沒有就是新增） */
 const calValues = (e) => ({ date: e?.date ?? '', endDate: e?.endDate ?? '', type: e?.type ?? 'holiday', followWeekday: e?.followWeekday ?? null, label: e?.label ?? '', periods: e?.periods ?? [], grades: e?.grades ?? [], classes: e?.classes ?? [], actual: e?.actual ?? null });
@@ -419,13 +536,24 @@ root.addEventListener('click', async (e) => {
       case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) { app.ui.rollMenu = null; app.ui.rollAnchor = null; } render(); break;
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'print': window.print(); break;
+      case 'theme': setTheme(d.value); render(); break;
+      case 'mock-notice-ok': change((data) => { delete data.settings.mockNotice; }); break;
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
       case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
       case 'demo': if (!(await okToSwitchSource('demo'))) break;
         app.data = demoData(); app.mode = 'demo'; app.rev++; app.ui = resetUi(app.ui); app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
       case 'goto-setup': app.recalled = await recallFolder().catch(() => null); location.hash = '#/setup'; render(); break;
       case 'pick-folder': { let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); return; }
-        await useFolder(dir, { fresh: app.mode === 'demo' }); break; }
+        await useFolder(dir, { fresh: app.mode === 'demo', intent: d.intent }); break; }
+      case 'folder-pop': app.ui.folderPop = !app.ui.folderPop; render(); if (app.ui.folderPop) document.getElementById('folder-pop-title')?.focus(); break;
+      case 'folder-change': {
+        app.ui.folderPop = false; app.ui.stepMenu = false;
+        let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') toast(`無法開啟資料夾：${err.message}`); render(); return; }
+        render(); await askFolderSwitch(dir); break;
+      }
+      case 'folder-apply': await switchFolder(d.how); break;
+      case 'folder-cancel': closeFolderAsk(); break;
+      case 'folder-backdrop': if (e.target === t) closeFolderAsk(); break;
       case 'use-recalled': await useFolder(app.recalled, { fresh: app.mode === 'demo' }); break;
       case 'regrant': if (await app.store.ensurePermission(true)) { await app.saver.flush(); } break;
       case 'manual-new': if (!(await okToSwitchSource('manual-new'))) break;
@@ -534,15 +662,17 @@ root.addEventListener('click', async (e) => {
         toast('已更新'); break;
       }
       case 'move-add': {
-        const from = { date: val('mv-from-d'), period: Number(val('mv-from-p')) };
-        const to = { date: val('mv-to-d'), period: Number(val('mv-to-p')) };
+        const from = { date: moveFormDate('from'), period: Number(checkedValue('mv-from-p')) };
+        const to = { date: moveFormDate('to'), period: Number(checkedValue('mv-to-p')) };
         if (!from.date || !to.date) { toast('請填原訂與改訂日期'); return; }
+        for (const key of ['from-day', 'to-day']) if (app.ui.mv) delete app.ui.mv[key];   // 月份、節次留著，下一筆填日期就好
         change(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: val('mv-subj').trim() || undefined, from, to, source: '人工登記' }]; });
         toast('已新增調課'); break;
       }
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復」`); break; }
       case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, c.classKey, d.id); }); break;
+      case 'mv-filter-clear': app.ui.mvf = {}; render(); break;
       case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
       // 學生缺曠預警單
       case 'slip-dl': downloadSlip(app.data.classes.find((x) => x.id === d.cls) ?? c, d.student, d.kind); break;
@@ -577,14 +707,16 @@ root.addEventListener('click', async (e) => {
       case 'cal-del': app.ui.dedDel = refKey(calRef(d)); render(); break;
       case 'ded-del-cancel': app.ui.dedDel = ''; render(); break;
       case 'ded-del-backdrop': if (e.target === t) { app.ui.dedDel = ''; render(); } break;
-      case 'ded-del-keep': app.ui.dedDel = ''; change((data) => { setActual(data, calRef(d), false); }); toast('實際上課節數改成不扣'); break;
+      case 'ded-del-keep': app.ui.dedDel = ''; change((data) => { setActual(data, calRef(d), false); }); toast('已改成列為上課'); break;
       case 'ded-del-ok': app.ui.dedDel = ''; change((data) => { deleteEntry(data, calRef(d)); }); toast('已移到「已刪除」'); break;
       case 'ded-restore': {
         let error = null;
         change((data) => { error = restoreEntry(data, Number(d.index)); });
         toast(error ?? '已復原'); break;
       }
-      case 'ded-toggle': change((data) => { setActual(data, calRef(d), t.getAttribute('aria-checked') !== 'true'); }); break;
+      case 'ded-set':   // 按目前已選的那一邊不動作（不必因此變成「單筆指定」）
+        if (t.getAttribute('aria-pressed') !== 'true') change((data) => { setActual(data, calRef(d), d.v === 'off'); });
+        break;
       case 'ded-follow': change((data) => { setActual(data, calRef(d), null); }); break;
       case 'ded-restore-all': change((data) => {
         const list = d.scope === 'class' ? entriesForClass(data, c) : schoolEntries(data);
@@ -795,10 +927,17 @@ root.addEventListener('click', async (e) => {
 
 // 點浮層以外的地方就收起。只拿掉浮層、不重畫：重畫會把正要打開的選單換掉
 document.addEventListener('click', (e) => {
-  if (!app.ui.scopePop || !e.target.isConnected || e.target.closest('.scope-wrap')) return;
-  app.ui.scopePop = false;
-  document.querySelector('.scope-pop')?.remove();
-  document.getElementById('scope-btn')?.setAttribute('aria-expanded', 'false');
+  if (!e.target.isConnected) return;
+  if (app.ui.scopePop && !e.target.closest('.scope-wrap')) {
+    app.ui.scopePop = false;
+    document.querySelector('.scope-wrap .scope-pop')?.remove();
+    document.getElementById('scope-btn')?.setAttribute('aria-expanded', 'false');
+  }
+  if (app.ui.folderPop && !e.target.closest('.save-wrap')) {
+    app.ui.folderPop = false;
+    document.querySelector('.folder-pop')?.remove();
+    document.getElementById('save-status')?.setAttribute('aria-expanded', 'false');
+  }
 });
 
 // 對話框打開時，Tab／Shift+Tab 只在對話框裡循環
@@ -813,7 +952,9 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (app.ui.rollMenu || app.ui.rollAnchor) { app.ui.rollMenu = null; app.ui.rollAnchor = null; render(); return; }
-  if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
+  if (app.ui.folderAsk) closeFolderAsk();
+  else if (app.ui.folderPop) { app.ui.folderPop = false; render(); document.getElementById('save-status')?.focus(); }
+  else if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
   else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.dedDel) { app.ui.dedDel = ''; render(); }
   else if (app.ui.scopeDraft) closeScope();
@@ -1079,6 +1220,14 @@ root.addEventListener('input', (e) => {
   const t = e.target;
   const a = t.dataset?.action;
   if (a === 'roll-until') { app.ui.rollUntil = t.value; return; }
+  if (a === 'mv-field') { keepMoveField(t); return; }
+  if (a === 'mv-filter') {
+    if (t.type !== 'search') return;   // 下拉與日期在 change 處理
+    app.ui.mvf = { ...app.ui.mvf, subj: t.value };
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(render, 250);
+    return;
+  }
   if (a === 'cls-search') {
     app.ui.clsQuery = t.value;
     clearTimeout(previewTimer);
@@ -1122,6 +1271,8 @@ root.addEventListener('change', async (e) => {
   try {
     switch (a) {
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'mv-field': keepMoveField(t); break;
+      case 'mv-filter': if (t.type !== 'search') { app.ui.mvf = { ...app.ui.mvf, [d.key]: t.value }; app.ui.moveAt = null; render(); } break;
       case 'cal-filter': app.ui[d.key] = t.value; render(); break;
       case 'cal-field': {
         // 只換試算那一塊：整頁重畫會打斷日期輸入
@@ -1149,6 +1300,7 @@ root.addEventListener('change', async (e) => {
       }); break;
       case 'roll-pick': app.ui.rollSid = t.value; app.ui.rollAnchor = null; render(); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
+      case 'dash-class': if (t.value) location.hash = `#/dashboard/class/${encodeURIComponent(t.value)}`; break;
       case 'class-switch': {
         app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';
         if (t.value === '__all__') { app.ui.cross = true; location.hash = '#/overview'; render(); break; }
@@ -1188,12 +1340,7 @@ root.addEventListener('change', async (e) => {
       case 'set-check': change((data) => { data.settings[d.key] = t.checked; }); break;
       case 'set-num': change((data) => { const n = parseInt(t.value, 10); data.settings[d.key] = Number.isFinite(n) && n > 0 ? n : null; }); break;
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); break; }
-      case 'subj-credits': change(() => {
-        const n = parseInt(t.value, 10);
-        const cur = { ...(c.subjectSettings[d.subject] ?? {}) };
-        if (Number.isFinite(n) && n >= 0) cur.credits = n; else delete cur.credits;
-        c.subjectSettings = { ...c.subjectSettings, [d.subject]: cur };
-      }); break;
+      case 'subj-credits': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
       case 'subj-credited': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
       case 'class-field': change((data) => {
         c[d.key] = d.key === 'grade' ? (t.value ? Number(t.value) : null) : t.value;
@@ -1213,7 +1360,7 @@ root.addEventListener('change', async (e) => {
         try { app.data = normalizeData(await readDataFile(f)); app.ui = resetUi(app.ui); app.mode = 'manual'; app.manualDirty = 0; app.rev++; location.hash = '#/overview'; render(); }
         catch (err) { toast(err.message); } break;
       }
-      case 'import-file': { const files = [...(t.files ?? [])]; t.value = ''; await readImport(d.kind, files); break; }
+      case 'import-file': { const files = [...(t.files ?? [])]; t.value = ''; app.ui.folderPop = false; await readImport(d.kind, files); break; }
       case 'ics-accept': {
         const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s];
         // 重畫會更新移除筆數；先記住對話框裡改過的學期起訖
@@ -1471,6 +1618,7 @@ function detachCalendar(data, c, pred, kind) {
 
 // ---------- 啟動 ----------
 (async function start() {
+  setTheme(readTheme());
   if (supportsFolderAccess()) app.recalled = await recallFolder().catch(() => null);
   render();
 })();

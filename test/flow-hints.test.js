@@ -5,7 +5,8 @@ import { demoData } from '../app/demo.js';
 import { emptyData, newClass, compute, classView } from '../app/model.js';
 import { freshUi } from '../app/ui.js';
 import { flowStatus } from '../app/flow.js';
-import { overviewView, isClassHold } from '../app/views/overview.js';
+import { overviewView, isClassHold, pendingItems } from '../app/views/overview.js';
+import { moveName } from '../src/schedule.js';
 import { leaveView } from '../app/views/leave.js';
 import { subjectView } from '../app/views/subject.js';
 
@@ -67,4 +68,21 @@ test('F11：科目頁分開寫缺曠匯入與手動登記；沒調課寫「本�
   const html = String(subjectView({ data: d, rev: 1, ui: freshUi() }, classView(d, cls), result, st.student.id, subject));
   assert.match(html, /缺曠匯入 \d+ 節・手動登記 \d+ 節/);
   assert.match(html, /本科沒有調課。/);
+});
+
+test('F14：調課訊息寫「幾月幾日發的單」，不露出內部代號', () => {
+  assert.equal(moveName({ id: '甲#1@2026-10-08-1', sheetId: '1@2026-10-08' }), '10/8 發的單 1');
+  assert.equal(moveName({ id: 'm1', sheetId: '2', issuedDate: '2026-11-20' }), '11/20 發的單 2');
+  assert.equal(moveName({ id: 'mx', sheetId: '人工' }), '手動登記的調課');
+});
+
+test('F9、F18：確認過的調課不列入待人工確認；連續缺課表的日子併成一筆', () => {
+  const gap = (date, run) => ({ code: 'no_timetable_version', severity: 'error', date, run, message: `${date} 是上課日，但沒有任何課表版本涵蓋` });
+  const list = pendingItems({ anomalies: [
+    gap('2026-09-01', '2026-09-01'), gap('2026-09-02', '2026-09-01'), gap('2026-09-03', '2026-09-01'), gap('2026-12-01', '2026-12-01'),
+    { code: 'move_subject_mismatch', severity: 'warning', acked: true, message: 'x' },
+  ] }, []);
+  assert.equal(list.length, 2);
+  assert.match(list[0].message, /9\/1.*～.*9\/3.*（3 個上課日）沒有任何課表版本涵蓋/);
+  assert.match(list[1].message, /^2026-12-01 是上課日/);
 });

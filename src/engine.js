@@ -5,7 +5,7 @@ import {
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
   DEFAULT_OPENING_PERIODS,
 } from './constants.js';
-import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
+import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './schedule.js';
 import { isDeducted } from './deduction.js';
 
 export const ENGINE_VERSION = '1.0.1';
@@ -244,7 +244,7 @@ export function computeClass(input) {
       if (ms.length) {
         anomalies.push({
           code: 'move_on_marked_day', severity: 'warning', moveId: mv.id, date: pos.date, period: periodKey(pos.period),
-          message: `調課 ${mv.id} 的${label}節次 ${pos.date} 第${periodKey(pos.period)}節 落在「${ms.map((m) => m.label).join('、')}」`,
+          message: `${moveName(mv)}：${label}節次 ${pos.date} 第${periodKey(pos.period)}節 落在「${ms.map((m) => m.label).join('、')}」`,
         });
       }
     }

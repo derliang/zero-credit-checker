@@ -95,7 +95,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const ppl = (list) => new Set(list.map((x) => x.st.student.id)).size;
   const brief = (list) => list.slice(0, 4).map((x) => `${x.st.student.name} ${x.sr.subject}`).join('；') + (list.length > 4 ? ' …' : '');
   const alerts = students.filter((s) => s.absentAlert);
-  const anomalies = result.anomalies.length + students.reduce((n, s) => n + s.anomalies.length, 0);
+  const anomalies = pendingItems(result, students).length;
 
   const sem = app.data.semester;
 
@@ -344,8 +344,25 @@ function readinessCard(app, result, held, cross) {
     <p class="small muted">暫停判定的科目不顯示是否達 1/3，也不出證據報告與預警單。把上面的問題處理好後會自動重新判定。</p>
   </section>`;
 }
+/** 待人工確認的清單：使用者確認過的調課不列；連續缺課表的日子併成一筆日期區間 */
+export function pendingItems(result, students) {
+  const all = [...result.anomalies.map((a) => ({ ...a, who: '' })), ...students.flatMap((s) => s.anomalies.map((a) => ({ ...a, who: `${s.className ? `${s.className} ` : ''}${s.student.name}`, studentId: s.student.id, classId: s.classId })))];
+  const out = [];
+  const gaps = new Map();
+  for (const a of all) {
+    if (a.acked) continue;
+    if (a.code !== 'no_timetable_version' || !a.run) { out.push(a); continue; }
+    const pre = a.message.slice(0, Math.max(0, a.message.indexOf(a.date)));   // 跨班時前面有班名
+    const key = `${a.who}|${pre}|${a.run}`;
+    const hit = gaps.get(key);
+    if (!hit) { const item = { ...a }; gaps.set(key, { item, n: 1, pre }); out.push(item); continue; }
+    hit.n++;
+    hit.item.message = `${hit.pre}${fmtDate(hit.item.date)}～${fmtDate(a.date)}（${hit.n} 個上課日）沒有任何課表版本涵蓋`;
+  }
+  return out;
+}
 function anomalyCard(app, result, students) {
-  const list = [...result.anomalies.map((a) => ({ ...a, who: '' })), ...students.flatMap((s) => s.anomalies.map((a) => ({ ...a, who: `${s.className ? `${s.className} ` : ''}${s.student.name}`, studentId: s.student.id, classId: s.classId })))];
+  const list = pendingItems(result, students);
   if (!list.length) return '';
   const open = app.ui.showAnomalies;
   return html`<section class="card" id="anomalies">

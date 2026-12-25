@@ -182,13 +182,13 @@ test('手動登記落在缺曠檔涵蓋的日期、缺曠檔卻沒有這一節�
   cls.absences = [
     { id: 'm-in', studentId: 's1', date: '2026-09-09', period: 2, type: '曠課' },    // 檔案涵蓋 9/7～9/11，檔裡沒有 → 以檔為準
     { id: 'm-out', studentId: 's1', date: '2026-09-21', period: 2, type: '曠課' },   // 檔案沒涵蓋 → 照常計入
-    { id: 'm-other', studentId: 's2', date: '2026-09-09', period: 2, type: '曠課' }, // 陳二立不在檔裡 → 照常計入
+    { id: 'm-other', studentId: 's2', date: '2026-09-09', period: 2, type: '曠課' }, // 陳二立不在檔裡：範圍看班級，一樣以檔為準（使用者 2026-12-25 裁示，報告 B8）
   ];
   applyAttendanceImport(d, imp, analysis, { id: 'att5' });
   const att = attendanceState(d, cls);
-  assert.equal(att.supersededManual, 1);
+  assert.equal(att.supersededManual, 2);
   const input = engineInput(d, cls);
-  assert.deepEqual(input.absences.filter((a) => a.superseded).map((a) => a.id), ['m-in']);
+  assert.deepEqual(input.absences.filter((a) => a.superseded).map((a) => a.id), ['m-in', 'm-other']);
   const r = compute(d, cls, 501);
   assert.ok(!r.error, r.error?.message);
   const s1 = r.students.find((s) => s.student.id === 's1');
@@ -197,7 +197,7 @@ test('手動登記落在缺曠檔涵蓋的日期、缺曠檔卻沒有這一節�
   assert.ok(s1.subjects.every((s) => !s.countedAbsenceIds.includes('m-in')));
   assert.ok(s1.anomalies.some((w) => w.code === 'absence_superseded_by_import'), JSON.stringify(s1.anomalies.map((w) => w.code)));
   assert.equal(s1.absences.find((a) => a.id === 'm-out').status, 'counted');
-  assert.equal(r.students.find((s) => s.student.id === 's2').absences.find((a) => a.id === 'm-other').status, 'counted');
+  assert.equal(r.students.find((s) => s.student.id === 's2').absences.find((a) => a.id === 'm-other').status, 'superseded');
   assert.equal(s1.absentTotal, 2);   // 9/7 第 1 節（檔）＋ 9/21 第 2 節（手動）；9/9 那筆不算
 });
 

@@ -299,11 +299,16 @@ export function attendanceFor(data, cls, trackedIds) {
   // 舊紀錄只被驗算沒過的檔案蓋掉：移除本身不可信
   for (const r of merged.removed) if (bySid.has(r.sid) && r.coveredBy.every((j) => blockOf[j])) bySid.get(r.sid).live.add(r.coveredBy.at(-1));
 
-  // 每位學生被缺曠檔涵蓋的日期範圍（依這筆紀錄所屬班級；手動登記落在範圍內就以缺曠檔為準）
+  // 每位學生被缺曠檔涵蓋的日期範圍（手動登記落在範圍內就以缺曠檔為準）：
+  // - 本班的檔涵蓋全班，沒出現在檔案裡的學生也算（那幾天沒有缺曠；使用者 2026-12-25 裁示）。驗算沒過的檔不能這樣推論
+  // - 出現在別班檔案裡的學生（轉班生）另加那一班的範圍
   sources.forEach((src, i) => {
+    const add = (sid, r) => (res.coverOf.get(sid) ?? res.coverOf.set(sid, []).get(sid)).push(r);
+    const own = blockOf[i] ? null : merged.ranges[i].get(cls.id);
+    if (own) for (const sid of roster.keys()) add(sid, own);
     for (const w of src.who.values()) {
       const r = w.sid && roster.has(w.sid) ? merged.ranges[i].get(w.coverClass) : null;
-      if (r) (res.coverOf.get(w.sid) ?? res.coverOf.set(w.sid, []).get(w.sid)).push(r);
+      if (r && r !== own) add(w.sid, r);
     }
   });
   for (const [sid, { info, live }] of bySid) {

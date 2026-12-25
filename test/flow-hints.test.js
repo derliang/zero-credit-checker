@@ -7,6 +7,7 @@ import { freshUi } from '../app/ui.js';
 import { flowStatus } from '../app/flow.js';
 import { overviewView, isClassHold, pendingItems } from '../app/views/overview.js';
 import { moveName } from '../src/schedule.js';
+import { importDialog } from '../app/views/importview.js';
 import { leaveView } from '../app/views/leave.js';
 import { subjectView } from '../app/views/subject.js';
 
@@ -85,4 +86,16 @@ test('F9、F18：確認過的調課不列入待人工確認；連續缺課表的
   assert.equal(list.length, 2);
   assert.match(list[0].message, /9\/1.*～.*9\/3.*（3 個上課日）沒有任何課表版本涵蓋/);
   assert.match(list[1].message, /^2026-12-01 是上課日/);
+});
+
+test('F13：還原預覽並列目前與備份；手動模式有未下載修改時不能按', () => {
+  const data = demoData();
+  const backup = { fileName: 'b.json', savedAt: '2026-12-01T00:00:00Z', data: emptyData() };
+  const ui = { ...freshUi(), imp: { backup } };
+  const dirty = String(importDialog({ data, rev: 1, mode: 'manual', manualDirty: 3, ui }));
+  assert.match(dirty, /缺曠最後日期[\s\S]*調課筆數[\s\S]*補登筆數/);
+  assert.match(dirty, /3 項修改還沒下載/);
+  assert.match(dirty, /data-action="backup-apply" disabled/);
+  const clean = String(importDialog({ data, rev: 1, mode: 'manual', manualDirty: 0, ui }));
+  assert.ok(!clean.includes('還沒下載'));
 });

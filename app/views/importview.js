@@ -2,7 +2,8 @@
 // 選好檔案就開對話框；按「套用」前不改動任何資料，Esc 或取消＝放棄。
 import { html, fmtDate, periodLabel, readableDates } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
-import { SCOPES } from '../model.js';
+import { SCOPES, normalizeData } from '../model.js';
+import { attendanceCoverage } from '../dashboard.js';
 import { defaultTimetableChoice, sameDateVersions, calendarImportChanges } from '../school.js';
 import { attPreview, failedFiles } from './attendance.js';
 import { carryBlock } from './deductions.js';
@@ -163,16 +164,35 @@ function mvPreview(app, mv) {
   };
 }
 
+/** 還原前後要對照的幾個數字 */
+function dataDigest(data) {
+  const classes = data.classes ?? [];
+  let last = '';
+  try { for (const v of attendanceCoverage(data).values()) { const to = v.ranges.at(-1)?.to ?? ''; if (to > last) last = to; } } catch { last = ''; }
+  return {
+    classes: classes.length,
+    students: classes.reduce((n, c) => n + (c.students?.length ?? 0), 0),
+    last: last ? fmtDate(last, false) : '沒有匯入',
+    moves: Object.values(data.school?.classes ?? {}).reduce((n, sc) => n + (sc.moves?.length ?? 0), 0),
+    roll: classes.reduce((n, c) => n + (c.absences ?? []).filter((a) => a.source === '週課表補登').length, 0),
+  };
+}
+
 function backupPreview(app, b) {
-  const n = b.data.classes?.length ?? 0;
-  const s = b.data.classes?.reduce((a, c) => a + (c.students?.length ?? 0), 0) ?? 0;
+  const now = dataDigest(app.data);
+  const then = dataDigest(normalizeData(structuredClone(b.data)));
+  const row = (label, k) => html`<tr class="${now[k] === then[k] ? '' : 'row-warn'}"><td>${label}</td><td class="num">${now[k]}</td><td class="num">${then[k]}</td></tr>`;
+  const unsaved = app.mode === 'manual' ? app.manualDirty : 0;
   return {
     title: '從備份還原：先確認再套用',
     sub: b.fileName,
-    pills: html`<span class="pill info">存檔時間 ${b.savedAt ? new Date(b.savedAt).toLocaleString('zh-TW', { hour12: false }) : '—'}</span><span class="pill info">${n} 個班級・${s} 位學生</span>`,
-    body: html`<div class="note warn">! 還原會取代目前所有資料。資料夾裡「備份」子資料夾的檔案不受影響。</div>`,
+    pills: html`<span class="pill info">存檔時間 ${b.savedAt ? new Date(b.savedAt).toLocaleString('zh-TW', { hour12: false }) : '—'}</span>`,
+    body: html`<div class="note warn">! 還原會取代目前所有資料。${app.mode === 'folder' ? '還原前會先在資料夾的「備份」子資料夾留一份目前的資料。' : ''}</div>
+      <div class="scroll"><table class="t"><thead><tr><th>項目</th><th>目前</th><th>備份</th></tr></thead>
+        <tbody>${row('班級', 'classes')}${row('學生', 'students')}${row('缺曠最後日期', 'last')}${row('調課筆數', 'moves')}${row('補登筆數', 'roll')}</tbody></table></div>
+      ${unsaved ? html`<div class="note danger">✕ 目前有 ${unsaved} 項修改還沒下載。請先下載存檔，才能還原。<div class="actions"><button class="btn" data-action="manual-download">下載目前的存檔</button></div></div>` : ''}`,
     note: '按套用前不會改動任何資料。',
-    apply: html`<button class="btn primary" data-action="backup-apply">以這份備份取代目前資料</button>`,
+    apply: html`<button class="btn primary" data-action="backup-apply" ${unsaved ? 'disabled' : ''}>以這份備份取代目前資料</button>`,
   };
 }
 

@@ -330,3 +330,13 @@ test('銜接：引擎判為假別不計入時，核對會標出不一致', () =>
   assert.match(rec.issues[0].message, /not_counted_type/);
   assert.equal(reconcileWithEngine([{ id: 'zz', date: '2026-09-07', period: 1, type: 'absent' }], result).ok, false);
 });
+
+test('姓名含 Big5 擴充字／造字區：匯入時提醒核對姓名；一般姓名不提醒', () => {
+  const odd = new TextDecoder('big5').decode(new Uint8Array([0x98, 0x51])); // 擴充區的字，各系統解出來不同
+  const read = (name) => parseAttendanceXls(buildXls([{ name: 's', rows: [ATTENDANCE_HEADER,
+    attendanceRow({ seat: 7, no: 'S007', name, date: '2026-09-07', cells: { 1: '曠' } })] }])).preview;
+  const flagged = (p) => p.anomalies.filter((a) => a.code === 'name_extended_chars');
+  assert.equal(flagged(read(`虛${odd}名`)).length, 1);
+  assert.match(flagged(read(`虛${odd}名`))[0].message, /座號 7 /);
+  assert.equal(flagged(read('虛構名')).length, 0);
+});

@@ -22,6 +22,20 @@ function rkValue(rk) {
   return rk & 1 ? v / 100 : v;
 }
 
+/**
+ * Big5 位元組裡有沒有標準字集以外的擴充字／造字區（前導位元組 0x81～0xA0、0xC6A1～0xC8FE、0xFA～0xFE）。
+ * 這一區各系統的對應不同，內建解碼器解出來的常是別的字或私用區字元，而且不會報錯。
+ */
+function hasExtendedBig5(b) {
+  for (let i = 0; i + 1 < b.length; i++) {
+    const lead = b[i];
+    if (lead < 0x81) continue;
+    if (lead <= 0xa0 || lead >= 0xfa || lead === 0xc7 || lead === 0xc8 || (lead === 0xc6 && b[i + 1] >= 0xa1)) return true;
+    i++; // 雙位元組字：略過後位元組
+  }
+  return false;
+}
+
 const latin1 = (b) => { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return s; };
 const utf16 = (b) => { let s = ''; for (let i = 0; i + 1 < b.length; i += 2) s += String.fromCharCode(u16(b, i)); return s; };
 
@@ -96,7 +110,7 @@ function unicode8(b, o) {
  * @param {ArrayBuffer|Uint8Array} data
  * @param {{ encoding?: string }} [opts] encoding：強制指定 BIFF5／7 文字編碼（預設依 CODEPAGE）
  * @returns {{ biff: 5|8, codepage: number|null, encoding: string, date1904: boolean,
- *            sheets: Array<{ name: string, rows: Array<Array<string|number|boolean|null>> }> }}
+ *            sheets: Array<{ name: string, rows: Array<Array<string|number|boolean|null>> }>, extendedText: Set<string> }}
  */
 export function readXls(data, opts = {}) {
   const cfb = openCfb(toBytes(data));
@@ -125,7 +139,13 @@ export function readXls(data, opts = {}) {
   const encoding = opts.encoding ?? CODEPAGES[codepage] ?? 'windows-1252';
   let dec;
   try { dec = new TextDecoder(encoding); } catch { throw new Error(`這個環境不支援 .xls 的文字編碼 ${encoding}（codepage ${codepage}）`); }
-  const bytes8 = (b, o, n) => dec.decode(b.subarray(o, o + n));
+  const extendedText = new Set(); // 解出來可能不對的字串（含 Big5 擴充字／造字）
+  const bytes8 = (b, o, n) => {
+    const part = b.subarray(o, o + n);
+    const text = dec.decode(part);
+    if (encoding === 'big5' && hasExtendedBig5(part)) extendedText.add(text.trim());
+    return text;
+  };
   const str16 = (b, o) => (biff === 8 ? unicode16(b, o) : bytes8(b, o + 2, u16(b, o)));
 
   for (const r of glob) {
@@ -186,7 +206,7 @@ export function readXls(data, opts = {}) {
     }
     sheets.push({ name: meta.name, rows });
   }
-  return { biff, codepage, encoding, date1904, sheets };
+  return { biff, codepage, encoding, date1904, sheets, extendedText };
 }
 
 const EPOCH_1900 = toDayNumber('1899-12-30');

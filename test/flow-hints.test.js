@@ -8,6 +8,7 @@ import { flowStatus } from '../app/flow.js';
 import { overviewView, isClassHold, pendingItems } from '../app/views/overview.js';
 import { moveName } from '../src/schedule.js';
 import { importDialog } from '../app/views/importview.js';
+import { buildWarningSlip, canMiss } from '../src/report/warning.js';
 import { leaveView } from '../app/views/leave.js';
 import { subjectView } from '../app/views/subject.js';
 
@@ -98,4 +99,16 @@ test('F13：還原預覽並列目前與備份；手動模式有未下載修改�
   assert.match(dirty, /data-action="backup-apply" disabled/);
   const clean = String(importDialog({ data, rev: 1, mode: 'manual', manualDirty: 0, ui }));
   assert.ok(!clean.includes('還沒下載'));
+});
+
+test('法規差距 16、19：預警單寫「還能再缺」，說明列出補考門檻與重修', () => {
+  assert.equal(canMiss({ left: 3 }), 2);
+  assert.equal(canMiss({ left: 0 }), '已達');
+  assert.equal(canMiss({ left: null }), '—');
+  const d = demoData();
+  const cls = d.classes[0];
+  const result = compute(d, cls, 1);
+  const m = buildWarningSlip(result, { studentId: result.students[0].student.id });
+  assert.match(m.notes.join(''), /第10條[\s\S]*40 分以上[\s\S]*30 分以上才予補考[\s\S]*第11條，可申請重修/);
+  assert.ok(!m.headline.includes('就達三分之一') || m.headline.includes('還能再缺'));
 });

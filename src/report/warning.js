@@ -141,7 +141,7 @@ export function buildWarningSlip(result, opts) {
   const nearText = fractionText(result.meta?.near);
   const periodText = periodsText(result.meta?.countedPeriods);
   const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
-    : `「${s.subject}」再缺 ${s.left} 節就達三分之一`);
+    : `「${s.subject}」還能再缺 ${canMiss(s)} 節，超過就達三分之一`);
   const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near');
   const headline = urgent.length ? `提醒您：貴子弟${urgent.slice(0, 4).map(say).join('；')}${urgent.length > 4 ? `；另有 ${urgent.length - 4} 科缺課也達${nearText}以上，見下表` : ''}。`
     : held.length ? `${subjects.length ? `其餘科目缺課都未達${nearText}；` : ''}${held.length} 科暫停判定，處理後才知道是否達到。`
@@ -155,19 +155,23 @@ export function buildWarningSlip(result, opts) {
     mode, modeLabel: MODE_LABELS[mode],
     nearText, periodText,
     held: held.map((s) => ({ subject: s.subject, counted: s.modes[mode][variant].numerator, reasons: s.hold })),
-    headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 28 - subjects.length - (opts.dataDates ? 1 : 0))),
+    headline, subjects, detail: fitDetail(detail, opts.detailLines ?? Math.max(8, 26 - subjects.length - (opts.dataDates ? 1 : 0))),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
       `節數算法：${MODE_LABELS[mode]}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
       `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
+      '學期成績未達及格基準時：依同辦法第10條，及格基準 50～60 分者達 40 分以上、40～49 分者達 30 分以上才予補考；第11條，可申請重修。',
     ],
   };
 }
 
+/** 還能再缺幾節仍不達標（left 是「再缺幾節就達」）；和網頁、證據報告同一個說法 */
+export const canMiss = (s) => (s.left == null ? '—' : s.left === 0 ? '已達' : s.left - 1);
+
 const dateText = (iso) => (iso ? formatShortDate(iso) : '—');
 const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　${m.student.name}`, `缺曠紀錄到 ${dateText(m.through)}`, `製表 ${dateText(m.generatedAt)}`].filter(Boolean).join('　｜　');
-const SUMMARY_HEAD = ['科目', '學期總節數', '1/3 門檻', '已累計', '還差幾節', '缺課比例', '狀態'];
-const summaryRow = (s) => [s.subject, s.total, s.threshold ?? '—', s.counted, s.left ?? '—', s.ratio, s.status];
+const SUMMARY_HEAD = ['科目', '學期總節數', '1/3 門檻', '已累計', '還能再缺', '缺課比例', '狀態'];
+const summaryRow = (s) => [s.subject, s.total, s.threshold ?? '—', s.counted, canMiss(s), s.ratio, s.status];
 const FILL = { reached: 'F9E5E2', near: 'FBF1DC' };
 const slipLines = (m) => [
   '家長回條（請於　　月　　日前交回導師）',

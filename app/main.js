@@ -12,7 +12,7 @@ import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
 import { timetableView } from './views/timetable.js';
 import { settingsView } from './views/settings.js';
-import { classesView, parseRoster, fillSeats } from './views/classes.js';
+import { classesView, parseRoster, fillSeats, skipExisting } from './views/classes.js';
 import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
 import { refKey, schoolEntries, conflictsOf, formPreview } from './views/deductions.js';
@@ -638,13 +638,13 @@ root.addEventListener('click', async (e) => {
       case 'paste-clear': app.ui.pastePreview = null; app.ui.pasteText = ''; app.ui.rosterOpen = false; render(); break;
       case 'paste-apply': {
         if (app.ui.pasteFor !== c?.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast('名單預覽是別班的，請重新貼上'); break; }
-        const rows = app.ui.pastePreview ?? [];
+        const { rows, skipped } = skipExisting(c.students, app.ui.pastePreview ?? []);
         change(() => {
           const added = rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }));
           c.students = [...c.students, ...added];
           if (c.scope === 'students') for (const s of added) setTracked(c, s.id, true);   // 挑學生模式：貼上的名單預設統計
         }, { rerender: false });
-        app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位`); break;
+        app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位${skipped ? `，${skipped} 位學號已在名單上，略過` : ''}`); break;
       }
 
       // 證據報告

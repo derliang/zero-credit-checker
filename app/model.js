@@ -274,9 +274,23 @@ export function duplicateTracked(data) {
     .map(([studentNo, entries]) => ({ studentNo, entries }));
 }
 
+/** 同一班名單裡學號重複（多半是名單貼了兩次）。回傳 [{ classId, className, studentNo, names }] */
+export function duplicateInClass(data) {
+  return data.classes.flatMap((c) => {
+    const byNo = new Map();
+    for (const s of trackedStudents(c)) {
+      const no = String(s.studentNo ?? '').trim();
+      if (no) byNo.set(no, [...(byNo.get(no) ?? []), s.name]);
+    }
+    return [...byNo].filter(([, names]) => names.length > 1).map(([studentNo, names]) => ({ classId: c.id, className: c.name, studentNo, names }));
+  });
+}
+
 /** 提醒文字（班級頁、跨班總覽共用） */
 export function duplicateMessages(data) {
-  return duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被統計。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
+  const inClass = duplicateInClass(data).map((g) => `${g.className}名單有 ${g.names.length} 筆相同學號 ${g.studentNo}（${g.names.join('、')}）。缺曠檔只會算到其中一筆，請刪除重複的或更正學號。`);
+  const across = duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被統計。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
+  return [...inClass, ...across];
 }
 
 /** 有統計對象的班級（跨班總覽用） */

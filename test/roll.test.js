@@ -306,3 +306,9 @@ test('補登頁：多選模式開關、複製到指定日期、「缺請標曠�
   assert.match(page({ rollMulti: true, rollSid: sid, rollAnchor: { studentId: sid, date: '2026-11-23', period: 2 } }), /起點 11\/23 第 2 節/);
   assert.doesNotMatch(page({ rollMode: 'period' }), /roll-multi/);
 });
+
+test('CSV：= + - @ 開頭的文字墊定位字元，Excel 不會當公式；其他照原樣', () => {
+  const row = { className: '高一甲班', seat: 1, studentNo: '9150', name: '林一帆', date: '2026-03-02', weekday: '週一', period: 1, subject: '國文', was: '', now: '病', at: '' };
+  for (const reason of ['=1+1', '+886', '-家長來電', '@導師']) assert.ok(diffCsv([{ ...row, reason }]).includes(`,"\t${reason}",`), reason);
+  assert.ok(diffCsv([{ ...row, reason: '家長來電-請假' }]).includes(',家長來電-請假,'));
+});

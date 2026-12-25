@@ -149,7 +149,12 @@ export function diffRows(cls, base) {
   return rows.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : a.date < b.date ? 1 : a.date > b.date ? -1 : b.period - a.period));
 }
 
-const csvCell = (v) => { const s = String(v ?? ''); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+// Excel 會把 = + - @ 開頭的格子當公式（原因欄打「-家長來電」會變 #NAME?），前面墊一個定位字元讓它維持文字
+const csvCell = (v) => {
+  const raw = String(v ?? '');
+  const s = /^[=+\-@\t\r]/.test(raw) ? `\t${raw}` : raw;
+  return /[",\t\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
 /** ISO 時間 → 台灣時間「2026-03-02 14:26」；看不懂就原樣輸出 */
 const taiwanStamp = (iso) => { const t = Date.parse(iso); return Number.isNaN(t) ? String(iso ?? '') : new Date(t + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
 /** 差異清單 CSV（Excel 直接開得了：前面加 BOM） */

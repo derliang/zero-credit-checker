@@ -94,7 +94,7 @@ export function prevNextBar(flow, current) {
   const ok = canGoNext(cur);
   return html`<footer class="stepbar no-print">
     ${prev ? html`<a href="${prev.route}" class="btn ghost">${icon('left', 18)} 上一步：${prev.label}</a>` : html`<span></span>`}
-    <span class="small muted">${ok || !next ? '' : `完成「${cur.label}」後可以繼續`}</span>
+    <span class="small muted">${ok || !next ? '' : cur.summary?.endsWith('名單是空的') ? `${cur.summary}，貼上名單後可以繼續` : `完成「${cur.label}」後可以繼續`}</span>
     ${next ? (ok ? html`<a href="${next.route}" class="btn primary">下一步：${next.label} ${icon('right', 18)}</a>` : html`<button class="btn" disabled>下一步：${next.label} ${icon('right', 18)}</button>`) : html`<span></span>`}
   </footer>`;
 }

@@ -2,7 +2,7 @@
 import { overlayOf, rollAbsences } from './roll.js';
 import { trackedStudents, schoolClassOf } from './model.js';
 import { mergedAttendance } from './attendance.js';
-import { localDate } from './dashboard.js';
+import { localDate, attendanceCoverage, calendarBasis } from './dashboard.js';
 
 export const STEPS = Object.freeze([
   { key: 'classes', num: 1, label: '班級與學生', route: '#/classes', phase: 'prep' },
@@ -20,13 +20,28 @@ export function stepOfRoute(name) {
   return STEPS.some((s) => s.key === name) ? name : null;
 }
 
+const trackedIds = (c) => new Set(trackedStudents(c).map((s) => s.id));
+
+/**
+ * 這些班有沒有任何缺曠資料（缺曠檔涵蓋、手動登記、貼上或補登）。
+ * 沒有資料不代表沒有缺課：畫面上不能寫成「0 人」「沒有已達」。
+ */
+export function hasAbsenceData(data, classes) {
+  const cov = attendanceCoverage(data);
+  return classes.some((c) => {
+    if (cov.get(c.id)?.ranges.length) return true;
+    const ids = trackedIds(c);
+    return (c.absences ?? []).some((a) => ids.has(a.studentId)) || rollAbsences(overlayOf(c), ids).length > 0;
+  });
+}
+
 const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
 
 /**
  * 各步驟狀態。
  * state：done 完成、attn 待確認（摘要寫原因）、todo 未開始、blocked 資料不足（只用在檢核結果）
  * @param {object} data 存檔資料
- * @param {{all?:number}|null} [verdicts] 檢核結果的已達科數（目前範圍）；沒有就不寫
+ * @param {{students?:number, heldSubjects?:number, classHeld?:boolean}|null} [verdicts] 檢核結果（目前範圍）：已達人數、暫停判定科數、是否整班暫停；沒有就不寫
  * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, prepCount: number, attention: number }}
  */
 export function flowStatus(data, verdicts = null) {
@@ -41,20 +56,23 @@ export function flowStatus(data, verdicts = null) {
   const moves = active.flatMap((c) => schoolClassOf(data, c)?.moves ?? []);
   const pending = moves.filter((m) => m.pending).length;
   const noMoves = !!data.settings?.noMoves;
-  const trackedIds = (c) => new Set(trackedStudents(c).map((s) => s.id));
   const absences = active.flatMap((c) => { const ids = trackedIds(c); return (c.absences ?? []).filter((a) => ids.has(a.studentId)); });
   const lastAbs = absences.reduce((m, a) => (a.date > m ? a.date : m), '');
   const rolled = active.reduce((n, c) => n + rollAbsences(overlayOf(c), trackedIds(c)).length, 0);
 
   const st = {};
-  st.classes = trackedN
-    ? { state: emptyPick ? 'attn' : 'done', summary: emptyPick ? `${emptyPick} 班還沒挑學生` : `統計 ${trackedN} 位學生` }
-    : emptyPick ? { state: 'attn', summary: `${emptyPick} 班還沒挑學生` }
-    : { state: 'todo', summary: classes.length ? '還沒有學生名單' : '尚未開始' };
+  const noRoster = active.filter((c) => (c.scope ?? 'class') === 'class' && !(c.students ?? []).length);
+  const noRosterText = noRoster.length === 1 ? `${noRoster[0].name}名單是空的` : `${noRoster.length} 班名單是空的`;
+  st.classes = emptyPick ? { state: 'attn', summary: `${emptyPick} 班還沒挑學生` }
+    : trackedN ? (noRoster.length ? { state: 'attn', summary: noRosterText } : { state: 'done', summary: `統計 ${trackedN} 位學生` })
+    : { state: 'todo', summary: noRoster.length ? noRosterText : classes.length ? '還沒選統計的班' : '尚未開始' };
   st.timetable = !schoolN ? { state: 'todo', summary: '尚未開始' }
     : noTimetable ? { state: 'attn', summary: `${noTimetable} 班沒有課表` }
     : { state: 'done', summary: `全校 ${schoolN} 班` };
-  st.calendar = semOk ? { state: 'done', summary: `${md(sem.startDate)}～${md(sem.endDate)}` } : { state: 'todo', summary: '尚未開始' };
+  const calPending = semOk ? calendarBasis(data).pending : 0;
+  st.calendar = !semOk ? { state: 'todo', summary: '尚未開始' }
+    : calPending ? { state: 'attn', summary: `${calPending} 筆待確認` }
+    : { state: 'done', summary: `${md(sem.startDate)}～${md(sem.endDate)}` };
   st.moves = pending ? { state: 'attn', summary: `${pending} 筆待確認` }
     : moves.length ? { state: 'done', summary: `${moves.length} 筆調課` }
     : noMoves ? { state: 'done', summary: '本學期沒有調課' }
@@ -69,7 +87,10 @@ export function flowStatus(data, verdicts = null) {
     : rolled ? { state: 'done', summary: `週課表補登 ${rolled} 節` } : { state: 'todo', summary: '尚未開始' };
   const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
   st.overview = missing ? { state: 'blocked', summary: missing }
-    : { state: 'done', summary: verdicts ? (verdicts.all ? `已達 ${verdicts.all} 科` : '沒有已達') : '可以檢核' };
+    : !hasAbsenceData(data, active) ? { state: 'attn', summary: '尚未匯入缺曠' }
+    : verdicts?.classHeld ? { state: 'attn', summary: '整班暫停判定' }
+    : verdicts?.heldSubjects ? { state: 'attn', summary: `${verdicts.heldSubjects} 科暫停判定` }
+    : { state: 'done', summary: verdicts ? (verdicts.students ? `已達 ${verdicts.students} 人` : '沒有已達') : '可以檢核' };
 
   const steps = STEPS.map((s) => ({ ...s, ...st[s.key] }));
   const prep = steps.filter((s) => s.phase === 'prep');

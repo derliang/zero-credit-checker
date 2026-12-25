@@ -117,7 +117,9 @@ function ttPreview(app, tt) {
           <td><label class="check"><input type="checkbox" data-action="tt-choose" data-key="${c.classKey}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="${c.className} 整班統計"> <span class="small muted">${exist?.scope === 'students' ? `已挑 ${exist.trackedStudentIds?.length ?? 0} 人` : exist ? `目前${SCOPES[exist.scope] ?? ''}` : ''}</span></label></td>
           <td class="small">${sameKeys.has(c.classKey) ? html`<div>! 同一生效日已有舊版本</div>` : had ? html`<div class="muted">加入全校課表既有版本</div>` : ''}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="muted">—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>`,
-    note: same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。' : '按套用前不會改動任何資料。',
+    note: same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。'
+      : !chosen.size && !app.data.classes.some((c) => (c.scope ?? 'class') !== 'none') ? '還沒選要統計的班，套用後要到「班級與學生」設定。按套用前不會改動任何資料。'
+      : '按套用前不會改動任何資料。',
     apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && (!same.length || choice) ? '' : 'disabled'}>套用：建立 ${tt.classes.length} 班課表${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>`,
   };
 }

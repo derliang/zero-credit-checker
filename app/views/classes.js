@@ -91,6 +91,8 @@ function scopeSection(app) {
   rows = fold ? [...rows.filter((r) => r.scope !== 'none' || idle.indexOf(r) < 3)] : rows;
   const folded = fold ? idle.length - 3 : 0;
 
+  const emptyRoster = d.classes.filter((c) => (c.scope ?? 'class') === 'class' && !c.students.length);
+
   const statusOf = (r) => {
     if (!r.rec || r.scope === 'none') return html`<span class="small muted">—</span>`;
     const n = trackedStudents(r.rec).length;
@@ -100,7 +102,7 @@ function scopeSection(app) {
 
   return html`
     <section class="card cls-sum">
-      <div class="cls-sum-text"><span class="strong">目前統計 ${total} 人</span><span class="small muted">${detail || '還沒有設定統計對象：每班選「整班」或「挑學生」。'}</span></div>
+      <div class="cls-sum-text"><span class="strong">目前統計 ${total} 人</span><span class="small muted">${detail || (emptyRoster.length ? '選了「整班」，還缺名單。' : '還沒有設定統計對象：每班選「整班」或「挑學生」。')}</span></div>
       <div class="cls-sum-tools">
         <input type="search" id="cls-q" data-action="cls-search" value="${app.ui.clsQuery ?? ''}" placeholder="找班級或學生" aria-label="找班級或學生">
         <select data-action="ui-input" data-key="clsShow" aria-label="顯示"><option value="all" ${only ? '' : 'selected'}>全部 ${all.length} 班</option><option value="tracked" ${only ? 'selected' : ''}>只看有統計的班</option></select>
@@ -108,6 +110,7 @@ function scopeSection(app) {
       </div>
     </section>
     ${duplicateMessages(d).map((m) => html`<div class="note warn">! ${m}</div>`)}
+    ${emptyRoster.length ? html`<div class="note warn">! ${emptyRoster.map((c) => c.name).join('、')}名單是空的：貼上名單後才能統計。</div>` : ''}
     ${emptyPicks.length ? html`<div class="note warn">! ${emptyPicks.map((c) => c.name).join('、')}選了「挑學生」但${emptyPicks.every((c) => !c.students.length) ? '名單是空的' : '沒有勾任何人'}，這班目前不會統計任何人。</div>` : ''}
     <section class="card cls-list" aria-label="全校班級">
       <div class="cls-row cls-head small muted" aria-hidden="true"><span>班級</span><span>人數</span><span>統計</span><span></span></div>

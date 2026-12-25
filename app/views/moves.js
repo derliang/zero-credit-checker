@@ -13,13 +13,13 @@ const isAt = (app, m) => (app.ui.moveAt === 'pending' ? !!m.pending : !!app.ui.m
 const AT_PILL = html`<span class="pill info no-print">● 前往的這一筆</span> `;
 
 export function movesView(app, cls, result) {
-  const head = () => stepHead('moves', '調課單', '調課單套用在全校每日課表；這裡列出目前班級的調課。學校每週發的調課單匯入後，系統依日期節次核對課表。', fileButton('mv', '匯入調課單…', '.docx', true));
+  const head = () => stepHead('moves', '調課單', '調課單套用在全校每日課表；這裡列出目前班級的調課。學校每週發的調課單匯入後，系統依日期節次核對課表。在電腦上也可以把檔案直接拖進視窗。', fileButton('mv', '匯入調課單…', '.docx', true));
   if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級，或匯入全校課表。</div></div>`;
   const noMoves = app.data.settings.noMoves;
   const all = app.ui.movesAll;
   const elsewhere = all ? '' : pendingElsewhere(app, cls);
   if (!cls.moves.length && !all) {
-    return html`<div class="page">${stepHead('moves', noMoves ? '調課單' : '還沒有調課單', '選學校的 Word 調課單，系統會依日期節次核對全校課表，有問題的標紅黃讓你確認。')}
+    return html`<div class="page">${stepHead('moves', noMoves ? '調課單' : '還沒有調課單', '選學校的 Word 調課單，系統會依日期節次核對全校課表，有問題的標紅黃讓你確認。在電腦上也可以把檔案直接拖進視窗。')}
       ${elsewhere}
       ${noMoves ? html`<div class="note ok">✓ 已標記「本學期沒有調課」，這一步算完成。之後有調課單隨時可以匯入。</div>` : ''}
       ${choiceCards(
@@ -86,7 +86,7 @@ function movesTab(app, cls, result) {
           const at = isAt(app, m);
           return html`<tr ${at ? raw('class="row-focus" tabindex="-1"') : ''} style="${m.pending ? 'background:var(--warn-soft)' : ''}"><td data-label="單號">${m.sheetId ?? ''}</td><td data-label="單據">${m.subject ?? ''}</td><td class="td-full" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
             <td data-label="課表">${l?.resolvedSubject ?? '—'}</td><td class="td-full">${at ? AT_PILL : ''}<span class="pill ${c}">${t}</span>${l?.replacedBy ? replacedNote(l.replacedBy) : ''}${m.pending && m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}</td>
-            <td class="td-full"><div class="actions">${m.pending || odd ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm danger" data-action="move-del" data-id="${m.id}">刪除</button></div></td></tr>`; })}</tbody>
+            <td class="td-full"><div class="actions">${m.pending || odd ? html`<button class="btn sm primary" data-action="move-confirm" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" data-id="${m.id}">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button></div></td></tr>`; })}</tbody>
       </table></div>` : html`<div class="empty-state">沒有調課紀錄。可以匯入調課單，或在右邊手動新增。</div>`}
     </section>
     <aside class="card side">

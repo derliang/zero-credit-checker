@@ -65,7 +65,7 @@ function badge(w) {
   if (!w) return html`<span class="small muted">沒有缺課</span>`;
   const cls = w.level === 'reached' ? 'danger' : w.level === 'near' ? 'warn' : 'info';
   const mark = w.level === 'reached' ? '✕ ' : w.level === 'near' ? '! ' : '';
-  return html`<span class="pill ${cls}" title="${w.subject}：已缺 ${w.n} 節，1/3 門檻 ${w.th} 節">${mark}${w.subject} ${w.n}／${w.th}</span>`;
+  return html`<span class="pill ${cls}" title="${w.subject}：已缺 ${w.n} 節，1/3 門檻 ${w.th} 節">${mark}${w.subject} ${w.n} 節（門檻 ${w.th}）</span>`;
 }
 
 export function rollView(app, cls, result) {

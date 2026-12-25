@@ -1,0 +1,70 @@
+// 畫面提示與操作流程：沒資料／暫停判定不能看起來像「沒事」（虛構資料）
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { demoData } from '../app/demo.js';
+import { emptyData, newClass, compute, classView } from '../app/model.js';
+import { freshUi } from '../app/ui.js';
+import { flowStatus } from '../app/flow.js';
+import { overviewView, isClassHold } from '../app/views/overview.js';
+import { leaveView } from '../app/views/leave.js';
+import { subjectView } from '../app/views/subject.js';
+
+const by = (f) => Object.fromEntries(f.steps.map((s) => [s.key, s]));
+
+/** 範例資料拿掉所有缺曠 */
+function noAbsences() {
+  const d = demoData();
+  for (const c of d.classes) { c.absences = []; c.attendanceImports = []; }
+  return d;
+}
+
+test('F1：還沒有缺曠資料時，步驟 6 不是完成，摘要格顯示「—」', () => {
+  const d = noAbsences();
+  const s = by(flowStatus(d, { students: 0 })).overview;
+  assert.equal(s.state, 'attn');
+  assert.equal(s.summary, '尚未匯入缺曠');
+  const cls = d.classes[0];
+  const html = String(overviewView({ data: d, rev: 1, ui: freshUi() }, classView(d, cls), compute(d, cls, 1)));
+  assert.match(html, /還沒有缺曠資料/);
+  assert.ok(html.includes('—'));
+});
+
+test('F3、F4：整班暫停與科目暫停分開寫', () => {
+  const d = demoData();
+  assert.equal(by(flowStatus(d, { students: 0, classHeld: ['甲班'] })).overview.summary, '整班暫停判定');
+  assert.equal(by(flowStatus(d, { students: 1, heldSubjects: 2 })).overview.summary, '2 科暫停判定');
+  assert.equal(isClassHold({ ok: false, blocking: true }), true);
+  assert.equal(isClassHold({ ok: false, blocking: true, subjects: ['化學'] }), false);
+  assert.equal(isClassHold({ ok: true, blocking: true }), false);
+});
+
+test('F6：整班但名單是空的 → 步驟 1 寫出缺名單', () => {
+  const d = emptyData();
+  d.classes = [newClass('高一甲班')];
+  const s = by(flowStatus(d)).classes;
+  assert.match(s.summary, /名單是空的/);
+  assert.notEqual(s.state, 'done');
+});
+
+test('F12：有手動請假、沒有缺曠檔 → 一行提示，不放空白大卡', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  cls.attendanceImports = [];
+  cls.absences = [{ id: 'm1', studentId: cls.students[0].id, date: d.semester.startDate, period: 1, type: '事假', source: '手動' }];
+  const html = String(leaveView({ data: d, rev: 1, ui: freshUi() }, classView(d, cls), compute(d, cls, 1)));
+  assert.match(html, /還沒匯入缺曠檔/);
+  assert.ok(!html.includes('還沒有缺曠紀錄'));
+});
+
+test('F11：科目頁分開寫缺曠匯入與手動登記；沒調課寫「本科」', () => {
+  const d = demoData();
+  d.classes[0].moves = [];
+  d.school.classes[d.classes[0].classKey].moves = [];
+  const cls = d.classes[0];
+  const result = compute(d, cls, 1);
+  const st = result.students[0];
+  const subject = st.subjects[0].subject;
+  const html = String(subjectView({ data: d, rev: 1, ui: freshUi() }, classView(d, cls), result, st.student.id, subject));
+  assert.match(html, /缺曠匯入 \d+ 節・手動登記 \d+ 節/);
+  assert.match(html, /本科沒有調課。/);
+});

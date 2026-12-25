@@ -6,7 +6,7 @@ import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState,
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, versionsByClass, trackedKeys, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, previouslyDeleted, rememberedAccepts } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
-import { overviewView } from './views/overview.js';
+import { overviewView, isClassHold } from './views/overview.js';
 import { dashboardView } from './views/dashboard.js';
 import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
@@ -56,6 +56,12 @@ function change(fn, { rerender = true } = {}) {
   if (app.mode === 'folder' && app.saver) app.saver.schedule(app.data);
   else if (app.mode === 'manual') app.manualDirty++;
   if (rerender) render();
+}
+/** 難復原的刪除按兩下才執行（DESIGN.md §4）。第一下只記住是哪一顆，按鈕改成確認字樣 */
+function armed(key) {
+  if (app.ui.armed !== key) { app.ui.armed = key; render(); return false; }
+  app.ui.armed = '';
+  return true;
 }
 /**
  * 會丟掉大量資料的動作（以備份取代目前資料、刪除班級）前，先把資料夾裡目前的資料檔備份一份。
@@ -305,11 +311,15 @@ const dialogKeyOf = (dlg) => dlg.getAttribute('aria-labelledby') || dlg.getAttri
 
 /** 檢核結果的已達科數（導覽列摘要用） */
 function countVerdicts(result) {
-  let all = 0;
+  const students = new Set();
+  const held = new Set();
   for (const st of result.students ?? []) for (const sr of st.subjects) {
-    if (verdictView(sr, app.ui.variant).cls === 'all') all++;
+    const v = verdictView(sr, app.ui.variant).cls;
+    if (v === 'all') students.add(st.student.id);
+    else if (v === 'held') held.add(sr.subject);
   }
-  return { all };
+  const checks = result.classes ? result.classes.flatMap((x) => x.result.readiness ?? []) : result.readiness ?? [];
+  return { students: students.size, heldSubjects: held.size, classHeld: checks.some(isClassHold) };
 }
 
 let lastRoute = '';
@@ -317,7 +327,7 @@ window.addEventListener('hashchange', () => {
   const r = parseRoute();
   const key = `${r.name}/${r.args.join('/')}`;
   app.ui.scopePop = false;
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
@@ -387,7 +397,7 @@ function downloadBundle(c, result, scope, studentId, kinds, sections) {
   const out = bundleReports(app.data, c, result, items, kinds, sections ? `${name}_選擇版` : name, sections);
   if (out.count) downloadFile(out.file);
   const what = kinds.map((k) => (k === 'docx' ? 'Word' : 'Excel')).join('＋');
-  toast(out.failed.length ? `已打包 ${out.count} 科；${out.failed.length} 科自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 科（${what}${sections ? '，選擇版' : ''}）`);
+  toast(out.failed.length ? `已打包 ${out.count} 份；${out.failed.length} 份自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 份（${what}${sections ? '，選擇版' : ''}）`);
   return out.count > 0;
 }
 
@@ -413,7 +423,7 @@ root.addEventListener('click', async (e) => {
       case 'use-recalled': await useFolder(app.recalled, { fresh: app.mode === 'demo' }); break;
       case 'regrant': if (await app.store.ensurePermission(true)) { await app.saver.flush(); } break;
       case 'manual-new': if (!(await okToSwitchSource('manual-new'))) break;
-        app.data = emptyData(); app.ui = resetUi(app.ui); app.mode = 'manual'; app.manualDirty = 1; app.rev++; location.hash = '#/classes'; render(); break;
+        app.data = emptyData(); app.ui = resetUi(app.ui); app.mode = 'manual'; app.manualDirty = 0; app.rev++; location.hash = '#/classes'; render(); break;
       case 'manual-download': downloadData(app.data, { appVersion: ENGINE_VERSION }); app.manualDirty = 0; render(); break;
       case 'export-backup': downloadData(app.data, { filename: `0學分資料-備份-${todayIso()}.json`, appVersion: ENGINE_VERSION }); break;
 
@@ -495,8 +505,9 @@ root.addEventListener('click', async (e) => {
         app.ui.ttVersion = id; app.ui.ttTab = 'versions'; render();
         if (cur) toast('已複製成新版本，請調整開始與結束日期，避免與舊版重疊'); break;
       }
-      case 'ver-del': app.ui.ttVersion = ''; change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.filter((x) => x.id !== d.id); }); break;
+      case 'ver-del': if (!armed(`ver-del:${d.id}`)) break; app.ui.ttVersion = ''; change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.filter((x) => x.id !== d.id); }); break;
       case 'ver-cell-save': case 'ver-cell-clear': {
+        if (a === 'ver-cell-clear' && !armed(`cell-clear:${app.ui.ttVCell}`)) break;
         const s = sch(c);
         const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
         const [wd, p] = app.ui.ttVCell.split('#');
@@ -525,7 +536,7 @@ root.addEventListener('click', async (e) => {
       }
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復」`); break; }
-      case 'move-del': change((data) => { deleteMove(data, c.classKey, d.id); }); break;
+      case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, c.classKey, d.id); }); break;
       case 'move-confirm': change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); break;
       // 學生缺曠預警單
       case 'slip-dl': downloadSlip(app.data.classes.find((x) => x.id === d.cls) ?? c, d.student, d.kind); break;
@@ -582,7 +593,7 @@ root.addEventListener('click', async (e) => {
       }
 
       // 設定
-      case 'settings-reset': change((data) => { data.settings.modeRules = { narrow: [...DEFAULT_MODE_RULES.narrow], broad: [...DEFAULT_MODE_RULES.broad], loose: [] }; }); break;
+      case 'settings-reset': if (!armed('settings-reset')) break; change((data) => { data.settings.modeRules = { narrow: [...DEFAULT_MODE_RULES.narrow], broad: [...DEFAULT_MODE_RULES.broad], loose: [] }; }); break;
       case 'marktype-add': {
         const name = val('new-marktype').trim();
         if (!name) return;
@@ -590,7 +601,7 @@ root.addEventListener('click', async (e) => {
         change((data) => { data.settings.markTypes = { ...data.settings.markTypes, [key]: name }; data.settings.modeRules = { ...data.settings.modeRules, narrow: [...data.settings.modeRules.narrow, key] }; });
         toast(`已新增「${name}」，預設只在實際上課節數扣除`); break;
       }
-      case 'marktype-del': change((data) => {
+      case 'marktype-del': if (!armed(`marktype-del:${d.type}`)) break; change((data) => {
         const { [d.type]: _, ...rest } = data.settings.markTypes; data.settings.markTypes = rest;
         for (const m of ['narrow', 'broad', 'loose']) data.settings.modeRules[m] = data.settings.modeRules[m].filter((k) => k !== d.type);
       }); break;
@@ -606,8 +617,14 @@ root.addEventListener('click', async (e) => {
       }
       case 'scope-set':
         change((data) => { setScope(data, d.key, d.value); }, { rerender: false });
-        if (d.value === 'students') { const rec = app.data.classes.find((x) => x.classKey === d.key); app.ui.clsOpen = [...new Set([...(app.ui.clsOpen ?? []), d.key])]; if (rec && !rec.students.length) { app.data.currentClassId = rec.id; app.ui.rosterOpen = true; } }
-        render(); break;
+        if (d.value === 'students') app.ui.clsOpen = [...new Set([...(app.ui.clsOpen ?? []), d.key])];
+        // 名單是空的：直接打開那一班的貼上框（統計整班也需要名單）
+        { const rec = d.value !== 'none' ? app.data.classes.find((x) => x.classKey === d.key) : null;
+          const empty = rec && !rec.students.length;
+          if (empty) { if (app.data.currentClassId !== rec.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; } app.data.currentClassId = rec.id; app.ui.cross = false; app.ui.rosterOpen = true; }
+          render();
+          if (empty) { document.getElementById('roster')?.scrollIntoView?.({ block: 'start' }); document.getElementById('paste-roster')?.focus({ preventScroll: true }); } }
+        break;
       case 'cls-open': { const s = new Set(app.ui.clsOpen ?? app.data.classes.filter((x) => x.scope === 'students' && x.id === app.data.currentClassId).map((x) => x.classKey)); if (s.has(d.key)) s.delete(d.key); else s.add(d.key); app.ui.clsOpen = [...s]; render(); break; }
       case 'roster-open':
         if (!d.id) break;

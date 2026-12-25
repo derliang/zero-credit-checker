@@ -29,3 +29,6 @@ package-lock.json
 
 # 本機 CI 的範圍設定（不是資料檔）
 !.ci/scopes.json
+
+# 本機 CI 的 Python 快取
+.ci/__pycache__/

@@ -47,6 +47,20 @@ function tiles(x, through, near = { numerator: 1, denominator: 4 }) {
 }
 const throughOf = (classes) => classes.reduce((m, c) => (c.through > m ? c.through : m), '');
 
+/** 頁首「目前檢視」卡：大字寫範圍，旁邊切換全校、年級、班級 */
+function scopeCard(classes, { title, grade, classId }) {
+  const grades = [1, 2, 3].filter((g) => classes.some((c) => c.grade === g));
+  const link = (href, label, on) => html`<a class="btn" href="${href}" ${on ? raw('aria-current="page"') : raw('')}>${label}</a>`;
+  return html`<section class="scope-card">
+    <div><span class="lbl small muted">缺曠儀表板・目前檢視</span><h1>${title}</h1></div>
+    <nav class="scope-nav no-print" aria-label="切換檢視範圍">
+      ${link('#/dashboard', '全校', !grade && !classId)}
+      ${grades.map((g) => link(gradeHref(g), GRADE_NAMES[g], grade === g && !classId))}
+      <label class="field">班級<select id="dash-class" data-action="dash-class"><option value="">選班級…</option>${classes.map((c) => html`<option value="${c.id}" ${c.id === classId ? raw('selected') : ''}>${c.name}</option>`)}</select></label>
+    </nav>
+  </section>`;
+}
+
 function toolbar(app, { search }) {
   const mode = app.ui.slipMode ?? 'narrow';
   return html`<div class="toolbar no-print">
@@ -314,7 +328,8 @@ export function dashboardView(app, args = []) {
       const grade = { href: gradeHref(c.grade), label: GRADE_NAMES[c.grade] };
       return html`<div class="page">
         ${crumbs([school, grade, s ? { href: classHref(c.id), label: c.name } : { label: c.name }, ...(s ? [{ label: s.student.name }] : [])])}
-        <div class="page-head"><h1>${s ? html`<span class="muted">${c.name}</span> ${seatName(s.student)}` : `${c.name}缺曠情形`}</h1>${toolbar(app, { search: !s })}</div>
+        ${scopeCard(classes, { title: s ? html`<span class="muted">${c.name}</span> ${seatName(s.student)}` : c.name, grade: c.grade, classId: c.id })}
+        ${toolbar(app, { search: !s })}
         ${strip(gapsInScope(gaps, { classId: c.id }), !!s)}
         ${s ? studentHalf(app, c, s) : halfListNote(app.data, app.rev, [c.id])}
         ${s ? studentBody(app, c, s) : html`${searchResult(app, [c])}${classBody(app, c)}${basis(app, classes, gaps)}`}
@@ -329,7 +344,8 @@ export function dashboardView(app, args = []) {
   const noData = scope.every((c) => !c.hasData);
   return html`<div class="page">
     ${inGrade ? crumbs([school, { label: GRADE_NAMES[grade] }]) : ''}
-    <div class="page-head"><h1>${inGrade ? `${GRADE_NAMES[grade]}缺曠情形` : '缺曠儀表板'}</h1>${toolbar(app, { search: true })}</div>
+    ${scopeCard(classes, { title: inGrade ? GRADE_NAMES[grade] : '全校', grade: inGrade ? grade : null, classId: null })}
+    ${toolbar(app, { search: true })}
     ${strip(gapsInScope(gaps, inGrade ? { grade } : {}))}
     ${searchResult(app, scope)}
     ${halfListNote(app.data, app.rev, scope.map((c) => c.id))}

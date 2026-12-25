@@ -52,7 +52,8 @@ test('舊存檔（第 1 版）遷移：保留使用者勾選、補上始業式�
   };
   const d = normalizeData(old);
   assert.equal(d.dataVersion, DATA_VERSION);
-  assert.deepEqual(d.settings.modeRules.narrow, ['holiday', 'typhoon', 'exam', 'mock', 'activity', 'fieldtrip', 'opening', 'closing']);
+  assert.deepEqual(d.settings.modeRules.narrow, ['holiday', 'typhoon', 'exam', 'activity', 'fieldtrip', 'opening', 'closing']);   // 第 5 版：模擬考改列為上課
+  assert.equal(d.settings.mockNotice, true);
   assert.deepEqual(d.settings.modeRules.broad, ['holiday', 'typhoon', 'exam', 'opening', 'closing']);
   assert.deepEqual(d.settings.modeRules.loose, []);
   assert.equal(d.settings.weekRule, 'whole');

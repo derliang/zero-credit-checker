@@ -5,6 +5,8 @@ import { html, fmtDate, periodLabel, wdName, icon, todayIso } from '../ui.js';
 import { allMarkTypes, addDays, mondayOf } from '../model.js';
 import { moveNote } from './movenote.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
+import { versionsByDate, versionNo } from '../credits.js';
+import { creditStatsCard } from './creditstats.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const counted = (p) => p >= 1 && p <= 7;
@@ -29,14 +31,23 @@ export function timetableView(app, cls, result) {
     </div>`;
   }
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
-  const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本 ${cls.timetableVersions.length}`]];
+  const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版）`]];
   return html`<div class="page">
     ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '重新匯入課表檔…' : '匯入課表檔…', '.docx'))}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'versions' ? versions(app, cls) : actual(app, cls, result)}
+    ${cls.timetableVersions.length ? creditStatsCard(app, cls, shownVersion(app, cls, result, tab)) : ''}
   </div>`;
+}
+
+/** 統計看哪一版：版本分頁看正在查看的版本，實際課表看畫面那一週用的版本 */
+function shownVersion(app, cls, result, tab) {
+  const vs = cls.timetableVersions;
+  if (tab === 'versions') return vs.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(vs)[0];
+  const date = app.ui.ttDate || clampDate(app, todayIso());
+  return vs.find((x) => x.startDate <= date && date <= x.endDate) ?? versionsByDate(vs).at(-1);
 }
 
 function toolBar(app) {
@@ -59,7 +70,7 @@ function actual(app, cls, result) {
   const today = todayIso();
   const week = sch.info.get(days.find((d) => sch.info.get(d)?.week) ?? '')?.week;
   const versionIds = new Set(days.map((d) => sch.info.get(d)?.versionId).filter(Boolean));
-  const vLabels = cls.timetableVersions.filter((v) => versionIds.has(v.id)).map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`);
+  const vLabels = versionsByDate(cls.timetableVersions).filter((v) => versionIds.has(v.id)).map((v) => `版本 ${versionNo(cls.timetableVersions, v.id)}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`);
   const sel = app.ui.ttSel; // "date#period"
   const absAt = new Map();
   for (const st of result.students) for (const a of st.absences) {
@@ -114,7 +125,7 @@ function actual(app, cls, result) {
         <h2>${week ? `第 ${week} 週　` : ''}${fmtDate(days[0])}～${fmtDate(days[4])}</h2>
         <button class="btn" aria-label="下一週" data-action="tt-week" data-step="7">${icon('right')}</button>
         <label class="check no-print">跳到日期<input type="date" value="${date}" data-action="ui-input" data-key="ttDate"></label>
-        ${vLabels.length ? html`<span class="pill info">課表版本：${vLabels.join('、')}</span>` : ''}
+        ${vLabels.length ? html`<span class="pill info">課表${vLabels.join('、')}</span>` : ''}
       </div>
       ${toolBar(app)}
       <div class="scroll"><div class="tt">
@@ -164,7 +175,8 @@ function clampDate(app, d) {
 // ---- 課表版本 ----
 function versions(app, cls) {
   const vs = cls.timetableVersions;
-  const v = vs.find((x) => x.id === app.ui.ttVersion) ?? vs[0];
+  const v = vs.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(vs)[0];
+  const no = v ? versionNo(vs, v.id) : 0;
   const sel = app.ui.ttVCell; // "wd#p"
   const cellOf = (wd, p) => v?.cells?.[wd]?.[p];
   const show = (c) => {
@@ -177,16 +189,23 @@ function versions(app, cls) {
   const parity = !!(sc?.odd || sc?.even);
   return html`<div class="cols">
     <section class="card main">
-      <div class="toolbar">
-        <div class="seg" role="group" aria-label="課表版本">${vs.map((x) => html`<button aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${x.id}">${x.label}</button>`)}</div>
-        <button class="btn sm" data-action="ver-add">＋ 新增版本（複製目前這版）</button>
-      </div>
+      <div class="card-head"><h2>課表版本（共 ${vs.length} 版）</h2><button class="btn sm" data-action="ver-add">＋ 新增版本（複製目前這版）</button></div>
+      ${vs.length ? html`<p class="small muted">版本依生效（發布）日期編號：版本 1 是原始課表，每發布一次更新多一版。</p>
+      <div class="scroll"><table class="t stack ver-list">
+        <thead><tr><th>版本</th><th>生效（發布）日期</th><th>適用期間</th><th>來源</th><th class="no-print">查看</th></tr></thead>
+        <tbody>${versionsByDate(vs).map((x, i) => html`<tr class="${x.id === v?.id ? 'sub' : ''}">
+          <td class="td-head nw">版本 ${i + 1}</td>
+          <td class="nw" data-label="生效日期">${fmtDate(x.startDate)}</td>
+          <td class="nw" data-label="適用期間">${fmtDate(x.startDate, false)}～${fmtDate(x.endDate, false)}</td>
+          <td class="l" data-label="來源">${x.source || '手動建立'}</td>
+          <td class="td-end no-print"><button class="btn sm" aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${x.id}">${x.id === v?.id ? '查看中' : '查看'}</button></td></tr>`)}</tbody>
+      </table></div>` : ''}
       ${v ? html`
       <div class="toolbar">
         <label class="field">名稱<input type="text" value="${v.label}" data-action="ver-field" data-id="${v.id}" data-key="label"></label>
         <label class="field">開始<input type="date" value="${v.startDate}" data-action="ver-field" data-id="${v.id}" data-key="startDate"></label>
         <label class="field">結束<input type="date" value="${v.endDate}" data-action="ver-field" data-id="${v.id}" data-key="endDate"></label>
-        <button class="btn sm danger" data-action="ver-del" data-id="${v.id}">${app.ui.armed === `ver-del:${v.id}` ? '再按一次刪除這個版本' : '刪除這個版本'}</button>
+        <button class="btn sm row-del ${app.ui.armed === `ver-del:${v.id}` ? 'confirm' : ''}" data-action="ver-del" data-id="${v.id}">${icon('trash', 16)}${app.ui.armed === `ver-del:${v.id}` ? '確定刪除？' : `刪除版本 ${no}`}</button>
       </div>
       <div class="scroll"><div class="tt">
         <div class="ph"></div>${[1, 2, 3, 4, 5].map((wd) => html`<div class="ph" style="align-items:center">${wdName(wd)}</div>`)}
@@ -207,7 +226,7 @@ function versions(app, cls) {
         : html`<label class="field">科目<input type="text" id="vc-s" value="${sc?.subject ?? ''}"></label>
           <label class="field">教師<input type="text" id="vc-t" value="${sc?.teacher ?? ''}"></label>`}
         <div class="actions"><button class="btn primary" data-action="ver-cell-save" data-parity="${parity}">儲存這一格</button><button class="btn danger" data-action="ver-cell-clear">${app.ui.armed === `cell-clear:${app.ui.ttVCell}` ? '確定清空？' : '清空'}</button></div>
-        <p class="small muted">修改只影響「${v.label}」（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）。</p>`
+        <p class="small muted">修改只影響版本 ${no}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）。</p>`
       : html`<h2>修改課表</h2><p class="muted">點左邊的格子修改科目與教師。學期中換課表時，新增一個版本並設定起訖日期。</p>`}
     </aside>
   </div>`;

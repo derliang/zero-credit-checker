@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeClass, entryImpact, isDeducted, weeklyBreakdown } from '../src/index.js';
 import { crossCheck } from '../src/crosscheck.js';
-import { compute, emptyData, engineInput, newClass, normalizeData } from '../app/model.js';
+import { compute, emptyData, engineInput, newClass, normalizeData, DATA_VERSION } from '../app/model.js';
 import { applyCalendarImport } from '../app/school.js';
 import {
   listEntries, saveEntry, deleteEntry, listTrash, restoreEntry, setActual, ceremonyEntries,
@@ -156,6 +156,8 @@ const ics = (over = {}) => ({
 const moveExam = (cal, date, end) => ({ ...cal, dayMarks: cal.dayMarks.map((m) => (m.label === '第一次期中考' ? { ...m, date, endDate: end, source: `ics:x:${date}` } : m)) });
 const make = () => {
   const d = emptyData();
+  // 這組測試要有「整類照扣」的模擬考（新資料預設不扣，見 mock-default.test.js）
+  d.settings.modeRules = { ...d.settings.modeRules, narrow: [...d.settings.modeRules.narrow, 'mock'] };
   d.semester = { startDate: '2026-09-07', endDate: '2026-10-30', label: '虛構學期' };
   const cls = newClass('高一甲班');
   cls.grade = 10;
@@ -177,13 +179,14 @@ test('舊存檔（沒有新欄位）：讀進來後輸入與結果和以前相�
   delete old.settings.ceremonies;
   delete old.school.calendar.trash;
   const d = normalizeData(old);
-  assert.equal(d.dataVersion, 4);
+  assert.equal(d.dataVersion, DATA_VERSION);
+  assert.equal(d.settings.mockNotice, true);   // 第 5 版：模擬考改列為上課
   assert.deepEqual(d.settings.ceremonies, {});
   const i = engineInput(d, d.classes[0]);
   assert.ok(!('ceremonies' in i), '沒動過就不帶，報告指紋不變');
   assert.ok([...i.dayMarks, ...i.periodMarks].every((m) => !('actual' in m)));
-  // 3×8＝24；始業式 2、假日 2；考試 1、模擬考 2
-  assert.deepEqual(totals(d), { loose: 24, broad: 20, narrow: 17 });
+  // 3×8＝24；始業式 2、假日 2；考試 1（模擬考 2 節改列為上課）
+  assert.deepEqual(totals(d), { loose: 24, broad: 20, narrow: 19 });
   assert.deepEqual(listTrash(d), []);
 });
 

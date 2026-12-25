@@ -13,7 +13,8 @@ import { overlayOf, rollAbsences, cellKey } from './roll.js';
 //    每班多「統計對象」scope（class 整班／students 挑學生／none 不統計）與 trackedStudentIds。
 // 4：扣除清單（2026-12-23）。行事曆標記多 actual／actualAt（單筆指定實際上課扣不扣），settings.ceremonies
 //    （始業式、休業式的停用與調整），全校行事曆多 trash（刪掉可復原）。舊存檔沒有這些欄位，計算結果不變，不需遷移。
-export const DATA_VERSION = 4;
+// 5：模擬考預設改為列為上課（2026-12-26），舊存檔的「實際上課扣模擬考」改掉一次並提示
+export const DATA_VERSION = 5;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不統計' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -91,6 +92,11 @@ export function migrateSettings(settings, fromVersion) {
       s.modeRules = mr;
     }
     if (s.weekRule !== 'count') s.weekRule = 'whole';
+  }
+  // 第 5 版：模擬考預設「列為上課」，舊資料一起改（使用者 2026-12-26）；畫面提示一次，可在計算設定改回
+  if (fromVersion < 5 && s.modeRules?.narrow?.includes('mock')) {
+    s.modeRules = { ...s.modeRules, narrow: s.modeRules.narrow.filter((t) => t !== 'mock') };
+    s.mockNotice = true;
   }
   return s;
 }

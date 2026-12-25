@@ -1,6 +1,6 @@
 // 單一學生（DESIGN.md §5「學生」、mockups/學生.html）：三個分頁——各科判定、缺曠統計、請假紀錄
 import { daySlots, LEAVE_TYPES, MODE_LABELS } from '../../src/index.js';
-import { html, raw, fmtDate, periodLabel, verdictView, todayIso } from '../ui.js';
+import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon } from '../ui.js';
 import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { attendanceTab } from './attendance.js';
@@ -26,8 +26,8 @@ function warningCard(app, st, subs, variant, pend) {
     <div class="toolbar">
       <label class="field">預警單節數算法<select data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}</option>`)}</select></label>
       <div class="actions">
-        <button class="btn" data-action="slip-dl" data-kind="docx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>下載預警單 Word</button>
-        <button class="btn" data-action="slip-dl" data-kind="xlsx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>下載預警單 Excel</button>
+        <button class="btn" data-action="slip-dl" data-kind="docx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>${icon('download', 18)}下載預警單 Word</button>
+        <button class="btn" data-action="slip-dl" data-kind="xlsx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>${icon('download', 18)}下載預警單 Excel</button>
       </div>
     </div>
   </section>`;
@@ -57,8 +57,8 @@ export function studentView(app, cls, result, studentId) {
       <div><h1><span class="muted">${cls.name}</span> ${seatName(st.student)}</h1>
         <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・計入 1/3 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節${row ? ' ✓ 驗算通過' : ''}`}` : ''}</p></div>
       <div class="actions no-print">
-        ${prev ? html`<a class="btn" href="#/student/${encodeURIComponent(prev.student.id)}">‹ ${prev.student.name}</a>` : ''}
-        ${next ? html`<a class="btn" href="#/student/${encodeURIComponent(next.student.id)}">${next.student.name} ›</a>` : ''}
+        ${prev ? html`<a class="btn" href="#/student/${encodeURIComponent(prev.student.id)}" aria-label="上一位：${seatName(prev.student)}">${icon('left', 18)}${seatName(prev.student)}</a>` : ''}
+        ${next ? html`<a class="btn" href="#/student/${encodeURIComponent(next.student.id)}" aria-label="下一位：${seatName(next.student)}">${seatName(next.student)}${icon('right', 18)}</a>` : ''}
       </div>
     </div>
     ${warningCard(app, st, subs, variant, pend)}

@@ -20,7 +20,7 @@ test('全部通過時併成一條資料狀態，不另出判定前檢查卡', ()
 
 test('手機學生清單：有警示的學生列出科目與缺課／總節數，其他收合', () => {
   const s = render();
-  assert.match(s, /1 號 林一帆[\s\S]*數學[\s\S]*36／92[\s\S]*✕ 已達/);
+  assert.match(s, /1 號 林一帆[\s\S]*數學[\s\S]*36／93[\s\S]*✕ 已達/);
   assert.match(s, /位沒有警示/);
   assert.ok(!s.includes('class="sline plain"'));
   assert.ok(render({ ovOthers: true }).includes('class="sline plain"'));

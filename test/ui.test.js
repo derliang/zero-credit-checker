@@ -28,12 +28,14 @@ test('舊頁面不再雙重跳脫：名稱有 & 與引號時，畫面上只跳�
   const pages = [
     String(classesView(app)),
     String(settingsView(app, classView(d, cls), r)),
+    // 學校名稱在「警示與報告」分頁
+    String(settingsView({ ...app, ui: { ...app.ui, setTab: 'report' } }, classView(d, cls), r)),
     String(studentView(app, classView(d, cls), r, st.student.id)),
     String(subjectView(app, classView(d, cls), r, st.student.id, st.subjects[0].subject)),
   ];
   for (const p of pages) assert.ok(!/&amp;amp;|&amp;quot;|&amp;lt;/.test(p), p.match(/.{40}&amp;(amp|quot|lt);.{20}/)?.[0]);
   assert.match(pages[0], /王&amp;李 &quot;導師&quot;/);
-  assert.match(pages[1], /A&amp;B 高中/);
+  assert.match(pages[2], /A&amp;B 高中/);
 });
 
 test('頂部統計對象：按鈕先開摘要浮層（逐班整班／挑學生與人數），浮層再進挑選對話框', async () => {

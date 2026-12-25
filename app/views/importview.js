@@ -7,6 +7,7 @@ import { attendanceCoverage } from '../dashboard.js';
 import { defaultTimetableChoice, sameDateVersions, calendarImportChanges } from '../school.js';
 import { attPreview, failedFiles } from './attendance.js';
 import { carryBlock } from './deductions.js';
+import { KIND_NAME } from '../importbatch.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
@@ -20,6 +21,7 @@ export function importDialog(app) {
   else if (p.ics) d = icsPreview(app, p.ics);
   else if (p.att) d = attPreview(app, p.att);
   else if (p.backup) d = backupPreview(app, p.backup);
+  else if (p.changes) d = changesView(p.changes);
   else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: p.failed?.length > 1 ? failedFiles(p.failed) : html`<div class="note danger">✕ ${p.error}</div>`, note: '沒有改動任何資料。', apply: '' };
   if (!d) return '';
   return html`<div class="dialog-back" data-action="import-backdrop">
@@ -29,10 +31,27 @@ export function importDialog(app) {
         ${d.sub ? html`<span class="small muted">${d.sub}</span>` : ''}
         ${d.pills ? html`<div class="actions">${d.pills}</div>` : ''}
       </header>
-      <div class="body">${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${d.body}</div>
-      <footer><span class="small muted">${d.note}</span><button class="btn" data-action="import-clear">${d.apply ? '取消' : '關閉'}</button>${d.apply}</footer>
+      <div class="body">${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。按「取消」兩種都不匯入。</div>` : ''}${d.body}</div>
+      <footer><span class="small muted">${d.note}</span><button class="btn" data-action="import-clear">${d.close ?? (d.apply ? '取消' : '關閉')}</button>${p.next ? html`<button class="btn" data-action="import-next">略過調課單，看${KIND_NAME[p.next.kind]}</button>` : ''}${d.apply}</footer>
     </section>
   </div>`;
+}
+
+/** 匯入（調課單、缺曠檔）套用後：新變成「接近」或「已達」的學生 */
+function changesView({ list, held }) {
+  const people = new Set(list.map((x) => x.studentId)).size;
+  const n = (rank) => list.filter((x) => x.rank === rank).length;
+  return {
+    title: '這次匯入後新變成「接近」或「已達」',
+    sub: `${people} 人・${list.length} 科次`,
+    pills: html`${n(2) ? html`<span class="pill danger">✕ 新增已達 ${n(2)}</span>` : ''}${n(1) ? html`<span class="pill warn">! 新增接近 ${n(1)}</span>` : ''}`,
+    body: html`<div class="scroll"><table class="t stack"><thead><tr><th>班級</th><th>學生</th><th>科目</th><th class="num">缺課／總節數</th><th>狀態</th></tr></thead>
+      <tbody>${list.map((x) => html`<tr><td data-label="班級">${x.className}</td><td class="td-head strong">${x.seat ?? ''} ${x.name}</td><td data-label="科目">${x.subject}</td><td class="num" data-label="缺課／總節數">${x.missed}／${x.total}</td><td>${x.rank === 2 ? html`<span class="pill danger">✕ 已達</span>` : html`<span class="pill warn">! 接近</span>`}</td></tr>`)}</tbody></table></div>
+      ${held ? html`<div class="note warn">! 另有 ${held} 人次暫停判定，沒辦法比較，不在清單裡。</div>` : ''}`,
+    note: '匯入已經完成。缺課／總節數是實際上課節數。',
+    close: '關閉',
+    apply: html`<button class="btn primary" data-action="changes-dashboard">看缺曠儀表板</button>`,
+  };
 }
 
 function warnList(ws) {

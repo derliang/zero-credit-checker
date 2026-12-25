@@ -47,7 +47,7 @@ export function classesOfFile(classes, st) {
 }
 
 /** 比對用的學號：去空白；純數字的去掉前導零（Excel 可能把學號存成數字） */
-const noOf = (v) => { const t = norm(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
+export const noOf = (v) => { const t = norm(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
 
 /**
  * 名單上同一個學號有好幾筆時挑哪一筆：先看缺曠檔寫的班級，再看有統計的班（轉班後舊班名單還留著）。

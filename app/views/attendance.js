@@ -61,9 +61,27 @@ function staleAsk(app, items) {
 /** 讀不了的檔案：一定列出來，不能默默少匯入 */
 export const failedFiles = (list) => (list?.length ? html`<div class="note danger">✕ ${list.length} 個檔案讀不了，不會匯入：<ul>${list.map((f) => html`<li>${f.message}</li>`)}</ul></div>` : '');
 
-/** 匯入預覽對話框的內容（importDialog 用）；p＝{ items, failed }，見 app/importbatch.js */
+const SKIP_REASON = { same_no: '學號已在名單上', same_name: '同班有同名的人', same_seat: '同班有人用這個座號', many_class: '班名對到不只一班', no_class: '檔案沒寫班名' };
+
+/** 名單上沒有的學生：可以直接用缺曠檔建名單（勾哪一班就加哪一班） */
+function rosterAsk(app, roster) {
+  if (!roster?.groups.length && !roster?.skipped.length) return '';
+  const on = new Set(app.ui.impAttRoster ?? []);
+  const who = (g) => `${g.students.slice(0, 8).map((s) => `${s.seat ?? ''} ${s.name || s.studentNo}`.trim()).join('、')}${g.students.length > 8 ? '⋯' : ''}`;
+  const label = (g) => {
+    const n = g.students.length;
+    if (!g.classId) return `${g.name}：新增班級（整班統計）並加入 ${n} 人`;
+    return g.scope === 'students' ? `${g.name}：加入 ${n} 人並列入統計` : g.scope === 'none' ? `${g.name}：加入 ${n} 人（這班目前不統計）` : `${g.name}：加入 ${n} 人`;
+  };
+  return html`<div class="note info att-roster"><span class="strong">名單上沒有的學生，可以直接用缺曠檔建名單</span>
+    ${roster.groups.length ? html`<ul class="att-list">${roster.groups.map((g) => html`<li><label class="check"><input type="checkbox" data-action="att-roster" data-key="${g.key}" ${on.has(g.key) ? 'checked' : ''}> ${label(g)}</label><div class="small muted">${who(g)}</div></li>`)}</ul>
+      <p class="small"><span class="strong">缺曠檔只列有缺曠紀錄的學生，全勤的學生不在檔案裡。</span>加完請到「班級與學生」把名單補齊。</p>` : ''}
+    ${roster.skipped.length ? html`<p class="small">另有 ${roster.skipped.length} 人不自動加入（怕同一人建兩次），請到「班級與學生」處理：${roster.skipped.slice(0, 8).map((s) => `${`${s.className} ${s.seat ?? ''} ${s.name}`.replace(/\s+/g, ' ').trim()}（${SKIP_REASON[s.reason]}）`).join('、')}${roster.skipped.length > 8 ? '⋯' : ''}</p>` : ''}</div>`;
+}
+
+/** 匯入預覽對話框的內容（importDialog 用）；p＝{ items, failed, roster }，見 app/importbatch.js */
 export function attPreview(app, p) {
-  return p.items.length > 1 || p.failed.length ? attBatch(app, p) : attOne(app, p.items[0]);
+  return p.items.length > 1 || p.failed.length ? attBatch(app, p) : attOne(app, p.items[0], false, p.roster);
 }
 
 const conflictsOf = (analysis) => analysis.preview.anomalies.filter((a) => a.code === 'conflicting_cell');
@@ -71,7 +89,7 @@ const rowsOf = (analysis) => analysis.preview.stats.dataRows - analysis.preview.
 const conflictCheck = (accept) => html`<label class="check"><input type="checkbox" data-action="ui-check" data-key="impAttConflict" ${accept ? 'checked' : ''}> 以先出現的列為準匯入（後面那列的那一格不計）</label>`;
 
 /** 多個檔案：先一張總表，再逐檔展開明細 */
-function attBatch(app, { items, failed }) {
+function attBatch(app, { items, failed, roster }) {
   const accept = !!app.ui.impAttConflict;
   const live = items.filter((x) => !x.skip);
   const conflicts = live.reduce((n, x) => n + conflictsOf(x.analysis).length, 0);
@@ -87,6 +105,7 @@ function attBatch(app, { items, failed }) {
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
       ${items.some((x) => x.byModified) ? html`<div class="note info">● 日期重疊的檔案中，${items.filter((x) => x.byModified).map((x) => `「${x.imp.fileName}」`).join('、')}的檔案修改時間比較晚，當成更正版排在後面。如果不是，請取消，改成一個一個依序匯入。</div>` : ''}
       ${failedFiles(failed)}
+      ${rosterAsk(app, roster)}
       ${staleAsk(app, items)}
       <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
         <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
@@ -100,7 +119,7 @@ function attBatch(app, { items, failed }) {
 }
 
 /** 一個檔案的預覽；batch＝放在多檔預覽裡（衝突的處理方式只在總表勾一次） */
-function attOne(app, p, batch = false) {
+function attOne(app, p, batch = false, roster = null) {
   const { analysis, summary } = p;
   const pv = analysis.preview;
   const att = analysis.attendance;
@@ -122,6 +141,7 @@ function attOne(app, p, batch = false) {
       ${summary.unmatched.length ? html`<span class="pill warn">! 名單沒有 ${summary.unmatched.length} 人</span>` : ''}
       ${conflicts.length ? html`<span class="pill danger">✕ 衝突 ${conflicts.length} 格</span>` : ''}`,
     body: html`
+      ${batch ? '' : rosterAsk(app, roster)}
       <section class="grid-4" aria-label="摘要">
         ${tile('班級', pv.classes.length, pv.classes.join('、'))}
         ${tile('人數', att.students.length, `計入 1/3 共 ${att.totals.counted} 節`)}
@@ -139,7 +159,7 @@ function attOne(app, p, batch = false) {
       ${[...errors, ...others].length ? html`<ul class="att-list">${[...errors, ...others].map((a) => { const sev = a.code === 'unknown_code' ? 'warning' : a.severity; return html`<li class="note ${SEV[sev] ?? 'info'}">${SEV_MARK[sev] ?? '●'} ${readableDates(a.message)}</li>`; })}</ul>` : ''}
       <div><h3>對名單</h3>
         <p class="small">對到 ${summary.matched} 人（${summary.classes.map((c) => c.name).join('、') || '沒有'}）。學號優先，其次班級＋座號。</p>
-        ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，先到第 1 步加入名單。</div>` : ''}
+        ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，${roster?.groups.length ? '勾選上面的建名單，或' : ''}到第 1 步加入名單。</div>` : ''}
         ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。</div>` : ''}
       </div>
       ${batch ? '' : staleAsk(app, [p])}

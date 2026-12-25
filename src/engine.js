@@ -256,11 +256,17 @@ export function computeClass(input) {
   // 1) 各科節次清單（含扣除原因）
   const subjects = new Map();
   const nonCredit = new Set();
+  // 評量辦法第26條「修習總節數」用：班會、彈性等無學分的課也算修習；記下哪些節次在實際上課節數裡
+  const otherNarrow = new Set();   // 日期#節次
   for (const date of eachDay(semester.startDate, semester.endDate)) {
     const day = schedule.days.get(date);
     for (const slot of day.values()) {
       if (!countedPeriods.has(slot.period)) continue;
-      if (!isCredited(slot.subject, subjectSettings)) { nonCredit.add(slot.subject); continue; }
+      if (!isCredited(slot.subject, subjectSettings)) {
+        nonCredit.add(slot.subject);
+        if (!marksAt(date, slot.period).some((d) => isDeducted(d, 'narrow', modeRules))) otherNarrow.add(`${date}#${slot.period}`);
+        continue;
+      }
       if (!subjects.has(slot.subject)) {
         subjects.set(slot.subject, { subject: slot.subject, teachers: new Set(), sessions: [] });
       }
@@ -387,6 +393,12 @@ export function computeClass(input) {
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
   const subjectIndex = new Map(subjectList.map((s) => [s.subject, s]));
 
+  // 第26條二分之一：全學期修習總節數＝有學分各科的實際上課節數（與 1/3 同一總節數）＋無學分課實際上課的節數
+  const enrolled = {
+    total: subjectList.reduce((n, s) => n + s.totals.narrow, 0) + otherNarrow.size,
+    slots: new Set([...otherNarrow, ...subjectList.flatMap((s) => s.sessions.filter((x) => x.inMode.narrow).map((x) => `${x.date}#${x.period}`))]),
+  };
+
   // 2) 學生
   const students = input.students ?? [];
   const absencesByStudent = new Map(students.map((s) => [s.id, []]));
@@ -411,6 +423,7 @@ export function computeClass(input) {
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),
+    enrolled,   // { total, slots }：第26條用，見上
     moveLog: schedule.moveLog,
     anomalies,
     students: studentResults,

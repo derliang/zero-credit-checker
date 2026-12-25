@@ -6,6 +6,7 @@ import { variantSeg, seatName } from './overview.js';
 import { attendanceTab } from './attendance.js';
 import { coverageNote } from './movenote.js';
 import { effectiveAttendance } from '../roll.js';
+import { halfStudentNote } from '../half.js';
 
 const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -61,6 +62,7 @@ export function studentView(app, cls, result, studentId) {
       </div>
     </div>
     ${warningCard(app, st, subs, variant, pend)}
+    ${halfStudentNote(app.data, cls, result, studentId)}
     ${coverageNote(app, [cls])}
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}

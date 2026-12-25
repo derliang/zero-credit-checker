@@ -27,7 +27,7 @@ import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShor
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
 import { readAttendanceFile } from './attendance.js';
-import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindOfFile, planDrop } from './importbatch.js';
+import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindOfFile, planDrop, rosterCandidates, addRoster, levelSnapshot, newlyFlagged } from './importbatch.js';
 import { subjectReport, bundleReports } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { formatShortDate } from '../src/report/model.js';
@@ -770,6 +770,8 @@ root.addEventListener('click', async (e) => {
       case 'ics-apply': applyIcs(); break;
       case 'tt-apply': applyTimetable(); break;
       case 'mv-apply': applyMoves(); break;
+      case 'changes-dashboard': closeImport(); location.hash = '#/dashboard'; break;
+      case 'import-next': if (app.ui.imp.next) await nextImport(app.ui.imp.next); break;
       case 'backup-apply': {
         const b = app.ui.imp.backup;
         const restored = normalizeData(b.data);   // 先確認讀得進來，再備份、清畫面
@@ -1059,7 +1061,10 @@ function closeScope() {
 
 /** 關閉匯入預覽對話框＝放棄（不改動資料） */
 function closeImport() {
+  const next = app.ui.imp?.next;
   app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.impIcsAccept = []; app.ui.impIcsDrop = [];
+  if (next) toast(`已取消；${KIND_NAME[next.kind]}也沒有匯入${finishImportBatch()}`);
+  else finishImportBatch();   // 前一種已套用、這一種取消：照樣列出新增的
   render();
 }
 
@@ -1212,7 +1217,8 @@ root.addEventListener('change', async (e) => {
       }
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
-      case 'att-clear': { const att = app.ui.imp.att; app.ui.impAttClear = t.checked; att.items = prepareAttendance(app.data, att.items, { clearStale: t.checked }); render(); break; }
+      case 'att-clear': { app.ui.impAttClear = t.checked; reprepareAttendance(); render(); break; }
+      case 'att-roster': { const s = new Set(app.ui.impAttRoster ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impAttRoster = [...s]; reprepareAttendance(); render(); break; }
       case 'mv-confirm': { const s = new Set(app.ui.impMvConfirm ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvConfirm = [...s]; render(); break; }
       case 'mv-restore': { const s = new Set(app.ui.impMvRestore ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvRestore = [...s]; render(); break; }
       default: break;
@@ -1266,10 +1272,39 @@ async function parseImport(kind, file) {
   return { fileName: file.name, savedAt: obj.savedAt, data: obj.data };
 }
 
-/** 讀檔並開預覽對話框。調課單、缺曠檔可以一次多個：讀不了的列出原因，其他照常預覽 */
-async function readImport(kind, files) {
+/** 缺曠預覽裡改了勾選（清舊紀錄、建名單）：重算 */
+function reprepareAttendance() {
+  const att = app.ui.imp.att;
+  att.items = prepareAttendance(app.data, att.items, { clearStale: app.ui.impAttClear, roster: { groups: att.roster.groups, keys: app.ui.impAttRoster } });
+}
+
+/** 匯入前記下目前「接近／已達」的狀態，整批（調課單＋缺曠檔）套完後列出新增的 */
+function markBeforeImport() {
+  app.ui.weekBefore ??= levelSnapshot(app.data, app.rev, app.ui.variant);
+}
+/** 整批結束：有新變成接近／已達的就開清單對話框；回傳要接在完成訊息後面的字 */
+function finishImportBatch() {
+  const before = app.ui.weekBefore;
+  app.ui.weekBefore = null;
+  if (!before) return '';
+  const after = levelSnapshot(app.data, app.rev, app.ui.variant);
+  if (!after.size) return '';   // 還不能計算（沒有學期、課表）
+  const changes = newlyFlagged(before, after);
+  if (!changes.list.length) return '；沒有學生新變成「接近」或「已達」';
+  app.ui.imp = { changes };
+  return '';
+}
+/** 一起拖進來的另一種檔案：接著開它的預覽 */
+async function nextImport(next) {
+  app.ui.imp = {};
+  app.ui.impMvConfirm = []; app.ui.impMvRestore = [];
+  await readImport(next.kind, next.files);
+}
+
+/** 讀檔並開預覽對話框。調課單、缺曠檔可以一次多個：讀不了的列出原因，其他照常預覽。next＝套用後接著匯入的檔 */
+async function readImport(kind, files, next = null) {
   if (!files.length) return;
-  const mine = { error: null };   // 同時只開一個預覽對話框
+  const mine = { error: null, next };   // 同時只開一個預覽對話框
   app.ui.imp = mine;
   const read = [];
   const failed = [];
@@ -1288,13 +1323,13 @@ async function readImport(kind, files) {
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, failed }); }
   else try {
     if (kind === 'mv') { mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; }
-    else if (kind === 'att') { mine.att = { items: prepareAttendance(app.data, read), failed }; app.ui.impAttConflict = false; app.ui.impAttClear = false; }
+    else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; }
     else mine[kind] = read[0];
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
     if (kind === 'tt') { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; if (!read[0].classes.length) mine.error = '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
     console.error(err);
-    app.ui.imp = { error: `無法預覽：${err.message}` };
+    app.ui.imp = { error: `無法預覽：${err.message}`, next };
   }
   render();
   document.getElementById('imp-title')?.focus();
@@ -1306,7 +1341,12 @@ async function dropImport(files) {
   if (modalDialog()) { toast('請先關閉目前的視窗，再把檔案拖進來'); return; }
   const list = await Promise.all(files.map(async (f) => ({ name: f.name, kind: await kindOfFile(f) })));
   const plan = planDrop(list);
-  if (plan.kind) { await readImport(plan.kind, files); return; }
+  if (plan.kind) {
+    app.ui.weekBefore = null;
+    const of = (k) => files.filter((_, i) => list[i].kind === k);
+    await readImport(plan.kind, plan.next ? of(plan.kind) : files, plan.next ? { kind: plan.next, files: of(plan.next) } : null);
+    return;
+  }
   app.ui.imp = { error: plan.error };
   render();
   document.getElementById('imp-title')?.focus();
@@ -1319,7 +1359,7 @@ function showDropHint(on) {
   const box = document.createElement('div');
   box.id = DROP_HINT; box.className = 'dialog-back no-print'; box.setAttribute('aria-hidden', 'true');
   box.style.pointerEvents = 'none';   // 不擋住底下的 dragover／drop
-  box.innerHTML = String(html`<section class="dialog"><header><h2>放開滑鼠就匯入</h2><span class="small muted">調課單、缺曠 .xls 可以一次放多個；課表、行事曆、備份檔一次一個。會先出預覽，按套用前不改動資料。</span></header></section>`);
+  box.innerHTML = String(html`<section class="dialog"><header><h2>放開滑鼠就匯入</h2><span class="small muted">調課單、缺曠 .xls 可以一次放多個，也可以兩種一起放；課表、行事曆、備份檔一次一個。會先出預覽，按套用前不改動資料。</span></header></section>`);
   document.body.appendChild(box);
 }
 // 一律擋下瀏覽器的預設動作：否則檔案沒對準就會直接開啟檔案、離開本頁，還沒存檔的修改會不見
@@ -1378,21 +1418,25 @@ function applyTimetable() {
 }
 
 function applyMoves() {
-  const mv = app.ui.imp.mv;
+  const { mv, next } = app.ui.imp;
+  markBeforeImport();
   let n;
   change((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? [], app.ui.impMvRestore ?? [], { dropMissing: !!app.ui.impMvDropMissing }); }, { rerender: false });
   app.ui.imp = {};
   const leftover = [...new Set(mv.files.flatMap((f) => f.preview.sheets.map((s) => s.classKey)))].reduce((k, ck) => k + leftoverMovesOf(app.data, ck).length, 0);
-  toast(`${mv.failed.length ? `注意：${mv.failed.length} 個檔案讀不了，沒有匯入。` : ''}${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}${n.cleaned ? `；清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${n.dropped ? `；刪除更正單上已沒有的 ${n.dropped} 筆` : ''}${leftover ? `；注意：${leftover} 節同節多課可能是舊調課沒作廢，請到「調課單」確認` : ''}${n.skippedDeleted ? `；${n.skippedDeleted} 筆先前刪除過，沒有加回` : ''}`);
+  toast(`${mv.failed.length ? `注意：${mv.failed.length} 個檔案讀不了，沒有匯入。` : ''}${mv.unmatched.length ? `注意：${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''}已套用 ${n.applied} 筆調課${n.pending ? `；${n.pending} 筆簡稱不符存成「待確認」，確認前不套用` : ''}${n.cleaned ? `；清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${n.dropped ? `；刪除更正單上已沒有的 ${n.dropped} 筆` : ''}${leftover ? `；注意：${leftover} 節同節多課可能是舊調課沒作廢，請到「調課單」確認` : ''}${n.skippedDeleted ? `；${n.skippedDeleted} 筆先前刪除過，沒有加回` : ''}${next ? '' : finishImportBatch()}`);
+  if (next) nextImport(next).catch((err) => { console.error(err); toast(`發生錯誤：${err.message}`); });
   render();
 }
 
 function applyAttendance() {
-  const { items, failed } = app.ui.imp.att;
+  const { items, failed, roster } = app.ui.imp.att;
+  markBeforeImport();
   const live = items.filter((x) => !x.skip);
   const left = failed.length + items.length - live.length;
   let out;
-  change((data) => { out = applyAttendanceBatch(data, items); }, { rerender: false });
+  let joined = 0;
+  change((data) => { joined = addRoster(data, roster?.groups, app.ui.impAttRoster ?? []); out = applyAttendanceBatch(data, items); }, { rerender: false });
   app.ui.imp = {}; app.ui.attSel = null;
   const kept = live.length === 1 ? live[0].summary.plan.reduce((n, p) => n + p.kept, 0) : 0;
   const cleared = live.reduce((n, x) => n + x.summary.plan.reduce((m, p) => m + p.cleared, 0), 0);
@@ -1400,7 +1444,7 @@ function applyAttendance() {
   // 清掉的範圍外紀錄也算在取代、移除裡，訊息分開講才不會重複
   const inRange = out.replaced - cleared;
   const gone = out.removed - cleared;
-  toast(`${left ? `注意：${left} 個檔案沒有匯入。` : ''}${live.length === 1 ? `已匯入缺曠：對到名單 ${live[0].summary.matched} 人` : `已匯入 ${out.files} 個缺曠檔`}；新增 ${added} 筆${inRange ? `，同日期範圍的舊紀錄 ${inRange} 筆改用新檔${gone ? `（其中 ${gone} 筆新檔沒有、已移除）` : ''}` : ''}${kept ? `，之前的 ${kept} 筆保留` : ''}${cleared ? `；依勾選清掉範圍外舊紀錄 ${cleared} 筆` : ''}${live.every((x) => x.analysis.verification.ok) ? '' : '；驗算不一致，相關學生標「待驗算」'}`);
+  toast(`${left ? `注意：${left} 個檔案沒有匯入。` : ''}${live.length === 1 ? `已匯入缺曠：對到名單 ${live[0].summary.matched} 人` : `已匯入 ${out.files} 個缺曠檔`}；新增 ${added} 筆${inRange ? `，同日期範圍的舊紀錄 ${inRange} 筆改用新檔${gone ? `（其中 ${gone} 筆新檔沒有、已移除）` : ''}` : ''}${kept ? `，之前的 ${kept} 筆保留` : ''}${cleared ? `；依勾選清掉範圍外舊紀錄 ${cleared} 筆` : ''}${live.every((x) => x.analysis.verification.ok) ? '' : '；驗算不一致，相關學生標「待驗算」'}${joined ? `；名單加入 ${joined} 人（全勤學生不在缺曠檔裡，請到「班級與學生」補齊）` : ''}${finishImportBatch()}`);
   if (!['leave', 'dashboard'].includes(parseRoute().name)) location.hash = '#/leave';
   render();
 }

@@ -6,10 +6,11 @@ import {
   dashboardData, tally, attentionList, searchStudents, findGaps, gapsInScope, calendarBasis, movesBasis, movesReach,
   schoolDays, uncoveredRuns, mdRange, localDate, GRADE_NAMES, ATT_BREAK_DAYS,
 } from '../dashboard.js';
-import { timetableOf, trackedClasses, canCompute, addDays } from '../model.js';
+import { timetableOf, trackedClasses, canCompute, addDays, compute } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { fileButton } from './shell.js';
 import { canMiss } from '../../src/report/warning.js';
+import { halfListNote, halfStudentNote } from '../half.js';
 
 const md = (iso) => (iso ? fmtDate(iso, false) : '—');
 const enc = encodeURIComponent;
@@ -291,6 +292,13 @@ const emptyPage = (app) => {
 };
 
 /** args：路由 #/dashboard/ 後面的部分 */
+/** 學生層：第26條的缺課節數（和學生頁同一段字） */
+function studentHalf(app, c, s) {
+  const cls = app.data.classes.find((x) => x.id === c.id);
+  const result = cls && compute(app.data, cls, app.rev);
+  return result && !result.error ? halfStudentNote(app.data, cls, result, s.student.id) : '';
+}
+
 export function dashboardView(app, args = []) {
   const data = dashboardData(app.data, app.rev, { mode: app.ui.slipMode ?? 'narrow', variant: app.ui.variant, generatedAt: todayIso() });
   if (!data.ready) return emptyPage(app);
@@ -308,6 +316,7 @@ export function dashboardView(app, args = []) {
         ${crumbs([school, grade, s ? { href: classHref(c.id), label: c.name } : { label: c.name }, ...(s ? [{ label: s.student.name }] : [])])}
         <div class="page-head"><h1>${s ? html`<span class="muted">${c.name}</span> ${seatName(s.student)}` : `${c.name}缺曠情形`}</h1>${toolbar(app, { search: !s })}</div>
         ${strip(gapsInScope(gaps, { classId: c.id }), !!s)}
+        ${s ? studentHalf(app, c, s) : halfListNote(app.data, app.rev, [c.id])}
         ${s ? studentBody(app, c, s) : html`${searchResult(app, [c])}${classBody(app, c)}${basis(app, classes, gaps)}`}
       </div>`;
     }
@@ -323,6 +332,7 @@ export function dashboardView(app, args = []) {
     <div class="page-head"><h1>${inGrade ? `${GRADE_NAMES[grade]}缺曠情形` : '缺曠儀表板'}</h1>${toolbar(app, { search: true })}</div>
     ${strip(gapsInScope(gaps, inGrade ? { grade } : {}))}
     ${searchResult(app, scope)}
+    ${halfListNote(app.data, app.rev, scope.map((c) => c.id))}
     ${noData ? html`<section class="card empty-state"><h2>還沒有缺曠紀錄</h2><p class="small">匯入學校系統的缺曠 .xls 後，這裡會列出各年級、各班的缺曠情形。下面可以先看目前計算基準。</p><div class="actions">${attButton(true)}</div></section>`
       : html`${tiles(tally(scope), throughOf(scope), app.data.settings.near)}${inGrade ? classTable(scope, gaps) : gradeCards(scope)}${attention(scope)}`}
     ${basis(app, classes, gaps)}

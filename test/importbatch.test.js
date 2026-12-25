@@ -138,13 +138,14 @@ test('拖進來的檔：副檔名對到種類，讀不了的 Word 檔不猜', as
   assert.deepEqual(kinds, ['att', 'att', 'ics', 'backup', 'mv', null, null, null]);
 });
 
-test('拖放多個檔：同一種才收；課表、行事曆、備份一次一個', () => {
+test('拖放多個檔：同一種才收（調課單＋缺曠檔例外）；課表、行事曆、備份一次一個', () => {
   const f = (name, kind) => ({ name, kind });
   assert.deepEqual([...MULTI_KINDS].sort(), ['att', 'mv']);
   assert.deepEqual(planDrop([f('1.docx', 'mv'), f('2.docx', 'mv')]), { kind: 'mv' });
   assert.deepEqual(planDrop([f('a.ics', 'ics')]), { kind: 'ics' });
   assert.match(planDrop([f('1.docx', 'tt'), f('2.docx', 'tt')]).error, /課表一次只能匯入一個檔案，這次有 2 個/);
-  assert.match(planDrop([f('1.docx', 'mv'), f('a.xls', 'att')]).error, /調課單 1 個、缺曠檔 1 個/);
+  assert.deepEqual(planDrop([f('1.docx', 'mv'), f('a.xls', 'att')]), { kind: 'mv', next: 'att' });   // 2026-12-25：兩種可以一起放
+  assert.match(planDrop([f('1.docx', 'mv'), f('a.ics', 'ics')]).error, /調課單 1 個、行事曆 1 個/);
   assert.match(planDrop([f('1.docx', 'mv'), f('x.jpg', null)]).error, /「x\.jpg」/);
   assert.match(planDrop([]).error, /沒有讀到檔案/);
 });

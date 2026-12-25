@@ -139,13 +139,15 @@ export function buildActualSchedule(input) {
 
   // 1) 逐日建立基礎課表
   const days = new Map();
+  let gapRun = null;   // 連續缺課表的第一個上課日（中間有課表涵蓋的上課日就重新起算），畫面上併成日期區間
   for (const date of eachDay(semester.startDate, semester.endDate)) {
     const base = baseDay(date);
     days.set(date, new Map(base));
     const di = info.get(date);
     if (di.schoolDay && !di.versionId) {
-      anomalies.push({ code: 'no_timetable_version', severity: 'error', date, message: `${date} 是上課日，但沒有任何課表版本涵蓋` });
-    }
+      gapRun ??= date;
+      anomalies.push({ code: 'no_timetable_version', severity: 'error', date, run: gapRun, message: `${date} 是上課日，但沒有任何課表版本涵蓋` });
+    } else if (di.schoolDay) gapRun = null;
   }
 
   // 2) 調課：依發單日先後一批一批疊上去（2026-12-15，報告問題 4）。
@@ -169,13 +171,13 @@ export function buildActualSchedule(input) {
     const bad = [mv.from?.date, mv.to?.date].filter((d) => !isValidDate(d ?? ''));
     if (bad.length || mv.from?.period == null || mv.to?.period == null) {
       entry.status = 'invalid';
-      anomalies.push({ code: 'move_invalid', severity: 'error', moveId: mv.id, message: `調課 ${mv.id} 日期或節次不完整` });
+      anomalies.push({ code: 'move_invalid', severity: 'error', moveId: mv.id, message: `${moveName(mv)}：日期或節次不完整` });
       return;
     }
     const inSem = (d) => semester.startDate <= d && d <= semester.endDate;
     if (!inSem(mv.from.date) || !inSem(mv.to.date)) {
       entry.status = 'outside_semester';
-      anomalies.push({ code: 'move_outside_semester', severity: 'error', moveId: mv.id, message: `調課 ${mv.id} 的日期不在學期內，未套用` });
+      anomalies.push({ code: 'move_outside_semester', severity: 'error', moveId: mv.id, message: `${moveName(mv)}：日期不在學期內，未套用` });
       return;
     }
     candidates.push({ mv, entry, order, fromP: periodKey(mv.from.period), toP: periodKey(mv.to.period), batch: issuedDateOf(mv) ?? '\uffff' });
@@ -232,7 +234,7 @@ export function buildActualSchedule(input) {
         entry.status = 'from_empty';
         anomalies.push({
           code: 'move_from_empty', severity: 'error', moveId: mv.id, date: mv.from.date, period: fromP,
-          message: `調課 ${mv.id}：原訂 ${mv.from.date} 第${fromP}節 課表上沒有課（或已被別的調課移走），未套用`,
+          message: `${moveName(mv)}：原訂 ${mv.from.date} 第${fromP}節 課表上沒有課（或已被別的調課移走），未套用`,
         });
         continue;
       }
@@ -247,13 +249,14 @@ export function buildActualSchedule(input) {
         anomalies.push({
           code: 'move_subject_mismatch', severity: trusted ? 'warning' : 'error', moveId: mv.id, date: mv.from.date, period: fromP,
           ...(!trusted && named.length ? { subjects: [...new Set([src.subject, ...named])] } : {}),
-          message: `調課 ${mv.id}：單據科目「${mv.subject}」與課表「${src.subject}」不符（已依日期節次套用，${trusted ? '請確認' : '請到「調課單」按「確認套用」或取消這筆'}）`,
+          ...(mv.confirmed ? { acked: true } : {}),   // 使用者按過確認：留在證據紀錄，不再列入待人工確認
+          message: `${moveName(mv)}：單據科目「${mv.subject}」與課表「${src.subject}」不符（${mv.confirmed ? '你已確認，依日期節次套用' : `已依日期節次套用，${trusted ? '請確認' : '請到「調課單」按「確認套用」或取消這筆'}`}）`,
         });
       }
       if (!info.get(mv.to.date)?.schoolDay) {
         anomalies.push({
           code: 'move_to_non_school_day', severity: 'warning', moveId: mv.id, date: mv.to.date,
-          message: `調課 ${mv.id}：改訂日期 ${mv.to.date} 不是上課日`,
+          message: `${moveName(mv)}：改訂日期 ${mv.to.date} 不是上課日`,
         });
       }
       active.push({ ...a, src });
@@ -290,6 +293,23 @@ export function buildActualSchedule(input) {
   }
 
   return { days, info, moveLog, anomalies, weekOneMonday, baseDay };
+}
+
+/** 畫面上的單號：「10/8 發第1張」，不露出內部代號（高一甲#1@2026-10-08）；說法同證據報告 */
+export function sheetLabel(m) {
+  const id = String(m.sheetId ?? '').replace(/@.*$/, '');
+  if (id === '人工') return '手動登記';
+  const hit = /#(師?)(\d+)$/.exec(id);
+  const no = hit ? hit[2] : id;
+  const d = issuedDateOf(m);
+  const day = d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} 發` : '';
+  return `${day}${no ? `第${no}張` : ''}${hit?.[1] ? '（教師聯）' : ''}`;
+}
+
+/** 訊息裡指稱一筆調課 */
+export function moveName(m) {
+  const label = sheetLabel(m);
+  return label === '手動登記' ? '手動登記的調課' : label ? `${label}調課單` : '調課';
 }
 
 /** 調課單發單日：匯入時存在 issuedDate；舊存檔從單號尾端的「@YYYY-MM-DD」取；手動登記的沒有 */

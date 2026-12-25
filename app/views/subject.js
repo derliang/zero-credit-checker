@@ -4,10 +4,18 @@ import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '..
 import { allMarkTypes, classView } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { coverageNote } from './movenote.js';
+import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions, deductionDialogs } from './deductions.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
 const MODE_DESC = { narrow: '應上再扣考試、模擬考、學校活動', broad: '扣假期、颱風假、始業式第1～3節、休業式全日', loose: '學分×學期週數，零星週算整週，不扣' };
+
+/** 本生的缺曠紀錄來自哪裡（匯入的缺曠檔、週課表補登、手動登記與貼上分開寫） */
+function absenceCounts(st) {
+  const n = (f) => (st?.absences ?? []).filter((a) => !['duplicate', 'superseded'].includes(a.status) && f(a.source)).length;
+  const roll = n((x) => x === '週課表補登');
+  return `缺曠匯入 ${n((x) => x === '缺曠匯入')} 節・手動登記 ${n((x) => x !== '缺曠匯入' && x !== '週課表補登')} 節${roll ? `・週課表補登 ${roll} 節` : ''}`;
+}
 
 export function subjectView(app, cls, result, studentId, subject) {
   // 課表、調課、行事曆標記在全校資料裡：傳進來的是班級資料本身時，先組成檢視用物件
@@ -37,7 +45,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div class="big">${r.numerator} <span class="muted" style="font-size:15px;font-weight:400">／ ${r.total} 節</span></div>
       <div class="small">${r.formula}</div>
       <div class="small">總節數：${base}${s.basis === 'credits' ? `${dedText ? ` − 扣除 ${s.deducted[m]}（${dedText}）` : ''} ＝ ${r.total}` : ` ＝ ${r.total}`}</div>
-      ${held ? '' : html`<div class="small">${r.reached ? `達標時間點：${cross}` : `還能缺 ${r.remaining} 節`}</div>`}
+      ${held ? '' : html`<div class="small">${r.reached ? `達標時間點：${cross}` : `還能再缺 ${r.remaining} 節`}</div>`}
       ${r.excludedMajor ? html`<div class="small muted">已排除重大變故事假 ${r.excludedMajor} 節</div>` : ''}
     </div>`;
   });
@@ -131,13 +139,13 @@ export function subjectView(app, cls, result, studentId, subject) {
     <section class="cols">
       <div class="card main">
         <h2>本科調課紀錄</h2>
-        ${moves.length ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `單 ${m.sheetId}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.status === 'cancelled' ? '　已取消，不套用' : m.status !== 'applied' ? `　未套用（${m.status}）` : ''}</li>`)}</ul>` : html`<p class="muted">本學期沒有調課。</p>`}
+        ${moves.length ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `${sheetLabel(m)}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.status === 'cancelled' ? '　已取消，不套用' : m.status !== 'applied' ? `　未套用（${m.status}）` : ''}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
       </div>
       <div class="card side small">
         <h2>規定依據與資料版本</h2>
         <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期總修習節數 1/3，學期成績以零分計（缺曠紀錄的「缺」視同曠課計入）；第 5 條：每週 1 節為 1 學分。</div>
         <div>課表：${cls.timetableVersions.map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`).join('、') || '無'}</div>
-        <div>調課 ${cls.moves.filter((m) => !m.pending).length} 筆${cls.moves.some((m) => m.pending) ? `（另有 ${cls.moves.filter((m) => m.pending).length} 筆待確認，未套用）` : ''}・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・請假紀錄 ${cls.absences.filter((a) => a.studentId === studentId).length} 筆</div>
+        <div>調課 ${cls.moves.filter((m) => !m.pending).length} 筆${cls.moves.some((m) => m.pending) ? `（另有 ${cls.moves.filter((m) => m.pending).length} 筆待確認，未套用）` : ''}・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・${absenceCounts(st)}</div>
         <div>扣除規則：實際上課節數 ${app.data.settings.modeRules.narrow.map((k) => markNames[k] ?? k).join('、') || '不扣'}；應上課節數 ${app.data.settings.modeRules.broad.map((k) => markNames[k] ?? k).join('、') || '不扣'}；表定上課節數 ${app.data.settings.modeRules.loose.map((k) => markNames[k] ?? k).join('、') || '不扣'}</div>
         <div>計算引擎 ${result.meta.engineVersion}・產生於 ${new Date().toLocaleString('zh-TW', { hour12: false })}</div>
       </div>
@@ -153,7 +161,7 @@ function trace(app, cls, result, s, a, markNames) {
   return html`
     <div class="card-head"><h3>${fmtDate(a.date)} ${periodLabel(a.period)}・${a.typeLabel}</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
     <div><b>課表：</b>${ver ? `版本「${ver.label}」` : '—'}${sess?.parity ? `（${sess.parity === 'odd' ? '單週' : '雙週'}）` : ''}，本節 ${s.subject}${sess?.teacher ? `（${sess.teacher}）` : ''}</div>
-    <div><b>調課：</b>${sess?.move ? `單 ${result.moveLog.find((m) => m.id === sess.move.id)?.sheetId ?? ''}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
+    <div><b>調課：</b>${sess?.move ? `${sheetLabel(result.moveLog.find((m) => m.id === sess.move.id) ?? {}) || '調課'}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
     <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '，實際上課不扣'}）`).join('、') : '一般上課日，無扣除'}</div>
     <div><b>請假資料：</b>${a.source || '人工登記'}${a.note ? `；備註：${a.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>

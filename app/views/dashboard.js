@@ -6,9 +6,11 @@ import {
   dashboardData, tally, attentionList, searchStudents, findGaps, gapsInScope, calendarBasis, movesBasis, movesReach,
   schoolDays, uncoveredRuns, mdRange, localDate, GRADE_NAMES, ATT_BREAK_DAYS,
 } from '../dashboard.js';
-import { timetableOf, trackedClasses, canCompute, addDays } from '../model.js';
+import { timetableOf, trackedClasses, canCompute, addDays, compute } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { fileButton } from './shell.js';
+import { canMiss } from '../../src/report/warning.js';
+import { halfListNote, halfStudentNote } from '../half.js';
 
 const md = (iso) => (iso ? fmtDate(iso, false) : '—');
 const enc = encodeURIComponent;
@@ -65,6 +67,8 @@ function strip(gaps, onStudent = false) {
 }
 
 // ---------- 名單 ----------
+const canMissText = (x) => { const v = canMiss(x); return typeof v === 'number' ? `${v} 節` : v; };
+
 const stuCard = (s, title, line) => html`<a class="dash-stu ${s.pending ? 'reached' : s.level}" href="${stuHref(s)}">
   <span class="dash-stu-head"><b>${title}</b>${s.pending ? pendBadge : html`<span>${pill(s.level)}${heldPill(s)}</span>`}</span>${line ? html`<span class="small">${line} ›</span>` : ''}</a>`;
 
@@ -74,11 +78,11 @@ function attention(classes) {
   const heldNote = held ? `另有 ${held} 位學生有科目暫停判定，處理後才知道是否達到。` : '';
   if (!list.length) return html`<section class="card"><h2>需要注意的學生</h2><div class="empty-state">${held ? '可以判定的科目裡，' : ''}目前沒有學生接近或達到 1/3。${heldNote}</div></section>`;
   return html`<section class="card">
-    <div class="card-head"><h2>需要注意的學生（${list.length}）</h2><span class="small muted">已達在前，再依還差幾節由少到多</span></div>
-    <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>最接近門檻的科目</th><th class="num">已累計／門檻</th><th class="num">還差</th><th>狀態</th></tr></thead>
-      <tbody>${list.map((s) => html`<tr class="${LEVEL_ROW[s.level] ?? ''}"><td>${s.className}</td><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td>${s.top.subject}</td><td class="num">${s.top.counted}／${s.top.threshold}</td><td class="num">${s.top.left} 節</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`)}</tbody></table></div>
+    <div class="card-head"><h2>需要注意的學生（${list.length}）</h2><span class="small muted">已達在前，再依還能再缺幾節由少到多</span></div>
+    <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>最接近門檻的科目</th><th class="num">已累計／門檻</th><th class="num">還能再缺</th><th>狀態</th></tr></thead>
+      <tbody>${list.map((s) => html`<tr class="${LEVEL_ROW[s.level] ?? ''}"><td>${s.className}</td><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td>${s.top.subject}</td><td class="num">${s.top.counted}／${s.top.threshold}</td><td class="num">${canMissText(s.top)}</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`)}</tbody></table></div>
     ${heldNote ? html`<p class="small muted">${heldNote}</p>` : ''}
-    <div class="dash-cards">${list.map((s) => stuCard(s, `${s.className} ${seatName(s.student)}`, `${s.top.subject} ${s.top.counted}／${s.top.threshold} 節・還差 ${s.top.left} 節`))}</div>
+    <div class="dash-cards">${list.map((s) => stuCard(s, `${s.className} ${seatName(s.student)}`, `${s.top.subject} ${s.top.counted}／${s.top.threshold} 節・還能再缺 ${canMissText(s.top)}`))}</div>
   </section>`;
 }
 
@@ -132,13 +136,13 @@ function classBody(app, c) {
   const list = c.students.filter((s) => !only || s.pending || s.held.length || s.level === 'reached' || s.level === 'near');
   return html`${tiles(tally([c]), c.through, app.data.settings.near)}<section class="card">
     <div class="card-head"><h2>學生</h2><div class="seg no-print"><button data-action="ui" data-key="dashOnly" data-value="" aria-pressed="${!only}">全班 ${c.students.length} 人</button><button data-action="ui" data-key="dashOnly" data-value="1" aria-pressed="${only}">只看已達與接近</button></div></div>
-    <div class="scroll dash-wide"><table class="t"><thead><tr><th>座號</th><th>姓名</th><th class="num">全部缺曠</th><th class="num">計入 1/3</th><th>最接近門檻的科目</th><th style="width:160px">缺課比例</th><th class="num">還差</th><th>狀態</th></tr></thead>
+    <div class="scroll dash-wide"><table class="t"><thead><tr><th>座號</th><th>姓名</th><th class="num">全部缺曠</th><th class="num">計入 1/3</th><th>最接近門檻的科目</th><th style="width:160px">缺課比例</th><th class="num">還能再缺</th><th>狀態</th></tr></thead>
       <tbody>${list.map((s) => (s.pending
         ? html`<tr class="row-danger"><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td class="num">—</td><td class="num">—</td><td colspan="3">缺曠驗算不一致，先不顯示數字</td><td>${pendBadge}</td></tr>`
         : html`<tr class="${LEVEL_ROW[s.level] ?? ''}"><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td class="num">${s.all}</td><td class="num">${s.counted}</td>
-          <td>${s.top ? html`${s.top.subject} <span class="small muted">${s.top.counted}／${s.top.threshold ?? '—'}</span>` : '—'}</td><td>${s.top ? meter(s.top) : ''}</td><td class="num">${s.top?.left != null ? `${s.top.left} 節` : '—'}</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`))}</tbody></table></div>
+          <td>${s.top ? html`${s.top.subject} <span class="small muted">${s.top.counted}／${s.top.threshold ?? '—'}</span>` : '—'}</td><td>${s.top ? meter(s.top) : ''}</td><td class="num">${s.top ? canMissText(s.top) : '—'}</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`))}</tbody></table></div>
     <div class="dash-cards">${list.map((s) => stuCard(s, seatName(s.student),
-      s.pending ? '缺曠驗算不一致，先不顯示數字' : s.top ? `${s.top.subject} ${s.top.counted}／${s.top.threshold ?? '—'} 節・還差 ${s.top.left ?? '—'} 節・計入共 ${s.counted} 節` : s.counted ? `計入共 ${s.counted} 節` : ''))}</div>
+      s.pending ? '缺曠驗算不一致，先不顯示數字' : s.top ? `${s.top.subject} ${s.top.counted}／${s.top.threshold ?? '—'} 節・還能再缺 ${canMissText(s.top)}・計入共 ${s.counted} 節` : s.counted ? `計入共 ${s.counted} 節` : ''))}</div>
     ${list.length ? '' : html`<div class="empty-state">這班沒有接近或達到 1/3 的學生。</div>`}
     <p class="small muted">刻度線＝1/3。點姓名看線上版預警單。</p>
   </section>`;
@@ -166,9 +170,9 @@ function studentBody(app, c, s) {
     </section>
     ${m.subjects.length ? html`
     <section class="card"><h2>一、各科累計 <span class="small muted">只列有計入缺曠的科目</span></h2>
-      <div class="scroll dash-wide"><table class="t"><thead><tr><th>科目</th><th class="num">學期總節數</th><th class="num">1/3 門檻</th><th class="num">已累計</th><th class="num">還差幾節</th><th class="num">缺課比例</th><th style="width:160px"></th><th>狀態</th></tr></thead>
-        <tbody>${m.subjects.map((x) => html`<tr class="${LEVEL_ROW[x.level] ?? ''}"><td class="strong dash-nw">${x.subject}</td><td class="num">${x.total}</td><td class="num">${x.threshold ?? '—'}</td><td class="num strong">${x.counted}</td><td class="num">${x.left ?? '—'}</td><td class="num">${x.ratio}</td><td>${meter(x)}</td><td>${pill(x.level)}</td></tr>`)}</tbody></table></div>
-      <div class="dash-cards">${m.subjects.map((x) => html`<div class="dash-stu ${x.level}"><span class="dash-stu-head"><b>${x.subject}</b>${pill(x.level)}</span>${meter(x)}<span class="small">已累計 ${x.counted} 節・門檻 ${x.threshold ?? '—'}・還差 ${x.left ?? '—'} 節<br>學期總節數 ${x.total}・缺課比例 ${x.ratio}</span></div>`)}</div>
+      <div class="scroll dash-wide"><table class="t"><thead><tr><th>科目</th><th class="num">學期總節數</th><th class="num">1/3 門檻</th><th class="num">已累計</th><th class="num">還能再缺</th><th class="num">缺課比例</th><th style="width:160px"></th><th>狀態</th></tr></thead>
+        <tbody>${m.subjects.map((x) => html`<tr class="${LEVEL_ROW[x.level] ?? ''}"><td class="strong dash-nw">${x.subject}</td><td class="num">${x.total}</td><td class="num">${x.threshold ?? '—'}</td><td class="num strong">${x.counted}</td><td class="num">${canMiss(x)}</td><td class="num">${x.ratio}</td><td>${meter(x)}</td><td>${pill(x.level)}</td></tr>`)}</tbody></table></div>
+      <div class="dash-cards">${m.subjects.map((x) => html`<div class="dash-stu ${x.level}"><span class="dash-stu-head"><b>${x.subject}</b>${pill(x.level)}</span>${meter(x)}<span class="small">已累計 ${x.counted} 節・門檻 ${x.threshold ?? '—'}・還能再缺 ${canMissText(x)}<br>學期總節數 ${x.total}・缺課比例 ${x.ratio}</span></div>`)}</div>
     </section>
     <section class="card"><h2>二、缺曠日期明細 <span class="small muted">括號為節次</span></h2>
       <div class="scroll dash-wide"><table class="t"><thead><tr><th>科目</th><th>假別</th><th>日期（節次）</th><th class="num dash-nw">節數</th></tr></thead>
@@ -288,6 +292,13 @@ const emptyPage = (app) => {
 };
 
 /** args：路由 #/dashboard/ 後面的部分 */
+/** 學生層：第26條的缺課節數（和學生頁同一段字） */
+function studentHalf(app, c, s) {
+  const cls = app.data.classes.find((x) => x.id === c.id);
+  const result = cls && compute(app.data, cls, app.rev);
+  return result && !result.error ? halfStudentNote(app.data, cls, result, s.student.id) : '';
+}
+
 export function dashboardView(app, args = []) {
   const data = dashboardData(app.data, app.rev, { mode: app.ui.slipMode ?? 'narrow', variant: app.ui.variant, generatedAt: todayIso() });
   if (!data.ready) return emptyPage(app);
@@ -305,6 +316,7 @@ export function dashboardView(app, args = []) {
         ${crumbs([school, grade, s ? { href: classHref(c.id), label: c.name } : { label: c.name }, ...(s ? [{ label: s.student.name }] : [])])}
         <div class="page-head"><h1>${s ? html`<span class="muted">${c.name}</span> ${seatName(s.student)}` : `${c.name}缺曠情形`}</h1>${toolbar(app, { search: !s })}</div>
         ${strip(gapsInScope(gaps, { classId: c.id }), !!s)}
+        ${s ? studentHalf(app, c, s) : halfListNote(app.data, app.rev, [c.id])}
         ${s ? studentBody(app, c, s) : html`${searchResult(app, [c])}${classBody(app, c)}${basis(app, classes, gaps)}`}
       </div>`;
     }
@@ -320,6 +332,7 @@ export function dashboardView(app, args = []) {
     <div class="page-head"><h1>${inGrade ? `${GRADE_NAMES[grade]}缺曠情形` : '缺曠儀表板'}</h1>${toolbar(app, { search: true })}</div>
     ${strip(gapsInScope(gaps, inGrade ? { grade } : {}))}
     ${searchResult(app, scope)}
+    ${halfListNote(app.data, app.rev, scope.map((c) => c.id))}
     ${noData ? html`<section class="card empty-state"><h2>還沒有缺曠紀錄</h2><p class="small">匯入學校系統的缺曠 .xls 後，這裡會列出各年級、各班的缺曠情形。下面可以先看目前計算基準。</p><div class="actions">${attButton(true)}</div></section>`
       : html`${tiles(tally(scope), throughOf(scope), app.data.settings.near)}${inGrade ? classTable(scope, gaps) : gradeCards(scope)}${attention(scope)}`}
     ${basis(app, classes, gaps)}

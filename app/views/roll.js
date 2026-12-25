@@ -65,7 +65,7 @@ function badge(w) {
   if (!w) return html`<span class="small muted">沒有缺課</span>`;
   const cls = w.level === 'reached' ? 'danger' : w.level === 'near' ? 'warn' : 'info';
   const mark = w.level === 'reached' ? '✕ ' : w.level === 'near' ? '! ' : '';
-  return html`<span class="pill ${cls}" title="${w.subject}：已缺 ${w.n} 節，1/3 門檻 ${w.th} 節">${mark}${w.subject} ${w.n}／${w.th}</span>`;
+  return html`<span class="pill ${cls}" title="${w.subject}：已缺 ${w.n} 節，1/3 門檻 ${w.th} 節">${mark}${w.subject} ${w.n} 節（門檻 ${w.th}）</span>`;
 }
 
 export function rollView(app, cls, result) {
@@ -104,7 +104,7 @@ export function rollView(app, cls, result) {
       ${multi ? html`<span class="small" role="status">${anchor ? `起點 ${fmtDate(anchor.date, false)} 第 ${anchor.period} 節，再點另一格框出範圍（點同一格＝只選這格）` : '點兩格選一個範圍'}</span>` : ''}
     </div>` : '';
   const reasonField = html`<label class="check small roll-reason">原因（選填）<input id="roll-reason" type="text" value="${app.ui.rollReason ?? ''}" placeholder="例：家長電話請假" data-action="ui-input" data-key="rollReason" maxlength="60"></label>`;
-  const menuBar = html`<div class="roll-brush roll-hint"><span class="small"><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>9</kbd> 更快。</span>${reasonField}</div>`;
+  const menuBar = html`<div class="roll-brush roll-hint"><span class="small m-long"><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>9</kbd> 更快。</span>${reasonField}</div>`;
   const brushBar = html`<div class="roll-brush" role="toolbar" aria-label="筆刷">
     <span class="small strong">筆刷</span>
     ${BRUSHES.map((b, i) => html`<button class="bb c-${codeClass(b.code)}" data-action="roll-brush" data-code="${b.code}" aria-pressed="${brush === b.code}" title="${b.label}${b.counted ? '（計入 1/3）' : '（不計入 1/3）'}${b.code === '曠' ? '；缺也標曠' : ''}"><b>${b.code}</b><span>${b.label}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`)}
@@ -115,18 +115,18 @@ export function rollView(app, cls, result) {
   </div>`;
 
   const nav = html`<div class="toolbar roll-nav">
-    <div class="seg" role="radiogroup" aria-label="補登方式">
+    <div class="roll-modes"><div class="seg" role="radiogroup" aria-label="補登方式">
       <button role="radio" aria-checked="${mode === 'student'}" aria-pressed="${mode === 'student'}" data-action="ui" data-key="rollMode" data-value="student">以學生為主</button>
       <button role="radio" aria-checked="${mode === 'period'}" aria-pressed="${mode === 'period'}" data-action="ui" data-key="rollMode" data-value="period">以節為主</button>
     </div>
     ${mode === 'student' ? html`<div class="seg" role="radiogroup" aria-label="操作方式">
       <button role="radio" aria-checked="${tool === 'menu'}" aria-pressed="${tool === 'menu'}" data-action="ui" data-key="rollTool" data-value="menu" title="點格子後在旁邊選類別">點格選類別</button>
       <button role="radio" aria-checked="${tool === 'brush'}" aria-pressed="${tool === 'brush'}" data-action="ui" data-key="rollTool" data-value="brush" title="先選筆刷，再連續刷多格">筆刷連刷</button>
-    </div>` : ''}
-    <button class="btn" aria-label="上一週" data-action="roll-week" data-step="-7">${icon('left')}</button>
-    <h2>${week ? `第 ${week} 週　` : ''}${fmtDate(wk.days[0])}～${fmtDate(wk.days.at(-1))}</h2>
+    </div>` : ''}</div>
+    <div class="roll-weeks"><button class="btn" aria-label="上一週" data-action="roll-week" data-step="-7">${icon('left')}</button>
+    <h2>${week ? `第 ${week} 週　` : ''}<span class="m-long">${fmtDate(wk.days[0])}～${fmtDate(wk.days.at(-1))}</span><span class="m-short">${fmtDate(wk.days[0], false)}～${fmtDate(wk.days.at(-1), false)}</span></h2>
     <button class="btn" aria-label="下一週" data-action="roll-week" data-step="7">${icon('right')}</button>
-    <label class="check no-print">跳到日期<input type="date" value="${wk.date}" data-action="ui-input" data-key="rollDate"></label>
+    <label class="check no-print"><span class="m-long">跳到日期</span><input type="date" aria-label="跳到日期" value="${wk.date}" data-action="ui-input" data-key="rollDate"></label></div>
   </div>`;
 
   const grid = mode === 'student' ? studentGrid(wk, student, overlay, base, new Set([...(menu?.cells ?? []), ...(anchor ? [anchor] : [])].map((c) => `${c.date}#${c.period}`))) : periodGrid(wk, students, overlay, base, slot);
@@ -166,7 +166,8 @@ export function rollView(app, cls, result) {
             <span class="lg">缺請標曠</span><span class="lg"><i class="sw ed"></i>粗框＋「補登」＝和學務處底稿不同</span><span class="lg">灰字＝學務處底稿</span>
           </div>
           ${copyBar}
-          ${mode === 'student' ? html`<p class="small muted">${tool === 'menu' ? '操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～9 直接套用。' : '操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
+          ${mode === 'student' ? html`<details class="roll-help-m small"><summary>操作說明</summary><p class="muted">${tool === 'menu' ? '點格子→選類別；點日期標題＝整天（第 1～7 節），點節次標題＝這一週的這一節；要框選多格開「多選模式」；選到格子現有的同一類別＝擦掉。' : '先選筆刷再點格子；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}</p></details>
+          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～9 直接套用。' : '操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
         </div>
         ${mode === 'period' ? html`<div class="roll-side">${side}</div>` : ''}
       </div>

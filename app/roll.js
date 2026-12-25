@@ -25,14 +25,14 @@ export const RESET = '';
 /** 底稿可能出現、但不在筆刷裡的代碼 */
 const CODE_TYPE = Object.freeze({
   曠: 'absent', 事: 'personal', 病: 'sick', 公: 'official', 遲: 'late', 早: 'early', 理: 'menstrual',
-  缺: 'missing', 喪: 'bereavement', 婚: 'bereavement', 自: 'self', 災: 'disaster', 他: 'other',
+  缺: 'missing', 喪: 'bereavement', 婚: 'bereavement', 自: 'self', 災: 'disaster', 調: 'wellbeing', 產: 'maternity', 他: 'other',
 });
 const TYPE_CODE = Object.freeze({
   absent: '曠', personal: '事', sick: '病', official: '公', late: '遲', early: '早', menstrual: '理',
-  missing: '缺', bereavement: '喪', self: '自', disaster: '災', other: '他',
+  missing: '缺', bereavement: '喪', self: '自', disaster: '災', wellbeing: '調', maternity: '產', other: '他',
 });
 const TYPE_LABEL = Object.freeze({
-  曠: '曠課', 事: '事假', 病: '病假', 公: '公假', 遲: '遲到', 早: '早退', 理: '生理假', 缺: '缺', 喪: '喜喪假', 自: '自', 災: '天災假', 他: '其他', [PRESENT]: '出席',
+  曠: '曠課', 事: '事假', 病: '病假', 公: '公假', 遲: '遲到', 早: '早退', 理: '生理假', 缺: '缺', 喪: '喜喪假', 自: '自', 災: '天災假', 調: '身心調適假', 產: '產假／育嬰假', 他: '其他', [PRESENT]: '出席',
 });
 export const codeType = (code) => CODE_TYPE[code] ?? null;
 export const typeCode = (type) => TYPE_CODE[type] ?? '他';

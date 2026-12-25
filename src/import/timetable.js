@@ -413,7 +413,8 @@ function combineGroup(entries) {
 }
 
 /**
- * 同一班多份課表（不同生效日）→ 依開始日排序，前一版的結束日＝下一版開始前一天。
+ * 同一班多份課表（不同生效日）→ 依開始日排序，前一版的結束日＝下一版開始前一天，最後一版到學期末。
+ * 自訂的結束日不延長：endsAtSemesterEnd 為 false（備註寫明「至○月○日」、使用者改過），或最後一版已有早於學期末的結束日。
  * 第一版若晚於學期開始，報缺口。
  */
 export function assembleVersions(versions, semester) {
@@ -433,7 +434,12 @@ export function assembleVersions(versions, semester) {
   const list = [];
   for (const { v } of uniq.sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)) {
     const prev = list[list.length - 1];
-    if (prev && cellsKey(prev) === cellsKey(v) && (prev.endsAtSemesterEnd ?? true)) continue;
+    if (prev && cellsKey(prev) === cellsKey(v) && (prev.endsAtSemesterEnd ?? true)) {
+      // 併成一版：結束日改看後面那一份
+      prev.endDate = v.endDate;
+      if (v.endsAtSemesterEnd !== undefined) prev.endsAtSemesterEnd = v.endsAtSemesterEnd;
+      continue;
+    }
     list.push({ ...v });
   }
   if (semester) {
@@ -445,8 +451,10 @@ export function assembleVersions(versions, semester) {
   list.forEach((v, i) => {
     if (!v.startDate && semester) v.startDate = semester.startDate;
     const next = list[i + 1];
-    if (next && startOf(next) > v.startDate) v.endDate = addDaysIso(startOf(next), -1);
-    else if (semester && (v.endsAtSemesterEnd ?? true)) v.endDate = semester.endDate;
+    if (next && startOf(next) > v.startDate) {
+      const before = addDaysIso(startOf(next), -1);
+      v.endDate = v.endsAtSemesterEnd === false && v.endDate && v.endDate < before ? v.endDate : before;
+    } else if (semester && (v.endsAtSemesterEnd ?? !(v.endDate && v.endDate < semester.endDate))) v.endDate = semester.endDate;
   });
   if (semester && list.length && list[0].startDate > semester.startDate) {
     warn(warnings, 'error', 'version_gap_start', `${semester.startDate}～${addDaysIso(list[0].startDate, -1)} 沒有課表，請匯入調整前的課表`, { startDate: semester.startDate, endDate: addDaysIso(list[0].startDate, -1) });

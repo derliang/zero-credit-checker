@@ -1,8 +1,10 @@
 // 一次匯入多個檔案（調課單、缺曠 .xls）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { importers } from '../src/index.js';
-import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside } from './attendance.js';
-import { applyMovesImport } from './school.js';
+import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf } from './attendance.js';
+import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, setTracked } from './school.js';
+import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
+import { verdictView } from './ui.js';
 
 /** 可以一次選多個檔的種類；課表、行事曆、備份檔一次只能一個 */
 export const MULTI_KINDS = new Set(['mv', 'att']);
@@ -13,19 +15,109 @@ export const KIND_NAME = { tt: '課表', mv: '調課單', att: '缺曠檔', ics:
 /**
  * 缺曠檔的匯入順序：最後日期早的先匯入，後匯入的取代同一段日期（和一週一週匯入相同）。
  * 最後日期相同時，檔案修改時間早的先；再相同依檔名，結果不受選檔順序影響。
+ * 日期範圍重疊的兩個檔，修改時間晚的一定排在後面：更正檔若把最後一天銷掉，最後日期反而比舊檔早，
+ * 只看最後日期會讓舊檔蓋回更正。因此改了順序的檔標 byModified（預覽會說明）。
  */
 export function orderAttendance(reads) {
   const to = (r) => r.analysis.preview.dateRange?.to ?? '';
-  return [...reads].sort((a, b) => to(a).localeCompare(to(b)) || (a.modified ?? 0) - (b.modified ?? 0) || String(a.imp.fileName).localeCompare(String(b.imp.fileName)));
+  const base = [...reads].sort((a, b) => to(a).localeCompare(to(b)) || (a.modified ?? 0) - (b.modified ?? 0) || String(a.imp.fileName).localeCompare(String(b.imp.fileName)));
+  const span = new Map(base.map((r) => { const d = r.analysis.preview.rowDates.map((x) => x.date).sort(); return [r, [d[0] ?? '', d.at(-1) ?? '']]; }));
+  const before = (a, b) => !!a.modified && !!b.modified && a.modified < b.modified && span.get(a)[0] <= span.get(b)[1] && span.get(b)[0] <= span.get(a)[1];
+  const out = [];
+  const left = [...base];
+  while (left.length) out.push(...left.splice(left.findIndex((r) => !left.some((x) => before(x, r))), 1));
+  return out.map((r, i) => {
+    const { byModified, ...rest } = r;
+    return base.slice(base.indexOf(r) + 1).some((x) => out.indexOf(x) < i) ? { ...rest, byModified: true } : rest;
+  });
+}
+
+// ---------------------------------------------------------------- 缺曠檔建名單
+
+const plain = (v) => String(v ?? '').replace(/\s+/g, '');
+
+/**
+ * 缺曠檔裡有、名單上沒有的學生，依班級分組，可以直接用缺曠檔建名單。
+ * 缺曠檔只列有缺曠紀錄的學生，全勤的人不會在裡面，名單仍要自己補齊。
+ * 不自動加（列在 skipped，附原因），避免同一人建兩次：
+ * - same_no：學號已在某班名單上
+ * - same_name、same_seat：同班有同名（或沒有學號時同座號）的人，對不起來
+ * - many_class：班名對到名單上不只一班；no_class：檔案沒寫班名
+ * @param {Array<{ analysis }>} reads
+ * @returns {{ groups: Array<{ key, name, classId: string|null, scope, students: Array<{ studentNo, seat, name }> }>, skipped: Array<{ className, seat, name, reason }> }}
+ */
+export function rosterCandidates(data, reads) {
+  const groups = new Map();
+  const skipped = [];
+  const seen = new Set();
+  const nos = new Set(data.classes.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo)).filter(Boolean)));
+  for (const { analysis } of reads) {
+    const matched = matchStudents(data, analysis);
+    for (const { student: st } of analysis.attendance.students) {
+      if (matched.has(st.key)) continue;
+      const hits = classesOfFile(data.classes, st);
+      const fileClass = plain(st.className);
+      const cls = hits.length === 1 ? hits[0] : hits.length ? null : data.classes.find((c) => fileClass && c.classKey === classKeyOf(fileClass)) ?? null;
+      const name = cls?.name ?? fileClass;
+      const no = noOf(st.studentNo);
+      const seat = Number(st.seat) > 0 ? Number(st.seat) : null;
+      const id = no ? `no:${no}` : `seat:${name}#${seat ?? plain(st.name)}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const mates = cls?.students ?? [];
+      const reason = hits.length > 1 ? 'many_class'
+        : !name ? 'no_class'
+          : no && nos.has(no) ? 'same_no'
+            : st.name && mates.some((s) => plain(s.name) === plain(st.name)) ? 'same_name'
+              : !no && seat && mates.some((s) => Number(s.seat) === seat) ? 'same_seat' : null;
+      if (reason) { skipped.push({ className: name || plain(st.classCode), seat, name: st.name || st.studentNo || '', reason }); continue; }
+      const key = cls?.classKey ?? classKeyOf(name);
+      if (!groups.has(key)) groups.set(key, { key, name, classId: cls?.id ?? null, scope: cls?.scope ?? 'class', students: [] });
+      groups.get(key).students.push({ studentNo: st.studentNo ?? '', seat, name: st.name ?? '' });
+    }
+  }
+  for (const g of groups.values()) g.students.sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999) || String(x.studentNo).localeCompare(String(y.studentNo)));
+  return { groups: [...groups.values()], skipped };
+}
+
+/**
+ * 把勾選班級的缺曠檔學生加進名單（會改 data）。名單上還沒有的班就新增（整班統計）；
+ * 挑學生的班，新加的人列入統計；不統計的班只加名單。回傳加入人數。
+ */
+export function addRoster(data, groups, keys) {
+  const want = new Set(keys);
+  let added = 0;
+  for (const g of groups ?? []) {
+    if (!want.has(g.key)) continue;
+    let cls = data.classes.find((c) => c.id === g.classId) ?? data.classes.find((c) => c.classKey === g.key);
+    if (!cls) {
+      cls = newClass(g.name);
+      const grade = data.school?.classes?.[cls.classKey]?.grade;
+      if (grade) cls.grade = grade + 9;
+      data.classes = [...data.classes, cls];
+      data.currentClassId ??= cls.id;
+    }
+    const rows = g.students.map((s) => ({ id: uid('s'), seat: s.seat, studentNo: s.studentNo, name: s.name }));
+    cls.students = [...(cls.students ?? []), ...rows];
+    if (cls.scope === 'students') for (const s of rows) setTracked(cls, s.id, true);
+    added += rows.length;
+  }
+  return added;
 }
 
 /**
  * 多個缺曠檔的預覽。每一份都以「前面幾份已經匯入」的狀態計算，數字才會和實際匯入一致；不改動 data。
  * 名單上找不到任何人的檔標 skip，不會匯入。
  * 每份另附 stale：可能是更正檔漏掉的範圍外舊紀錄（staleOutside）；clearStale＝使用者勾了「一併清掉」。
+ * roster：使用者勾了「用缺曠檔建名單」的班（rosterCandidates 的 groups 與勾選的 key），先假設名單已加好再計算。
  * @param {Array<{ imp, analysis, modified?: number }>} reads readAttendanceFile 的結果（或上一次的預覽項目）
  */
-export function prepareAttendance(data, reads, { clearStale = false } = {}) {
+export function prepareAttendance(input, reads, { clearStale = false, roster = null } = {}) {
+  let data = input;
+  if (roster?.keys?.length) {
+    data = { ...input, classes: input.classes.map((c) => ({ ...c })) };   // addRoster 只換掉陣列，淺拷貝就不會動到原本的資料
+    addRoster(data, roster.groups, roster.keys);
+  }
   const sim = { ...data };   // applyAttendanceImport 只會換掉 sim.attendance，不影響原本的資料
   const ordered = orderAttendance(reads).map((r) => { const { clears, ...imp } = r.imp; return { ...r, imp }; });
   const usable = ordered.map((r) => matchStudents(data, r.analysis).size > 0);
@@ -54,7 +146,75 @@ export function applyAttendanceBatch(data, items) {
   return n;
 }
 
+// ---------------------------------------------------------------- 匯入前後：新變成「接近／已達」
+
+/** 目前每位統計對象各科的判定（匯入前後比對用）。算不出來的班（沒有學期、課表）不在裡面 */
+export function levelSnapshot(data, rev, variant) {
+  const out = new Map();
+  for (const c of trackedClasses(data)) {
+    if (!canCompute(data, c)) continue;
+    const r = compute(data, c, rev);
+    if (!r || r.error) continue;
+    for (const st of r.students) for (const sr of st.subjects) {
+      const v = verdictView(sr, variant).cls;
+      const m = sr.modes?.narrow?.[variant];
+      out.set(`${c.id}|${st.student.id}|${sr.subject}`, {
+        rank: v === 'all' ? 2 : v === 'near' ? 1 : 0, held: v === 'held',
+        className: c.name, seat: st.student.seat ?? null, name: st.student.name ?? '', studentId: st.student.id,
+        subject: sr.subject, missed: m?.numerator ?? 0, total: m?.total ?? 0,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * 這次匯入後新變成「接近」或「已達」的學生與科目（接近升成已達也算）。已達在前，再依班級、座號。
+ * @returns {{ list: Array, held: number }} held＝匯入後暫停判定、沒辦法比較的人次
+ */
+export function newlyFlagged(before, after) {
+  const list = [...after].filter(([k, x]) => x.rank > (before.get(k)?.rank ?? 0)).map(([, x]) => x);
+  list.sort((a, b) => b.rank - a.rank || a.className.localeCompare(b.className, 'zh-Hant') || (a.seat ?? 999) - (b.seat ?? 999) || a.subject.localeCompare(b.subject, 'zh-Hant'));
+  return { list, held: [...after.values()].filter((x) => x.held).length };
+}
+
+/** 沒有新增可列時的完成訊息：有暫停判定就不能說「沒有」 */
+export function noChangeText({ held }) {
+  return held ? `；有 ${held} 人次暫停判定，沒辦法確認是否新變成「接近」或「已達」，請到「檢核結果」處理` : '；沒有學生新變成「接近」或「已達」';
+}
+
 // ---------------------------------------------------------------- 調課單
+
+/** 一個調課單檔的預覽：每一列對全校課表核對（每一班都核對，不只統計中的班） */
+function movePreview(data, preview, fileName, sem) {
+  const check = sem ? importers.checkMovesAgainstTimetable(preview, versionsByClass(data), sem, movesContext(data)) : { results: [] };
+  const byId = new Map(check.results.map((r) => [r.moveId, r]));
+  const tracked = trackedKeys(data);
+  const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), deleted: previouslyDeleted(data, sh.classKey, m, sh.issuedDate, fileName), subject: m.subject, from: m.from, to: m.to })));
+  // 對不到正式課表的單不會套用，一定要列出來
+  const hasTimetable = (k) => !!data.school?.classes?.[k]?.timetableVersions?.length;
+  const unmatched = [
+    ...preview.sheets.filter((s) => s.moves.length && !hasTimetable(s.classKey)).map((s) => ({ tableIndex: s.source.tableIndex, text: s.classText, count: s.moves.length })),
+    ...preview.skipped.filter((s) => s.reason !== '國中部班級').map((s) => ({ tableIndex: s.tableIndex, text: null, count: null, reason: s.reason })),
+  ];
+  return { fileName, preview, check, rows: rows.map((r) => ({ ...r, unmatched: !hasTimetable(r.classKey) })), unmatched };
+}
+
+/**
+ * 調課單的預覽：每一個檔都以「前面幾個檔已經匯入」的狀態核對，跨檔的連鎖調課才會和一個一個匯入相同；不改動 data。
+ * @param {Array<{ preview, fileName }>} reads parseMovesDocx 的結果
+ * @param {{ startDate, endDate }} [semester] 學期未設定時不核對
+ */
+export function previewMoves(data, reads, failed = [], semester = undefined) {
+  const school = { ...data.school, classes: Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, { ...c }])) };
+  const sim = { ...data, school };
+  const files = reads.map(({ preview, fileName }) => {
+    const f = movePreview(sim, preview, fileName, semester);
+    applyMovesImport(sim, f.preview, f.check, { fileName });
+    return f;
+  });
+  return { ...combineMoves(files, failed), missing: missingMoves(sim, files) };
+}
 
 /** 多個調課單檔的預覽合併成一份。key＝第幾個檔＋單號：不同檔案的單號可能相同 */
 export function combineMoves(files, failed = []) {
@@ -72,8 +232,8 @@ export function combineMoves(files, failed = []) {
   };
 }
 
-/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡勾選的 key */
-export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = []) {
+/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡勾選的 key；dropMissing＝更正單上已經沒有的舊調課一併刪除 */
+export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], { dropMissing = false } = {}) {
   const n = { applied: 0, pending: 0, cancelled: 0, cleaned: 0 };
   mv.files.forEach((f, i) => {
     const mine = `${i}|`;
@@ -81,6 +241,13 @@ export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = []) 
     const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName });
     for (const [k, v] of Object.entries(one)) n[k] = (n[k] ?? 0) + v;
   });
+  if (dropMissing) {
+    for (const m of missingMoves(data, mv.files)) {
+      const sc = data.school.classes[m.classKey];
+      sc.moves = sc.moves.filter((x) => x.id !== m.id);
+      n.dropped = (n.dropped ?? 0) + 1;
+    }
+  }
   return n;
 }
 
@@ -107,7 +274,9 @@ export function planDrop(list) {
   if (unknown.length) return { error: `看不出${unknown.map((f) => `「${f.name}」`).join('、')}是哪一種檔案，沒有匯入。請到對應的步驟按「匯入」按鈕選檔。` };
   const kinds = [...new Set(list.map((f) => f.kind))];
   if (!kinds.length) return { error: '沒有讀到檔案。' };
-  if (kinds.length > 1) return { error: `一次只能放同一種檔案，這次有${kinds.map((k) => `${KIND_NAME[k]} ${list.filter((f) => f.kind === k).length} 個`).join('、')}，沒有匯入。請分開放。` };
+  // 調課單＋缺曠檔可以一起放：先看調課單，套用後接著看缺曠檔
+  if (kinds.length === 2 && kinds.includes('mv') && kinds.includes('att')) return { kind: 'mv', next: 'att' };
+  if (kinds.length > 1) return { error: `一次只能放同一種檔案（調課單與缺曠檔可以一起放），這次有${kinds.map((k) => `${KIND_NAME[k]} ${list.filter((f) => f.kind === k).length} 個`).join('、')}，沒有匯入。請分開放。` };
   if (list.length > 1 && !MULTI_KINDS.has(kinds[0])) return { error: `${KIND_NAME[kinds[0]]}一次只能匯入一個檔案，這次有 ${list.length} 個，沒有匯入。` };
   return { kind: kinds[0] };
 }

@@ -186,7 +186,7 @@ function versions(app, cls) {
         <label class="field">名稱<input type="text" value="${v.label}" data-action="ver-field" data-id="${v.id}" data-key="label"></label>
         <label class="field">開始<input type="date" value="${v.startDate}" data-action="ver-field" data-id="${v.id}" data-key="startDate"></label>
         <label class="field">結束<input type="date" value="${v.endDate}" data-action="ver-field" data-id="${v.id}" data-key="endDate"></label>
-        <button class="btn sm danger" data-action="ver-del" data-id="${v.id}">刪除這個版本</button>
+        <button class="btn sm danger" data-action="ver-del" data-id="${v.id}">${app.ui.armed === `ver-del:${v.id}` ? '再按一次刪除這個版本' : '刪除這個版本'}</button>
       </div>
       <div class="scroll"><div class="tt">
         <div class="ph"></div>${[1, 2, 3, 4, 5].map((wd) => html`<div class="ph" style="align-items:center">${wdName(wd)}</div>`)}
@@ -206,7 +206,7 @@ function versions(app, cls) {
           <label class="field">教師<input type="text" id="vc-even-t" value="${sc?.even?.teacher ?? ''}"></label>`
         : html`<label class="field">科目<input type="text" id="vc-s" value="${sc?.subject ?? ''}"></label>
           <label class="field">教師<input type="text" id="vc-t" value="${sc?.teacher ?? ''}"></label>`}
-        <div class="actions"><button class="btn primary" data-action="ver-cell-save" data-parity="${parity}">儲存這一格</button><button class="btn danger" data-action="ver-cell-clear">清空</button></div>
+        <div class="actions"><button class="btn primary" data-action="ver-cell-save" data-parity="${parity}">儲存這一格</button><button class="btn danger" data-action="ver-cell-clear">${app.ui.armed === `cell-clear:${app.ui.ttVCell}` ? '確定清空？' : '清空'}</button></div>
         <p class="small muted">修改只影響「${v.label}」（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）。</p>`
       : html`<h2>修改課表</h2><p class="muted">點左邊的格子修改科目與教師。學期中換課表時，新增一個版本並設定起訖日期。</p>`}
     </aside>

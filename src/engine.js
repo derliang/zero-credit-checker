@@ -5,10 +5,10 @@ import {
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
   DEFAULT_OPENING_PERIODS,
 } from './constants.js';
-import { buildActualSchedule, periodKey, compareSlotPos } from './schedule.js';
+import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './schedule.js';
 import { isDeducted } from './deduction.js';
 
-export const ENGINE_VERSION = '1.0.1';
+export const ENGINE_VERSION = '1.1.0';
 
 /** 曠課累計（42 節提示）算哪些假別：曠課＋缺（使用者 2026-12-11：「缺就是曠」）。與計入 1/3 的假別無關 */
 export const ABSENT_TALLY_TYPES = Object.freeze(['absent', 'missing']);
@@ -126,7 +126,7 @@ const listFields = (m) => ({
   ...(m.auto ? { auto: true } : {}),
 });
 
-function buildMarkIndex(input, anomalies, MARK_TYPES) {
+function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence,…listFields}]
   let forced = false;       // 有任何一筆指定「實際上課節數要扣」
   const add = (date, m) => {
@@ -148,7 +148,10 @@ function buildMarkIndex(input, anomalies, MARK_TYPES) {
       anomalies.push({ code: 'mark_invalid_date', severity: 'error', date: m.date, message: `不上課標記「${m.label ?? MARK_TYPES[m.type]}」的結束日 ${m.endDate} 早於開始日 ${m.date}，沒有扣除，請到「學期與行事曆」修正` });
       continue;
     }
-    for (const d of eachDay(m.date, m.endDate ?? m.date)) {
+    // 只展開學期內的日子：結束日打錯年份（9999 年）時不會展開幾百萬天
+    const { startDate, endDate } = semester;
+    const [from, to] = [m.date > startDate ? m.date : startDate, (m.endDate ?? m.date) < endDate ? m.endDate ?? m.date : endDate];
+    for (const d of from <= to ? eachDay(from, to) : []) {
       add(d, { type: m.type, label: m.label ?? MARK_TYPES[m.type], scope: 'day', periods: null, source: m.source ?? null, confidence: m.confidence ?? null, ...listFields(m) });
     }
   }
@@ -233,7 +236,7 @@ export function computeClass(input) {
     dayMarks: [...(input.dayMarks ?? []), ...ceremonies.dayMarks],
     periodMarks: [...(input.periodMarks ?? []), ...ceremonies.periodMarks],
   };
-  const { marksAt, forced } = buildMarkIndex(allMarks, anomalies, markTypes);
+  const { marksAt, forced } = buildMarkIndex(allMarks, semester, anomalies, markTypes);
   checkActualOverrides(allMarks, semester, modeRules, markTypes, anomalies);
 
   // 調課落在假日/考試日
@@ -244,7 +247,7 @@ export function computeClass(input) {
       if (ms.length) {
         anomalies.push({
           code: 'move_on_marked_day', severity: 'warning', moveId: mv.id, date: pos.date, period: periodKey(pos.period),
-          message: `調課 ${mv.id} 的${label}節次 ${pos.date} 第${periodKey(pos.period)}節 落在「${ms.map((m) => m.label).join('、')}」`,
+          message: `${moveName(mv)}：${label}節次 ${pos.date} 第${periodKey(pos.period)}節 落在「${ms.map((m) => m.label).join('、')}」`,
         });
       }
     }
@@ -253,11 +256,17 @@ export function computeClass(input) {
   // 1) 各科節次清單（含扣除原因）
   const subjects = new Map();
   const nonCredit = new Set();
+  // 評量辦法第26條「修習總節數」用：班會、彈性等無學分的課也算修習；記下哪些節次在實際上課節數裡
+  const otherNarrow = new Set();   // 日期#節次
   for (const date of eachDay(semester.startDate, semester.endDate)) {
     const day = schedule.days.get(date);
     for (const slot of day.values()) {
       if (!countedPeriods.has(slot.period)) continue;
-      if (!isCredited(slot.subject, subjectSettings)) { nonCredit.add(slot.subject); continue; }
+      if (!isCredited(slot.subject, subjectSettings)) {
+        nonCredit.add(slot.subject);
+        if (!marksAt(date, slot.period).some((d) => isDeducted(d, 'narrow', modeRules))) otherNarrow.add(`${date}#${slot.period}`);
+        continue;
+      }
       if (!subjects.has(slot.subject)) {
         subjects.set(slot.subject, { subject: slot.subject, teachers: new Set(), sessions: [] });
       }
@@ -384,6 +393,12 @@ export function computeClass(input) {
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
   const subjectIndex = new Map(subjectList.map((s) => [s.subject, s]));
 
+  // 第26條二分之一：全學期修習總節數＝有學分各科的實際上課節數（與 1/3 同一總節數）＋無學分課實際上課的節數
+  const enrolled = {
+    total: subjectList.reduce((n, s) => n + s.totals.narrow, 0) + otherNarrow.size,
+    slots: new Set([...otherNarrow, ...subjectList.flatMap((s) => s.sessions.filter((x) => x.inMode.narrow).map((x) => `${x.date}#${x.period}`))]),
+  };
+
   // 2) 學生
   const students = input.students ?? [];
   const absencesByStudent = new Map(students.map((s) => [s.id, []]));
@@ -408,6 +423,7 @@ export function computeClass(input) {
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),
+    enrolled,   // { total, slots }：第26條用，見上
     moveLog: schedule.moveLog,
     anomalies,
     students: studentResults,

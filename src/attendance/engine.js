@@ -30,7 +30,7 @@ export const ATTENDANCE_CODES = Object.freeze({
 /** 假別顯示名稱與呈現順序（計入的在前） */
 export const ATTENDANCE_TYPE_LABELS = Object.freeze({
   absent: '曠課', personal: '事假', missing: '缺', sick: '病假', official: '公假', menstrual: '生理假',
-  bereavement: '喜喪假', disaster: '天災假', late: '遲到', early: '早退', self: '自', other: '其他',
+  wellbeing: '身心調適假', maternity: '產假／育嬰假', bereavement: '喜喪假', disaster: '天災假', late: '遲到', early: '早退', self: '自', other: '其他',
 });
 
 /** 格內文字 → { type, label }；無法辨識回傳 { type: null, label: 原字 } */

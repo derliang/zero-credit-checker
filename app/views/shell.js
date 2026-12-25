@@ -83,9 +83,9 @@ export function fileButton(kind, label, accept, primary = false) {
   return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${accept}" data-action="import-file" data-kind="${kind}" ${MULTI_KINDS.has(kind) ? 'multiple' : ''}></label>`;
 }
 
-/** 上一步／下一步列：只在第一次準備模式出現 */
+/** 上一步／下一步列：第一次準備起，保留到第一次有缺曠資料為止 */
 export function prevNextBar(flow, current) {
-  if (flow.prepDone) return '';
+  if (!flow.guide) return '';
   const i = flow.steps.findIndex((s) => s.key === current);
   if (i < 0) return '';
   const prev = flow.steps[i - 1];
@@ -94,7 +94,7 @@ export function prevNextBar(flow, current) {
   const ok = canGoNext(cur);
   return html`<footer class="stepbar no-print">
     ${prev ? html`<a href="${prev.route}" class="btn ghost">${icon('left', 18)} 上一步：${prev.label}</a>` : html`<span></span>`}
-    <span class="small muted">${ok || !next ? '' : `完成「${cur.label}」後可以繼續`}</span>
+    <span class="small muted">${ok || !next ? '' : cur.summary?.endsWith('名單是空的') ? `${cur.summary}，貼上名單後可以繼續` : `完成「${cur.label}」後可以繼續`}</span>
     ${next ? (ok ? html`<a href="${next.route}" class="btn primary">下一步：${next.label} ${icon('right', 18)}</a>` : html`<button class="btn" disabled>下一步：${next.label} ${icon('right', 18)}</button>`) : html`<span></span>`}
   </footer>`;
 }

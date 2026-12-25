@@ -6,6 +6,7 @@ import { variantSeg, seatName } from './overview.js';
 import { attendanceTab } from './attendance.js';
 import { coverageNote } from './movenote.js';
 import { effectiveAttendance } from '../roll.js';
+import { halfStudentNote } from '../half.js';
 
 const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -61,6 +62,7 @@ export function studentView(app, cls, result, studentId) {
       </div>
     </div>
     ${warningCard(app, st, subs, variant, pend)}
+    ${halfStudentNote(app.data, cls, result, studentId)}
     ${coverageNote(app, [cls])}
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
@@ -69,14 +71,14 @@ export function studentView(app, cls, result, studentId) {
     <section class="card">
       <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>選擇項目…</button><button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>下載本生各科證據報告</button></span></div>
       <div class="scroll"><table class="t stack stu-subj">
-        <thead><tr><th>科目</th><th>正式判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能缺（實際）</th><th></th></tr></thead>
+        <thead><tr><th>科目</th><th>正式判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能再缺（實際）</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
-          if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td><td class="num muted td-num" data-label="實際">—</td><td class="num muted td-num" data-label="應上">—</td><td class="num muted td-num" data-label="表定">—</td><td class="num muted td-rest" data-label="還能缺（實際）">—</td><td></td></tr>`;
-          if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="num muted td-num" data-label="實際">—</td><td class="num muted td-num" data-label="應上">—</td><td class="num muted td-num" data-label="表定">—</td><td class="num muted td-rest" data-label="還能缺（實際）">—</td>
+          if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td><td class="num muted td-num" data-label="實際">—</td><td class="num muted td-num" data-label="應上">—</td><td class="num muted td-num" data-label="表定">—</td><td class="num muted td-rest" data-label="還能再缺（實際）">—</td><td></td></tr>`;
+          if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="num muted td-num" data-label="實際">—</td><td class="num muted td-num" data-label="應上">—</td><td class="num muted td-num" data-label="表定">—</td><td class="num muted td-rest" data-label="還能再缺（實際）">—</td>
             <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`;
           return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
             ${['narrow', 'broad', 'loose'].map((k) => html`<td class="num td-num" data-label="${{ narrow: '實際', broad: '應上', loose: '表定' }[k]}" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}
-            <td class="num td-rest" data-label="還能缺（實際）">${m('narrow').reached ? '已達' : m('narrow').remaining}</td>
+            <td class="num td-rest" data-label="還能再缺（實際）">${m('narrow').reached ? '已達' : m('narrow').remaining}</td>
             <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`; })}</tbody>
       </table></div>
     </section>` : ''}

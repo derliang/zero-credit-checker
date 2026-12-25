@@ -20,14 +20,14 @@ test('流程：空白資料 → 一次準備三步都未開始，檢核結果寫
 
 test('流程：範例資料 → 一次準備完成、摘要帶數字與日期', () => {
   const d = demoData();
-  const f = flowStatus(d, { all: 2, partial: 1 });
+  const f = flowStatus(d, { students: 2 });
   const s = by(f);
   assert.equal(f.prepDone, true);
   assert.equal(f.prepCount, 3);
   assert.match(s.classes.summary, /^統計 \d+ 位學生$/);
   assert.match(s.timetable.summary, /^全校 \d+ 班$/);
   assert.match(s.calendar.summary, /^\d+\/\d+～\d+\/\d+$/);
-  assert.equal(s.overview.summary, '已達 2 科');
+  assert.equal(s.overview.summary, '已達 2 人');
   assert.equal(s.leave.state, 'done');
   assert.match(s.leave.summary, /^最新請假 \d+\/\d+$/);
 });

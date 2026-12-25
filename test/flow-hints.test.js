@@ -72,9 +72,9 @@ test('F11：科目頁分開寫缺曠匯入與手動登記；沒調課寫「本�
   assert.match(html, /本科沒有調課。/);
 });
 
-test('F14：調課訊息寫「幾月幾日發的單」，不露出內部代號', () => {
-  assert.equal(moveName({ id: '甲#1@2026-10-08-1', sheetId: '1@2026-10-08' }), '10/8 發的單 1');
-  assert.equal(moveName({ id: 'm1', sheetId: '2', issuedDate: '2026-11-20' }), '11/20 發的單 2');
+test('F14：調課訊息寫「幾月幾日發第幾張」，不露出內部代號', () => {
+  assert.equal(moveName({ id: '高一甲#1@2026-10-08-1', sheetId: '高一甲#1@2026-10-08' }), '10/8 發第1張調課單');
+  assert.equal(moveName({ id: 'm1', sheetId: '2', issuedDate: '2026-11-20' }), '11/20 發第2張調課單');
   assert.equal(moveName({ id: 'mx', sheetId: '人工' }), '手動登記的調課');
 });
 

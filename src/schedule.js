@@ -295,13 +295,21 @@ export function buildActualSchedule(input) {
   return { days, info, moveLog, anomalies, weekOneMonday, baseDay };
 }
 
-/** 訊息裡指稱一筆調課：「10/8 發的單 1」，不露出內部代號 */
-export function moveName(m) {
+/** 畫面上的單號：「10/8 發第1張」，不露出內部代號（高一甲#1@2026-10-08）；說法同證據報告 */
+export function sheetLabel(m) {
+  const id = String(m.sheetId ?? '').replace(/@.*$/, '');
+  if (id === '人工') return '手動登記';
+  const hit = /#(師?)(\d+)$/.exec(id);
+  const no = hit ? hit[2] : id;
   const d = issuedDateOf(m);
-  const no = String(m.sheetId ?? '').replace(/@.*$/, '');
-  if (d) return `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} 發的單${no ? ` ${no}` : ''}`;
-  if (no === '人工') return '手動登記的調課';
-  return no ? `調課單 ${no}` : '調課';
+  const day = d ? `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))} 發` : '';
+  return `${day}${no ? `第${no}張` : ''}${hit?.[1] ? '（教師聯）' : ''}`;
+}
+
+/** 訊息裡指稱一筆調課 */
+export function moveName(m) {
+  const label = sheetLabel(m);
+  return label === '手動登記' ? '手動登記的調課' : label ? `${label}調課單` : '調課';
 }
 
 /** 調課單發單日：匯入時存在 issuedDate；舊存檔從單號尾端的「@YYYY-MM-DD」取；手動登記的沒有 */

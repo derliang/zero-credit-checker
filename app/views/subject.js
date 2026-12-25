@@ -4,6 +4,7 @@ import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso } from '..
 import { allMarkTypes, classView } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { coverageNote } from './movenote.js';
+import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions, deductionDialogs } from './deductions.js';
 
 const MODES = ['narrow', 'broad', 'loose'];
@@ -138,7 +139,7 @@ export function subjectView(app, cls, result, studentId, subject) {
     <section class="cols">
       <div class="card main">
         <h2>本科調課紀錄</h2>
-        ${moves.length ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `單 ${m.sheetId}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.status === 'cancelled' ? '　已取消，不套用' : m.status !== 'applied' ? `　未套用（${m.status}）` : ''}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
+        ${moves.length ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `${sheetLabel(m)}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.status === 'cancelled' ? '　已取消，不套用' : m.status !== 'applied' ? `　未套用（${m.status}）` : ''}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
       </div>
       <div class="card side small">
         <h2>規定依據與資料版本</h2>
@@ -160,7 +161,7 @@ function trace(app, cls, result, s, a, markNames) {
   return html`
     <div class="card-head"><h3>${fmtDate(a.date)} ${periodLabel(a.period)}・${a.typeLabel}</h3><button class="btn sm" data-action="sel-abs" data-id="">關閉</button></div>
     <div><b>課表：</b>${ver ? `版本「${ver.label}」` : '—'}${sess?.parity ? `（${sess.parity === 'odd' ? '單週' : '雙週'}）` : ''}，本節 ${s.subject}${sess?.teacher ? `（${sess.teacher}）` : ''}</div>
-    <div><b>調課：</b>${sess?.move ? `單 ${result.moveLog.find((m) => m.id === sess.move.id)?.sheetId ?? ''}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
+    <div><b>調課：</b>${sess?.move ? `${sheetLabel(result.moveLog.find((m) => m.id === sess.move.id) ?? {}) || '調課'}，原本在 ${fmtDate(sess.move.fromDate)} ${periodLabel(sess.move.fromPeriod)}，調到這一節` : '無'}</div>
     <div><b>行事曆：</b>${sess?.deductions?.length ? sess.deductions.map((d) => `${d.label || markNames[d.type]}（${markNames[d.type] ?? d.type}${d.source ? `，來源 ${d.source}` : ''}${isDeducted(d, 'narrow', app.data.settings.modeRules) ? '' : '，實際上課不扣'}）`).join('、') : '一般上課日，無扣除'}</div>
     <div><b>請假資料：</b>${a.source || '人工登記'}${a.note ? `；備註：${a.note}` : ''}</div>
     <div><b>計入：</b>${modesIn.length ? modesIn.map(modeLabel).join('、') : '不計入 1/3'}${a.majorEvent ? '（重大變故事假，選「排除」時不計）' : ''}</div>

@@ -5,6 +5,8 @@ import { demoData } from '../app/demo.js';
 import { emptyData, newClass, compute, classView } from '../app/model.js';
 import { freshUi } from '../app/ui.js';
 import { flowStatus } from '../app/flow.js';
+import { prevNextBar } from '../app/views/shell.js';
+import { rollView } from '../app/views/roll.js';
 import { overviewView, isClassHold, pendingItems } from '../app/views/overview.js';
 import { moveName } from '../src/schedule.js';
 import { importDialog } from '../app/views/importview.js';
@@ -111,4 +113,23 @@ test('法規差距 16、19：預警單寫「還能再缺」，說明列出補考
   const m = buildWarningSlip(result, { studentId: result.students[0].student.id });
   assert.match(m.notes.join(''), /第10條[\s\S]*40 分以上[\s\S]*30 分以上才予補考[\s\S]*第11條，可申請重修/);
   assert.ok(!m.headline.includes('就達三分之一') || m.headline.includes('還能再缺'));
+});
+
+test('F7：準備完成但還沒有缺曠資料時，下一步列還在；有缺曠資料後收起', () => {
+  const before = flowStatus(noAbsences());
+  assert.equal(before.prepDone, true);
+  assert.equal(before.guide, true);
+  assert.match(String(prevNextBar(before, 'calendar')), /下一步：調課單/);
+  const after = flowStatus(demoData());
+  assert.equal(after.guide, false);
+  assert.equal(String(prevNextBar(after, 'calendar')), '');
+});
+
+test('F15：手機補登頁有收起的操作說明，工具列分成兩列', () => {
+  const d = demoData();
+  const cls = d.classes[0];
+  const view = classView(d, cls);
+  const html = String(rollView({ data: d, rev: 1, ui: { ...freshUi(), rollDate: '2026-11-24' } }, view, compute(d, cls, 1)));
+  assert.match(html, /<details class="roll-help-m small"><summary>操作說明<\/summary>/);
+  assert.match(html, /class="roll-modes"[\s\S]*class="roll-weeks"/);
 });

@@ -652,6 +652,22 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
   .rc .tag, .rc .tag.ed-tag { font-size: 11px; line-height: 14px; padding: 0 3px; }
   .roll-card { padding: 12px; }
 }
+/* 週課表補登：手機收起說明、工具列壓成兩列（DESIGN.md §5〈週課表補登〉） */
+.roll-modes, .roll-weeks { display: contents; }
+.roll-help-m { display: none; }
+.roll-help-m summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; }
+@media screen and (max-width: 719px) {
+  .page.roll .page-head .sub { display: none; }
+  .roll-help-m { display: block; }
+  .roll-nav { flex-direction: column; align-items: stretch; gap: 8px; }
+  .roll-modes, .roll-weeks { display: flex; align-items: center; gap: 6px; }
+  .roll-modes .seg { flex: 1 1 auto; }
+  .roll-modes .seg button { flex: 1; padding: 0 6px; font-size: 13px; white-space: nowrap; }
+  .roll-weeks h2 { flex: 1; font-size: 14px; line-height: 18px; text-align: center; margin: 0; }
+  .roll-weeks .btn { min-width: 44px; padding: 0; }
+  .roll-weeks label input { width: 128px; min-height: 44px; }
+  .roll-hint { padding: 8px; }
+}
 /* 多選模式：只給窄螢幕與觸控裝置（滑鼠可以直接拖曳框選） */
 .roll-multi { display: none; flex-wrap: wrap; align-items: center; gap: 8px; }
 .roll-multi .btn.on { background: var(--select); border-color: var(--select); color: var(--on-select); }

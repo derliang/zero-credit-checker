@@ -83,9 +83,9 @@ export function fileButton(kind, label, accept, primary = false) {
   return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${accept}" data-action="import-file" data-kind="${kind}" ${MULTI_KINDS.has(kind) ? 'multiple' : ''}></label>`;
 }
 
-/** 上一步／下一步列：只在第一次準備模式出現 */
+/** 上一步／下一步列：第一次準備起，保留到第一次有缺曠資料為止 */
 export function prevNextBar(flow, current) {
-  if (flow.prepDone) return '';
+  if (!flow.guide) return '';
   const i = flow.steps.findIndex((s) => s.key === current);
   if (i < 0) return '';
   const prev = flow.steps[i - 1];

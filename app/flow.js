@@ -42,7 +42,7 @@ const md = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10)
  * state：done 完成、attn 待確認（摘要寫原因）、todo 未開始、blocked 資料不足（只用在檢核結果）
  * @param {object} data 存檔資料
  * @param {{students?:number, heldSubjects?:number, classHeld?:boolean}|null} [verdicts] 檢核結果（目前範圍）：已達人數、暫停判定科數、是否整班暫停；沒有就不寫
- * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, prepCount: number, attention: number }}
+ * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, guide: boolean, prepCount: number, attention: number }}
  */
 export function flowStatus(data, verdicts = null) {
   const classes = data.classes ?? [];
@@ -86,17 +86,20 @@ export function flowStatus(data, verdicts = null) {
     : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` }
     : rolled ? { state: 'done', summary: `週課表補登 ${rolled} 節` } : { state: 'todo', summary: '尚未開始' };
   const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
+  const hasAtt = hasAbsenceData(data, active);
   st.overview = missing ? { state: 'blocked', summary: missing }
-    : !hasAbsenceData(data, active) ? { state: 'attn', summary: '尚未匯入缺曠' }
+    : !hasAtt ? { state: 'attn', summary: '尚未匯入缺曠' }
     : verdicts?.classHeld ? { state: 'attn', summary: '整班暫停判定' }
     : verdicts?.heldSubjects ? { state: 'attn', summary: `${verdicts.heldSubjects} 科暫停判定` }
     : { state: 'done', summary: verdicts ? (verdicts.students ? `已達 ${verdicts.students} 人` : '沒有已達') : '可以檢核' };
 
   const steps = STEPS.map((s) => ({ ...s, ...st[s.key] }));
   const prep = steps.filter((s) => s.phase === 'prep');
+  const prepDone = prep.every((s) => s.state !== 'todo');
   return {
     steps,
-    prepDone: prep.every((s) => s.state !== 'todo'),
+    prepDone,
+    guide: !prepDone || !hasAtt,   // 第一次匯入缺曠前，底部保留「上一步／下一步」列帶著走
     prepCount: prep.filter((s) => s.state !== 'todo').length,
     attention: steps.filter((s) => s.state === 'attn').length,
   };

@@ -3,7 +3,7 @@ import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } fro
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView } from './views/overview.js';
@@ -75,6 +75,7 @@ async function backupBeforeReplace() {
 }
 function setStatus(s) {
   app.save = s;
+  if (s.conflict) toast(`資料夾裡的存檔被另一個分頁或另一台電腦改過。那一份已備份成「${s.conflict}」，目前存的是這個分頁的內容。請只留一個分頁使用。`);
   const el = document.getElementById('save-status');
   if (!el) return;
   el.parentElement.classList.toggle('quiet', saveQuiet());
@@ -86,12 +87,12 @@ async function useFolder(dir, { fresh = false } = {}) {
   const store = new FolderStore(dir, { appVersion: ENGINE_VERSION });
   if (!(await store.ensurePermission(true))) { toast('沒有取得資料夾的存取權限'); return; }
   let data = null;
-  try { data = await store.load(); } catch (e) { toast(`讀取失敗：${e.message}`); return; }
+  try { data = await store.load(); if (data) data = normalizeData(data); } catch (e) { toast(`讀取失敗：${e.message}`); return; }
   app.store = store;
   app.saver = new AutoSaver(store, { onStatus: setStatus });
   app.mode = 'folder';
   app.recalled = null;
-  if (data) { app.data = normalizeData(data); app.save = { state: 'saved', savedAt: null, loaded: true }; app.ui = resetUi(app.ui); }
+  if (data) { app.data = data; app.save = { state: 'saved', savedAt: null, loaded: true }; app.ui = resetUi(app.ui); }
   else {
     if (!app.data || fresh) { app.data = emptyData(); app.ui = resetUi(app.ui); }   // 沿用目前資料（換到空資料夾）時畫面暫存不動
     app.saver.schedule(app.data);
@@ -552,7 +553,7 @@ root.addEventListener('click', async (e) => {
       case 'cal-save': {
         const f = app.ui.calForm;
         const v = readCalForm();
-        let error = checkValues(v);
+        let error = checkValues(v, app.data.semester);
         if (!error) change((data) => { error = saveEntry(data, f.ref, v, { typeName: v.type === 'makeup' ? '補課' : allMarkTypes(data)[v.type] }); }, { rerender: false });
         if (error) { f.values = v; f.error = error; render(); break; }
         app.ui.calForm = null; render(); toast('已儲存'); break;
@@ -754,9 +755,10 @@ root.addEventListener('click', async (e) => {
       case 'mv-apply': applyMoves(); break;
       case 'backup-apply': {
         const b = app.ui.imp.backup;
+        const restored = normalizeData(b.data);   // 先確認讀得進來，再備份、清畫面
         if (!(await backupBeforeReplace())) break;
         app.ui = resetUi(app.ui);   // 換整份資料：清掉舊資料的預覽、表單、草稿與日期
-        change(() => { app.data = normalizeData(b.data); }, { rerender: location.hash === '#/overview' });
+        change(() => { app.data = restored; }, { rerender: location.hash === '#/overview' });
         location.hash = '#/overview'; toast('已還原備份'); break;
       }
       default: break;
@@ -1104,10 +1106,11 @@ root.addEventListener('change', async (e) => {
       }
       case 'ics-carry': {
         const drop = new Set(app.ui.impIcsDrop ?? []); if (t.checked) drop.delete(d.key); else drop.add(d.key); app.ui.impIcsDrop = [...drop];
-        const cal = app.ui.imp.ics;
-        if (val('ics-start') && val('ics-end')) cal.semester = { ...cal.semester, startDate: val('ics-start'), endDate: val('ics-end') };
+        syncIcsSemester();
         render(); break;
       }
+      // 日期還在輸入中就重畫會打斷：離開欄位後才更新預覽（稍等一下，讓同時按下的按鈕先生效）
+      case 'ics-sem': t.addEventListener('blur', () => setTimeout(() => { if (syncIcsSemester()) render(); }, 250), { once: true }); break;
       case 'slip-mode': app.ui.slipMode = t.value; render(); break;
       case 'scope-stu': draftToggleStudent(app.ui.scopeDraft, d.key, d.id, t.checked); render(); break;
       case 'scope-filter': if (d.key === 'grade') app.ui.scopeGrade = t.value; else app.ui.scopeOnlySel = t.value === '1'; render(); break;
@@ -1135,7 +1138,7 @@ root.addEventListener('change', async (e) => {
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render(); break;
       }
       case 'track-student': change(() => { setTracked(d.cls ? app.data.classes.find((x) => x.id === d.cls) ?? c : c, d.id, t.checked); }); break;
-      case 'ver-field': change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value } : v)); }); break;
+      case 'ver-field': change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value, ...(d.key === 'endDate' ? { endsAtSemesterEnd: t.value >= app.data.semester.endDate } : {}) } : v)); }); break;
       case 'ver-parity': {
         const s = sch(c);
         const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
@@ -1187,8 +1190,7 @@ root.addEventListener('change', async (e) => {
       case 'ics-accept': {
         const s = new Set(app.ui.impIcsAccept ?? []); if (t.checked) s.add(d.src); else s.delete(d.src); app.ui.impIcsAccept = [...s];
         // 重畫會更新移除筆數；先記住對話框裡改過的學期起訖
-        const cal = app.ui.imp.ics;
-        if (val('ics-start') && val('ics-end')) cal.semester = { ...cal.semester, startDate: val('ics-start'), endDate: val('ics-end') };
+        syncIcsSemester();
         render(); break;
       }
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
@@ -1243,6 +1245,7 @@ async function parseImport(kind, file) {
   }
   if (kind === 'att') return { ...readAttendanceFile(await file.arrayBuffer(), file.name), modified: file.lastModified };
   const obj = unwrap(await file.text());   // backup
+  normalizeData(obj.data);   // 內容不對或版本太新：預覽前就說明
   return { fileName: file.name, savedAt: obj.savedAt, data: obj.data };
 }
 
@@ -1320,7 +1323,21 @@ window.addEventListener('drop', (e) => {
 });
 const semesterOrNull = () => (app.data.semester.startDate && app.data.semester.endDate ? { startDate: app.data.semester.startDate, endDate: app.data.semester.endDate } : undefined);
 
+/** 對話框裡改了學期起訖：用新的起訖重新判讀整份行事曆，標記才會是新學期的。有改變回傳 true */
+function syncIcsSemester() {
+  const old = app.ui.imp?.ics;
+  const cal = calendarForSemester(old, val('ics-start'), val('ics-end'));
+  if (!old || cal === old) return false;
+  const before = new Set((old.reviewItems ?? []).map((i) => i.source));
+  // 已勾選的照舊；新出現的待確認項目，目前採用中的先勾好
+  const now = new Set((cal.reviewItems ?? []).map((i) => i.source));
+  app.ui.impIcsAccept = [...new Set([...(app.ui.impIcsAccept ?? []).filter((s) => now.has(s)), ...rememberedAccepts(app.data, cal).filter((s) => !before.has(s))])];
+  app.ui.imp.ics = cal;
+  return true;
+}
+
 function applyIcs() {
+  syncIcsSemester();
   const cal = app.ui.imp.ics;
   const startDate = val('ics-start') || cal.semester?.startDate;
   const endDate = val('ics-end') || cal.semester?.endDate;

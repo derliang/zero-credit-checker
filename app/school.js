@@ -50,7 +50,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     const sem = semester ?? { startDate: '', endDate: '' };
     const all = [...sc.timetableVersions.filter((x) => !drop.get(tc.classKey)?.has(x.id)).map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
     const { versions } = importers.assembleVersions(all, sem);
-    sc.timetableVersions = versions.map(({ id, label, startDate, endDate, cells, source }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}) }));
+    sc.timetableVersions = versions.map(({ id, label, startDate, endDate, cells, source, endsAtSemesterEnd }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {
@@ -344,7 +344,15 @@ export function rememberedAccepts(data, cal) {
   return (cal.reviewItems ?? []).map((i) => i.source).filter((s) => sources.has(s));
 }
 
-export function applyCalendarImport(data, cal, { acceptedSources = [], startDate, endDate, fileName = '', dropMovedActual = [] } = {}) {
+/** 學期起訖和判讀時不同：用新的起訖重新判讀（只換學期日期、標記還是舊學期的，會整學期沒有假日可扣） */
+export function calendarForSemester(cal, startDate, endDate) {
+  if (!cal?.raw || !startDate || !endDate || startDate > endDate) return cal;
+  if (cal.semester?.startDate === startDate && cal.semester?.endDate === endDate) return cal;
+  return importers.reclassifyCalendar(cal, { ...cal.semester, startDate, endDate });
+}
+
+export function applyCalendarImport(data, parsed, { acceptedSources = [], startDate, endDate, fileName = '', dropMovedActual = [] } = {}) {
+  const cal = calendarForSemester(parsed, startDate, endDate);
   if (startDate && endDate) data.semester = { ...data.semester, startDate, endDate, label: data.semester.label || cal.semester?.label || '' };
   fillVersionDates(data);
   data.school.calendar = nextCalendar(data, cal, acceptedSources, dropMovedActual);

@@ -36,7 +36,10 @@ export function schoolDays(data, cls) {
   if (!startDate || !endDate || startDate > endDate) return [];
   const off = new Set();
   for (const m of marksOf(data, cls).dayMarks) {
-    if (m.type === 'holiday' || m.type === 'typhoon') for (const d of eachDay(m.date, m.endDate ?? m.date)) off.add(d);
+    if (m.type === 'holiday' || m.type === 'typhoon') {
+      const [from, to] = [m.date > startDate ? m.date : startDate, (m.endDate ?? m.date) < endDate ? m.endDate ?? m.date : endDate];
+      if (from <= to) for (const d of eachDay(from, to)) off.add(d);
+    }
   }
   return eachDay(startDate, endDate).filter((d) => weekdayOf(d) <= 5 && !off.has(d));
 }

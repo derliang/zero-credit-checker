@@ -8,11 +8,13 @@
 const LEAVE_CODE = {
   曠課: 'absent', 曠: 'absent', 事假: 'personal', 事: 'personal', 缺: 'missing', 缺席: 'missing',
   病假: 'sick', 病: 'sick', 公假: 'official', 公: 'official',
+  身心調適假: 'wellbeing', 身心調適: 'wellbeing',
+  '產假／育嬰假': 'maternity', 產假: 'maternity', 產前假: 'maternity', 娩假: 'maternity', 分娩假: 'maternity', 流產假: 'maternity', 陪產假: 'maternity', 陪產檢及陪產假: 'maternity', 育嬰假: 'maternity',
   喜喪假: 'bereavement', 喪假: 'bereavement', 婚假: 'bereavement', 喜喪: 'bereavement', 喪: 'bereavement',
   生理假: 'menstrual', 生理: 'menstrual', 天災假: 'disaster', 天災: 'disaster', 颱風假: 'disaster',
   遲到: 'late', 遲: 'late', 早退: 'early', 早: 'early', 自: 'self', 其他: 'other',
 };
-const CODES = ['absent', 'personal', 'sick', 'official', 'bereavement', 'menstrual', 'disaster', 'missing', 'late', 'early', 'self', 'other'];
+const CODES = ['absent', 'personal', 'sick', 'official', 'bereavement', 'menstrual', 'wellbeing', 'maternity', 'disaster', 'missing', 'late', 'early', 'self', 'other'];
 /** 計入 1/3：曠課、事假、缺 */
 const COUNTED = ['absent', 'personal', 'missing'];
 const NON_CREDIT_WORDS = ['自主學習', '彈性', '社團', '自治', '(輔)', '（輔）', '課後'];
@@ -225,7 +227,7 @@ export function recompute(input) {
   for (const m of input.dayMarks ?? []) {
     if (m.type === 'makeup' || !known.has(m.type)) continue;
     if (!okDate(m.date) || (m.endDate && !okDate(m.endDate))) continue;
-    for (let n = dayNo(m.date); n <= dayNo(m.endDate ?? m.date); n++) mark(isoOf(n), m.type, null, m.actual);
+    for (let n = Math.max(s0, dayNo(m.date)); n <= Math.min(s1, dayNo(m.endDate ?? m.date)); n++) mark(isoOf(n), m.type, null, m.actual);
   }
   for (const m of input.periodMarks ?? []) {
     const type = m.kind ?? 'activity';

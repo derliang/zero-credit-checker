@@ -61,8 +61,8 @@ function icsPreview(app, cal) {
     body: html`
       <p class="small muted">開學日、休業式、假日、考試會自動判讀；不確定的標黃，勾選要採用的項目。標記存成全校一份，依年級、班級套到各班。</p>
       ${fromFile ? html`<div class="toolbar"><span class="strong">學期</span>
-        <label class="check">開學日<input type="date" id="ics-start" value="${sem.startDate}"></label>
-        <label class="check">休業式<input type="date" id="ics-end" value="${sem.endDate}"></label>
+        <label class="check">開學日<input type="date" id="ics-start" data-action="ics-sem" value="${sem.startDate}"></label>
+        <label class="check">休業式<input type="date" id="ics-end" data-action="ics-sem" value="${sem.endDate}"></label>
         <span class="small muted">由「${sem.startEvent ?? ''}」與「${sem.endEvent ?? ''}」判讀，請確認</span></div>` : (sem
         ? html`<div class="note info">● 檔案裡沒有開學日與休業式，沿用已設定的學期 ${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)} 判讀。</div>`
         : html`<div class="note warn">! 檔案裡沒有開學日與休業式，也還沒設定學期，讀不出任何項目。請先在「學期與行事曆」填寫開學日與休業式，再匯入一次。</div>`)}

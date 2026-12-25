@@ -32,6 +32,8 @@ const OPENING_WORDS = /始業(典禮|式)/;
 const STAFF_WORDS = /會議|教研會|會報|研習|委員會|[招輔特實性課推考]委會|性平會|課發會|校務|行政|家長|座談|親職|遊學團|籌備|大掃除|清洗|高壓電|註冊|住宿登記|拍照|合照|抽查|教職員|老師|教師|導師會|工作會|說明會\(線上|線上講座/;
 /** 原本就在非計分時段（班會、社團、自主學習、早自習、掃地時間） */
 const NONCREDIT_WORDS = /班會|社團\d|社團\s*\d|自主學習|晨讀|品學堂|導師時間|禮堂集合|靈性時間|掃地時間|第0節|早自習|課後精進|留校自習|寒假輔導|暑期輔導|暑假輔導/;
+/** 和考試、放假有關的行政作業（命題截止、成績公布、放假提醒），當天學生多半照常上課：不自動採用，請使用者確認 */
+const ADMIN_WORDS = /命題|審題|試題|成績|送印|印製|截止|公布|公告|提醒|繳交|登錄|報名|調查|會議|會報|研習/;
 const NOT_EXAM_WORDS = /重補修|自學|補考|考生服務|嘉勉|誓師|祈福|茶會|說明/;
 
 /** 從標題抓年級範圍：回傳 { grades:Set<1|2|3>|null(全部), junior:boolean, high:boolean } */
@@ -114,8 +116,16 @@ function weekdaysIn(startDate, endDate) {
   return eachDay(startDate, endDate).filter((d) => !isWeekend(d));
 }
 
-/** 單一事件判讀 */
-export function classifyEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNames = null } = {}) {
+/** 單一事件判讀。考試、放假、天災停課的標題若含行政作業字樣，改列待確認 */
+export function classifyEvent(ev, options = {}) {
+  const it = judgeEvent(ev, options);
+  const word = ['exam', 'mock', 'holiday', 'typhoon'].includes(it.decision) && ADMIN_WORDS.exec(toHalfWidth(ev.summary))?.[0];
+  if (!word) return it;
+  const kind = it.decision === 'exam' || it.decision === 'mock' ? '考試' : '不上課';
+  return { ...it, confidence: 'medium', reason: `標題含「${word}」，可能只是行政作業，請確認當天是否真的${kind}` };
+}
+
+function judgeEvent(ev, { periodTimes = DEFAULT_PERIOD_TIMES, classNames = null } = {}) {
   const s = toHalfWidth(ev.summary);
   const scope = scopeOf(s);
   const classes = classesOf(s, classNames);
@@ -223,7 +233,8 @@ function semesterLabel(startDate) {
  * @param {string} text ICS 文字
  * @param {object} [options]
  * @param {{startDate:string,endDate:string}} [options.semester] 指定學期；未指定則自動找開學日→休業式
- * @param {{startDate:string,endDate:string}} [options.fallbackSemester] 檔案裡找不到開學日→休業式時沿用的學期（semesterSource＝'existing'）
+ * @param {{startDate:string,endDate:string}} [options.fallbackSemester] 已設定的學期：檔案裡有重疊的學期就用它的起訖判讀（不依今天的日期另挑一個）；
+ *   檔案裡找不到開學日→休業式時也沿用它（semesterSource＝'existing'）
  * @param {string} [options.referenceDate] 自動選學期的基準日（預設今天）
  * @param {object} [options.periodTimes] 各節時間（課表匯入的 periodTimes）
  * @param {string[]} [options.classNames] 班級名單（辨識班級專屬活動）
@@ -231,6 +242,12 @@ function semesterLabel(startDate) {
 export function importCalendar(text, options = {}) {
   const parsed = parseIcs(text, options);
   return classifyCalendar(parsed.events, { ...options, parseWarnings: parsed.warnings, calendarName: parsed.calendarName });
+}
+
+/** 學期起訖改了：用同一份事件重新判讀（範圍外的標記、待確認都跟著變） */
+export function reclassifyCalendar(cal, semester) {
+  const next = classifyCalendar(cal.raw.events, { ...cal.raw.options, semester });
+  return { ...next, semesterSource: cal.semesterSource, ...(cal.fileName ? { fileName: cal.fileName } : {}) };
 }
 
 export function classifyCalendar(events, options = {}) {
@@ -257,7 +274,15 @@ export function classifyCalendar(events, options = {}) {
   }
   let semester = options.semester ?? null;
   let semesterSource = 'options';
-  if (!semester) {
+  const set = options.fallbackSemester;
+  const own = !semester && set ? candidates.find((c) => c.startDate <= set.endDate && set.startDate <= c.endDate) : null;
+  if (own) {
+    semester = { ...own, startDate: set.startDate, endDate: set.endDate };
+    semesterSource = 'calendar';
+    if (own.startDate !== set.startDate || own.endDate !== set.endDate) {
+      warn(warnings, 'warning', 'calendar_semester_differs', `沿用已設定的學期 ${set.startDate}～${set.endDate}；行事曆寫的是 ${own.startDate}（${own.startEvent}）～${own.endDate}（${own.endEvent}）。要改用行事曆的日期，請直接改學期日期`);
+    }
+  } else if (!semester) {
     const ref = options.referenceDate ?? new Date().toISOString().slice(0, 10);
     semester = candidates.find((c) => c.startDate <= ref && ref <= c.endDate)
       ?? [...candidates].reverse().find((c) => c.startDate <= ref)
@@ -322,6 +347,7 @@ export function classifyCalendar(events, options = {}) {
     dayMarks, periodMarks,
     reviewItems,
     warnings,
+    raw: { events, options },   // 改學期起訖時重新判讀用（reclassifyCalendar）
     stats: {
       events: events.length,
       inSemester: inTerm.length,

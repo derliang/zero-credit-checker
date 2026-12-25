@@ -226,11 +226,13 @@ export function restoreEntry(data, index) {
   return null;
 }
 
-/** 表單值 → 錯誤訊息（null＝可以存） */
-export function checkValues(v) {
+/** 表單值 → 錯誤訊息（null＝可以存）；semester 有起訖時，整段都在學期外的也擋（多半是年份打錯） */
+export function checkValues(v, semester = null) {
   if (!isValidDate(v.date ?? '')) return '請填日期';
   if (v.endDate && !isValidDate(v.endDate)) return '結束日期不正確';
   if (v.endDate && v.endDate < v.date) return '結束日期不能早於開始日期';
+  if (toDayNumber(v.endDate || v.date) - toDayNumber(v.date) > 366) return '日期範圍超過一年，請檢查結束日期的年份';
+  if (semester?.startDate && semester?.endDate && (v.date > semester.endDate || (v.endDate || v.date) < semester.startDate)) return `日期不在學期內（${semester.startDate}～${semester.endDate}），請檢查年份`;
   if (!v.type) return '請選類別';
   if (v.type === 'makeup' && !v.followWeekday) return '補課日要指定上星期幾的課';
   if (v.type !== 'makeup' && v.periods?.length && !periodDates(v).length) return '指定節次時，日期範圍裡至少要有一個週一到週五';
@@ -257,7 +259,7 @@ function sameContent(data, ref, m, v, label) {
  * v.actual：true 扣、false 不扣、null 跟類別、沒給＝維持原本的指定。
  */
 export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}) {
-  const error = checkValues(v);
+  const error = checkValues(v, data.semester);
   if (error) return error;
   const cal = calOf(data);
   const label = String(v.label ?? '').trim() || typeName || v.type;

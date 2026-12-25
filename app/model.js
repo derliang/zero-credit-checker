@@ -148,8 +148,28 @@ function normalizeSchool(s) {
   return out;
 }
 
-/** 舊資料補齊欄位，並依 dataVersion 遷移 */
+/** 存檔的大架構不對就先擋下，用看得懂的話說明；否則會在別的地方出現英文錯誤，或被當成空資料 */
+function checkShape(d) {
+  const obj = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const bad = (what) => { throw new Error(`存檔內容不完整（${what}格式不對），可能已損壞，沒有開啟。請改用「備份」資料夾裡的檔案。`); };
+  if (!obj(d)) bad('資料');
+  if (Number.isInteger(d.dataVersion) && d.dataVersion > DATA_VERSION) throw new Error(`這份資料是較新版的程式存的（資料版本 ${d.dataVersion}，這個程式只到 ${DATA_VERSION}）。請重新整理網頁更新程式後再開啟。`);
+  const need = (x, ok, what) => { if (x != null && !ok(x)) bad(what); };
+  need(d.semester, obj, '學期');
+  need(d.settings, obj, '計算設定');
+  need(d.classes, Array.isArray, '班級');
+  need(d.school, obj, '全校課表');
+  need(d.school?.classes, obj, '全校課表');
+  need(d.attendance?.imports, Array.isArray, '缺曠');
+  for (const c of [...(d.classes ?? []), ...Object.values(d.school?.classes ?? {})]) {
+    if (!obj(c)) bad('班級');
+    for (const [k, what] of [['students', '名單'], ['absences', '請假'], ['timetableVersions', '課表'], ['moves', '調課']]) need(c[k], Array.isArray, what);
+  }
+}
+
+/** 舊資料補齊欄位，並依 dataVersion 遷移。格式不對或版本比程式新時丟出中文訊息 */
 export function normalizeData(d) {
+  checkShape(d);
   const base = emptyData();
   const from = Number.isInteger(d.dataVersion) ? d.dataVersion : 1;
   const settings = migrateSettings(d.settings ?? {}, from);

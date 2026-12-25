@@ -8,6 +8,8 @@ export const LEAVE_TYPES = Object.freeze({
   official: '公假',
   bereavement: '喜喪假',
   menstrual: '生理假',
+  wellbeing: '身心調適假',
+  maternity: '產假／育嬰假',
   disaster: '天災假',
   missing: '缺',
   late: '遲到',
@@ -27,6 +29,9 @@ const LEAVE_ALIASES = {
   公假: 'official', 公: 'official',
   喜喪假: 'bereavement', 喪假: 'bereavement', 婚假: 'bereavement', 喜喪: 'bereavement', 喪: 'bereavement',
   生理假: 'menstrual', 生理: 'menstrual',
+  // 高級中等學校學生學習評量辦法第24條列出的假別，都不計入 1/3；只認名稱，學校代碼未確認前不猜單字
+  身心調適假: 'wellbeing', 身心調適: 'wellbeing',
+  '產假／育嬰假': 'maternity', 產假: 'maternity', 產前假: 'maternity', 娩假: 'maternity', 分娩假: 'maternity', 流產假: 'maternity', 陪產假: 'maternity', 陪產檢及陪產假: 'maternity', 育嬰假: 'maternity',
   天災假: 'disaster', 天災: 'disaster', 颱風假: 'disaster',
   缺: 'missing', 缺席: 'missing',
   遲到: 'late', 遲: 'late',

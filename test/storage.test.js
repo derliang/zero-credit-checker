@@ -40,7 +40,7 @@ test('存檔後可讀回相同資料，並有格式標記', async () => {
   assert.deepEqual(await store.load(), sample);
 });
 
-test('備份的是寫入前的舊檔：資料夾還沒有檔案時不備份，之後依間隔備份，只保留指定份數', async () => {
+test('備份的是寫入前的舊檔：資料夾還沒有檔案時不備份，之後依間隔備份，保留指定份數加當天第一份', async () => {
   const dir = new FakeDir();
   let t = new Date(2026, 11, 5, 8, 0, 0).getTime();
   const store = new FolderStore(dir, { now: () => new Date(t), keepBackups: 3, backupIntervalMs: 10 * 60 * 1000 });
@@ -52,7 +52,7 @@ test('備份的是寫入前的舊檔：資料夾還沒有檔案時不備份，�
   assert.equal((await store.listBackups()).length, 1);
   for (let i = 0; i < 4; i++) { t += 11 * 60 * 1000; await store.save({ ...sample, n: i }); }
   const names = await store.listBackups();
-  assert.equal(names.length, 3);
+  assert.equal(names.length, 4);   // 最近 3 份＋當天第一份（2026-12-25：另留每天第一份 14 天）
   assert.equal(names[0], backupName(new Date(t)));   // 最新在前
   assert.deepEqual(await store.loadBackup(names[0]), { ...sample, n: 2 });   // 最後一次寫入前的內容
   assert.deepEqual(await store.load(), { ...sample, n: 3 });

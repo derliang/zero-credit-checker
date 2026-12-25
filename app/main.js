@@ -349,6 +349,11 @@ function toast(msg) {
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
   document.body.appendChild(el);
+  // 對話框開著時放在標題列下方，不蓋住右上角的 ✕（排版完成後才量得到）
+  setTimeout(() => {
+    const head = document.querySelector('.dialog-back .dialog > header');
+    if (head) { el.style.top = `${head.getBoundingClientRect().bottom + 8}px`; el.style.bottom = 'auto'; }
+  });
   setTimeout(() => el.remove(), Math.max(3000, msg.length * 100));
 }
 

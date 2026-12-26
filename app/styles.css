@@ -109,6 +109,7 @@ a.sline::after { content: '›'; flex: none; font-size: 20px; color: var(--muted
 
 /* 版面 */
 .page { max-width: 1392px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 24px; }
+.page:has(table.mx) { max-width: 1760px; }   /* 全班矩陣欄多：寬螢幕放寬，避免左右捲（Issue 139） */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; }
 .page-head .sub { margin-top: 4px; color: var(--muted); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
@@ -453,6 +454,9 @@ span.num.blocked { border-style: dashed; }
 .dialog > header { padding: 20px 20px 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--line); }
 .dialog > header .row { display: flex; align-items: flex-start; gap: 8px 16px; flex-wrap: wrap; }
 .dialog > header h2 { flex: 1 1 0; min-width: 0; }
+.dialog:has(table.t) { width: min(1040px, 100%); }
+/* 內容超過高度時整個捲動，不把表格壓成幾列高（Issue 136） */
+.dialog > .body > * { flex-shrink: 0; }
 .dialog > .body { padding: 16px 20px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
 .dialog > footer { padding: 12px 20px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .dialog > footer .small { margin-right: auto; }
@@ -881,7 +885,7 @@ table.abs-list > tbody.abs-month td { background: var(--surface-sunk); }
   .scard-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .scard-name { display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; color: var(--ink); }
   .sline { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; line-height: 20px; text-decoration: none; color: var(--ink-2); border-top: 1px solid var(--line); }
-  .sline .s { flex: 0 0 auto; min-width: 2.6em; font-weight: 700; color: var(--ink); }
+  .sline .s { flex: 0 1 auto; overflow-wrap: anywhere; min-width: 2.6em; font-weight: 700; color: var(--ink); }
   .sline .v { flex: 0 0 4.2em; text-align: right; white-space: nowrap; }
   .sline .n { flex: 0 0 7.2em; text-align: right; color: var(--muted); white-space: nowrap; }
   .sline.held, .sline.plain { justify-content: space-between; }

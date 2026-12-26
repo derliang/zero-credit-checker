@@ -21,7 +21,7 @@ import { classesView, parseRoster, fillSeats, skipExisting } from './views/class
 import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
 import { refKey, schoolEntries, conflictsOf, formPreview } from './views/deductions.js';
-import { saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass } from './calendar-list.js';
+import { saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending } from './calendar-list.js';
 import { movesView, pickedDate, weekdayNote } from './views/moves.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
@@ -66,6 +66,16 @@ function change(fn, { rerender = true } = {}) {
   if (rerender) render();
 }
 const pendAt = (key) => app.pendingList?.find((a) => pendKey(a) === key);
+/** 畫面上（篩選後）的待確認行事曆項目；給類型就只取那一類 */
+const shownPendingKeys = (type = '') => [...document.querySelectorAll('[data-action="cal-pick"]')].map((x) => x.dataset.key).filter((k) => !type || k.endsWith(`|${type}`));
+function batchCalendar(action) {
+  const keys = shownPendingKeys().filter((k) => (app.ui.calPicked ?? []).includes(k));
+  let out;
+  change((data) => { out = batchPending(data, keys, action); }, { rerender: false });
+  app.ui.calPicked = [];
+  toast(`${action === 'adopt' ? '已採用' : '已移到「已刪除」'} ${out.done} 筆${out.failed ? `；${out.failed} 筆要先個別修改（補課日沒指定星期）` : ''}`);
+  render();
+}
 /** 課表頁的修改走這裡，記下前後值才能逐步還原（其他頁呼叫到同一個控制項時照一般寫入） */
 function ttChange(label, fn, { rerender = true } = {}) {
   const c = cls();
@@ -752,6 +762,10 @@ root.addEventListener('click', async (e) => {
         if (out.links && !out.secret) change((data) => { data.school ??= emptySchool(); data.school.calendarUrl = url; }); else render();
         break;
       }
+      case 'cal-pick-all': app.ui.calPicked = shownPendingKeys(); render(); break;
+      case 'cal-pick-none': app.ui.calPicked = []; render(); break;
+      case 'cal-batch-adopt': batchCalendar('adopt'); break;
+      case 'cal-batch-del': if (armed('cal-batch-del')) batchCalendar('delete'); break;
       case 'cal-new': app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues(d.scope === 'class' ? { classes: [c.name] } : undefined) }; render(); break;
       case 'cal-edit': {
         const ref = calRef(d);
@@ -1393,6 +1407,8 @@ root.addEventListener('change', async (e) => {
         if (t.checked) on.add(d.key); else on.delete(d.key);
         data.settings.reportSections = REPORT_SECTIONS.map((x) => x.key).filter((k) => on.has(k));
       }); break;
+      case 'cal-pick': { const set = new Set(app.ui.calPicked ?? []); if (t.checked) set.add(d.key); else set.delete(d.key); app.ui.calPicked = [...set]; app.ui.armed = ''; render(); break; }
+      case 'cal-pick-type': if (t.value) { app.ui.calPicked = shownPendingKeys(t.value); app.ui.armed = ''; render(); } break;
       case 'roll-pick': app.ui.rollSid = t.value; app.ui.rollAnchor = null; render(); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
       case 'dash-class': if (t.value) location.hash = `#/dashboard/class/${encodeURIComponent(t.value)}`; break;

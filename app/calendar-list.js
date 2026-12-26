@@ -322,6 +322,21 @@ export function adoptEntry(data, ref) {
   return null;
 }
 
+// ---------- 待確認批次處理（Issue 137） ----------
+/** 勾選用的鍵：用內容認，不用索引（單筆處理後索引會移動） */
+export const pickKey = (e) => `${e.source}|${e.date}|${e.label}|${e.type}`;
+
+/** 批次採用（'adopt'）或刪除（'delete'）勾選的待確認項目；由後往前處理，前面的索引才不會跑掉 */
+export function batchPending(data, keys, action) {
+  const want = new Set(keys);
+  const hits = listEntries(data).filter((e) => e.pending && want.has(pickKey(e))).sort((a, b) => b.ref.i - a.ref.i);
+  let done = 0, failed = 0;
+  for (const e of hits) {
+    if (action !== 'adopt') { deleteEntry(data, e.ref); done++; } else if (adoptEntry(data, e.ref)) failed++; else done++;
+  }
+  return { done, failed };
+}
+
 // ---------- 重新匯入時帶過單筆指定 ----------
 const startOf = (source) => /:(\d{4}-\d{2}-\d{2})$/.exec(source ?? '')?.[1] ?? null;
 const eventOf = (source) => String(source ?? '').replace(/:\d{4}-\d{2}-\d{2}$/, '');

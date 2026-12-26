@@ -63,7 +63,7 @@ test('遷移 v2→v3：課表、調課、行事曆標記搬到全校；手動標
   const old = v2Data();
   const d = normalizeData(structuredClone(old));
   assert.equal(d.dataVersion, DATA_VERSION);
-  assert.equal(DATA_VERSION, 5);
+  assert.equal(DATA_VERSION, 6);
   assert.deepEqual(Object.keys(d.school.classes).sort(), ['高一乙', '高一甲']);
   assert.equal(d.school.classes['高一甲'].timetableVersions.length, 2);
   assert.equal(d.school.classes['高一甲'].moves.length, 5);

@@ -38,9 +38,9 @@ test('三模式：全學期＝學分×週數，扣除假日／實際上課扣除
     ],
     periodMarks: [{ date: '2026-10-26', periods: [2, 3], kind: 'activity', label: '校慶預演' }],
   }));
-  // 數學 3×8=24；扣除假日扣 09/28 兩節 → 22；實際上課再扣 10/14、10/19 兩節、10/26 第2節 → 18
-  assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 18, broad: 22, loose: 24 });
-  assert.deepEqual(subjectOf(r, '數學').deducted, { narrow: 6, broad: 2, loose: 0 });
+  // 數學 3×8=24；到校都算扣 09/28 兩節、10/14 考試 → 21；只算授課再扣 10/19 兩節、10/26 第2節 → 18
+  assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 18, broad: 21, loose: 24 });
+  assert.deepEqual(subjectOf(r, '數學').deducted, { narrow: 6, broad: 3, loose: 0 });
   assert.deepEqual(subjectOf(r, '國文').totals, { narrow: 5, broad: 7, loose: 8 });
 });
 

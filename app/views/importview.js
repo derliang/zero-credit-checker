@@ -96,16 +96,16 @@ function folderPreview(app, folder) {
   };
 }
 
-/** 匯入（調課單、缺曠檔）套用後：新變成「接近」或「已達」的學生 */
+/** 匯入（調課單、缺曠檔）套用後：新變成「預警」或「已達」的學生 */
 function changesView({ list, held }, official) {
   const people = new Set(list.map((x) => x.studentId)).size;
   const n = (rank) => list.filter((x) => x.rank === rank).length;
   return {
-    title: '這次匯入後新變成「接近」或「已達」',
+    title: '這次匯入後新變成「預警」或「已達」',
     sub: `${people} 人・${list.length} 科次`,
-    pills: html`${n(2) ? html`<span class="pill danger">✕ 新增已達 ${n(2)}</span>` : ''}${n(1) ? html`<span class="pill warn">! 新增接近 ${n(1)}</span>` : ''}`,
+    pills: html`${n(2) ? html`<span class="pill danger">✕ 新增已達 ${n(2)}</span>` : ''}${n(1) ? html`<span class="pill warn">! 新增預警 ${n(1)}</span>` : ''}`,
     body: html`<div class="scroll"><table class="t stack"><thead><tr><th>班級</th><th>學生</th><th>科目</th><th class="num">缺課／總節數</th><th>狀態</th></tr></thead>
-      <tbody>${list.map((x) => html`<tr><td data-label="班級">${x.className}</td><td class="td-head strong">${x.seat ?? ''} ${x.name}</td><td data-label="科目">${x.subject}</td><td class="num" data-label="缺課／總節數">${x.missed}／${x.total}</td><td>${x.rank === 2 ? html`<span class="pill danger">✕ 已達</span>` : html`<span class="pill warn">! 接近</span>`}</td></tr>`)}</tbody></table></div>
+      <tbody>${list.map((x) => html`<tr><td data-label="班級">${x.className}</td><td class="td-head strong">${x.seat ?? ''} ${x.name}</td><td data-label="科目">${x.subject}</td><td class="num" data-label="缺課／總節數">${x.missed}／${x.total}</td><td>${x.rank === 2 ? html`<span class="pill danger">✕ 已達</span>` : html`<span class="pill warn">! 預警</span>`}</td></tr>`)}</tbody></table></div>
       ${held ? html`<div class="note warn">! 另有 ${held} 人次暫停判定，沒辦法比較，不在清單裡。</div>` : ''}`,
     note: `匯入已經完成。缺課／總節數是正式判定的「${official}」。`,
     close: '關閉',

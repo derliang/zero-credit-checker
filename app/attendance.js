@@ -302,9 +302,13 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
  *   imports: Array<{ imp, analysis }>,
  * }}
  */
+/** 缺曠匯入的時間戳（「調課單都已匯入」的確認用：有新的匯入就要重新確認） */
+export const importStamps = (imports) => (imports ?? []).map((i) => i.importedAt ?? i.id);
+
 export function attendanceFor(data, cls, trackedIds) {
-  const res = { students: [], absences: [], others: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map() };
-  if (!(data.attendance?.imports ?? []).length) return res;
+  const all = data.attendance?.imports ?? [];
+  const res = { students: [], absences: [], others: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map(), stamps: importStamps(all) };
+  if (!all.length) return res;
   const { sources, merged, check } = mergedAttendance(data);
   const rules = normalizeRules();
   const roster = new Map((cls.students ?? []).map((s) => [s.id, s]));

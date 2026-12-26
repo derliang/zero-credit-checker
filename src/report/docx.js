@@ -48,6 +48,7 @@ export function renderDocx(model) {
     [lab('科目'), td(`${h.subject}（${h.credits ?? '—'} 學分）`), lab('任課教師'), td(h.teachers.join('、'))],
     [lab('學期期間'), td(h.semester.rangeText, { span: 3 })],
     ...(h.dataDates ? [[lab('資料更新'), td(h.dataDates, { span: 3 })]] : []),
+    ...(h.note ? [[lab('備註'), td(h.note, { span: 3 })]] : []),
     [lab('產生時間'), td(h.generatedAtText), lab('資料指紋'), td(h.fingerprintShort || '—', { sz: 16 })],
   ], [1500, 3433, 1500, 3433]));
 
@@ -154,6 +155,7 @@ export function renderDocx(model) {
       for (const d of w.deductions) {
         lines.push(para([{ text: `${d.shortDate} 第${d.period}節　${d.reasons}`, color: C.amber, sz: 16 }, { text: '　（扣除）', color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
       }
+      if (w.notEnrolled[mode]) lines.push(para([{ text: `轉入前／休學期間 ${w.notEnrolled[mode]} 節不算`, color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
       if (lines.length) {
         wrows.push([td('', { fill }), { paras: lines, span: widths.length - 1, fill }]);
       }
@@ -176,7 +178,7 @@ export function renderDocx(model) {
     if (model.creditFormula) body.push(para([{ text: '基準節數：', b: true }, `${model.creditFormula} 節（${model.weekRuleText}）`]));
     const trows = [[th('算法'), th('扣除項目設定'), th('基準'), th('扣除'), th('總修習節數'), th('扣除明細')]];
     for (const t of model.totalsDetail) {
-      trows.push([td(t.modeLabel, { b: true, fill: C.head, align: 'center' }), td(t.rule.join('、') || '不扣除'), tc(t.base), tc(t.deducted ? `−${t.deducted}` : '0'), tc(t.total, { b: true }), td(t.byType.map((b) => `${b.label} ${b.count}`).join('、') || '—')]);
+      trows.push([td(t.modeLabel, { b: true, fill: C.head, align: 'center' }), td(t.rule.join('、') || '不扣除'), tc(t.base), tc(t.deducted ? `−${t.deducted}` : '0'), tc(t.total, { b: true }), td([...t.byType.map((b) => `${b.label} ${b.count}`), ...(t.removed ? [`不在校期間 ${t.removed}`] : [])].join('、') || '—')]);
     }
     body.push(table(trows, [900, 2900, 900, 900, 1300, 2966], { headerRows: 1 }));
     body.push(note(`核對：實際課表（含調課）逐節計數，「${name}」為 ${model.slotTotals[mode]} 節。`));
@@ -189,7 +191,7 @@ export function renderDocx(model) {
     if (model.calendar.length) {
       body.push(sub('行事曆依據'));
       const pins = model.calendar.filter((c) => c.pinned).length;
-      if (pins) body.push(note(`其中 ${pins} 筆的「實際有上課」扣不扣由使用者指定，與類別的預設不同。`));
+      if (pins) body.push(note(`其中 ${pins} 筆的「只算授課」扣不扣由使用者指定，與類別的預設不同。`));
       const crows = [[th('日期'), th('類別'), th('名稱'), th('範圍'), th('資料來源'), th(name)]];
       for (const c of model.calendar) crows.push([td(c.dateText), tc(c.type), td(c.label), tc(c.scope), td(`${c.source}${c.confidence && c.confidence !== 'high' ? `（信心度：${confidenceText(c.confidence)}）` : ''}`), td(c.effect ?? '')]);
       body.push(table(crows, [2600, 1000, 1700, 1100, 1800, 1666], { headerRows: 1 }));

@@ -1,4 +1,4 @@
-// 每週匯入簡化：缺曠檔建名單、調課單與缺曠檔一起拖、匯入後新增「接近／已達」（2026-12-25）
+// 每週匯入簡化：缺曠檔建名單、調課單與缺曠檔一起拖、匯入後新增「預警／已達」（2026-12-25）
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -75,7 +75,7 @@ test('調課單與缺曠檔可以一起拖：先看調課單，再看缺曠檔',
   assert.match(html, /data-action="import-next">略過調課單，看缺曠檔/);
 });
 
-test('匯入後只列新變成接近／已達的；原本就接近的不重列，升成已達要列', () => {
+test('匯入後只列新變成預警／已達的；原本就預警的不重列，升成已達要列', () => {
   const e = (rank, extra = {}) => ({ rank, held: false, className: '高一甲班', seat: 1, name: '王小明', studentId: 's1', subject: '國文', missed: rank, total: 6, ...extra });
   const before = new Map([['a', e(1)], ['b', e(1, { subject: '英文' })], ['c', e(2, { subject: '數學' })]]);
   const after = new Map([['a', e(2)], ['b', e(1, { subject: '英文' })], ['c', e(2, { subject: '數學' })], ['d', e(1, { subject: '物理' })], ['e', e(0, { held: true, subject: '化學' })]]);
@@ -83,7 +83,7 @@ test('匯入後只列新變成接近／已達的；原本就接近的不重列�
   assert.deepEqual(r.list.map((x) => [x.subject, x.rank]), [['國文', 2], ['物理', 1]]);
   assert.equal(r.held, 1);
   const html = String(importDialog({ data: emptyData(), ui: { ...freshUi(), imp: { changes: r } } }));
-  assert.match(html, /新變成「接近」或「已達」/);
+  assert.match(html, /新變成「預警」或「已達」/);
   assert.match(html, /1 人・2 科次/);
 });
 
@@ -113,7 +113,7 @@ test('長訊息停留久一點：兩個分頁互相覆蓋的提示 3 秒讀不�
 test('整班暫停判定時，匯入完成訊息不能說「沒有學生新變成接近或已達」', () => {
   assert.match(noChangeText({ held: 7 }), /7 人次暫停判定，沒辦法確認/);
   assert.doesNotMatch(noChangeText({ held: 7 }), /沒有學生/);
-  assert.equal(noChangeText({ held: 0 }), '；沒有學生新變成「接近」或「已達」');
+  assert.equal(noChangeText({ held: 0 }), '；沒有學生新變成「預警」或「已達」');
 });
 
 test('手機：列內刪除鈕的確認字樣不折成直排', () => {

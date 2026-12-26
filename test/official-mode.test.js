@@ -13,7 +13,7 @@ import { studentView } from '../app/views/student.js';
 import { overviewView } from '../app/views/overview.js';
 import { baseInput, studentSubject, subjectOf } from './fixtures.js';
 
-// 與 verdict.test.js 同一組數字：數學 實際有上課 17、扣掉放假 20、學分×週數 24
+// 與 verdict.test.js 同一組數字：數學 只算授課 17、到校都算 19、照學分算 24
 const marks = [
   { date: '2026-09-28', type: 'holiday', label: '虛構紀念日' },
   { date: '2026-10-05', type: 'holiday', label: '虛構補假' },
@@ -32,9 +32,9 @@ const run = (n, officialMode) => {
 
 test('同樣缺 7 節：三種正式算法給出各自的判定', () => {
   const statusOf = (mode) => studentSubject(run(7, mode), '數學').verdict.noExclusion;
-  assert.equal(statusOf().mode, 'narrow');
+  assert.equal(statusOf().mode, 'broad');
   assert.equal(statusOf('narrow').status, 'reached');   // 21 ≥ 17
-  assert.equal(statusOf('broad').status, 'reached');    // 21 ≥ 20
+  assert.equal(statusOf('broad').status, 'reached');    // 21 ≥ 19
   assert.equal(statusOf('loose').status, 'none');       // 21 < 24
   assert.equal(statusOf('loose').mode, 'loose');
   assert.deepEqual(statusOf('loose').reachedModes, ['narrow', 'broad']);
@@ -57,10 +57,10 @@ test('扣除說明照實際勾選寫，不寫死', () => {
   assert.equal(deductionText({ broad: ['fieldtrip'] }, { ...MARK_TYPES, fieldtrip: '校外教學' }, 'broad'), '扣 校外教學');
 });
 
-test('舊存檔沒有 officialMode＝實際有上課，計算輸入（報告指紋）不變', () => {
+test('沒有 officialMode＝到校都算；預設值不寫進計算輸入（報告指紋）', () => {
   const old = emptyData();
   delete old.settings.officialMode;
-  assert.equal(normalizeData(old).settings.officialMode, 'narrow');
+  assert.equal(normalizeData(old).settings.officialMode, 'broad');
   const data = demoData();
   assert.equal('officialMode' in engineInput(data, data.classes[0]), false);
   data.settings.officialMode = 'loose';
@@ -84,7 +84,8 @@ test('各頁文字與判定跟著正式算法：單科明細、學生頁、總�
     const subject = String(subjectView(s.app, s.cls, s.result, s.st.student.id, '數學'));
     assert.ok(subject.includes(`累計以正式判定的${name}計`), `${mode} 單科明細`);
     assert.ok(subject.includes(`正式判定依${name}`), `${mode} 扣除規則列`);
-    assert.equal(subject.includes('這張卡只說明'), mode !== 'narrow', `${mode} 扣除清單提示`);
+    assert.ok(subject.includes(`「${MODE_LABELS[mode === 'loose' ? 'narrow' : mode]}」的總節數怎麼算`), `${mode} 扣除清單卡跟著正式算法`);
+    assert.equal(subject.includes('下面清單的「不列上課／列為上課」不影響正式判定'), mode === 'loose', `${mode} 扣除清單提示`);
     assert.ok(String(studentView(s.app, s.cls, s.result, s.st.student.id)).includes(`${MODE_LABELS[mode]}（正式）`), `${mode} 學生頁`);
     assert.ok(String(overviewView(s.app, s.cls, s.result)).includes(`還能再缺（${MODE_LABELS[mode]}）`), `${mode} 總覽`);
     s.app.ui.setTab = 'rules';
@@ -98,23 +99,23 @@ test('改扣除勾選，各頁說明跟著變', () => {
   s.data.settings.modeRules = { ...s.data.settings.modeRules, narrow: ['holiday'] };
   s.result = compute(s.data, s.cls, 2);
   const subject = String(subjectView(s.app, s.cls, s.result, s.st.student.id, '數學'));
-  assert.ok(subject.includes('實際有上課（扣 假日）'));
+  assert.ok(subject.includes('只算授課（扣 假日）'));
   assert.ok(!subject.includes('扣考試'));
   s.app.ui.setTab = 'rules';
-  assert.match(String(settingsView(s.app, s.cls, s.result)), /<b>實際有上課<\/b><br><span class="small muted">扣 假日<\/span>/);
+  assert.match(String(settingsView(s.app, s.cls, s.result)), /<b>只算授課<\/b><br><span class="small muted">扣 假日<\/span>/);
 });
 
 test('預警單：預設用正式算法；用別的算法標「參考試算」', () => {
-  const s = page('broad');
+  const s = page('loose');
   const studentId = s.st.student.id;
   const official = buildWarningSlip(s.result, { studentId });
-  assert.equal(official.mode, 'broad');
+  assert.equal(official.mode, 'loose');
   assert.equal(official.trial, false);
   assert.ok(!official.headline.includes('參考試算'));
   const trial = buildWarningSlip(s.result, { studentId, mode: 'narrow' });
   assert.equal(trial.trial, true);
   assert.ok(trial.headline.startsWith('【參考試算，非正式判定】'));
-  assert.ok(trial.notes[0].includes('本校正式判定依「扣掉放假」'));
+  assert.ok(trial.notes[0].includes('本校正式判定依「照學分算」'));
 });
 
 test('證據報告的正式判定跟著所選算法', () => {
@@ -122,6 +123,6 @@ test('證據報告的正式判定跟著所選算法', () => {
   const model = buildSubjectReport(s.result, { studentId: s.st.student.id, subject: '數學', input: engineInput(s.data, s.cls) });
   assert.equal(model.officialMode, 'loose');
   assert.equal(model.conclusion[0].verdict.mode, 'loose');
-  assert.match(model.conclusion[0].verdict.explain, /「學分×週數」/);
+  assert.match(model.conclusion[0].verdict.explain, /「照學分算」/);
   assert.equal(model.checksOk, true);
 });

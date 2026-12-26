@@ -21,7 +21,8 @@ const stuHref = (s) => `#/dashboard/student/${enc(s.classId)}/${enc(s.student.id
 
 const LEVEL_ROW = { reached: 'row-danger', near: 'row-warn' };
 const pill = (level) => (level === 'reached' ? html`<span class="badge v-all">✕ 已達</span>`
-  : level === 'near' ? html`<span class="badge v-near">! 接近</span>`
+  : level === 'near' ? html`<span class="badge v-near">! 預警</span>`
+    : level === 'remind' ? html`<span class="badge v-remind">△ 提醒</span>`
     : level === 'safe' ? html`<span class="badge v-safe">注意</span>`
       : level === 'no_sessions' ? html`<span class="badge v-safe">無課</span>`
         : level === 'held' ? '' : html`<span class="small muted">沒有計入缺課</span>`);
@@ -41,7 +42,7 @@ const attButton = (primary = false) => fileButton('att', '匯入缺曠 .xls…',
 function tiles(x, through, near = { numerator: 1, denominator: 4 }) {
   return html`<section class="dash-tiles" aria-label="摘要">
     <div class="tile all"><span class="t">✕ 有科目已達 1/3</span><span class="n">${x.reached} 人</span><span class="d">${x.held ? `✕ 另 ${x.held} 人有科目暫停判定` : '該科缺課節數到門檻'}</span></div>
-    <div class="tile near"><span class="t">! 接近（≥ ${near.numerator}/${near.denominator}）</span><span class="n">${x.near} 人</span><span class="d">僅接近、尚無已達科目</span></div>
+    <div class="tile near"><span class="t">! 預警（≥ ${near.numerator}/${near.denominator}）</span><span class="n">${x.near} 人</span><span class="d">${x.remind ? `另有 ${x.remind} 人達提醒（1/5）` : '尚無已達科目者'}</span></div>
     <div class="tile plain"><span class="t">有計入缺曠</span><span class="n">${x.any} 人</span><span class="d">共 ${x.sum} 節</span></div>
     <div class="tile plain"><span class="t">統計學生</span><span class="n">${x.n} 人</span><span class="d">${x.noData ? `! ${x.noData} 人沒有缺曠資料` : through ? `缺曠紀錄到 ${md(through)}` : '還沒有缺曠紀錄'}${x.pending ? `・✕ ${x.pending} 人待驗算` : ''}</span></div>
   </section>`;
@@ -83,15 +84,18 @@ const canMissText = (x) => { const v = canMiss(x); return typeof v === 'number' 
 const stuCard = (s, title, line) => html`<a class="dash-stu ${s.pending ? 'reached' : s.level}" href="${stuHref(s)}">
   <span class="dash-stu-head"><b>${title}</b>${s.pending ? pendBadge : html`<span>${pill(s.level)}${heldPill(s)}</span>`}</span>${line ? html`<span class="small">${line} ›</span>` : ''}</a>`;
 
+/** 零分與預警名單附缺席的日期與節次（使用者 2026-12-26）：最接近門檻那一科 */
+const datesOf = (s) => (s.model?.detail ?? []).filter((d) => d.subject === s.top.subject).map((d) => d.dates).join('、') || '—';
+
 function attention(classes) {
   const list = attentionList(classes);
   const { held } = tally(classes);
   const heldNote = held ? `另有 ${held} 位學生有科目暫停判定，處理後才知道是否達到。` : '';
-  if (!list.length) return html`<section class="card"><h2>需要注意的學生</h2><div class="empty-state">${held ? '可以判定的科目裡，' : ''}目前沒有學生接近或達到 1/3。${heldNote}</div></section>`;
+  if (!list.length) return html`<section class="card"><h2>需要注意的學生</h2><div class="empty-state">${held ? '可以判定的科目裡，' : ''}目前沒有學生達提醒、預警或 1/3。${heldNote}</div></section>`;
   return html`<section class="card">
     <div class="card-head"><h2>需要注意的學生（${list.length}）</h2><span class="small muted">已達在前，再依還能再缺幾節由少到多</span></div>
     <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>最接近門檻的科目</th><th class="num">已累計／門檻</th><th class="num">還能再缺</th><th>狀態</th></tr></thead>
-      <tbody>${list.map((s) => html`<tr class="${LEVEL_ROW[s.level] ?? ''}"><td>${s.className}</td><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td>${s.top.subject}</td><td class="num">${s.top.counted}／${s.top.threshold}</td><td class="num">${canMissText(s.top)}</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`)}</tbody></table></div>
+      <tbody>${list.map((s) => html`<tr class="${LEVEL_ROW[s.level] ?? ''}"><td>${s.className}</td><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td>${s.top.subject}<div class="small muted">缺席（節次）：${datesOf(s)}</div></td><td class="num">${s.top.counted}／${s.top.threshold}</td><td class="num">${canMissText(s.top)}</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`)}</tbody></table></div>
     ${heldNote ? html`<p class="small muted">${heldNote}</p>` : ''}
     <div class="dash-cards">${list.map((s) => stuCard(s, `${s.className} ${seatName(s.student)}`, `${s.top.subject} ${s.top.counted}／${s.top.threshold} 節・還能再缺 ${canMissText(s.top)}`))}</div>
   </section>`;
@@ -116,7 +120,7 @@ function gradeCards(classes) {
     const x = tally(list);
     return html`<a class="dash-pick" href="${gradeHref(g)}">
       <span class="dash-stu-head"><h3>${GRADE_NAMES[g]}</h3><span class="small muted">${list.length} 班・${x.n} 人 ›</span></span>${split(x)}
-      <span class="actions"><span class="pill danger">✕ 已達 ${x.reached} 人</span><span class="pill warn">! 接近 ${x.near} 人</span></span>
+      <span class="actions"><span class="pill danger">✕ 已達 ${x.reached} 人</span><span class="pill warn">! 預警 ${x.near} 人</span></span>
       ${x.noData ? html`<span class="small" style="color:var(--danger-text)">✕ ${x.noData} 人沒有缺曠資料</span>` : ''}</a>`;
   })}</div>
     ${empty.length ? html`<p class="small muted">${empty.map((g) => GRADE_NAMES[g]).join('、')}沒有統計對象。到<a href="#/classes">班級與學生</a>設定。</p>` : ''}</section>`;
@@ -131,11 +135,11 @@ function classTable(classes, gaps) {
   });
   const status = (r) => (r.bad ? html`<span class="pill danger">✕ ${r.note}</span>` : html`<span class="small">${r.note}</span>`);
   return html`<section class="card"><h2>班級</h2>
-    <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th class="num">統計人數</th><th class="num">已達</th><th class="num">接近</th><th class="num">計入節數</th><th style="width:180px">分布</th><th>缺曠紀錄</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr><td><a class="dash-name" href="${classHref(r.c.id)}">${r.c.name}</a></td><td class="num">${r.x.n}</td><td class="num">${r.c.hasData ? r.x.reached : '—'}</td><td class="num">${r.c.hasData ? r.x.near : '—'}</td><td class="num">${r.c.hasData ? r.x.sum : '—'}</td><td>${r.c.hasData ? split(r.x) : ''}</td><td>${status(r)}</td></tr>`)}</tbody></table></div>
+    <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th class="num">統計人數</th><th class="num">已達</th><th class="num">預警</th><th class="num">提醒</th><th class="num">計入節數</th><th style="width:180px">分布</th><th>缺曠紀錄</th></tr></thead>
+      <tbody>${rows.map((r) => html`<tr><td><a class="dash-name" href="${classHref(r.c.id)}">${r.c.name}</a></td><td class="num">${r.x.n}</td><td class="num">${r.c.hasData ? r.x.reached : '—'}</td><td class="num">${r.c.hasData ? r.x.near : '—'}</td><td class="num">${r.c.hasData ? r.x.remind : '—'}</td><td class="num">${r.c.hasData ? r.x.sum : '—'}</td><td>${r.c.hasData ? split(r.x) : ''}</td><td>${status(r)}</td></tr>`)}</tbody></table></div>
     <div class="dash-cards">${rows.map((r) => html`<a class="dash-stu" href="${classHref(r.c.id)}">
       <span class="dash-stu-head"><b>${r.c.name}</b><span class="small muted">${r.x.n} 人 ›</span></span>
-      ${r.c.hasData ? html`${split(r.x)}<span class="small">✕ 已達 ${r.x.reached}・! 接近 ${r.x.near}・計入 ${r.x.sum} 節</span>` : ''}
+      ${r.c.hasData ? html`${split(r.x)}<span class="small">✕ 已達 ${r.x.reached}・! 預警 ${r.x.near}・△ 提醒 ${r.x.remind}・計入 ${r.x.sum} 節</span>` : ''}
       <span class="small muted">缺曠紀錄：${r.note}</span></a>`)}</div>
   </section>`;
 }
@@ -144,9 +148,9 @@ function classTable(classes, gaps) {
 function classBody(app, c) {
   if (!c.hasData) return html`<section class="card empty-state"><h2>${c.name}還沒有缺曠紀錄</h2><p class="small">匯入這班學校系統的缺曠 .xls 後，這裡會列出每位學生的缺曠情形。沒有資料不代表沒有缺課。</p><div class="actions">${attButton(true)}</div></section>`;
   const only = app.ui.dashOnly === '1';
-  const list = c.students.filter((s) => !only || s.pending || s.held.length || s.level === 'reached' || s.level === 'near');
+  const list = c.students.filter((s) => !only || s.pending || s.held.length || ['reached', 'near', 'remind'].includes(s.level));
   return html`${tiles(tally([c]), c.through, app.data.settings.near)}<section class="card">
-    <div class="card-head"><h2>學生</h2><div class="seg no-print"><button data-action="ui" data-key="dashOnly" data-value="" aria-pressed="${!only}">全班 ${c.students.length} 人</button><button data-action="ui" data-key="dashOnly" data-value="1" aria-pressed="${only}">只看已達與接近</button></div></div>
+    <div class="card-head"><h2>學生</h2><div class="seg no-print"><button data-action="ui" data-key="dashOnly" data-value="" aria-pressed="${!only}">全班 ${c.students.length} 人</button><button data-action="ui" data-key="dashOnly" data-value="1" aria-pressed="${only}">只看已達與預警</button></div></div>
     <div class="scroll dash-wide"><table class="t"><thead><tr><th>座號</th><th>姓名</th><th class="num">全部缺曠</th><th class="num">計入 1/3</th><th>最接近門檻的科目</th><th style="width:160px">缺課比例</th><th class="num">還能再缺</th><th>狀態</th></tr></thead>
       <tbody>${list.map((s) => (s.pending
         ? html`<tr class="row-danger"><td>${s.student.seat ?? ''}</td><td><a class="dash-name" href="${stuHref(s)}">${s.student.name}</a></td><td class="num">—</td><td class="num">—</td><td colspan="3">缺曠驗算不一致，先不顯示數字</td><td>${pendBadge}</td></tr>`
@@ -154,7 +158,7 @@ function classBody(app, c) {
           <td>${s.top ? html`${s.top.subject} <span class="small muted">${s.top.counted}／${s.top.threshold ?? '—'}</span>` : '—'}</td><td>${s.top ? meter(s.top) : ''}</td><td class="num">${s.top ? canMissText(s.top) : '—'}</td><td>${pill(s.level)}${heldPill(s)}</td></tr>`))}</tbody></table></div>
     <div class="dash-cards">${list.map((s) => stuCard(s, seatName(s.student),
       s.pending ? '缺曠驗算不一致，先不顯示數字' : s.top ? `${s.top.subject} ${s.top.counted}／${s.top.threshold ?? '—'} 節・還能再缺 ${canMissText(s.top)}・計入共 ${s.counted} 節` : s.counted ? `計入共 ${s.counted} 節` : ''))}</div>
-    ${list.length ? '' : html`<div class="empty-state">這班沒有接近或達到 1/3 的學生。</div>`}
+    ${list.length ? '' : html`<div class="empty-state">這班沒有達提醒、預警或 1/3 的學生。</div>`}
     <p class="small muted">刻度線＝1/3。點姓名看線上版預警單。</p>
   </section>`;
 }

@@ -65,16 +65,19 @@ export function halfAbsences(data, cls, result) {
     if (e.code === PRESENT) cells.delete(cellKey(e.studentId, e.date, e.period));
     else put(e.studentId, e.date, e.period, codeType(e.code));
   }
+  // 有轉入／休學日期的學生，修習總節數只算在校期間（st.enrolled）
+  const own = new Map((result.students ?? []).filter((st) => st.enrolled).map((st) => [st.student.id, st.enrolled]));
   const missed = new Map();
   for (const c of cells.values()) {
-    if (!c.type || NOT_ABSENCE.has(c.type) || !enrolled.slots.has(c.at)) continue;
+    if (!c.type || NOT_ABSENCE.has(c.type) || !(own.get(c.sid) ?? enrolled).slots.has(c.at)) continue;
     missed.set(c.sid, (missed.get(c.sid) ?? 0) + 1);
   }
   for (const st of result.students ?? []) {
     const id = st.student.id;
     if (att.pending.has(id)) continue;
     const n = missed.get(id) ?? 0;
-    out.set(id, { missed: n, total: enrolled.total, reached: n * 2 >= enrolled.total });
+    const total = (own.get(id) ?? enrolled).total;
+    out.set(id, { missed: n, total, reached: total > 0 && n * 2 >= total });
   }
   return out;
 }

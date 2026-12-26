@@ -96,7 +96,7 @@ export function attendanceCoverage(data) {
   return out;
 }
 
-const RANK = { reached: 0, near: 1, safe: 2, no_sessions: 3, none: 4 };
+const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4, none: 5 };
 
 /** 暫停判定的原因代碼 → 到哪一頁處理 */
 function holdAction(code = '') {
@@ -164,24 +164,24 @@ export function dashboardData(data, rev, { mode = officialModeOf(data.settings.o
   return { ready: true, classes };
 }
 
-/** 摘要格：沒有缺曠資料的班不算人數在已達／接近裡 */
+/** 摘要格：沒有缺曠資料的班不算人數在已達／預警裡 */
 export function tally(classes) {
-  const x = { n: 0, reached: 0, near: 0, any: 0, sum: 0, pending: 0, held: 0, noData: 0 };
+  const x = { n: 0, reached: 0, near: 0, remind: 0, any: 0, sum: 0, pending: 0, held: 0, noData: 0 };
   for (const c of classes) for (const s of c.students) {
     x.n++;
     if (!c.hasData) { x.noData++; continue; }
     if (s.pending) { x.pending++; continue; }
     if (s.held.length) x.held++;
     if (s.counted) { x.any++; x.sum += s.counted; }
-    if (s.level === 'reached') x.reached++; else if (s.level === 'near') x.near++;
+    if (s.level === 'reached') x.reached++; else if (s.level === 'near') x.near++; else if (s.level === 'remind') x.remind++;
   }
   return x;
 }
 
-/** 已達與接近的學生：已達在前，再依還差幾節由少到多 */
+/** 已達、預警、提醒的學生：已達在前，再依還差幾節由少到多 */
 export function attentionList(classes) {
   return classes.filter((c) => c.hasData).flatMap((c) => c.students)
-    .filter((s) => !s.pending && (s.level === 'reached' || s.level === 'near'))
+    .filter((s) => !s.pending && ['reached', 'near', 'remind'].includes(s.level))
     .sort((a, b) => RANK[a.level] - RANK[b.level] || (a.top.left ?? 0) - (b.top.left ?? 0) || compareClassName(a.className, b.className) || (a.student.seat ?? 999) - (b.student.seat ?? 999));
 }
 

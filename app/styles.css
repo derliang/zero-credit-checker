@@ -169,6 +169,7 @@ table.folder-compare td, table.folder-compare th { min-width: 7em; }
 .badge { font-size: 12px; line-height: 16px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
 .v-all { background: var(--danger); color: var(--on-danger); }
 .v-near { background: var(--warn-soft); color: var(--warn-text); }
+.v-remind { background: var(--surface); color: var(--warn-text); border: 1px dashed var(--warn); }
 .v-safe { background: var(--surface-sunk); color: var(--ink-2); }
 
 /* 摘要 */
@@ -221,6 +222,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 15px; font-wei
 .mx a.c span { font-size: 13px; line-height: 18px; }
 .c.all { background: var(--danger-soft); color: var(--danger-text) !important; }
 .c.near { background: var(--warn-soft); color: var(--warn-text) !important; }
+.c.remind { border: 1px dashed var(--warn); color: var(--warn-text) !important; }
 .c.none { color: var(--muted) !important; }
 .absent-alert { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
 
@@ -232,6 +234,7 @@ table.grid thead th { background: var(--surface-sunk); font-size: 15px; font-wei
 .bar .track { position: relative; height: 10px; background: var(--surface-sunk); border: 1px solid var(--line); border-radius: 4px; }
 .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: var(--control-border); }
 .bar .fill.reached { background: var(--danger); } .bar .fill.near { background: var(--warn); }
+.bar .fill.remind, .meter.remind i { background: var(--warn); opacity: .55; }
 .bar .tick { position: absolute; left: 33.333%; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
 
 /* 缺席標籤 */

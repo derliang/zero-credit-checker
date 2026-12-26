@@ -2,7 +2,9 @@
 // 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
 
 import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
-import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf } from '../constants.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE } from '../constants.js';
+import { enrollmentText } from '../enrollment.js';
+import { missingNote } from '../pending-leave.js';
 
 /** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
 export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
@@ -57,7 +59,7 @@ export function resolveSections(sections) {
 export const VARIANTS = Object.freeze(['noExclusion', 'majorExcluded']);
 export const VARIANT_LABELS = Object.freeze({ noExclusion: '不排除重大變故事假', majorExcluded: '排除重大變故事假（經學生事務相關會議通過者）' });
 
-const LEVEL_LABELS = { reached: '已達 1/3', near: '接近', safe: '低風險', no_sessions: '無課' };
+const LEVEL_LABELS = { reached: '已達 1/3', near: '預警', remind: '提醒', safe: '低風險', no_sessions: '無課' };
 const STATUS_LABELS = {
   counted: '計入',
   not_counted_type: '不計入（假別）',
@@ -66,6 +68,7 @@ const STATUS_LABELS = {
   non_credit: '無學分科目',
   duplicate: '重複登記',
   outside_semester: '學期外',
+  not_enrolled: '轉入前／休學期間',
   unknown_type: '假別無法辨識',
   invalid: '資料錯誤',
 };
@@ -215,6 +218,9 @@ export function buildSubjectReport(result, opts) {
     });
     if (!['reached', 'none', 'no_sessions'].includes(sr.verdict?.[variant]?.status)) throw new Error('引擎版本過舊：缺少正式判定 verdict（需 0.11.0 以上）');
     const verdict = reportVerdict(sr.modes[mode][variant], mode, officialMode);
+    const pending = sr.modes[mode][variant].provisionalMissing;
+    if (pending) verdict.explain += sr.modes[mode][variant].awaitingLeave
+      ? `（含待補假的缺 ${pending} 節，結果暫定，請生輔組確認）` : `（含暫定的缺 ${pending} 節，返校後一個月內仍可補請假）`;
     return { variant, label: VARIANT_LABELS[variant], rows, verdict };
   });
   const majorCount = absences.filter((a) => a.majorEvent && a.type === 'personal' && a.status === 'counted').length;
@@ -228,6 +234,7 @@ export function buildSubjectReport(result, opts) {
       if (a.countsIn[mode] && !a.countsInExcluded[mode]) parts.push('重大變故事假：排除後不計');
     }
     if (a.crossingIn.length) parts.push('◆ 在此節達 1/3');
+    if (a.status === 'counted' && missingNote(a)) parts.push(missingNote(a));
     if (a.slotOrigin === 'move' && a.move) parts.push(a.originText);
     if (a.dispute) parts.push(`家長異議（${a.dispute.result}）：${a.dispute.claim}`);
     if (a.note) parts.push(`備註：${a.note}`);
@@ -240,13 +247,15 @@ export function buildSubjectReport(result, opts) {
     const base = subj.basis === 'credits' ? subj.creditTotals[mode] + subj.deducted[mode] - add : subj.slotTotals[mode] + subj.deducted[mode];
     const byType = Object.entries(subj.deductedByType?.[mode] ?? {}).map(([type, count]) => ({ type, label: typeLabel(type), count }));
     const ded = subj.deducted[mode];
-    const plus = add ? ` ＋ 週末補課 ${add}` : '';
+    const removed = sr.removed?.[mode] ?? 0;   // 轉入前、休學期間的節次
+    const total = sr.totals?.[mode] ?? subj.totals[mode];
+    const plus = `${add ? ` ＋ 週末補課 ${add}` : ''}${removed ? ` − 不在校期間 ${removed}` : ''}`;
     return {
       mode, modeLabel: MODE_LABELS[mode],
       rule: (meta.modeRules[mode] ?? []).map(typeLabel),
-      base, deducted: ded, added: add, byType, total: subj.totals[mode],
-      formula: ded ? `${base} − ${ded}（${byType.map((b) => `${b.label}${b.count}`).join('、')}）${plus} ＝ ${subj.totals[mode]}`
-        : add ? `${base}（無扣除）${plus} ＝ ${subj.totals[mode]}` : `${base}（無扣除）＝ ${subj.totals[mode]}`,
+      base, deducted: ded, added: add, removed, byType, total,
+      formula: ded ? `${base} − ${ded}（${byType.map((b) => `${b.label}${b.count}`).join('、')}）${plus} ＝ ${total}`
+        : `${base}（無扣除）${plus} ＝ ${total}`,
     };
   });
   const versionLabel = new Map((opts.input?.timetableVersions ?? []).map((v, i) => [v.id, v.label || `課表版本 ${i + 1}`]));
@@ -290,11 +299,13 @@ export function buildSubjectReport(result, opts) {
       allotted: allot.get(w)?.periods ?? null,
       slotSessions: rowOf('loose')?.slotSessions ?? 0,
       sessions: {}, deducted: {}, counted: {}, cumulativeSessions: {}, cumulativeCounted: {},
+      notEnrolled: {},   // 轉入前、休學期間拿掉的節數
     };
     for (const m of picked) {
       const r = rowOf(m);
       out.sessions[m] = r?.sessions ?? 0;
       out.deducted[m] = r?.deducted ?? 0;
+      out.notEnrolled[m] = r?.notEnrolled ?? 0;
       out.counted[m] = r?.counted ?? 0;
       out.cumulativeSessions[m] = r?.cumulativeSessions ?? 0;
       out.cumulativeCounted[m] = r?.cumulativeCounted ?? 0;
@@ -336,8 +347,8 @@ export function buildSubjectReport(result, opts) {
   const withReason = subj.sessions.filter((x) => x.deductions.length);
   const modeRule = meta.modeRules[mode] ?? [];
   const effectOf = (type, m, from, to, periods) => {
-    // 單筆指定只影響「實際有上課」
-    const pinned = mode === 'narrow' && typeof m.actual === 'boolean' && m.actual !== modeRule.includes(type);
+    // 單筆指定影響「只算授課」「到校都算」
+    const pinned = mode !== 'loose' && typeof m.actual === 'boolean' && m.actual !== modeRule.includes(type);
     const on = isDeducted({ type, actual: m.actual }, mode, meta.modeRules);
     const wanted = periods?.length ? new Set(periods.map(String)) : null;
     const other = on ? 0 : withReason.filter((x) => x.date >= from && x.date <= to && (!wanted || wanted.has(String(x.period))) && !x.inMode[mode]).length;
@@ -419,6 +430,9 @@ export function buildSubjectReport(result, opts) {
       dataDates: opts.dataDates ?? '',   // 課表、調課單、缺曠的最後匯入日
       student: { ...st.student },
       subject, teachers: subj.teachers, credits: subj.credits, creditsSource: subj.creditsSource,
+      // 轉入／休學的在校期間、跨班選修與分組上課的提醒（沒有就是空字串）
+      note: [enrollmentText(st.student) ? `在校期間：${enrollmentText(st.student)}，分母與分子只算在校期間` : '',
+        subj.elective ? `${ELECTIVE_NAMES[subj.elective]}：${ELECTIVE_NOTE}` : ''].filter(Boolean).join('；'),
       semester: { ...meta.semester, rangeText: `${fd(meta.semester.startDate)} ～ ${fd(meta.semester.endDate)}` },
       generatedAt, generatedAtText: formatDateTime(generatedAt, ds),
       engineVersion: meta.engineVersion ?? ENGINE_VERSION,

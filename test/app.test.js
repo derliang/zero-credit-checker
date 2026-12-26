@@ -54,7 +54,9 @@ test('舊存檔（第 1 版）遷移：保留使用者勾選、補上始業式�
   assert.equal(d.dataVersion, DATA_VERSION);
   assert.deepEqual(d.settings.modeRules.narrow, ['holiday', 'typhoon', 'exam', 'activity', 'fieldtrip', 'opening', 'closing']);   // 第 5 版：模擬考改列為上課
   assert.equal(d.settings.mockNotice, true);
-  assert.deepEqual(d.settings.modeRules.broad, ['holiday', 'typhoon', 'exam', 'opening', 'closing']);
+  assert.deepEqual(d.settings.modeRules.broad, ['holiday', 'typhoon', 'exam']);   // 第 6 版：到校都算換成新預設
+  assert.equal(d.settings.officialMode, 'broad');
+  assert.equal(d.settings.denomNotice, true);
   assert.deepEqual(d.settings.modeRules.loose, []);
   assert.equal(d.settings.weekRule, 'whole');
   assert.equal(d.settings.markTypes.fieldtrip, '校外教學');
@@ -68,15 +70,16 @@ test('舊存檔（第 1 版）遷移：保留使用者勾選、補上始業式�
   assert.equal(cnt.settings.weekCount, 20);
   // 沒有 dataVersion、也沒有 settings 的最舊存檔 → 全部預設
   const bare = normalizeData({ classes: [] });
-  assert.deepEqual(bare.settings.modeRules.broad, ['holiday', 'typhoon', 'opening', 'closing']);
+  assert.deepEqual(bare.settings.modeRules.broad, ['holiday', 'typhoon', 'exam']);
   assert.equal(bare.settings.weekRule, 'whole');
 });
 
-test('新資料預設：零星週算整週、應上與實際都扣始業式與休業式', () => {
+test('新資料預設：零星週算整週、只算授課扣始業式與休業式、到校都算留在分母', () => {
   const d = emptyData();
   assert.equal(d.dataVersion, DATA_VERSION);
   assert.equal(d.settings.weekRule, 'whole');
   const input = engineInput({ ...d, semester: { startDate: '2026-09-07', endDate: '2026-10-30' } }, { timetableVersions: [], moves: [], dayMarks: [], periodMarks: [], subjectSettings: {}, students: [], absences: [] });
   assert.equal(input.weekRule, 'whole');
-  assert.ok(input.modeRules.broad.includes('opening') && input.modeRules.broad.includes('closing'));
+  assert.ok(input.modeRules.narrow.includes('opening') && input.modeRules.narrow.includes('closing'));
+  assert.deepEqual(input.modeRules.broad, ['holiday', 'typhoon', 'exam']);
 });

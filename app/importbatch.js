@@ -196,7 +196,7 @@ export function applyAttendanceBatch(data, items) {
   return n;
 }
 
-// ---------------------------------------------------------------- 匯入前後：新變成「接近／已達」
+// ---------------------------------------------------------------- 匯入前後：新變成「預警／已達」
 
 /** 目前每位統計對象各科的判定（匯入前後比對用）。算不出來的班（沒有學期、課表）不在裡面 */
 export function levelSnapshot(data, rev, variant) {
@@ -219,7 +219,7 @@ export function levelSnapshot(data, rev, variant) {
 }
 
 /**
- * 這次匯入後新變成「接近」或「已達」的學生與科目（接近升成已達也算）。已達在前，再依班級、座號。
+ * 這次匯入後新變成「預警」或「已達」的學生與科目（預警升成已達也算）。已達在前，再依班級、座號。
  * @returns {{ list: Array, held: number }} held＝匯入後暫停判定、沒辦法比較的人次
  */
 export function newlyFlagged(before, after) {
@@ -230,7 +230,7 @@ export function newlyFlagged(before, after) {
 
 /** 沒有新增可列時的完成訊息：有暫停判定就不能說「沒有」 */
 export function noChangeText({ held }) {
-  return held ? `；有 ${held} 人次暫停判定，沒辦法確認是否新變成「接近」或「已達」，請到「檢核結果」處理` : '；沒有學生新變成「接近」或「已達」';
+  return held ? `；有 ${held} 人次暫停判定，沒辦法確認是否新變成「預警」或「已達」，請到「檢核結果」處理` : '；沒有學生新變成「預警」或「已達」';
 }
 
 // ---------------------------------------------------------------- 調課單

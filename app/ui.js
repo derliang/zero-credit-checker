@@ -76,17 +76,27 @@ export function reportModeSelect(app) {
 }
 
 /**
- * 正式判定（依學校選定的算法，預設「實際有上課」）→ 樣式與文字。
+ * 正式判定（依學校選定的算法，預設「到校都算」）→ 樣式與文字。
+ * cls 'near'＝預警（達 1/4）、'remind'＝提醒（達 1/5）。分子含暫定的「缺」時，文字附註。
  * cls 'all'＝已達 1/3（沿用原本「已達」的樣式名稱）；另外兩種算法只供參考，不影響判定。
  */
 export function verdictView(sr, variant) {
   // 暫停判定（src/gate.js）：有錯誤、驗算不一致或判定前檢查沒過，不顯示達標與否
   if (sr.hold?.length) return { cls: 'held', badge: '✕ 暫停判定', text: sr.hold[0].message };
   const v = sr.verdict[variant];
-  if (v.status === 'reached') return { cls: 'all', badge: '✕ 已達', text: `依「${MODE_LABELS[officialModeOf(v.mode)]}」已達 1/3` };
   if (v.status === 'no_sessions') return { cls: 'none', badge: '無課', text: '' };
-  const near = officialResult(sr, variant).level === 'near';
-  return { cls: near ? 'near' : 'safe', badge: near ? '! 接近' : '未達', text: '' };
+  const r = officialResult(sr, variant);
+  const note = provisionalText(r);
+  if (v.status === 'reached') return { cls: 'all', badge: '✕ 已達', text: [`依「${MODE_LABELS[officialModeOf(v.mode)]}」已達 1/3`, note].filter(Boolean).join('；') };
+  if (r.level === 'near') return { cls: 'near', badge: '! 預警', text: note };
+  if (r.level === 'remind') return { cls: 'remind', badge: '△ 提醒', text: note };
+  return { cls: 'safe', badge: '未達', text: note };
+}
+
+/** 分子裡還沒定案的「缺」：一句話；沒有就是空字串 */
+export function provisionalText(r) {
+  if (!r?.provisionalMissing) return '';
+  return `${r.awaitingLeave ? '待補假' : '暫定'}：含缺 ${r.provisionalMissing} 節${r.awaitingLeave ? '，請生輔組確認' : ''}`;
 }
 
 // ---------- 鍵盤焦點（畫面整個重繪後找回原本的元件；對話框的焦點管理） ----------

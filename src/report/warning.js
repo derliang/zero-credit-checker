@@ -2,12 +2,13 @@
 // 不論缺課比例多少都可下載；數字一律取自引擎結果，和明細對不起來就停止輸出。
 import { para, table, buildDocx } from './docx-writer.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
-import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf } from '../constants.js';
+import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE } from '../constants.js';
+import { enrollmentText } from '../enrollment.js';
 import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
 
 const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
-const STATUS_TEXT = { reached: '✕ 已達', near: '! 接近', safe: '注意', no_sessions: '無上課節數' };
-const RANK = { reached: 0, near: 1, safe: 2, no_sessions: 3 };
+const STATUS_TEXT = { reached: '✕ 已達', near: '! 預警', remind: '△ 提醒', safe: '注意', no_sessions: '無上課節數' };
+const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4 };
 /** Word 第一頁放得下的表格列數（各科累計＋日期明細，日期換行算多列）；超過就把日期明細整段移到附頁 */
 const WORD_FRONT_ROWS = 34;
 /** Excel 第一頁縮放到一頁時，列高總和（點）超過這個值（縮得比約 85% 還小）就把日期明細移到附頁 */
@@ -23,7 +24,7 @@ function cnNumber(n) {
   return `${t === 1 ? '' : CN_DIGITS[t]}十${n % 10 ? CN_DIGITS[n % 10] : ''}`;
 }
 
-/** 接近門檻 {numerator, denominator} → 「四分之一」「五分之二」；無法用中文表示時寫「1/4」 */
+/** 預警門檻 {numerator, denominator} → 「四分之一」「五分之二」；無法用中文表示時寫「1/4」 */
 export function fractionText(near) {
   const num = Number(near?.numerator);
   const den = Number(near?.denominator);
@@ -87,7 +88,7 @@ export function buildWarningSlip(result, opts) {
   const excludeMajor = variant === 'majorExcluded';
   const isCounted = (a) => a.status === 'counted' && a.counted?.[mode] && !(excludeMajor && a.majorEvent);
 
-  // 「實際有上課」有沒有「使用者指定扣不扣」的事項（影響本生科目的才算）
+  // 「只算授課」有沒有「使用者指定扣不扣」的事項（影響本生科目的才算）
   const pins = new Set();
   if (mode === 'narrow') {
     const mine = new Set(st.subjects.map((s) => s.subject));
@@ -131,6 +132,10 @@ export function buildWarningSlip(result, opts) {
     other.set(type, (other.get(type) ?? 0) + 1);
   }
 
+  // 分子裡有暫定的缺、跨班選修／分組上課、轉入或休學：說明欄各補一句
+  const pendingMissing = st.absences.filter((a) => a.pendingLeave && isCounted(a)).length;
+  const electives = result.subjects.filter((s) => s.elective && subjects.some((x) => x.subject === s.subject));
+  const enrolledText = enrollmentText(st.student);
   const nearText = fractionText(result.meta?.near);
   const periodText = periodsText(result.meta?.countedPeriods);
   const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
@@ -152,6 +157,9 @@ export function buildWarningSlip(result, opts) {
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
       `節數算法：${MODE_LABELS[mode]}${trial ? `（參考試算，非正式判定；本校正式判定依「${MODE_LABELS[officialMode]}」）` : ''}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
+      ...(pendingMissing ? [`上表含暫定的「缺」${pendingMissing} 節：返校日起超過一個月仍未請假才轉曠課（本校學生請假規則第十三點），完成請假後節數會減少。`] : []),
+      ...(enrolledText ? [`在校期間：${enrolledText}；總節數與缺課只算在校期間。`] : []),
+      ...(electives.length ? [`${electives.map((s) => `${s.subject}（${ELECTIVE_NAMES[s.elective]}）`).join('、')}：${ELECTIVE_NOTE}。`] : []),
       `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
       '學期成績未達及格基準時：依同辦法第10條，及格基準 50～60 分者達 40 分以上、40～49 分者達 30 分以上才予補考；第11條，可申請重修。',
     ],
@@ -165,7 +173,7 @@ const dateText = (iso) => (iso ? formatShortDate(iso) : '—');
 const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　${m.student.name}`, `缺曠紀錄到 ${dateText(m.through)}`, `製表 ${dateText(m.generatedAt)}`].filter(Boolean).join('　｜　');
 const SUMMARY_HEAD = ['科目', '學期總節數', '1/3 門檻', '已累計', '還能再缺', '缺課比例', '狀態'];
 const summaryRow = (s) => [s.subject, s.total, s.threshold ?? '—', s.counted, canMiss(s), s.ratio, s.status];
-const FILL = { reached: 'F9E5E2', near: 'FBF1DC' };
+const FILL = { reached: 'F9E5E2', near: 'FBF1DC', remind: 'FDF8EC' };
 const slipLines = (m) => [
   '家長回條（請於　　月　　日前交回導師）',
   `${m.className}　${m.student.seat} 號　${m.student.name}　本人已知悉上述缺曠情形。`,

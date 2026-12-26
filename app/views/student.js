@@ -1,5 +1,7 @@
 // 單一學生（DESIGN.md §5「學生」、mockups/學生.html）：三個分頁——各科判定、缺曠統計、請假紀錄
-import { daySlots, LEAVE_TYPES, MODES, MODE_LABELS, MODE_SHORT } from '../../src/index.js';
+import { daySlots, ELECTIVE_NAMES, ELECTIVE_NOTE, LEAVE_TYPES, MODES, MODE_LABELS, MODE_SHORT } from '../../src/index.js';
+import { enrollmentError, enrollmentText, hasEnrollment } from '../../src/enrollment.js';
+import { missingNote } from '../../src/pending-leave.js';
 import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportModeSelect } from '../ui.js';
 import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
@@ -8,9 +10,9 @@ import { coverageNote } from './movenote.js';
 import { effectiveAttendance } from '../roll.js';
 import { halfStudentNote } from '../half.js';
 
-const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
+const STATUS = { counted: '', not_counted_type: '不計入（假別）', no_class: '該節沒課', non_counted_period: '不計入的節次', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
-/** 缺課達 1/4 的科目（依選定的節數算法） */
+/** 缺課達預警門檻（預設 1/4）的科目（依選定的節數算法） */
 export function warnedSubjects(st, mode, variant) {
   return st.subjects.filter((s) => ['reached', 'near'].includes(s.modes[mode][variant].level));
 }
@@ -21,7 +23,7 @@ function warningCard(app, st, subs, variant, pend) {
   const held = st.subjects.filter((s) => s.hold?.length);
   const off = pend || held.length > 0;
   return html`<section class="card no-print">
-    ${hit.length ? html`<div class="note warn">! ${st.student.name}：${hit.length} 科缺課達 1/4 以上（${hit.map((s) => `${s.subject}${s.modes[mode][variant].level === 'reached' ? '已達 1/3' : '接近'}`).join('、')}）。</div>` : ''}
+    ${hit.length ? html`<div class="note warn">! ${st.student.name}：${hit.length} 科缺課達預警門檻（${hit.map((s) => `${s.subject}${s.modes[mode][variant].level === 'reached' ? '已達 1/3' : '預警'}`).join('、')}）。</div>` : ''}
     ${!pend && held.length ? html`<div class="note danger">✕ ${held.map((s) => s.subject).join('、')}暫停判定，處理好之前不能下載預警單。</div>` : ''}
     <div class="toolbar">
       <label class="field">預警單節數算法<select data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}${k === officialOf(app.data) ? '（正式）' : ''}</option>`)}</select></label>
@@ -31,6 +33,18 @@ function warningCard(app, st, subs, variant, pend) {
       </div>
     </div>
   </section>`;
+}
+
+/** 學期中轉入、休學、復學（使用者 2026-12-26）：分母與分子都只算在校期間；都沒填＝全學期 */
+function enrollmentCard(app, st) {
+  const s = st.student;
+  const error = enrollmentError(s);
+  const input = (key, label) => html`<label class="field">${label}<input type="date" value="${s[key] ?? ''}" data-action="enroll-field" data-key="${key}" data-student="${s.id}" min="${app.data.semester.startDate}" max="${app.data.semester.endDate}"></label>`;
+  return html`<details class="card no-print" ${hasEnrollment(s) ? raw('open') : ''}>
+    <summary class="strong" style="min-height:44px;cursor:pointer;display:flex;align-items:center">在校期間（學期中轉入、休學、復學）${enrollmentText(s) ? `：${enrollmentText(s)}` : '：全學期'}</summary>
+    <div class="toolbar">${input('enrolledFrom', '轉入日')}${input('suspendFrom', '休學起日')}${input('suspendTo', '休學迄日（復學前一天）')}</div>
+    ${error ? html`<div class="note danger">✕ ${error}</div>` : html`<p class="small muted">有填日期的學生，總節數與缺課只算在校期間；沒填照全學期。</p>`}
+  </details>`;
 }
 
 export function studentView(app, cls, result, studentId) {
@@ -67,6 +81,7 @@ export function studentView(app, cls, result, studentId) {
     </div>
     ${warningCard(app, st, subs, variant, pend)}
     ${halfStudentNote(app.data, cls, result, studentId)}
+    ${enrollmentCard(app, st)}
     ${coverageNote(app, [cls])}
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
@@ -80,7 +95,8 @@ export function studentView(app, cls, result, studentId) {
           if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td>${MODES.map((k) => html`<td class="num muted td-num" data-label="${MODE_SHORT[k]}">—</td>`)}<td class="num muted td-rest" data-label="還能再缺（正式）">—</td><td></td></tr>`;
           if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td>${MODES.map((k) => html`<td class="num muted td-num" data-label="${MODE_SHORT[k]}">—</td>`)}<td class="num muted td-rest" data-label="還能再缺（正式）">—</td>
             <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`;
-          return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
+          const elective = result.subjects.find((x) => x.subject === sr.subject)?.elective;
+          return html`<tr><td class="td-head">${sr.subject}${elective ? html` <span class="tag">${ELECTIVE_NAMES[elective]}</span><div class="small muted">${ELECTIVE_NOTE}</div>` : ''}</td><td class="td-verdict"><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
             ${MODES.map((k) => html`<td class="num td-num" data-label="${MODE_SHORT[k]}" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}
             <td class="num td-rest" data-label="還能再缺（正式）">${officialResult(sr, variant).reached ? '已達' : officialResult(sr, variant).remaining}</td>
             <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`; })}</tbody>
@@ -139,7 +155,7 @@ function leaveRow(app, studentId, a) {
   const at = a.date === date && (period === undefined || String(a.period) === period);
   return html`<tr ${at ? raw('class="row-focus" tabindex="-1"') : ''}>
             <td class="td-head">${fmtDate(a.date)}${at ? html` <span class="pill info no-print">● 前往的這一筆</span>` : ''}</td><td>${periodLabel(a.period)}</td><td>${a.subject ?? '—'}</td>
-            <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
+            <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}${a.status === 'counted' && missingNote(a) ? html`<div class="small muted">${missingNote(a)}</div>` : ''}</td>
             <td class="small td-end ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.[officialOf(app.data)] ? '計入' : a.counted && Object.values(a.counted).some(Boolean) ? '計入（僅參考算法）' : '不計入（停課）') : STATUS[a.status] ?? a.status}</td>
             <td class="no-print td-full">${a.source === '缺曠匯入' || a.source === '週課表補登' ? html`<div class="actions">${a.source === '週課表補登' ? html`<a class="small" href="#/roll">週課表補登 ›</a>` : html`<span class="small muted">來自缺曠檔</span>`}
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major-att" data-student="${studentId}" data-date="${a.date}" data-period="${a.period}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}</div>` : html`<div class="actions">

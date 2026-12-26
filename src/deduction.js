@@ -1,11 +1,11 @@
-// 扣除清單（使用者 2026-12-23）：每一筆標記可以單獨指定「「實際有上課」扣不扣」（mark.actual）。
-// 優先順序只有一條：這一筆有指定就照指定，沒有就照類別勾選。「扣掉放假」、「學分×週數」不受影響。
+// 扣除清單（使用者 2026-12-23）：每一筆標記可以單獨指定「這天算不算上課」（mark.actual：true＝扣）。
+// 有指定時「只算授課」「到校都算」都照指定（使用者 2026-12-26：跟著正式算法），沒有就照各自的類別勾選；「照學分算」不扣任何日子。
 // 第二套算法（crosscheck.js）刻意不引用本檔，自己另外寫一份同樣的規則。
 import { periodKey } from './schedule.js';
 
 /** 這個扣除原因在這個模式扣不扣。d＝session.deductions 的一項（或任何有 type、actual 的標記） */
 export function isDeducted(d, mode, modeRules) {
-  if (mode === 'narrow' && typeof d.actual === 'boolean') return d.actual;
+  if (mode !== 'loose' && typeof d.actual === 'boolean') return d.actual;
   return modeRules[mode].includes(d.type);
 }
 
@@ -21,20 +21,20 @@ function sameEntry(entry, session, d) {
 }
 
 /**
- * 清單上一筆項目對某一科的影響（只看「實際有上課」）。
+ * 清單上一筆項目對某一科的影響（看 mode 這一種算法）。
  * 同一節被兩筆扣到只算一次，算在第一筆扣除的那一筆上。
  * @param {{sessions:object[]}} subject computeClass 結果的一科
  * @param {object} entry { date, endDate?, periods?, type, label?, source?, auto? }
  * @returns {{ sessions: object[], deducted: object[], covered: object[], free: object[] }}
  *   sessions＝這筆碰得到的節次；deducted＝算在這一筆扣掉的；covered＝由另一筆扣掉的；free＝最後沒有扣（有上課）的
  */
-export function entryImpact(subject, entry, modeRules) {
+export function entryImpact(subject, entry, modeRules, mode = 'narrow') {
   const out = { sessions: [], deducted: [], covered: [], free: [] };
   for (const s of subject?.sessions ?? []) {
     const i = s.deductions.findIndex((d) => sameEntry(entry, s, d));
     if (i < 0) continue;
     out.sessions.push(s);
-    const by = s.deductions.findIndex((d) => isDeducted(d, 'narrow', modeRules));
+    const by = s.deductions.findIndex((d) => isDeducted(d, mode, modeRules));
     if (by < 0) out.free.push(s);
     else if (by === i) out.deducted.push(s);
     else out.covered.push(s);

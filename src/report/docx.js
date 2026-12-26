@@ -22,6 +22,13 @@ function heading(text, num) {
 function sub(text) { return para(text, { style: 'Heading2' }); }
 function note(text, extra = {}) { return para({ text, color: C.mute, sz: 17 }, { after: 60, ...extra }); }
 
+/** 讓一塊內容和下一段同頁：段落加 keepNext；表格只加在最後一列（整張表加會把整段推到下一頁） */
+function keepWithNext(xml) {
+  const from = xml.startsWith('<w:tbl>') ? xml.lastIndexOf('<w:tr>') : 0;
+  const tail = xml.slice(from).replace(/<w:p>(?:<w:pPr>(<w:pStyle [^>]*\/>)?(<w:keepNext\/>)?)?/g, (_, style) => `<w:p><w:pPr>${style ?? ''}<w:keepNext/>${_.includes('<w:pPr>') ? '' : '</w:pPr>'}`);
+  return xml.slice(0, from) + tail;
+}
+
 export function renderDocx(model) {
   const h = model.header;
   const mode = model.mode;                 // 整份報告只有這一種算法
@@ -258,10 +265,12 @@ export function renderDocx(model) {
 
   // ---------- 簽核 ----------
   if (S.signoff) {
-    body.push(para('', { after: 200 }));
+    // 簽核欄不可單獨掉到下一頁（#132）：前面兩塊（段落，或表格的最後一列）、空行與簽核表頭都與下一段同頁
+    for (let i = Math.max(0, body.length - 2); i < body.length; i++) body[i] = keepWithNext(body[i]);
+    body.push(para('', { after: 200, keepNext: true }));
     const sg = model.signers;
     const sw = Math.floor(W / sg.length);
-    body.push(table([sg.map((s) => th2(s)), sg.map(() => td('', {}))], sg.map((_, i) => (i === sg.length - 1 ? W - sw * (sg.length - 1) : sw)), { rowHeight: 900 }));
+    body.push(table([sg.map((s) => ({ ...th2(s), keepNext: true })), sg.map(() => td('', {}))], sg.map((_, i) => (i === sg.length - 1 ? W - sw * (sg.length - 1) : sw)), { rowHeight: 900 }));
   }
 
   // 參考試算的標題較長，左右並排會折行，改成上下兩行

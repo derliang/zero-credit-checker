@@ -15,7 +15,7 @@ const AT_PILL = html`<span class="pill info no-print">● 前往的這一筆</sp
 
 export function movesView(app, cls, result) {
   const head = () => stepHead('moves', '調課單', '調課單套用在全校每日課表；這裡列出目前班級的調課。學校每週發的調課單匯入後，系統依日期節次核對課表。在電腦上也可以把檔案直接拖進視窗。', fileButton('mv', '匯入調課單…', '.docx', true));
-  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級，或匯入全校課表。</div></div>`;
+  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級，或到第 2 步匯入課表。</div></div>`;
   const noMoves = app.data.settings.noMoves;
   const all = app.ui.movesAll;
   const elsewhere = all ? '' : pendingElsewhere(app, cls);

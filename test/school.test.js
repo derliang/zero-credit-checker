@@ -201,7 +201,7 @@ test('全校課表匯入：未勾選的班也存進全校；勾選的建立整�
   const d = base();
   assert.deepEqual(defaultTimetableChoice(d, tt), [], '尚無任何班級時全不勾');
   const out = applyTimetableImport(d, tt, ['高一甲'], { semester: SEM });
-  assert.deepEqual(out, { added: 1, stored: 3 });
+  assert.deepEqual(out, { added: 1, stored: 3, versions: 3, unchanged: 0 });
   assert.deepEqual(Object.keys(d.school.classes).sort(), ['高一丙', '高一乙', '高一甲'].sort());
   assert.equal(d.classes.length, 1);
   assert.equal(d.classes[0].scope, 'class');

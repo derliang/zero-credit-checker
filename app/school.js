@@ -12,45 +12,109 @@ export function defaultTimetableChoice(data, tt) {
   return tt.classes.map((c) => c.classKey).filter((k) => tracked.has(k));
 }
 
+const sameCells = (a, b) => JSON.stringify(a.cells ?? {}) === JSON.stringify(b.cells ?? {});
+
+/**
+ * 只排起訖日期，不合併、不刪掉任何版本：使用者另外指定生效日的版本，內容可能和前一版完全相同。
+ * assembleVersions 會併掉內容相同的相鄰版本，所以暫時在 cells 裡放各版的序號，讓每一版都不一樣。
+ */
+function scheduleVersions(list, semester) {
+  const marked = list.map((v, i) => ({ ...v, cells: { ...v.cells, '#': i }, seq: i }));
+  return importers.assembleVersions(marked, semester).versions.map(({ seq, cells, ...v }) => ({ ...v, cells: list[seq].cells }));
+}
+
+/**
+ * 這次匯入的每一班會怎麼處理（預覽與套用共用，不改 data）。匯入一律是「新增版本」，已存的版本不合併、不刪除。
+ * 沒標生效日＝開學日（學期還沒設定時，沒標日期的彼此算同一天）。
+ * from：使用者在預覽填的生效日（選填），只用在「已經有版本的班」裡檔案沒標日期、內容和現有版本相同、
+ *       或和舊版本同一天的班；檔案備註寫了新日期、內容又不同的班照備註。
+ * status：first 這班第一份課表／new 新增一版／same 內容和現有版本相同，不新增／
+ *         conflict 同一生效日已有內容不同的版本（要使用者決定取代或保留）。
+ * @returns {Array<{ tc, startDate: string|null, at: string, usedFrom: boolean, status: string, old: object[], like: object|null, duplicate: boolean }>}
+ */
+export function planTimetableImport(data, tt, semester = null, from = '') {
+  const start = (d) => d || semester?.startDate || '';
+  const lists = new Map();   // classKey → 已存的版本＋同一個檔案裡排在前面的版本
+  return tt.classes.map((tc) => {
+    const list = lists.get(tc.classKey) ?? [...(data.school?.classes?.[tc.classKey]?.timetableVersions ?? [])];
+    const look = (startDate) => {
+      const at = start(startDate);
+      const here = list.filter((v) => start(v.startDate) === at);
+      const same = here.find((v) => sameCells(v, tc.version)) ?? null;
+      // 沒有新內容的兩種情形：有標日期、和那天正在用的版本一樣；沒標日期、和後面最新的版本一樣
+      const byDate = [...list].sort((a, b) => start(a.startDate).localeCompare(start(b.startDate)));
+      const ref = startDate == null ? byDate.at(-1) : byDate.filter((v) => start(v.startDate) <= at).at(-1);
+      const unchanged = ref && sameCells(ref, tc.version) ? ref : null;
+      const old = here.filter((v) => !sameCells(v, tc.version));
+      if (startDate == null && unchanged && start(unchanged.startDate) > at) return { at, status: 'same', old: [], like: unchanged, duplicate: true };
+      if (old.length) return { at, status: 'conflict', old, like: same, duplicate: !!same };
+      if (same || unchanged) return { at, status: 'same', old: [], like: same ?? unchanged, duplicate: true };
+      return { at, status: list.length ? 'new' : 'first', old: [], like: null, duplicate: false };
+    };
+    const base = tc.version.startsFromRemark ? tc.version.startDate : null;
+    let startDate = base;
+    let r = look(base);
+    let usedFrom = false;
+    if (from && list.length && (base == null || r.status !== 'new')) {
+      startDate = from; usedFrom = true;
+      // 另外指定日期的版本：只有「同一天、同內容」才算重複，和前一版相同照樣新增
+      const here = list.filter((v) => start(v.startDate) === from);
+      const same = here.find((v) => sameCells(v, tc.version)) ?? null;
+      const old = here.filter((v) => !sameCells(v, tc.version));
+      r = { at: from, status: old.length ? 'conflict' : same ? 'same' : 'new', old, like: same, duplicate: !!same };
+    }
+    if (!r.duplicate) list.push({ ...tc.version, startDate });
+    lists.set(tc.classKey, list);
+    return { tc, startDate, usedFrom, ...r };
+  });
+}
+
 /**
  * 這次匯入的課表裡，和已存版本「生效日相同、內容不同」的班：兩份都留會日期重疊、判定暫停，要問使用者是否取代。
- * 沒標生效日＝開學日（學期還沒設定時，沒標日期的彼此算同一天）。
  * @returns {Array<{ classKey, className, startDate: string, old: object[] }>}
  */
-export function sameDateVersions(data, tt, semester = null) {
-  const start = (d) => d || semester?.startDate || '';
-  const out = [];
-  for (const tc of tt.classes) {
-    const at = start(tc.version.startsFromRemark ? tc.version.startDate : null);
-    const old = (data.school?.classes?.[tc.classKey]?.timetableVersions ?? []).filter((v) => start(v.startDate) === at);
-    if (old.some((v) => JSON.stringify(v.cells ?? {}) !== JSON.stringify(tc.version.cells ?? {}))) out.push({ classKey: tc.classKey, className: tc.className, startDate: at, old });
-  }
-  return out;
+export function sameDateVersions(data, tt, semester = null, from = '') {
+  return planTimetableImport(data, tt, semester, from).filter((p) => p.status === 'conflict')
+    .map((p) => ({ classKey: p.tc.classKey, className: p.tc.className, startDate: p.at, old: p.old }));
 }
 
 /**
  * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「統計」）；
+ * 已有課表的班是「新增一個版本」，檔案裡沒有的班不動。
  * 勾選的班級若還沒有班級資料就建立（整班統計），原本「不統計」的改成整班，已是「挑學生」的不動。
- * replaceSameDate：同一生效日的舊版本由這次的取代（只刪匯入前就在的版本）。
- * @returns {{ added: number, stored: number, replaced?: number }} replaced＝有舊版本被取代的班數
+ * from：使用者填的生效日（見 planTimetableImport）。
+ * replaceSameDate：使用者選了「取代」時，同一生效日的舊版本由這次的取代（只刪匯入前就在的版本）。
+ * @returns {{ added: number, stored: number, versions: number, unchanged: number, replaced?: number }}
+ *          added＝新增的統計班級、versions＝新增的課表版本、unchanged＝內容相同沒新增的班、replaced＝有舊版本被取代的班
  */
-export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId, replaceSameDate = false } = {}) {
+export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId, replaceSameDate = false, from = '' } = {}) {
   const chosen = new Set(chosenKeys);
   let added = 0;
-  const conflicts = replaceSameDate ? sameDateVersions(data, tt, semester) : [];
-  const drop = new Map(conflicts.map((c) => [c.classKey, new Set(c.old.map((v) => v.id))]));
-  for (const tc of tt.classes) {
+  let versionsAdded = 0;
+  let unchanged = 0;
+  let replaced = 0;
+  for (const p of planTimetableImport(data, tt, semester, from)) {
+    const { tc } = p;
     const sc = ensureSchoolClass(data, tc.classKey, tc.className);
     sc.className = tc.className;
     if (tc.grade != null) sc.grade = tc.grade;
     if (tc.homeroomTeacher) sc.homeroomTeacher = tc.homeroomTeacher;
-    const v = { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
+    const drop = new Set(replaceSameDate && p.status === 'conflict' ? p.old.map((v) => v.id) : []);
+    if (drop.size) replaced++;
+    const list = sc.timetableVersions.filter((x) => !drop.has(x.id)).map((x) => ({ ...x }));
+    if (p.duplicate) unchanged++;
+    else {
+      versionsAdded++;
+      // 用使用者填的日期時，檔案備註的起訖不沿用
+      const v = p.usedFrom
+        ? { id: uid('v'), label: `${tc.className}（${p.startDate.slice(5).replace('-', '/')}起）`, cells: tc.version.cells, source: tt.fileName }
+        : { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
+      list.push({ ...v, startDate: p.startDate });
+    }
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    const all = [...sc.timetableVersions.filter((x) => !drop.get(tc.classKey)?.has(x.id)).map((x) => ({ ...x })), { ...v, startDate: tc.version.startsFromRemark ? tc.version.startDate : null }];
-    const { versions } = importers.assembleVersions(all, sem);
-    sc.timetableVersions = versions.map(({ id, label, startDate, endDate, cells, source, endsAtSemesterEnd }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}) }));
+    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, endsAtSemesterEnd }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {
@@ -63,7 +127,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
   }
   data.school.sources = [...(data.school.sources ?? []), { kind: 'timetable', fileName: tt.fileName ?? '', importedAt: new Date().toISOString() }];
   if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
-  return { added, stored: tt.classes.length, ...(drop.size ? { replaced: drop.size } : {}) };
+  return { added, stored: tt.classes.length, versions: versionsAdded, unchanged, ...(replaced ? { replaced } : {}) };
 }
 
 /**
@@ -79,7 +143,7 @@ export function fillVersionDates(data) {
     const list = sc.timetableVersions ?? [];
     if (!list.some((v) => !v.startDate || !v.endDate)) continue;
     const orig = new Map(list.map((v) => [v.id, v]));
-    const { versions } = importers.assembleVersions(list.map((v) => ({ ...v, startDate: v.startDate || null })), sem);
+    const versions = scheduleVersions(list.map((v) => ({ ...v, startDate: v.startDate || null })), sem);
     sc.timetableVersions = versions.map((v) => ({ ...orig.get(v.id), startDate: orig.get(v.id)?.startDate || v.startDate, endDate: orig.get(v.id)?.endDate || v.endDate }));
     n++;
   }

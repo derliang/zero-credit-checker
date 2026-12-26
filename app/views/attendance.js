@@ -8,6 +8,7 @@ import { subjectOrder } from '../model.js';
 import { fileButton } from './shell.js';
 import { effectiveAttendance } from '../roll.js';
 import { localDate } from '../dashboard.js';
+import { fixedName } from '../attendance.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const SEV_MARK = { error: '✕', warning: '!', info: '●' };
@@ -63,6 +64,16 @@ export const failedFiles = (list) => (list?.length ? html`<div class="note dange
 
 const SKIP_REASON = { same_no: '學號已在名單上', same_name: '同班有同名的人', same_seat: '同班有人用這個座號', many_class: '班名對到不只一班', no_class: '檔案沒寫班名' };
 
+/** 建名單前逐字改正姓名（#131）：要核對的（造字、擴充字）排前面並展開 */
+function nameEditor(app, g) {
+  const list = g.students.filter((s) => s.nameKey && s.name);
+  if (!list.length) return '';
+  const odd = list.filter((s) => s.odd).length;
+  const rows = [...list].sort((a, b) => Number(b.odd) - Number(a.odd));
+  return html`<details class="att-names" ${odd ? 'open' : ''}><summary class="small">核對、改正姓名${odd ? `（${odd} 人可能有錯字）` : ''}；改一次就記住</summary>
+    <ul class="att-list">${rows.map((s) => html`<li class="small"><label>${s.seat ?? s.studentNo} <input type="text" data-action="att-name" data-key="${s.nameKey}" value="${app.ui.impAttNames?.[s.nameKey] ?? s.name}" aria-label="姓名（${s.seat ?? s.studentNo} 號）">${s.odd ? ' ! 請核對' : ''}</label></li>`)}</ul></details>`;
+}
+
 /** 名單上沒有的學生：可以直接用缺曠檔建名單（勾哪一班就加哪一班） */
 function rosterAsk(app, roster) {
   if (!roster?.groups.length && !roster?.skipped.length) return '';
@@ -74,7 +85,7 @@ function rosterAsk(app, roster) {
     return g.scope === 'students' ? `${g.name}：加入 ${n} 人並列入統計` : g.scope === 'none' ? `${g.name}：加入 ${n} 人（這班目前不統計）` : `${g.name}：加入 ${n} 人`;
   };
   return html`<div class="note info att-roster"><span class="strong">名單上沒有的學生，可以直接用缺曠檔建名單</span>
-    ${roster.groups.length ? html`<ul class="att-list">${roster.groups.map((g) => html`<li><label class="check"><input type="checkbox" data-action="att-roster" data-key="${g.key}" ${on.has(g.key) ? 'checked' : ''}> ${label(g)}</label><div class="small muted">${who(g)}</div></li>`)}</ul>
+    ${roster.groups.length ? html`<ul class="att-list">${roster.groups.map((g) => html`<li><label class="check"><input type="checkbox" data-action="att-roster" data-key="${g.key}" ${on.has(g.key) ? 'checked' : ''}> ${label(g)}</label><div class="small muted">${who(g)}</div>${on.has(g.key) ? nameEditor(app, g) : ''}</li>`)}</ul>
       <p class="small"><span class="strong">缺曠檔只列有缺曠紀錄的學生，全勤的學生不在檔案裡。</span>加完請到「班級與學生」把名單補齊。</p>` : ''}
     ${roster.skipped.length ? html`<p class="small">另有 ${roster.skipped.length} 人不自動加入（怕同一人建兩次），請到「班級與學生」處理：${roster.skipped.slice(0, 8).map((s) => `${`${s.className} ${s.seat ?? ''} ${s.name}`.replace(/\s+/g, ' ').trim()}（${SKIP_REASON[s.reason]}）`).join('、')}${roster.skipped.length > 8 ? '⋯' : ''}</p>` : ''}</div>`;
 }
@@ -125,7 +136,9 @@ function attOne(app, p, batch = false, roster = null) {
   const att = analysis.attendance;
   const conflicts = conflictsOf(analysis);
   const errors = pv.anomalies.filter((a) => a.severity === 'error' && a.code !== 'conflicting_cell');
-  const others = pv.anomalies.filter((a) => a.severity !== 'error');
+  // 姓名已改正過的人不再提醒核對（#131）
+  const others = pv.anomalies.filter((a) => a.severity !== 'error'
+    && !(a.code === 'name_extended_chars' && a.students?.every((s) => fixedName(app.data, s) !== s.name)));
   const ok = analysis.verification.ok;
   const mergedOk = summary.mergedCheck?.ok !== false;
   const accept = !!app.ui.impAttConflict;
@@ -160,7 +173,8 @@ function attOne(app, p, batch = false, roster = null) {
       <div><h3>對名單</h3>
         <p class="small">對到 ${summary.matched} 人（${summary.classes.map((c) => c.name).join('、') || '沒有'}）。學號優先，其次班級＋座號。</p>
         ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，${roster?.groups.length ? '勾選上面的建名單，或' : ''}到第 1 步加入名單。</div>` : ''}
-        ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。</div>` : ''}
+        ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。
+          <label class="check"><input type="checkbox" data-action="att-name-keep" ${app.ui.impAttKeepNames ? 'checked' : ''}> 是同一人，以名單上的姓名為準，以後不再提醒</label></div>` : ''}
       </div>
       ${batch ? '' : staleAsk(app, [p])}
       ${mergePlan(summary.plan)}`,

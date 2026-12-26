@@ -5,7 +5,9 @@ import { demoData } from '../app/demo.js';
 import { compute, attendanceState, engineInput } from '../app/model.js';
 import { subjectReport } from '../app/report.js';
 import { buildSubjectReport, buildWarningSlip } from '../src/report/index.js';
-import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents, mergedAttendance, classesOfFile } from '../app/attendance.js';
+import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents, mergedAttendance, classesOfFile, rememberNameEdit } from '../app/attendance.js';
+import { rosterCandidates, addRoster } from '../app/importbatch.js';
+import { normalizeData } from '../app/model.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 
 const A = { cls: '101', clsName: '高一甲班' };
@@ -254,4 +256,35 @@ test('#130：病假、公假、遲到列在證據報告與預警單，不影響�
   assert.equal(sick.status, 'not_counted_type');
   assert.equal(model.otherLeaveCount, model.absences.filter((a) => a.status === 'not_counted_type').length);
   assert.ok(model.otherLeaveCount >= 1);
+});
+
+test('#131：建名單時改正的姓名記住了，之後匯入、重建名單都沿用，也不再提醒姓名不同', () => {
+  const rows = [attendanceRow({ cls: '999', clsName: '虛構班', seat: 1, no: '999001', name: '王錯字', date: '2026-09-07', cells: { 1: '曠' } })];
+  const { d, imp, analysis } = setup(rows);
+  const roster = rosterCandidates(d, [{ analysis }]);
+  const [s] = roster.groups[0].students;
+  addRoster(d, roster.groups, [roster.groups[0].key], { [s.nameKey]: '王正字' });
+  applyAttendanceImport(d, imp, analysis);
+  assert.equal(d.classes.flatMap((c) => c.students).find((x) => x.studentNo === '999001').name, '王正字');
+  assert.deepEqual(d.nameFixes[s.nameKey], { from: '王錯字', to: '王正字' });
+  assert.equal(importSummary(d, analysis, imp).nameDiffers.length, 0);
+
+  // 名單拿掉這人再用同一個檔建：直接用改正過的姓名
+  for (const c of d.classes) c.students = c.students.filter((x) => x.studentNo !== '999001');
+  assert.equal(rosterCandidates(d, [{ analysis }]).groups[0].students[0].name, '王正字');
+  // 存檔讀回後仍在
+  assert.deepEqual(normalizeData(JSON.parse(JSON.stringify(d))).nameFixes, d.nameFixes);
+});
+
+test('#131：在名單上改掉缺曠檔帶進來的姓名，一併記住；手打的名單改名不記', () => {
+  const rows = [attendanceRow({ cls: '999', clsName: '虛構班', seat: 1, no: '999001', name: '王錯字', date: '2026-09-07', cells: { 1: '曠' } })];
+  const { d, imp, analysis } = setup(rows);
+  const roster = rosterCandidates(d, [{ analysis }]);
+  addRoster(d, roster.groups, [roster.groups[0].key]);
+  applyAttendanceImport(d, imp, analysis);
+  const st = d.classes.flatMap((c) => c.students).find((x) => x.studentNo === '999001');
+  rememberNameEdit(d, st, '王正字');
+  assert.deepEqual(d.nameFixes['no:999001'], { from: '王錯字', to: '王正字' });
+  rememberNameEdit(d, d.classes[0].students[0], '另一個名字');
+  assert.equal(Object.keys(d.nameFixes).length, 1);
 });

@@ -176,7 +176,7 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 | weekday_mismatch / weekend_date | warning | 星期欄與日期不符／日期是週末 |
 | student_info_conflict | warning | 同一學號的姓名、座號、班級前後不同 |
 | missing_period_columns | warning | 檔案缺少某些節次欄 |
-| name_extended_chars | warning | 姓名含 Big5 擴充字／造字（解出的字可能不對），列出座號請使用者核對 |
+| name_extended_chars | warning | 姓名含 Big5 擴充字／造字（解出的字可能不對），列出座號請使用者核對；建名單時可逐字改正，改一次就記住（存檔的 nameFixes，只套用在同一人）  |
 | duplicate_row / empty_row / blank_rows / multiple_classes / multiple_sheets | info | 同生同日多列／整列沒有假別／空白列／多個班級／多張工作表接在一起讀 |
 
 ### 6.5 驗算機制（使用者要求「絕不能錯」）

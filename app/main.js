@@ -602,6 +602,7 @@ root.addEventListener('click', async (e) => {
       case 'folder-apply': await switchFolder(d.how); break;
       case 'folder-cancel': closeFolderAsk(); break;
       case 'folder-backdrop': if (e.target === t) closeFolderAsk(); break;
+      case 'setup-jump': document.getElementById('resume')?.scrollIntoView({ behavior: 'smooth' }); break;
       case 'use-recalled': await useFolder(app.recalled, { fresh: app.mode === 'demo' }); break;
       case 'regrant': if (await app.store.ensurePermission(true)) { await app.saver.flush(); } break;
       case 'manual-new': if (!(await okToSwitchSource('manual-new'))) break;

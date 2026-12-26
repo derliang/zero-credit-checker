@@ -70,7 +70,7 @@ test('CSV、定位字元文字檔、Big5、Word 表格', async () => {
   await assert.rejects(() => parseRosterFile(Uint8Array.from([1, 0, 2, 0, 0, 0])), /看不懂這個檔案的格式/);
 });
 
-test('加入名單：已在名單的人不重複；沒寫班名的加到目前班級；預設只勾統計中的班', async () => {
+test('加入名單：已在名單的人不重複；沒寫班名的加到目前班級；預設只勾檢核中的班', async () => {
   const data = emptyData();
   const a = newClass('高一甲班');
   a.students = [{ id: 's1', seat: 1, studentNo: '900001', name: '王小明' }];
@@ -95,7 +95,7 @@ test('預覽對話框：列出讀不準的列與重複的人，有全選', async
   const html = String(importDialog(app));
   assert.match(html, /讀不準、沒有匯入的列/);
   assert.match(html, /data-action="roster-all" data-value="1"/);
-  assert.match(html, /data-action="roster-apply" disabled/);   // 沒有統計中的班、又不只一班：預設不勾
+  assert.match(html, /data-action="roster-apply" disabled/);   // 沒有檢核中的班、又不只一班：預設不勾
   app.ui.impRoster = ['高一甲'];
   assert.match(String(importDialog(app)), /加入 3 位學生/);
 });

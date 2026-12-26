@@ -10,14 +10,14 @@ import { overlayOf, rollAbsences, cellKey } from './roll.js';
 
 // 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；「學分×週數」零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
-//    每班多「統計對象」scope（class 整班／students 挑學生／none 不統計）與 trackedStudentIds。
+//    每班多「0 學分檢核對象」scope（class 整班／students 挑學生／none 不檢核）與 trackedStudentIds。
 // 4：扣除清單（2026-12-23）。行事曆標記多 actual／actualAt（單筆指定實際上課扣不扣），settings.ceremonies
 //    （始業式、休業式的停用與調整），全校行事曆多 trash（刪掉可復原）。舊存檔沒有這些欄位，計算結果不變，不需遷移。
 // 5：模擬考預設改為列為上課（2026-12-26），舊存檔的「實際上課扣模擬考」改掉一次並提示
 // 6：分母規則定案（2026-12-26）。「到校都算」只扣假日、天災停課、考試節次，且改為正式判定預設；舊存檔換一次並提示。
 export const DATA_VERSION = 6;
 
-export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不統計' });
+export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
 
 let seq = 0;
@@ -65,7 +65,7 @@ export function newSchoolClass(className, extra = {}) {
 }
 
 /**
- * 有班級資料的班級（統計對象設定、名單、請假、學分設定、手動標記）。
+ * 有班級資料的班級（0 學分檢核對象設定、名單、請假、學分設定、手動標記）。
  * 課表與調課不在這裡，依 classKey 到 data.school.classes 取。
  */
 export function newClass(name = '新班級', scope = 'class') {
@@ -136,7 +136,7 @@ const periodMarkKey = (m) => JSON.stringify([m.date, (m.periods ?? []).map(Strin
  * 第 2 版 → 第 3 版（Issue #9）：課表、調課、行事曆標記搬到 data.school。
  * - 每班的 timetableVersions、moves 搬到 school.classes[classKey]；同 classKey 有兩班時課表版本合併、調課依 id 去重，並記在 school.notes。
  * - 行事曆來源的標記（source 以 ics: 開頭）搬到 school.calendar 並去重；只出現在部分班級的標記，加上 classes 適用範圍，讓每班套到的標記和遷移前相同。
- * - 手動標記、名單、請假、學分設定留在班級；舊班級一律設為整班統計 → 遷移前後計算結果相同。
+ * - 手動標記、名單、請假、學分設定留在班級；舊班級一律設為整班檢核 → 遷移前後計算結果相同。
  */
 export function migrateToV3(d) {
   const school = emptySchool();
@@ -298,7 +298,7 @@ export function marksOf(data, cls) {
   };
 }
 
-/** 被統計的學生：整班＝名單上全部（含之後新增的）；挑學生＝trackedStudentIds；不統計＝無 */
+/** 被檢核的學生：整班＝名單上全部（含之後新增的）；挑學生＝trackedStudentIds；不檢核＝無 */
 export function trackedStudents(cls) {
   const scope = cls?.scope ?? 'class';
   if (scope === 'none') return [];
@@ -310,7 +310,7 @@ export function trackedStudents(cls) {
 }
 
 /**
- * 同一學號在兩個以上的班級都被統計（多半是轉班：新班加了、舊班沒取消勾選）。
+ * 同一學號在兩個以上的班級都被檢核（多半是轉班：新班加了、舊班沒取消勾選）。
  * 轉班處理（調度員 2026-12-14 同意施工C 提案）：不做自動轉班，只列提醒；學期中轉班的節數合併計算不支援。
  * 回傳 [{ studentNo, entries: [{ classId, className, studentId, name }] }]；沒有學號的學生不比對。
  */
@@ -342,11 +342,11 @@ export function duplicateInClass(data) {
 /** 提醒文字（班級頁、跨班總覽共用） */
 export function duplicateMessages(data) {
   const inClass = duplicateInClass(data).map((g) => `${g.className}名單有 ${g.names.length} 筆相同學號 ${g.studentNo}（${g.names.join('、')}）。缺曠檔只會算到其中一筆，請刪除重複的或更正學號。`);
-  const across = duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被統計。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
+  const across = duplicateTracked(data).map((g) => `學號 ${g.studentNo} 在 ${g.entries.map((e) => `${e.className}（${e.name}）`).join('、')} 都被檢核。如果是轉班，請在舊班取消勾選；學期中轉班的節數不會合併計算。`);
   return [...inClass, ...across];
 }
 
-/** 有統計對象的班級（跨班總覽用） */
+/** 有 0 學分檢核對象的班級（跨班總覽用） */
 export function trackedClasses(data) {
   return data.classes.filter((c) => trackedStudents(c).length > 0);
 }
@@ -358,7 +358,7 @@ export function classView(data, cls) {
   return { ...cls, isView: true, timetableVersions: timetableOf(data, cls), moves: movesOf(data, cls, { withPending: true }), dayMarks: marks.dayMarks, periodMarks: marks.periodMarks };
 }
 
-/** 某班的計算引擎輸入（只帶被統計的學生與他們的請假紀錄） */
+/** 某班的計算引擎輸入（只帶被檢核的學生與他們的請假紀錄） */
 export function engineInput(data, clsOrView) {
   return buildInput(data, clsOrView).input;
 }
@@ -575,7 +575,7 @@ export function compute(data, cls, rev) {
 }
 
 /**
- * 跨班總覽：每個有統計對象的班各算一次，再把學生合併成一張清單（每位附 classId、className）。
+ * 跨班總覽：每個有 0 學分檢核對象的班各算一次，再把學生合併成一張清單（每位附 classId、className）。
  * 回傳形狀與 computeClass 相同（subjects 為各班科目聯集），另有 classes：[{ cls, result }]。
  */
 export function computeAll(data, rev, classes = trackedClasses(data)) {

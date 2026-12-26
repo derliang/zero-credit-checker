@@ -72,7 +72,7 @@ test('同班再匯入累計檔：舊的那份整份被蓋掉就移除，不重�
   assert.equal(attendanceState(d, cls).absences.length, 2);
 });
 
-test('只統計挑選的學生：沒被統計的學生不送進計算', () => {
+test('只檢核挑選的學生：沒被檢核的學生不送進計算', () => {
   const { d, imp, analysis } = setup([
     attendanceRow({ cls: '102', clsName: '高一乙班', seat: 5, no: '915205', name: '何小青', date: '2026-09-07', cells: { 1: '曠' } }),
     attendanceRow({ cls: '102', clsName: '高一乙班', seat: 30, no: '915230', name: '虛構生', date: '2026-09-07', cells: { 1: '曠' } }),

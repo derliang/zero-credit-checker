@@ -44,7 +44,7 @@ test('單科報告與預警單的 Word、Excel 都寫出資料更新日期', () 
   for (const bytes of [report.docx.bytes, report.xlsx.bytes, renderWarningDocx(slip), renderWarningXlsx(slip)]) assert.ok(xmlOf(bytes).includes(dataDatesLine));
 });
 
-test('手機的統計對象在工作流程選單裡', () => {
+test('手機的 0 學分檢核對象在工作流程選單裡', () => {
   const flow = flowStatus(demoData());
   assert.match(String(stepMenu(flow, 'leave', '甲班＋2 人（14）')), /data-action="scope-open"[\s\S]*甲班＋2 人（14）/);
   assert.doesNotMatch(String(stepMenu(flow, 'leave')), /scope-open/);

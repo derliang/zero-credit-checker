@@ -44,7 +44,7 @@ function tiles(x, through, near = { numerator: 1, denominator: 4 }) {
     <div class="tile all"><span class="t">✕ 有科目已達 1/3</span><span class="n">${x.reached} 人</span><span class="d">${x.held ? `✕ 另 ${x.held} 人有科目暫停判定` : '該科缺課節數到門檻'}</span></div>
     <div class="tile near"><span class="t">! 預警（≥ ${near.numerator}/${near.denominator}）</span><span class="n">${x.near} 人</span><span class="d">${x.remind ? `另有 ${x.remind} 人達提醒（1/5）` : '尚無已達科目者'}</span></div>
     <div class="tile plain"><span class="t">有計入缺曠</span><span class="n">${x.any} 人</span><span class="d">共 ${x.sum} 節</span></div>
-    <div class="tile plain"><span class="t">統計學生</span><span class="n">${x.n} 人</span><span class="d">${x.noData ? `! ${x.noData} 人沒有缺曠資料` : through ? `缺曠紀錄到 ${md(through)}` : '還沒有缺曠紀錄'}${x.pending ? `・✕ ${x.pending} 人待驗算` : ''}</span></div>
+    <div class="tile plain"><span class="t">檢核學生</span><span class="n">${x.n} 人</span><span class="d">${x.noData ? `! ${x.noData} 人沒有缺曠資料` : through ? `缺曠紀錄到 ${md(through)}` : '還沒有缺曠紀錄'}${x.pending ? `・✕ ${x.pending} 人待驗算` : ''}</span></div>
   </section>`;
 }
 const throughOf = (classes) => classes.reduce((m, c) => (c.through > m ? c.through : m), '');
@@ -107,7 +107,7 @@ function searchResult(app, classes) {
   const hits = searchStudents(classes, q);
   return html`<section class="card"><h2>找到 ${hits.length} 位</h2>
     ${hits.length ? html`<div class="dash-hits">${hits.slice(0, 50).map((s) => stuCard(s, `${s.className} ${seatName(s.student)}`, s.student.studentNo ? `學號 ${s.student.studentNo}` : ''))}</div>`
-      : html`<p class="small muted">這個範圍裡沒有符合「${q}」的統計對象。</p>`}
+      : html`<p class="small muted">這個範圍裡沒有符合「${q}」的 0 學分檢核對象。</p>`}
   </section>`;
 }
 
@@ -123,7 +123,7 @@ function gradeCards(classes) {
       <span class="actions"><span class="pill danger">✕ 已達 ${x.reached} 人</span><span class="pill warn">! 預警 ${x.near} 人</span></span>
       ${x.noData ? html`<span class="small" style="color:var(--danger-text)">✕ ${x.noData} 人沒有缺曠資料</span>` : ''}</a>`;
   })}</div>
-    ${empty.length ? html`<p class="small muted">${empty.map((g) => GRADE_NAMES[g]).join('、')}沒有統計對象。到<a href="#/classes">班級與學生</a>設定。</p>` : ''}</section>`;
+    ${empty.length ? html`<p class="small muted">${empty.map((g) => GRADE_NAMES[g]).join('、')}沒有 0 學分檢核對象。到<a href="#/classes">班級與學生</a>設定。</p>` : ''}</section>`;
 }
 
 function classTable(classes, gaps) {
@@ -135,7 +135,7 @@ function classTable(classes, gaps) {
   });
   const status = (r) => (r.bad ? html`<span class="pill danger">✕ ${r.note}</span>` : html`<span class="small">${r.note}</span>`);
   return html`<section class="card"><h2>班級</h2>
-    <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th class="num">統計人數</th><th class="num">已達</th><th class="num">預警</th><th class="num">提醒</th><th class="num">計入節數</th><th style="width:180px">分布</th><th>缺曠紀錄</th></tr></thead>
+    <div class="scroll dash-wide"><table class="t"><thead><tr><th>班級</th><th class="num">檢核人數</th><th class="num">已達</th><th class="num">預警</th><th class="num">提醒</th><th class="num">計入節數</th><th style="width:180px">分布</th><th>缺曠紀錄</th></tr></thead>
       <tbody>${rows.map((r) => html`<tr><td><a class="dash-name" href="${classHref(r.c.id)}">${r.c.name}</a></td><td class="num">${r.x.n}</td><td class="num">${r.c.hasData ? r.x.reached : '—'}</td><td class="num">${r.c.hasData ? r.x.near : '—'}</td><td class="num">${r.c.hasData ? r.x.remind : '—'}</td><td class="num">${r.c.hasData ? r.x.sum : '—'}</td><td>${r.c.hasData ? split(r.x) : ''}</td><td>${status(r)}</td></tr>`)}</tbody></table></div>
     <div class="dash-cards">${rows.map((r) => html`<a class="dash-stu" href="${classHref(r.c.id)}">
       <span class="dash-stu-head"><b>${r.c.name}</b><span class="small muted">${r.x.n} 人 ›</span></span>
@@ -172,7 +172,7 @@ function studentBody(app, c, s) {
   const stuPage = `#/student/${enc(s.student.id)}?class=${enc(c.id)}`;
   if (!c.hasData) return html`${nav}<section class="card empty-state"><h2>這位學生沒有缺曠紀錄</h2><p class="small">這班還沒匯入缺曠 .xls，所以無法判斷，不能當成全勤。</p><div class="actions">${attButton(true)}</div></section>`;
   if (!s.pending && !s.model) return html`${nav}<section class="card att-bad"><span class="pill danger" style="align-self:flex-start">✕ 不能計算</span><h2>先不顯示缺課數字，也不能下載預警單</h2><p class="small muted">${s.problem}。</p></section>`;
-  if (s.pending) return html`${nav}<section class="card att-bad"><span class="pill danger" style="align-self:flex-start">✕ 驗算不一致</span><h2>先不顯示缺課數字，也不能下載預警單</h2><p class="small muted">${s.problem}。到學生頁「缺曠統計」看差在哪裡，修正來源檔後重新匯入。</p><div class="actions"><a class="btn" href="${stuPage}&tab=att">到學生頁看缺曠統計</a></div></section>`;
+  if (s.pending) return html`${nav}<section class="card att-bad"><span class="pill danger" style="align-self:flex-start">✕ 驗算不一致</span><h2>先不顯示缺課數字，也不能下載預警單</h2><p class="small muted">${s.problem}。到學生頁「缺曠檢核」看差在哪裡，修正來源檔後重新匯入。</p><div class="actions"><a class="btn" href="${stuPage}&tab=att">到學生頁看缺曠檢核</a></div></section>`;
   const m = s.model;
   const dl = (kind, label) => html`<button class="btn" data-action="slip-dl" data-kind="${kind}" data-cls="${c.id}" data-student="${s.student.id}">${label}</button>`;
   return html`${nav}
@@ -181,7 +181,7 @@ function studentBody(app, c, s) {
     <section class="card">
       <div class="card-head"><h2>線上版預警單</h2><span class="small muted">缺曠紀錄到 ${md(m.through)}・${m.modeLabel}</span></div>
       <p class="dash-headline">${m.headline}</p>
-      <div class="actions no-print">${s.held.length ? '' : html`${dl('docx', '下載預警單 Word')}${dl('xlsx', '下載預警單 Excel')}`}<a class="btn ghost" href="${stuPage}&tab=att">學生頁（假別×節次統計）›</a></div>
+      <div class="actions no-print">${s.held.length ? '' : html`${dl('docx', '下載預警單 Word')}${dl('xlsx', '下載預警單 Excel')}`}<a class="btn ghost" href="${stuPage}&tab=att">學生頁（假別×節次檢核）›</a></div>
     </section>
     ${m.subjects.length ? html`
     <section class="card"><h2>一、各科累計 <span class="small muted">只列有計入缺曠的科目</span></h2>
@@ -282,7 +282,7 @@ function basis(app, classes, gaps) {
       <section class="card"><h3>調課單</h3>
         ${mv.files.length ? html`<div class="scroll"><table class="t"><thead><tr><th>匯入檔</th><th>匯入日</th><th class="num">單</th><th>調課日期</th><th class="num">待確認</th><th class="num">未能套用</th></tr></thead>
           <tbody>${mv.files.map((f) => html`<tr><td>${f.fileName}</td><td>${f.importedAt ? md(f.importedAt) : '—'}</td><td class="num">${f.sheets}</td><td>${f.from ? mdRange(f.from, f.to) : '—'}</td><td class="num">${f.pending}</td><td class="num">${f.unapplied ?? (f.importedAt ? later : '—')}</td></tr>`)}</tbody></table></div>
-          <p class="small muted">${reach.latestIssued ? `最新調課單 ${md(reach.latestIssued)} 發出` : '沒有發單日資料'}${reach.appliedThrough ? `；統計班級的調課已反映到 ${md(reach.appliedThrough)}` : ''}。</p>`
+          <p class="small muted">${reach.latestIssued ? `最新調課單 ${md(reach.latestIssued)} 發出` : '沒有發單日資料'}${reach.appliedThrough ? `；檢核班級的調課已反映到 ${md(reach.appliedThrough)}` : ''}。</p>`
           : html`<p class="small muted">${app.data.settings.noMoves ? '本學期沒有調課。' : '還沒有匯入調課單。'}</p>`}
         ${unapplied.length ? html`<details id="dash-unapplied" ${app.ui.dashUnapplied ? raw('open') : ''}><summary class="dash-summary" data-action="ui-toggle" data-key="dashUnapplied">未能套用的 ${unapplied.length} 筆</summary>
           <div class="scroll"><table class="t"><thead><tr><th>班級</th><th>科目</th><th>原訂</th><th>改訂</th><th>原因</th><th>匯入檔</th></tr></thead>
@@ -302,7 +302,7 @@ const emptyPage = (app) => {
   const tracked = trackedClasses(app.data).length;
   const sem = tracked && canCompute(app.data, trackedClasses(app.data)[0]);
   return html`<div class="page"><h1>缺曠儀表板</h1><section class="card empty-state"><h2>還沒有可以看的資料</h2>
-    <p class="small">儀表板需要班級名單與統計對象、學期日期、課表、缺曠紀錄。</p>
+    <p class="small">儀表板需要班級名單與 0 學分檢核對象、學期日期、課表、缺曠紀錄。</p>
     <div class="actions">${!tracked ? html`<a class="btn primary" href="#/classes">到第 1 步：班級與學生</a>` : !sem ? html`<a class="btn primary" href="#/calendar">到第 3 步：設定學期</a>` : ''}</div></section></div>`;
 };
 

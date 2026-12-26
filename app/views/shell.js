@@ -51,7 +51,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system', folder = f
   return html`<div class="sheet-back" data-action="close-menu"></div>
   <section class="sheet" role="dialog" aria-modal="true" aria-label="工作流程">
     <div class="grip" aria-hidden="true"></div>
-    ${scope ? html`<button class="btn sheet-scope" data-action="scope-open"><span class="muted">統計對象</span>&nbsp;${scope}<span class="small">挑選 ›</span></button>` : ''}
+    ${scope ? html`<button class="btn sheet-scope" data-action="scope-open"><span class="muted">0 學分檢核對象</span>&nbsp;${scope}<span class="small">挑選 ›</span></button>` : ''}
     <div class="lbl">一次準備${flow.prepDone ? '（已完成）' : ''}</div>${prep.map(row)}
     <div class="lbl">每週例行</div>${weekly.map(row)}
     <div class="sheet-theme"><span class="small muted">配色</span>${themeSwitch(theme)}</div>
@@ -105,12 +105,12 @@ export function prevNextBar(flow, current) {
   </footer>`;
 }
 
-/** 頂部「統計對象」摘要按鈕：桌機短寫法、手機縮寫，按下開摘要浮層；浮層再進挑選對話框（DESIGN.md §5〈統計對象〉） */
+/** 頂部「0 學分檢核對象」摘要按鈕：桌機短寫法、手機縮寫，按下開摘要浮層；浮層再進挑選對話框（DESIGN.md §5〈0 學分檢核對象〉） */
 export function scopeButton(data, open = false) {
   if (!data.classes.length && !Object.keys(data.school?.classes ?? {}).length) return '';
   const total = data.classes.reduce((n, c) => n + trackedStudents(c).length, 0);
   return html`<span class="scope-wrap"><button id="scope-btn" class="btn sm scope-btn" data-action="scope-pop" aria-haspopup="dialog" aria-expanded="${!!open}" aria-label="${scopeDetail(data)}，共 ${total} 人。按下看摘要" title="${scopeDetail(data)}">
-    <span class="long"><span class="muted">統計對象</span>&nbsp;${scopeSummary(data)} ▾</span><span class="short">${scopeShort(data)} ▾</span></button>${open ? scopePopover(data) : ''}</span>`;
+    <span class="long"><span class="muted">0 學分檢核對象</span>&nbsp;${scopeSummary(data)} ▾</span><span class="short">${scopeShort(data)} ▾</span></button>${open ? scopePopover(data) : ''}</span>`;
 }
 
 /** 摘要浮層：逐班寫「整班／挑學生」與人數，可進挑選對話框或到「班級與學生」（模擬頁 跨班總覽.html） */
@@ -121,14 +121,14 @@ export function scopePopover(data) {
     ${rows.length ? html`<ul>${rows.map((c) => {
       const n = trackedStudents(c).length;
       const whole = c.scope !== 'students';
-      return html`<li class="small"><span class="scope-tag ${whole ? 'whole' : ''}">${whole ? '整班' : '挑學生'}</span><span class="name">${c.name}${!n && !whole ? html` <span class="warn-text">! 目前不會統計任何人</span>` : ''}</span><span class="muted">${n} 人</span></li>`;
-    })}</ul>` : html`<p class="small muted">還沒有任何班級要統計。</p>`}
-    <div class="actions"><button class="btn sm" data-action="scope-open" aria-haspopup="dialog">挑選統計對象…</button><a class="btn sm ghost" href="#/classes" data-action="scope-pop-close">到「班級與學生」設定</a></div>
+      return html`<li class="small"><span class="scope-tag ${whole ? 'whole' : ''}">${whole ? '整班' : '挑學生'}</span><span class="name">${c.name}${!n && !whole ? html` <span class="warn-text">! 目前不會檢核任何人</span>` : ''}</span><span class="muted">${n} 人</span></li>`;
+    })}</ul>` : html`<p class="small muted">還沒有任何班級要檢核。</p>`}
+    <div class="actions"><button class="btn sm" data-action="scope-open" aria-haspopup="dialog">挑選 0 學分檢核對象…</button><a class="btn sm ghost" href="#/classes" data-action="scope-pop-close">到「班級與學生」設定</a></div>
   </div>`;
 }
 
 /**
- * 頂部第一列的目前班級選單（DESIGN.md §3）：跨班（只有檢核結果有）、統計中的班、不統計的班、全校課表裡其他班（只看課表）
+ * 頂部第一列的目前班級選單（DESIGN.md §3）：跨班（只有檢核結果有）、檢核中的班、不檢核的班、全校課表裡其他班（只看課表）
  * @param {{ label?: string, allowCross?: boolean, cross?: boolean }} opts
  */
 export function classSelect(data, { label = '班級', allowCross = false, cross = false } = {}) {
@@ -140,9 +140,9 @@ export function classSelect(data, { label = '班級', allowCross = false, cross 
   const opt = (c) => html`<option value="${c.id}" ${!isCross && c.id === data.currentClassId ? 'selected' : ''}>${c.name}${c.scope === 'students' ? `（挑 ${trackedStudents(c).length} 位）` : c.scope === 'class' ? '（整班）' : ''}</option>`;
   return html`<select id="class-switch" class="class-pick" data-action="class-switch" aria-label="${label}" title="${label}">
     ${!isCross && !data.classes.some((c) => c.id === data.currentClassId) ? html`<option value="" disabled selected>選一班</option>` : ''}
-    ${allowCross && (trackedClasses(data).length > 1 || cross) ? html`<option value="__all__" ${isCross ? 'selected' : ''}>所有統計對象（跨班）</option>` : ''}
-    ${on.length ? html`<optgroup label="統計中">${on.map(opt)}</optgroup>` : ''}
-    ${off.length ? html`<optgroup label="不統計">${off.map(opt)}</optgroup>` : ''}
+    ${allowCross && (trackedClasses(data).length > 1 || cross) ? html`<option value="__all__" ${isCross ? 'selected' : ''}>所有 0 學分檢核對象（跨班）</option>` : ''}
+    ${on.length ? html`<optgroup label="檢核中">${on.map(opt)}</optgroup>` : ''}
+    ${off.length ? html`<optgroup label="不檢核">${off.map(opt)}</optgroup>` : ''}
     ${others.length ? html`<optgroup label="其他班（只看課表）">${others.map(([k, sc]) => html`<option value="school:${k}">${sc.className}</option>`)}</optgroup>` : ''}
   </select>`;
 }

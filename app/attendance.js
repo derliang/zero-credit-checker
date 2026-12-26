@@ -1,4 +1,4 @@
-// 缺曠 .xls 接到網頁（DESIGN.md §5〈缺曠統計〉、docs/IMPORT.md §6）。純函式，畫面與測試共用。
+// 缺曠 .xls 接到網頁（DESIGN.md §5〈缺曠檢核〉、docs/IMPORT.md §6）。純函式，畫面與測試共用。
 // - 存檔只放工作表原始格子（data.attendance.imports[].rows），每次都重新解析與驗算，路徑 B 才有原始資料可核對。
 // - 同一班再匯入一份：依日期範圍合併（使用者 2026-12-14 裁示）——新檔只取代該班在新檔最早日～最晚日（含端點）內的舊紀錄，
 //   範圍外保留；範圍內沒出現在新檔的學生，舊紀錄一樣移除。合併結果每次從各份原始格子推導（src/attendance/merge.js）。
@@ -90,7 +90,7 @@ export function rememberNameEdit(data, student, newName) {
 }
 
 /**
- * 名單上同一個學號有好幾筆時挑哪一筆：先看缺曠檔寫的班級，再看有統計的班（轉班後舊班名單還留著）。
+ * 名單上同一個學號有好幾筆時挑哪一筆：先看缺曠檔寫的班級，再看有檢核的班（轉班後舊班名單還留著）。
  * 剩下的都在同一班＝名單重複輸入同一人：姓名相同優先，再看座號，仍相同就固定取第一筆。
  * 不同班或姓名不同而分不出來時回傳 null（列在「對不到」，不猜）。
  */
@@ -150,7 +150,7 @@ function sourceOf(data, imp, analysis) {
 }
 
 // 合併結果快取（Issue #62）：全校合併＋驗算很重，計算、畫面、流程導覽每次都會呼叫。
-// 以匯入清單陣列為鍵；另核對「每份匯入的物件」與「名單上影響對名單的欄位（班 id、班名、班級代號、是否統計、學生 id、座號、學號、姓名）」，
+// 以匯入清單陣列為鍵；另核對「每份匯入的物件」與「名單上影響對名單的欄位（班 id、班名、班級代號、是否檢核、學生 id、座號、學號、姓名）」，
 // 任何一項變了（換掉陣列、陣列內增刪、改名單）就重算。每份匯入的原始格子視為存入後不再改（analysisOf 同樣假設）。
 // 結果是共用的：呼叫端只能讀，不能改。
 const mergedMemo = new WeakMap();   // imports 陣列 → { sig, result }
@@ -294,8 +294,8 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
 /**
  * 某班的缺曠匯入結果（多份合併後）。
  * @returns {{
- *   students: Array<{ student, att, verified, countedB, mismatches }>,  // 名單上、缺曠檔有這個人的學生（不分是否被統計）
- *   absences: Array,          // 要交給每科計算的計入缺席（只含被統計、驗算通過的學生）
+ *   students: Array<{ student, att, verified, countedB, mismatches }>,  // 名單上、缺曠檔有這個人的學生（不分是否被檢核）
+ *   absences: Array,          // 要交給每科計算的計入缺席（只含被檢核、驗算通過的學生）
  *   others: Array,            // 不交給計算的其他紀錄（病假、公假、遲到等），只供報告列出（#130）
  *   pending: Map<string,string>, // 學生 id → 待驗算原因
  *   covered: Set<string>,     // 學生|日期|節次：合併後有記錄的格（手動登記的同一節不再送）
@@ -389,7 +389,7 @@ export function attendanceFor(data, cls, trackedIds) {
 }
 /**
  * 病假、公假、遲到等不交給每科計算的紀錄：照實際課表標上科目，放在 st.otherRecords，只供證據報告與預警單列出（#130）。
- * 不動 st.absences，所以節數、判定、曠課累計、統計與核對都不受影響。學期外的不列。
+ * 不動 st.absences，所以節數、判定、曠課累計、檢核與核對都不受影響。學期外的不列。
  */
 export function attachOtherRecords(att, result) {
   const { startDate, endDate } = result.meta.semester;

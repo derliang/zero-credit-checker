@@ -64,8 +64,8 @@ export function flowStatus(data, verdicts = null) {
   const noRoster = active.filter((c) => (c.scope ?? 'class') === 'class' && !(c.students ?? []).length);
   const noRosterText = noRoster.length === 1 ? `${noRoster[0].name}名單是空的` : `${noRoster.length} 班名單是空的`;
   st.classes = emptyPick ? { state: 'attn', summary: `${emptyPick} 班還沒挑學生` }
-    : trackedN ? (noRoster.length ? { state: 'attn', summary: noRosterText } : { state: 'done', summary: `統計 ${trackedN} 位學生` })
-    : { state: 'todo', summary: noRoster.length ? noRosterText : classes.length ? '還沒選統計的班' : '尚未開始' };
+    : trackedN ? (noRoster.length ? { state: 'attn', summary: noRosterText } : { state: 'done', summary: `檢核 ${trackedN} 位學生` })
+    : { state: 'todo', summary: noRoster.length ? noRosterText : classes.length ? '還沒選要檢核的班' : '尚未開始' };
   st.timetable = !schoolN ? { state: 'todo', summary: '尚未開始' }
     : noTimetable ? { state: 'attn', summary: `${noTimetable} 班沒有課表` }
     : { state: 'done', summary: `全校 ${schoolN} 班` };
@@ -85,7 +85,7 @@ export function flowStatus(data, verdicts = null) {
     : imports.length ? { state: 'done', summary: `缺曠匯入 ${md(localDate(lastImp))}` }
     : absences.length ? { state: 'done', summary: `最新請假 ${md(lastAbs)}` }
     : rolled ? { state: 'done', summary: `週課表補登 ${rolled} 節` } : { state: 'todo', summary: '尚未開始' };
-  const missing = !trackedN ? '需要統計對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
+  const missing = !trackedN ? '需要 0 學分檢核對象' : !semOk ? '需要學期日期' : !schoolN ? '需要課表' : '';
   const hasAtt = hasAbsenceData(data, active);
   st.overview = missing ? { state: 'blocked', summary: missing }
     : !hasAtt ? { state: 'attn', summary: '尚未匯入缺曠' }

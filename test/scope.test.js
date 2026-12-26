@@ -1,4 +1,4 @@
-// 挑選統計對象：草稿、套用、搜尋、手機縮寫（app/scope.js）
+// 挑選 0 學分檢核對象：草稿、套用、搜尋、手機縮寫（app/scope.js）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData, newClass, trackedStudents, ensureSchoolClass } from '../app/model.js';
@@ -29,10 +29,10 @@ test('草稿：讀出目前設定；改動前不碰資料；套用後才寫回',
   assert.equal(applyDraft(d, dr), 2);
   assert.equal(d.classes[0].scope, 'none');
   assert.deepEqual(trackedStudents(d.classes[1]).map((s) => s.id), ['b2', 'b4']);
-  assert.equal(d.classes.length, 2, '高一丙仍不統計，不建立班級資料');
+  assert.equal(d.classes.length, 2, '高一丙仍不檢核，不建立班級資料');
 });
 
-test('草稿：勾學生時不統計的班自動改成挑學生；整班時勾選不改動；已選清單', () => {
+test('草稿：勾學生時不檢核的班自動改成挑學生；整班時勾選不改動；已選清單', () => {
   const d = data();
   const dr = draftFromData(d);
   draftSetScope(dr, '高一乙', 'none');
@@ -69,7 +69,7 @@ test('頂部摘要：桌機短寫法與手機縮寫', () => {
 
 import { makeResolver, parseLeavePaste, toAbsences } from '../app/leavepaste.js';
 
-test('請假貼上跨班：班級前綴、只寫座號指目前班、不在統計對象標出來', () => {
+test('請假貼上跨班：班級前綴、只寫座號指目前班、不在 0 學分檢核對象標出來', () => {
   const d = data();
   const classes = d.classes.map((c) => ({ id: c.id, name: c.name, classKey: c.classKey, students: c.students, trackedIds: new Set(trackedStudents(c).map((s) => s.id)) }));
   const resolve = makeResolver(classes, d.classes[0].id);
@@ -89,12 +89,12 @@ test('請假貼上跨班：班級前綴、只寫座號指目前班、不在統�
   assert.equal(pv.classes, 2);
   assert.match(pv.rows[4].message, /只寫了班級/);
   assert.match(pv.rows[5].message, /找不到學生「9」/);
-  // 套用只含統計對象，並帶班級
+  // 套用只含 0 學分檢核對象，並帶班級
   assert.deepEqual(toAbsences(pv).map((a) => [a.classId, a.studentId]), [[d.classes[0].id, 'a3'], [d.classes[1].id, 'b2']]);
   // 空白分隔（不是 Tab）時班級名稱單獨一欄也認得
   const pv2 = parseLeavePaste('高一乙班 2 9/14 3 曠課', { resolve, absences: [], semester: { startDate: '2026-08-31', endDate: '2027-01-20' }, slotsOf: () => slots });
   assert.equal(pv2.rows[0].student?.id, 'b2');
-  // 同名：優先被統計的那位；兩位都被統計就要加班級
+  // 同名：優先被檢核的那位；兩位都被檢核就要加班級
   d.classes[0].students.push({ id: 'a9', seat: 9, name: '乙2' });
   const classes2 = d.classes.map((c) => ({ id: c.id, name: c.name, classKey: c.classKey, students: c.students, trackedIds: new Set(trackedStudents(c).map((s) => s.id)) }));
   const r2 = makeResolver(classes2, d.classes[0].id);

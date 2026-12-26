@@ -4,7 +4,7 @@ import { unwrap } from './storage.js';
 import { normalizeData, trackedClasses, trackedStudents } from './model.js';
 import { attendanceCoverage } from './dashboard.js';
 
-/** 一份資料的摘要：統計班級數、學生數、缺曠紀錄到哪一天 */
+/** 一份資料的摘要：檢核班級數、學生數、缺曠紀錄到哪一天 */
 export function dataSummary(data) {
   const classes = trackedClasses(data);
   let through = '';

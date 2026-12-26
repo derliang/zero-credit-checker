@@ -54,7 +54,7 @@ function rosterFilePreview(app, roster) {
     sub: roster.fileName ?? '',
     pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${roster.problems.length ? html`<span class="pill warn">! 讀不準 ${roster.problems.length} 列</span>` : ''}`,
     body: html`
-      <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會新增為「整班」統計。</p>
+      <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會新增為「整班」檢核。</p>
       ${roster.notes.map((t) => html`<div class="note warn">! ${t}</div>`)}
       ${roster.problems.length ? html`<h3>讀不準、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
         <tbody>${roster.problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}
@@ -215,24 +215,24 @@ function ttPreview(app, tt) {
     sub: `${tt.fileName ?? ''}${tt.academicYear ? `・${tt.academicYear} 學年度第 ${tt.term ?? ''} 學期` : ''}`,
     pills: html`<span class="pill ok">✓ 讀到 ${tt.classes.length} 班</span>${warnN ? html`<span class="pill warn">! ${warnN} 班有提醒</span>` : ''}${bad.length ? html`<span class="pill danger">✕ ${bad.length} 張表無法讀取</span>` : ''}`,
     body: html`
-      <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。已經有課表的班是新增一個版本，舊版本和檔案裡沒有的班不動。勾「統計整班」＝整班統計；只挑幾位學生請到「班級與學生」。</p>
+      <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。已經有課表的班是新增一個版本，舊版本和檔案裡沒有的班不動。勾「整班檢核」＝這班全部學生都檢核；只挑幾位學生請到「班級與學生」。</p>
       ${warnList(tt.warnings.filter((w) => !w.className))}
       ${fromField}
       ${ask}
-      <div class="scroll"><table class="t"><thead><tr><th>班級</th><th>導師</th><th>生效</th><th>統計整班</th><th>檢查</th></tr></thead>
+      <div class="scroll"><table class="t"><thead><tr><th>班級</th><th>導師</th><th>生效</th><th>整班檢核</th><th>檢查</th></tr></thead>
         <tbody>${plan.map((p) => { const c = p.tc; const exist = app.data.classes.find((x) => x.classKey === c.classKey);
           const ws = (c.warnings ?? []).filter((w) => w.severity !== 'info');
           const cls = ws.some((w) => w.severity === 'error') ? 'row-danger' : ws.length ? 'row-warn' : '';
           return html`<tr class="${cls}">
           <td class="strong nw">${c.className}</td><td class="nw">${c.homeroomTeacher ?? ''}</td>
           <td class="nw">${effective(p)}</td>
-          <td><label class="check"><input type="checkbox" data-action="tt-choose" data-key="${c.classKey}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="${c.className} 整班統計"> <span class="small muted">${exist?.scope === 'students' ? `已挑 ${exist.trackedStudentIds?.length ?? 0} 人` : exist ? `目前${SCOPES[exist.scope] ?? ''}` : ''}</span></label></td>
+          <td><label class="check"><input type="checkbox" data-action="tt-choose" data-key="${c.classKey}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="${c.className} 整班檢核"> <span class="small muted">${exist?.scope === 'students' ? `已挑 ${exist.trackedStudentIds?.length ?? 0} 人` : exist ? `目前${SCOPES[exist.scope] ?? ''}` : ''}</span></label></td>
           <td class="small">${versionLine(p)}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="muted">—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>`,
     note: same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。'
-      : !chosen.size && !app.data.classes.some((c) => (c.scope ?? 'class') !== 'none') ? '還沒選要統計的班，套用後要到「班級與學生」設定。按套用前不會改動任何資料。'
+      : !chosen.size && !app.data.classes.some((c) => (c.scope ?? 'class') !== 'none') ? '還沒選要檢核的班，套用後要到「班級與學生」設定。按套用前不會改動任何資料。'
       : '按套用前不會改動任何資料。',
-    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && (!same.length || choice) ? '' : 'disabled'}>${adding ? (newVersions ? `套用：${newVersions} 班新增課表版本` : '套用：沒有新版本') : `套用：建立 ${tt.classes.length} 班課表`}${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>`,
+    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && (!same.length || choice) ? '' : 'disabled'}>${adding ? (newVersions ? `套用：${newVersions} 班新增課表版本` : '套用：沒有新版本') : `套用：建立 ${tt.classes.length} 班課表`}${chosen.size ? `（檢核 ${chosen.size} 班）` : ''}</button>`,
   };
 }
 
@@ -246,7 +246,7 @@ function mvPreview(app, mv) {
   const acked = (r) => r.status === 'mismatch' && !!saved(r)?.confirmed;
   const live = mv.rows.filter((r) => !off(r));
   const deletedN = mv.rows.filter((r) => r.deleted).length;
-  // 預設列有統計對象的班級，加上摘要算到的異常列（不管哪一班，#138）；其他班可切換顯示（全部都會存進全校調課）
+  // 預設列有 0 學分檢核對象的班級，加上摘要算到的異常列（不管哪一班，#138）；其他班可切換顯示（全部都會存進全校調課）
   const shown = (r) => r.tracked || r.unmatched || r.deleted || (!['ok', 'cancelled'].includes(r.status) && !acked(r));
   const otherN = mv.rows.filter((r) => !shown(r)).length;
   const rows = app.ui.mvShowOthers ? mv.rows : mv.rows.filter(shown);
@@ -257,7 +257,7 @@ function mvPreview(app, mv) {
   const haveN = live.filter(saved).length;
   return {
     title: '匯入調課單：先確認再套用',
-    sub: `${mv.fileName ?? ''}・${mv.rows.length} 筆${rows.length !== mv.rows.length ? `（列出統計對象的班 ${rows.length} 筆）` : ''}`,
+    sub: `${mv.fileName ?? ''}・${mv.rows.length} 筆${rows.length !== mv.rows.length ? `（列出 0 學分檢核對象的班 ${rows.length} 筆）` : ''}`,
     pills: html`<span class="pill ok">✓ 可套用 ${okN}</span>${misN ? html`<span class="pill warn">! ${live.some((r) => r.struck) ? '要確認' : '簡稱不符'} ${misN}</span>` : ''}${badN ? html`<span class="pill danger">✕ 無法套用 ${badN}</span>` : ''}${deletedN ? html`<span class="pill info">● 先前刪除過 ${deletedN}</span>` : ''}${haveN ? html`<span class="pill info">● 已匯入過 ${haveN}</span>` : ''}`,
     body: html`
       <p class="small muted">依日期＋節次對照全校課表。簡稱不符（或原始檔有刪除線）的可勾「依日期節次套用」；沒勾的存成「待確認」，之後在「調課單」確認。</p>
@@ -268,7 +268,7 @@ function mvPreview(app, mv) {
         <ul>${mv.missing.slice(0, 12).map((m) => html`<li>${m.className} ${m.subject ?? ''}：${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}</li>`)}${mv.missing.length > 12 ? html`<li>⋯ 另外 ${mv.missing.length - 12} 筆</li>` : ''}</ul>
         <label class="check"><input type="checkbox" data-action="ui-check" data-key="impMvDropMissing" ${app.ui.impMvDropMissing ? 'checked' : ''}> 這次是更正版，一併刪除這 ${mv.missing.length} 筆（不勾就保留）</label></div>` : ''}
       ${warnList(mv.warnings)}
-      ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有統計對象；一樣會存進全校調課）</label>` : ''}
+      ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有 0 學分檢核對象；一樣會存進全校調課）</label>` : ''}
       <div class="scroll"><table class="t" style="min-width:760px"><thead><tr>${mv.many ? html`<th>檔案</th>` : ''}<th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>
         <tbody>${rows.map((r) => { const [c, t] = st(r); return html`<tr class="${c === 'danger' ? 'row-danger' : c === 'warn' ? 'row-warn' : ''}">
           ${mv.many ? html`<td class="small">${r.fileName}</td>` : ''}<td class="nw">${r.className}</td><td class="strong">${r.subject ?? ''}</td><td class="nw">${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td class="nw">${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
@@ -322,9 +322,9 @@ export function leavePreviewView(pv) {
   const seenU = new Set();
   for (const r of pv.rows) if ((r.level === 'untracked' || r.untracked) && r.student && !seenU.has(r.student.id)) { seenU.add(r.student.id); untracked.push(r); }
   const multi = pv.multi;
-  const addBtn = (r) => html`<button class="btn sm" data-action="leave-track" data-class="${r.cls.id}" data-id="${r.student.id}">加入並設為統計</button>`;
-  return html`<div class="actions"><span class="pill ok">✓ 可套用 ${pv.ok + pv.warn} 節</span>${pv.warn ? html`<span class="pill warn">! 其中 ${pv.warn} 節該節沒課（會記錄、不計入）</span>` : ''}${pv.untracked ? html`<span class="pill warn">! ${pv.untracked} 人不在統計對象</span>` : ''}${pv.skip ? html`<span class="pill info">● 略過 ${pv.skip} 節</span>` : ''}${errs.length ? html`<span class="pill danger">✕ 無法套用 ${errs.length} 列</span>` : ''}</div>
-    ${untracked.length ? html`<div class="note warn">! ${untracked.slice(0, 3).map((r) => `「${r.student.name}」（${r.cls.name}）`).join('、')}${untracked.length > 3 ? ` 等 ${untracked.length} 人` : ''}不在統計對象，這些列先不套用。按「加入並設為統計」會把他們加進該班的挑選名單，這些列就能套用。</div>` : ''}
+  const addBtn = (r) => html`<button class="btn sm" data-action="leave-track" data-class="${r.cls.id}" data-id="${r.student.id}">加入並設為檢核對象</button>`;
+  return html`<div class="actions"><span class="pill ok">✓ 可套用 ${pv.ok + pv.warn} 節</span>${pv.warn ? html`<span class="pill warn">! 其中 ${pv.warn} 節該節沒課（會記錄、不計入）</span>` : ''}${pv.untracked ? html`<span class="pill warn">! ${pv.untracked} 人不在 0 學分檢核對象</span>` : ''}${pv.skip ? html`<span class="pill info">● 略過 ${pv.skip} 節</span>` : ''}${errs.length ? html`<span class="pill danger">✕ 無法套用 ${errs.length} 列</span>` : ''}</div>
+    ${untracked.length ? html`<div class="note warn">! ${untracked.slice(0, 3).map((r) => `「${r.student.name}」（${r.cls.name}）`).join('、')}${untracked.length > 3 ? ` 等 ${untracked.length} 人` : ''}不在 0 學分檢核對象，這些列先不套用。按「加入並設為檢核對象」會把他們加進該班的挑選名單，這些列就能套用。</div>` : ''}
     ${errs.length ? html`<div class="note danger">✕ ${errs.slice(0, 3).map((r) => `${r.raw}：${readableDates(r.message)}`).join('；')}${errs.length > 3 ? ` 等 ${errs.length} 列` : ''}。這些列不會套用，修正貼上內容後預覽會自動更新。</div>` : ''}
     <div class="scroll"><table class="t stack">
       <thead><tr><th></th>${multi ? html`<th>班級</th>` : ''}<th>學生</th><th>日期</th><th>節次</th><th>科目（依當天實際課表）</th><th>假別</th><th>備註</th><th>說明</th></tr></thead>

@@ -45,7 +45,7 @@ export function halfListNote(data, rev, classIds) {
 }
 
 /**
- * @returns {Map<string, { missed: number, total: number, reached: boolean }>} 學生 id → 缺課與修習總節數（只含統計對象）。
+ * @returns {Map<string, { missed: number, total: number, reached: boolean }>} 學生 id → 缺課與修習總節數（只含 0 學分檢核對象）。
  *   缺曠驗算不一致（待驗算）的學生不列。
  */
 export function halfAbsences(data, cls, result) {

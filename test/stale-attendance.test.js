@@ -26,7 +26,7 @@ const imported = () => {
   return d;
 };
 
-test('匯入過缺曠但停在很久以前：缺口與缺曠統計提示都寫出來', () => {
+test('匯入過缺曠但停在很久以前：缺口與缺曠檢核提示都寫出來', () => {
   const d = imported();
   const c = d.classes[0];
   const { classes } = dashboardData(d, 101);

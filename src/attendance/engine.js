@@ -1,5 +1,5 @@
 // 學生缺曠引擎：把學校系統匯出的缺曠記錄（每格一個假別字）整理成
-// 「學生 × 假別 × 節次」統計與明細，並把計入 1/3 的缺席轉交給既有每科計算（computeClass）。
+// 「學生 × 假別 × 節次」檢核與明細，並把計入 1/3 的缺席轉交給既有每科計算（computeClass）。
 //
 // 兩套數字一定分開（2026-12-11 使用者裁決）：
 //   全部：第 0～9 節、所有假別，完整記錄、完整呈現。
@@ -40,7 +40,7 @@ export function classifyCode(raw) {
   return type ? { type, label: ATTENDANCE_TYPE_LABELS[type] ?? LEAVE_TYPES[type] ?? code } : { type: null, label: code };
 }
 
-/** 統計表用的假別鍵：已知假別用代碼，未知的以「?原字」區分 */
+/** 檢核表用的假別鍵：已知假別用代碼，未知的以「?原字」區分 */
 export function typeKeyOf(rec) {
   return rec.type ?? `?${rec.code}`;
 }
@@ -72,7 +72,7 @@ const typeOrder = (key) => {
 };
 
 /**
- * 路徑 A：由匯入預覽彙總每位學生的統計。
+ * 路徑 A：由匯入預覽彙總每位學生的檢核。
  * @param {object} preview parseAttendanceRows／parseAttendanceXls 的結果
  * @param {object} [rules]
  */

@@ -1,4 +1,4 @@
-// 前往處理連結與缺曠統計截止日（虛構資料）
+// 前往處理連結與缺曠檢核截止日（虛構資料）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
@@ -22,7 +22,7 @@ test('前往處理：依代碼分到對應頁面', () => {
   assert.equal(fixTarget({ code: 'something_else' }), null);
 });
 
-test('缺曠統計到：沒匯入缺曠檔時明講', () => {
+test('缺曠紀錄到：沒匯入缺曠檔時明講', () => {
   const data = demoData();
   data.attendance = { imports: [] };
   assert.deepEqual(coverageThrough(data, data.classes).map((x) => x.through), data.classes.map(() => ''));

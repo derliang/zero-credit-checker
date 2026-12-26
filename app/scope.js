@@ -1,4 +1,4 @@
-// 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html）。
+// 挑選 0 學分檢核對象（DESIGN.md §5〈0 學分檢核對象〉、模擬頁 檢核對象挑選.html）。
 // 對話框先改「草稿」，按套用才寫回資料；這裡全是純函式，畫面與測試共用。
 import { trackedStudents } from './model.js';
 import { setScope } from './school.js';
@@ -20,7 +20,7 @@ export function draftFromData(data) {
   }));
 }
 
-/** 草稿的一班會統計幾人 */
+/** 草稿的一班會檢核幾人 */
 export function draftClassCount(data, draft, k) {
   const d = draft[k]; const c = recOf(data, k);
   if (!d || d.scope === 'none') return 0;
@@ -53,7 +53,7 @@ export function draftSetScope(draft, k, scope) {
   return draft;
 }
 
-/** 勾選或取消一位學生；這班原本不統計時改成「挑學生」 */
+/** 勾選或取消一位學生；這班原本不檢核時改成「挑學生」 */
 export function draftToggleStudent(draft, k, id, on) {
   const d = draft[k] ?? { scope: 'none', ids: [] };
   if (d.scope === 'class') return draft;   // 整班時每個人都已在內
@@ -79,7 +79,7 @@ export function searchStudents(data, q) {
   return out;
 }
 
-/** 套用草稿：只寫有改的班；不統計又沒有班級資料的班不建立資料 */
+/** 套用草稿：只寫有改的班；不檢核又沒有班級資料的班不建立資料 */
 export function applyDraft(data, draft) {
   let changed = 0;
   for (const [k, d] of Object.entries(draft)) {

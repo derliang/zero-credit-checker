@@ -14,7 +14,7 @@ test('流程：空白資料 → 一次準備三步都未開始，檢核結果寫
   assert.equal(f.prepCount, 0);
   assert.deepEqual(['classes', 'timetable', 'calendar', 'moves', 'leave'].map((k) => s[k].state), ['todo', 'todo', 'todo', 'todo', 'todo']);
   assert.equal(s.overview.state, 'blocked');
-  assert.equal(s.overview.summary, '需要統計對象');
+  assert.equal(s.overview.summary, '需要 0 學分檢核對象');
   assert.equal(s.classes.summary, '尚未開始');
 });
 
@@ -24,7 +24,7 @@ test('流程：範例資料 → 一次準備完成、摘要帶數字與日期', 
   const s = by(f);
   assert.equal(f.prepDone, true);
   assert.equal(f.prepCount, 3);
-  assert.match(s.classes.summary, /^統計 \d+ 位學生$/);
+  assert.match(s.classes.summary, /^檢核 \d+ 位學生$/);
   assert.match(s.timetable.summary, /^全校 \d+ 班$/);
   assert.match(s.calendar.summary, /^\d+\/\d+～\d+\/\d+$/);
   assert.equal(s.overview.summary, '已達 2 人');
@@ -57,7 +57,7 @@ test('流程：「本學期沒有調課」算完成；舊存檔沒有這個設�
   assert.equal(m.summary, '本學期沒有調課');
 });
 
-test('流程：有統計對象但沒有課表的班 → 課表待確認；不統計的班不算', () => {
+test('流程：有 0 學分檢核對象但沒有課表的班 → 課表待確認；不檢核的班不算', () => {
   const d = emptyData();
   const a = newClass('高一甲班'); a.students = [{ id: 's1', name: '甲' }];
   const b = newClass('高一乙班', 'none');

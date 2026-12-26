@@ -1,12 +1,12 @@
 // 全校資料的匯入與維護（Issue #9）：課表、調課單、行事曆一律存全校一份（data.school），
-// 只有「統計對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
+// 只有「0 學分檢核對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
 import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
 import { classKey } from '../src/import/common.js';
 import { leftoverMoves } from '../src/schedule.js';
 import { newClass, ensureSchoolClass, trackedStudents, marksOf, uid as makeId } from './model.js';
 
-/** 課表匯入預覽的「統計」欄預設：已在統計的班級勾；尚無任何班級時全不勾（2026-12-11 調度員決定） */
+/** 課表匯入預覽的「檢核」欄預設：已在檢核的班級勾；尚無任何班級時全不勾（2026-12-11 調度員決定） */
 export function defaultTimetableChoice(data, tt) {
   const tracked = new Set(data.classes.filter((c) => trackedStudents(c).length || c.scope === 'class').map((c) => c.classKey));
   return tt.classes.map((c) => c.classKey).filter((k) => tracked.has(k));
@@ -79,13 +79,13 @@ export function sameDateVersions(data, tt, semester = null, from = '') {
 }
 
 /**
- * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「統計」）；
+ * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「檢核」）；
  * 已有課表的班是「新增一個版本」，檔案裡沒有的班不動。
- * 勾選的班級若還沒有班級資料就建立（整班統計），原本「不統計」的改成整班，已是「挑學生」的不動。
+ * 勾選的班級若還沒有班級資料就建立（整班檢核），原本「不檢核」的改成整班，已是「挑學生」的不動。
  * from：使用者填的生效日（見 planTimetableImport）。
  * replaceSameDate：使用者選了「取代」時，同一生效日的舊版本由這次的取代（只刪匯入前就在的版本）。
  * @returns {{ added: number, stored: number, versions: number, unchanged: number, replaced?: number }}
- *          added＝新增的統計班級、versions＝新增的課表版本、unchanged＝內容相同沒新增的班、replaced＝有舊版本被取代的班
+ *          added＝新增的檢核班級、versions＝新增的課表版本、unchanged＝內容相同沒新增的班、replaced＝有舊版本被取代的班
  */
 export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId, replaceSameDate = false, from = '' } = {}) {
   const chosen = new Set(chosenKeys);
@@ -155,7 +155,7 @@ export function versionsByClass(data) {
   return Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, c.timetableVersions]));
 }
 
-/** 有統計對象的班級 classKey */
+/** 有 0 學分檢核對象的班級 classKey */
 export function trackedKeys(data) {
   return new Set(data.classes.filter((c) => trackedStudents(c).length || c.scope === 'class').map((c) => c.classKey));
 }
@@ -190,7 +190,7 @@ export function previouslyDeleted(data, ck, mv, issuedDate, fileName) {
 }
 
 /**
- * 套用調課單：每班（含沒在統計的班）都存進全校資料。
+ * 套用調課單：每班（含沒在檢核的班）都存進全校資料。
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
@@ -427,7 +427,7 @@ export function applyCalendarImport(data, parsed, { acceptedSources = [], startD
   data.school.sources = [...(data.school.sources ?? []), { kind: 'calendar', fileName, importedAt: new Date().toISOString(), ...(covers ? { covers } : {}) }];
 }
 
-/** 取得（必要時建立）某個 classKey 的班級資料；新建的預設「不統計」，只用來看課表或掛手動標記 */
+/** 取得（必要時建立）某個 classKey 的班級資料；新建的預設「不檢核」，只用來看課表或掛手動標記 */
 export function ensureClassRecord(data, ck) {
   let c = data.classes.find((x) => x.classKey === ck);
   if (c) return c;
@@ -440,7 +440,7 @@ export function ensureClassRecord(data, ck) {
   return c;
 }
 
-/** 設定某班的統計對象。scope：class 整班／students 挑學生／none 不統計 */
+/** 設定某班的 0 學分檢核對象。scope：class 整班／students 挑學生／none 不檢核 */
 export function setScope(data, ck, scope) {
   const c = ensureClassRecord(data, ck);
   c.scope = scope;

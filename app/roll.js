@@ -57,7 +57,7 @@ export function overlayOf(cls) {
 }
 
 /**
- * 補登轉成每科計算的 absences（只含被統計的學生；「到」不送）。
+ * 補登轉成每科計算的 absences（只含被檢核的學生；「到」不送）。
  * id 用事件編號，source＝「週課表補登」，備註放原因。
  */
 export function rollAbsences(overlay, trackedIds) {
@@ -226,7 +226,7 @@ export function rectCells(a, b, days, rows, usable) {
 }
 
 /**
- * 學生頁「缺曠統計」用：把補登疊到這位學生的缺曠統計上，重新彙總（計入規則與匯入時相同，所以和各科判定一致）。
+ * 學生頁「缺曠檢核」用：把補登疊到這位學生的缺曠檢核上，重新彙總（計入規則與匯入時相同，所以和各科判定一致）。
  * @param {{ att }|undefined} row attendanceState().students 裡這位學生的那一列（沒有匯入紀錄時為 undefined）
  * @param {{ id, name, seat, studentNo }} student
  * @returns {{ att, rolled: number, cleared: number, keys: Set<string> }|null} 這位學生沒有補登時回傳 null

@@ -86,7 +86,7 @@ test('寫不進去時丟出錯誤，呼叫端留在原資料夾', async () => {
   await assert.rejects(applyFolderChoice(new FolderStore(dir), 'move', { current: named('這邊'), blank }), /磁碟已滿/);
 });
 
-test('摘要：只算統計對象；沒有缺曠紀錄時 through 為空字串', () => {
+test('摘要：只算 0 學分檢核對象；沒有缺曠紀錄時 through 為空字串', () => {
   assert.deepEqual(dataSummary(emptyData()), { classes: 0, students: 0, through: '' });
   const s = dataSummary(demoData());
   assert.ok(s.classes >= 1 && s.students >= s.classes);

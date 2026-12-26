@@ -26,13 +26,13 @@ export function timetableView(app, cls, result) {
   // 課表已匯入但還沒選任何班：不能再顯示「匯入」空白頁，看起來像沒匯進去
   if (!cls && anySchool) {
     return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx'))}
-      <div class="card empty-state">要看某一班的課表，從上方「目前班級」選單挑；要統計哪些班，到第 1 步勾選。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步挑統計的班</a></div></div>
+      <div class="card empty-state">要看某一班的課表，從上方「目前班級」選單挑；要檢核哪些班，到第 1 步勾選。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步挑要檢核的班</a></div></div>
     </div>`;
   }
   if (!cls || (!cls.timetableVersions.length && !anySchool)) {
     return html`<div class="page">${stepHead('timetable', '建立課表', '有了課表，系統才知道每一科一週上幾節、哪天上哪一節。')}
       ${choiceCards(
-        { title: '匯入全校課表', desc: '課表的 Word 檔（.docx）或文字型 PDF，一班一張表。整份讀入，建立全校每天的正式課表，再勾選要統計的班級。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
+        { title: '匯入全校課表', desc: '課表的 Word 檔（.docx）或文字型 PDF，一班一張表。整份讀入，建立全校每天的正式課表，再勾選要檢核的班級。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
         { title: '手動建立空白課表', desc: cls ? `為「${cls.name}」建立一份空白課表，再逐格填科目與教師。` : '先到第 1 步新增班級，再回來手動建立課表。', action: cls ? html`<button class="btn" data-action="ver-add">建立空白課表</button>` : html`<a class="btn" href="#/classes">到第 1 步新增班級</a>` },
       )}
     </div>`;
@@ -40,7 +40,7 @@ export function timetableView(app, cls, result) {
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版本）`]];
   return html`<div class="page">
-    ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'))}
+    ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不檢核，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'))}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
@@ -52,7 +52,7 @@ export function timetableView(app, cls, result) {
 
 const canUndo = (app, cls) => !!app.ttUndo?.some((x) => x.data === app.data && x.classId === cls.id);
 
-/** 統計看哪一版：版本分頁看正在查看的版本，實際課表看畫面那一週用的版本 */
+/** 檢核看哪一版：版本分頁看正在查看的版本，實際課表看畫面那一週用的版本 */
 function shownVersion(app, cls, result, tab) {
   const vs = cls.timetableVersions;
   if (tab === 'versions') return vs.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(vs)[0];

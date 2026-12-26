@@ -87,8 +87,8 @@ export function rosterCandidates(data, reads) {
 }
 
 /**
- * 把勾選班級的缺曠檔學生加進名單（會改 data）。名單上還沒有的班就新增（整班統計）；
- * 挑學生的班，新加的人列入統計；不統計的班只加名單。回傳加入人數。
+ * 把勾選班級的缺曠檔學生加進名單（會改 data）。名單上還沒有的班就新增（整班檢核）；
+ * 挑學生的班，新加的人列入檢核；不檢核的班只加名單。回傳加入人數。
  * @param {Record<string,string>} [names] 使用者在預覽裡改過的姓名（鍵＝學生的 nameKey），改了就記住
  */
 export function addRoster(data, groups, keys, names = {}) {
@@ -149,7 +149,7 @@ export function rosterFileCandidates(data, roster, currentId = data.currentClass
   return { groups: [...groups.values()], skipped };
 }
 
-/** 名單預覽預設勾哪些班：已經在統計的班；都沒有而且只有一班，就勾那一班 */
+/** 名單預覽預設勾哪些班：已經在檢核的班；都沒有而且只有一班，就勾那一班 */
 export function defaultRosterChoice(data, groups) {
   const tracked = groups.filter((g) => data.classes.some((c) => (c.id === g.classId || c.classKey === g.key) && c.scope !== 'none')).map((g) => g.key);
   return tracked.length ? tracked : groups.length === 1 ? [groups[0].key] : [];
@@ -198,7 +198,7 @@ export function applyAttendanceBatch(data, items) {
 
 // ---------------------------------------------------------------- 匯入前後：新變成「預警／已達」
 
-/** 目前每位統計對象各科的判定（匯入前後比對用）。算不出來的班（沒有學期、課表）不在裡面 */
+/** 目前每位 0 學分檢核對象各科的判定（匯入前後比對用）。算不出來的班（沒有學期、課表）不在裡面 */
 export function levelSnapshot(data, rev, variant) {
   const out = new Map();
   for (const c of trackedClasses(data)) {
@@ -235,7 +235,7 @@ export function noChangeText({ held }) {
 
 // ---------------------------------------------------------------- 調課單
 
-/** 一個調課單檔的預覽：每一列對全校課表核對（每一班都核對，不只統計中的班） */
+/** 一個調課單檔的預覽：每一列對全校課表核對（每一班都核對，不只檢核中的班） */
 function movePreview(data, preview, fileName, sem) {
   const check = sem ? importers.checkMovesAgainstTimetable(preview, versionsByClass(data), sem, movesContext(data)) : { results: [] };
   const byId = new Map(check.results.map((r) => [r.moveId, r]));

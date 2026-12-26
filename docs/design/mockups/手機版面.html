@@ -229,10 +229,10 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
   .risk-row { grid-template-columns: 1fr; }
 }
 
-/* 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html） */
+/* 挑選 0 學分檢核對象（DESIGN.md §5〈0 學分檢核對象〉、模擬頁 檢核對象挑選.html） */
 .scope-btn .muted { font-weight: 500; }
 .scope-btn .short { display: none; }
-/* 720～1100px：頂部一列放不下完整的統計對象文字，改短標籤，避免「計算設定」換到第二行 */
+/* 720～1100px：頂部一列放不下完整的 0 學分檢核對象文字，改短標籤，避免「計算設定」換到第二行 */
 @media (min-width: 720px) and (max-width: 1100px) { .scope-btn .long { display: none; } .scope-btn .short { display: inline; } }
 .class-pick { max-width: 16em; }
 .scope-wrap { position: relative; display: inline-flex; }
@@ -383,7 +383,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 .brand-page { display: none; }
 @media (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 16px; } }
 
-/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉） */
+/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠檢核〉） */
 .c.pend { background: var(--danger-soft); color: var(--danger-text) !important; font-size: 12px; }
 .att-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .att-list li.small { padding-left: 4px; }
@@ -404,7 +404,7 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
   table.att-stat th, table.att-stat td { padding-left: 4px; padding-right: 4px; }
 }
 
-/* 第 1 步 統計對象設定（mockups/班級名單.html） */
+/* 第 1 步 0 學分檢核對象設定（mockups/班級名單.html） */
 .warn-text { color: var(--warn-text); font-weight: 700; }
 .cls-sum { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .cls-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1 1 320px; }
@@ -725,7 +725,7 @@ body { display: flex; justify-content: center; }
 <main class="page">
 <p class="small muted">手機（390px）卡片列、課表五天一屏、補登學生清單。資料全部虛構。</p>
 <section class="card"><h2>各科判定</h2><table class="t stack stu-subj"><tbody><tr><td class="td-head">國文</td><td class="td-verdict"><span class="badge v-safe">2</span> <span class="small">剩 28</span></td><td class="num td-num" data-label="實際">2／90</td><td class="num td-num" data-label="應上">2／94</td><td class="num td-num" data-label="表定">2／96</td><td class="num td-rest" data-label="還能缺（實際）">28</td><td class="td-end"><a class="btn sm" href="#">明細</a></td></tr><tr><td class="td-head">數學</td><td class="td-verdict"><span class="badge v-near">! 接近</span> <span class="small">缺 19 節</span></td><td class="num td-num" data-label="實際">19／72</td><td class="num td-num" data-label="應上">19／75</td><td class="num td-num" data-label="表定">19／80</td><td class="num td-rest" data-label="還能缺（實際）">4</td><td class="td-end"><a class="btn sm" href="#">明細</a></td></tr></tbody></table></section>
-<section class="card"><h2>學生缺曠清單</h2><table class="t stack att-students"><tbody><tr><td class="td-head">1</td><td class="td-name"><a class="strong" href="#">林一帆</a></td><td class="num td-total" data-label="全部缺曠">12</td><td class="num td-counted" data-label="計入 1/3">9</td><td class="td-ok"><span class="pill ok">✓ 通過</span></td><td class="td-go"><a class="small" href="#">看統計 ›</a></td></tr><tr><td class="td-head">2</td><td class="td-name"><a class="strong" href="#">陳二安</a></td><td class="num td-total" data-label="全部缺曠">0</td><td class="num td-counted" data-label="計入 1/3">0</td><td class="td-ok"><span class="pill ok">✓ 通過</span></td><td class="td-go"><a class="small" href="#">看統計 ›</a></td></tr></tbody></table></section>
+<section class="card"><h2>學生缺曠清單</h2><table class="t stack att-students"><tbody><tr><td class="td-head">1</td><td class="td-name"><a class="strong" href="#">林一帆</a></td><td class="num td-total" data-label="全部缺曠">12</td><td class="num td-counted" data-label="計入 1/3">9</td><td class="td-ok"><span class="pill ok">✓ 通過</span></td><td class="td-go"><a class="small" href="#">看檢核 ›</a></td></tr><tr><td class="td-head">2</td><td class="td-name"><a class="strong" href="#">陳二安</a></td><td class="num td-total" data-label="全部缺曠">0</td><td class="num td-counted" data-label="計入 1/3">0</td><td class="td-ok"><span class="pill ok">✓ 通過</span></td><td class="td-go"><a class="small" href="#">看檢核 ›</a></td></tr></tbody></table></section>
 <section class="card"><h2>調課紀錄</h2><table class="t stack "><tbody><tr><td data-label="單號">A01</td><td data-label="單據">國</td><td class="td-full" data-label="原訂">10/13（二） 第 1 節</td><td class="td-full" data-label="改訂">10/15（四） 第 3 節</td><td data-label="課表">國文</td><td class="td-full"><span class="pill ok">✓ 已套用</span></td><td class="td-full"><div class="actions"><button class="btn sm">取消調課</button><button class="btn sm danger">刪除</button></div></td></tr></tbody></table></section>
 <section class="card"><h2>課表</h2><div class="tt"><div class="ph"></div><button class="dh"><span class="small">週一</span><span class="dn">11/2</span></button><button class="dh"><span class="small">週二</span><span class="dn">11/3</span></button><button class="dh"><span class="small">週三</span><span class="dn">11/4</span></button><button class="dh"><span class="small">週四</span><span class="dn">11/5</span></button><button class="dh"><span class="small">週五</span><span class="dn">11/6</span></button><div class="ph"><span class="strong">1</span></div><button class="cell"><span class="s">國文</span></button><button class="cell"><span class="s">英文</span></button><button class="cell"><span class="s">數學</span></button><button class="cell"><span class="s">物理</span></button><button class="cell"><span class="s">體育</span></button><div class="ph"><span class="strong">2</span></div><button class="cell"><span class="s">國文</span></button><button class="cell"><span class="s">英文</span></button><button class="cell"><span class="s">數學</span></button><button class="cell in"><span class="s">數學</span><span class="tag in">⇄ 調來</span></button><button class="cell"><span class="s">體育</span></button><div class="ph"><span class="strong">3</span></div><button class="cell"><span class="s">國文</span></button><button class="cell"><span class="s">英文</span></button><button class="cell"><span class="s">數學</span></button><button class="cell"><span class="s">物理</span></button><button class="cell"><span class="s">體育</span></button><div class="ph"><span class="strong">4</span></div><button class="cell"><span class="s">國文</span></button><button class="cell"><span class="s">英文</span></button><button class="cell"><span class="s">數學</span></button><button class="cell"><span class="s">物理</span></button><button class="cell"><span class="s">體育</span></button></div></section>
 <section class="card"><h2>週課表補登・學生清單</h2><div class="roll-list" style="display:flex"><button class="rs on"><span class="no">1</span><span class="nm">林一帆</span><span class="bd"><span class="pill warn">! 自然探究甲學群／乙學群 19／24</span></span><span class="small muted ec">補 1</span></button><button class="rs"><span class="no">2</span><span class="nm">陳二安</span><span class="bd"><span class="small muted">沒有缺課</span></span></button></div></section>

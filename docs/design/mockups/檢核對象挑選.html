@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>挑選統計對象・0 學分檢核模擬頁</title>
+<title>挑選 0 學分檢核對象・0 學分檢核模擬頁</title>
 <!-- 設計稿（方案 1d，定案 2026-12-11），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
 <style>
 body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
@@ -128,17 +128,17 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     <div style="height: 480px; background: var(--surface); border-radius: 12px"></div>
   </div>
   <div style="position: absolute; inset: 0; background: rgba(19,23,29,.45)"></div>
-  <section role="dialog" aria-label="挑選統計對象" style="position: absolute; top: 32px; left: 50%; transform: translateX(-50%); width: min(960px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; max-height: 860px">
+  <section role="dialog" aria-label="挑選 0 學分檢核對象" style="position: absolute; top: 32px; left: 50%; transform: translateX(-50%); width: min(960px, calc(100% - 32px)); background: var(--surface); border-radius: 12px; box-shadow: var(--shadow-pop); display: flex; flex-direction: column; max-height: 860px">
     <div style="padding: 20px 24px 14px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px">
-      <div style="display: flex; gap: 12px; align-items: baseline"><h2>挑選統計對象</h2><span class="small muted">每班選「不統計」「整班」或「挑學生」</span><button class="btn ghost sm" aria-label="關閉" style="margin-left: auto">✕</button></div>
+      <div style="display: flex; gap: 12px; align-items: baseline"><h2>挑選 0 學分檢核對象</h2><span class="small muted">每班選「不檢核」「整班」或「挑學生」</span><button class="btn ghost sm" aria-label="關閉" style="margin-left: auto">✕</button></div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap"><input type="search" class="ctl" placeholder="搜尋姓名、學號或座號" aria-label="搜尋全校學生" style="flex: 1 1 280px"><select class="ctl" aria-label="年級"><option>全部年級</option></select><select class="ctl" aria-label="顯示"><option>全部班級</option><option>只看已選</option></select></div>
     </div>
     <div style="display: flex; flex-wrap: wrap; gap: 0; overflow: auto">
       <div style="flex: 3 1 420px; border-right: 1px solid var(--line); padding: 8px 0">
         <div class="lbl" style="padding: 4px 12px 8px">全校 30 班・1,032 人（課表匯入時建立）</div>
         <div style="display: flex; flex-direction: column">
-            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line)"><span class="b">高一甲班</span><span class="small muted">整班 12 人</span><div class="seg" role="radiogroup" aria-label="統計方式" style="margin-left: auto; flex: none"><button aria-pressed="false">不統計</button><button aria-pressed="true">整班</button><button aria-pressed="false">挑學生</button></div><span class="small">▸</span></div>
-            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; background: var(--surface-sunk)"><span class="b">高一乙班</span><span class="small muted">已選 2／35 人</span><div class="seg" role="radiogroup" aria-label="統計方式" style="margin-left: auto; flex: none"><button aria-pressed="false">不統計</button><button aria-pressed="false">整班</button><button aria-pressed="true">挑學生</button></div><span class="small">▾</span></div>
+            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line)"><span class="b">高一甲班</span><span class="small muted">整班 12 人</span><div class="seg" role="radiogroup" aria-label="檢核方式" style="margin-left: auto; flex: none"><button aria-pressed="false">不檢核</button><button aria-pressed="true">整班</button><button aria-pressed="false">挑學生</button></div><span class="small">▸</span></div>
+            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; background: var(--surface-sunk)"><span class="b">高一乙班</span><span class="small muted">已選 2／35 人</span><div class="seg" role="radiogroup" aria-label="檢核方式" style="margin-left: auto; flex: none"><button aria-pressed="false">不檢核</button><button aria-pressed="false">整班</button><button aria-pressed="true">挑學生</button></div><span class="small">▾</span></div>
             <div style="background: var(--surface-sunk); border-bottom: 1px solid var(--line); padding-bottom: 6px">
               <div style="display: flex; gap: 8px; padding: 6px 12px 6px 44px"><button class="btn sm">新增學生</button><button class="btn sm">貼上名單</button><span class="small muted" style="align-self: center">名單可以只放被挑的幾位</span></div>
               <label style="display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 0 12px 0 44px"><input type="checkbox" > <span class="small" style="width: 28px">6</span><span class="">王怡君</span><span class="small muted" style="margin-left: auto">S0106</span></label><label style="display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 0 12px 0 44px"><input type="checkbox" checked> <span class="small" style="width: 28px">7</span><span class="b">吳小華</span><span class="small muted" style="margin-left: auto">S0107</span></label><label style="display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 0 12px 0 44px"><input type="checkbox" > <span class="small" style="width: 28px">8</span><span class="">李承恩</span><span class="small muted" style="margin-left: auto">S0108</span></label>
@@ -146,8 +146,8 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
               <label style="display: flex; gap: 10px; align-items: center; min-height: 40px; padding: 0 12px 0 44px"><input type="checkbox" checked> <span class="small" style="width: 28px">21</span><span class="b">許大同</span><span class="small muted" style="margin-left: auto">S0121</span></label>
               <div class="small muted" style="padding: 2px 12px 4px 44px">⋯ 第 22～35 號</div>
             </div>
-            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line)"><span>高一丙班</span><span class="small muted">34 人</span><div class="seg" role="radiogroup" aria-label="統計方式" style="margin-left: auto; flex: none"><button aria-pressed="true">不統計</button><button aria-pressed="false">整班</button><button aria-pressed="false">挑學生</button></div><span class="small">▸</span></div>
-            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line)"><span class="b">高二丙班</span><span class="small muted">已選 1／33 人</span><div class="seg" role="radiogroup" aria-label="統計方式" style="margin-left: auto; flex: none"><button aria-pressed="false">不統計</button><button aria-pressed="false">整班</button><button aria-pressed="true">挑學生</button></div><span class="small">▸</span></div>
+            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line)"><span>高一丙班</span><span class="small muted">34 人</span><div class="seg" role="radiogroup" aria-label="檢核方式" style="margin-left: auto; flex: none"><button aria-pressed="true">不檢核</button><button aria-pressed="false">整班</button><button aria-pressed="false">挑學生</button></div><span class="small">▸</span></div>
+            <div style="display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 0 12px; border-bottom: 1px solid var(--line)"><span class="b">高二丙班</span><span class="small muted">已選 1／33 人</span><div class="seg" role="radiogroup" aria-label="檢核方式" style="margin-left: auto; flex: none"><button aria-pressed="false">不檢核</button><button aria-pressed="false">整班</button><button aria-pressed="true">挑學生</button></div><span class="small">▸</span></div>
             <div class="small muted" style="padding: 8px 12px">⋯ 另外 26 班</div>
           </div>
       </div>
@@ -172,17 +172,17 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
 <section class="frame"><h2 class="frame-label">手機 390・搜尋學生（深色）</h2>
 <div class="zc dark" style="width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column; position: relative">
   <header style="background: var(--surface); border-bottom: 1px solid var(--line); padding: 8px 16px 10px; display: flex; flex-direction: column; gap: 8px">
-    <div style="display: flex; align-items: center; gap: 8px; min-height: 40px"><span class="b" style="font-size: 17px">檢核結果</span><button class="btn sm" aria-haspopup="dialog" aria-label="統計對象：共 15 人" style="margin-left: auto; font-size: 14px">甲班＋3 人（15）▾</button></div>
+    <div style="display: flex; align-items: center; gap: 8px; min-height: 40px"><span class="b" style="font-size: 17px">檢核結果</span><button class="btn sm" aria-haspopup="dialog" aria-label="0 學分檢核對象：共 15 人" style="margin-left: auto; font-size: 14px">甲班＋3 人（15）▾</button></div>
     <button class="btn sm" aria-expanded="false" style="justify-content: space-between">每週例行・第 6 步<span class="small" style="color: var(--danger-text)">已達 2 科 ▾</span></button>
   </header>
   <div style="flex: 1; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px">
     <div style="position: relative; flex: 1; display: flex; flex-direction: column; gap: 12px; opacity: .35" aria-hidden="true"><div style="height: 120px; background: var(--surface); border-radius: 12px"></div><div style="height: 200px; background: var(--surface); border-radius: 12px"></div></div>
   </div>
   <div style="position: absolute; inset: 0; background: rgba(0,0,0,.5)"></div>
-  <section role="dialog" aria-label="挑選統計對象" style="position: absolute; left: 0; right: 0; bottom: 0; height: 700px; background: var(--surface); border-radius: 16px 16px 0 0; display: flex; flex-direction: column">
+  <section role="dialog" aria-label="挑選 0 學分檢核對象" style="position: absolute; left: 0; right: 0; bottom: 0; height: 700px; background: var(--surface); border-radius: 16px 16px 0 0; display: flex; flex-direction: column">
     <div style="padding: 10px 16px 12px; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px">
       <div style="width: 40px; height: 4px; border-radius: 2px; background: var(--line-strong); align-self: center"></div>
-      <div style="display: flex; align-items: baseline; gap: 8px"><h2>統計對象</h2><span class="small muted">已選 15 人</span><button class="btn ghost sm" style="margin-left: auto">完成</button></div>
+      <div style="display: flex; align-items: baseline; gap: 8px"><h2>0 學分檢核對象</h2><span class="small muted">已選 15 人</span><button class="btn ghost sm" style="margin-left: auto">完成</button></div>
       <div class="seg" role="tablist" style="align-self: stretch"><button aria-pressed="false" style="flex: 1">依班級</button><button aria-pressed="true" style="flex: 1">搜尋學生</button><button aria-pressed="false" style="flex: 1">已選 15</button></div>
       <input type="search" class="ctl" value="陳" aria-label="搜尋全校學生">
     </div>

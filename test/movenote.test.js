@@ -64,13 +64,13 @@ test('匯入調課單會把發單日存進存檔', async () => {
   assert.equal(d.school.classes['高一甲'].moves[0].issuedDate, '2026-08-28');
 });
 
-test('跨班時合併統計對象各班', () => {
+test('跨班時合併 0 學分檢核對象各班', () => {
   const d = demoData();
   setMoves(d, [mv('a', '2026-09-02', '2026-09-03', { issuedDate: '2026-09-01' })]);
   setMoves(d, [mv('b', '2026-10-07', '2026-10-08', { issuedDate: '2026-10-02' })], '高一乙');
   const s = summary(d, trackedClasses(d));
   assert.deepEqual([s.appliedThrough, s.latestIssued], ['2026-10-08', '2026-10-02']);
   const note = String(moveNote({ data: d, rev: ++rev, ui: { cross: true } }, d.classes[0]));
-  assert.match(note, /統計對象各班：調課已反映到 10\/8（最新調課單 10\/2 發出）/);
+  assert.match(note, /0 學分檢核對象各班：調課已反映到 10\/8（最新調課單 10\/2 發出）/);
   assert.match(String(moveNote({ data: d, rev, ui: { cross: false } }, d.classes[0])), />● 調課已反映到 9\/3/);
 });

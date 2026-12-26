@@ -23,7 +23,7 @@ export function sortedRows(cls, rows) {
   return [...rows].sort((a, b) => Number(b.credited) - Number(a.credited) || order(a.subject) - order(b.subject));
 }
 
-/** 課表頁下方的統計卡。version＝節數看哪一版 */
+/** 課表頁下方的檢核卡。version＝節數看哪一版 */
 export function creditStatsCard(app, cls, version) {
   const stats = creditStats(app.data, cls, version);
   if (!stats.rows.length) return '';

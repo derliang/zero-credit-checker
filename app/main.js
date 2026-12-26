@@ -5,8 +5,9 @@ import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
 import { folderPopover, folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature } from './model.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
+import { versionsByDate } from './credits.js';
 import { html, icon, fmtDate, todayIso, verdictView, officialOf, reportModeOf, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView, isClassHold } from './views/overview.js';
 import { dashboardView } from './views/dashboard.js';
@@ -738,17 +739,19 @@ root.addEventListener('click', async (e) => {
       }
       case 'ver-add': {
         const s = sch(c);
-        const cur = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions.at(-1);
+        // 沒點選版本時，畫面「查看中」的是日期最早那一版
+        const cur = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(s.timetableVersions)[0];
         const id = uid('v');
-        ttChange('新增版本', () => { s.timetableVersions = [...s.timetableVersions, { id, label: cur ? `${cur.label}（新版本）` : '課表', startDate: cur ? cur.endDate : app.data.semester.startDate, endDate: app.data.semester.endDate, cells: cur ? structuredClone(cur.cells) : {} }]; }, { rerender: false });
+        const next = cur ? copyVersion(s.timetableVersions, cur, { id, today: todayIso(), addDays, semester: app.data.semester }) : null;
+        ttChange('新增版本', () => { s.timetableVersions = next?.versions ?? [{ id, label: '課表', startDate: app.data.semester.startDate, endDate: app.data.semester.endDate, cells: {} }]; }, { rerender: false });
         app.ui.ttVersion = id; app.ui.ttTab = 'versions'; render();
-        if (cur) toast('已複製成新版本，請調整開始與結束日期，避免與舊版重疊'); break;
+        if (next) toast(next.split ? `已複製成新版本（${fmtDate(next.from, false)} 起），原版改到 ${fmtDate(next.baseEnd, false)}；要改日期時兩版一起改，或按還原` : '已複製成新版本，請調整開始與結束日期，避免與舊版重疊'); break;
       }
       case 'ver-del': if (!armed(`ver-del:${d.id}`)) break; app.ui.ttVersion = ''; ttChange('刪除版本', () => { const s = sch(c); s.timetableVersions = s.timetableVersions.filter((x) => x.id !== d.id); }); break;
       case 'ver-cell-save': case 'ver-cell-clear': {
         if (a === 'ver-cell-clear' && !armed(`cell-clear:${app.ui.ttVCell}`)) break;
         const s = sch(c);
-        const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
+        const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(s.timetableVersions)[0];
         const [wd, p] = app.ui.ttVCell.split('#');
         let cell = null;
         if (a === 'ver-cell-save') {
@@ -1487,7 +1490,7 @@ root.addEventListener('change', async (e) => {
       case 'ver-field': ttChange('版本名稱或日期', () => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value, ...(d.key === 'endDate' ? { endsAtSemesterEnd: t.value >= app.data.semester.endDate } : {}) } : v)); }); break;
       case 'ver-parity': {
         const s = sch(c);
-        const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
+        const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(s.timetableVersions)[0];
         const [wd, p] = app.ui.ttVCell.split('#');
         ttChange('單雙週設定', () => {
           const cells = structuredClone(v.cells ?? {}); cells[wd] = cells[wd] ?? {};

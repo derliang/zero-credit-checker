@@ -4,7 +4,7 @@ import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolde
 import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
 import { folderPopover, folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
-import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
+import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool } from './model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, officialOf, reportModeOf, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
@@ -14,6 +14,8 @@ import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
 import { timetableView } from './views/timetable.js';
 import { ttSnapshot, ttEntry, ttRevert } from './tt-undo.js';
+import { calendarLinks } from './gcal.js';
+import { pendKey, pendSource, ackPending, deletePending, restorePending } from './pending.js';
 import { settingsView } from './views/settings.js';
 import { classesView, parseRoster, fillSeats, skipExisting } from './views/classes.js';
 import { importDialog } from './views/importview.js';
@@ -63,6 +65,7 @@ function change(fn, { rerender = true } = {}) {
   else if (app.mode === 'manual') app.manualDirty++;
   if (rerender) render();
 }
+const pendAt = (key) => app.pendingList?.find((a) => pendKey(a) === key);
 /** 課表頁的修改走這裡，記下前後值才能逐步還原（其他頁呼叫到同一個控制項時照一般寫入） */
 function ttChange(label, fn, { rerender = true } = {}) {
   const c = cls();
@@ -464,7 +467,8 @@ window.addEventListener('hashchange', () => {
   const key = `${r.name}/${r.args.join('/')}`;
   app.ui.scopePop = false;
   app.ui.folderPop = false;
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; window.scrollTo(0, 0); }
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.moveAt = null; app.ui.gcal = null; window.scrollTo(0, 0); }
+  if (app.ui.calNext) { app.ui.calForm = app.ui.calNext; app.ui.calNext = null; }   // 從別頁「修改」行事曆項目：換頁後打開編輯
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { app.ui.setTab = 'backup'; history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }
   render();
@@ -611,6 +615,23 @@ root.addEventListener('click', async (e) => {
         app.ui.confirmDelAbs = '';
         change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); toast('已刪除'); break;
       case 'abs-month': app.ui.absMonths = { ...app.ui.absMonths, [d.key]: d.value === '1' }; render(); break;
+      case 'pend-open': app.ui.pendOpen = app.ui.pendOpen === d.key ? '' : d.key; render(); break;
+      case 'pend-ack': { const a = pendAt(d.key); if (!a) break; change((data) => ackPending(data, a)); toast('已確認，可在清單下方取回'); break; }
+      case 'pend-del': {
+        const a = pendAt(d.key);
+        if (!a || !armed(`pend:${d.key}`)) break;
+        const src = pendSource(app.data, a);
+        if (src?.kind === 'mark') { change((data) => { deleteEntry(data, src.entry.ref); }); toast('已刪除，可在「學期與行事曆」的「已刪除」復原'); break; }
+        change((data) => { deletePending(data, a); }); toast('已刪除，可在清單下方復原'); break;
+      }
+      case 'pend-restore': change((data) => { restorePending(data, d.id); }); toast('已取回'); break;
+      case 'pend-edit': {
+        const a = pendAt(d.key);
+        const src = a && pendSource(app.data, a);
+        if (src?.kind !== 'mark') break;
+        app.ui.calNext = { ref: src.entry.ref, error: '', imported: src.entry.source.startsWith('ics:'), values: calValues(src.entry) };
+        location.hash = '#/calendar'; break;
+      }
       case 'show-anomalies': app.ui.showAnomalies = true; render(); document.getElementById('anomalies')?.scrollIntoView({ block: 'start' }); break;
       case 'toggle-major': change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); break;
       case 'toggle-major-att': change(() => toggleImportedMajor(c, d.student, d.date, d.period)); break;
@@ -722,6 +743,15 @@ root.addEventListener('click', async (e) => {
       case 'dash-goto': app.data.currentClassId = d.cls; app.ui.cross = false; break;   // 純導覽：資料沒變，不必重算（計算快取依班級分開）
 
       // 扣除清單（行事曆）：單科明細與第 3 步共用
+      case 'gcal-open': { const url = app.data.school?.calendarUrl ?? ''; app.ui.gcal = { url, ...(url ? calendarLinks(url) : {}) }; render(); break; }
+      case 'gcal-close': app.ui.gcal = null; render(); break;
+      case 'gcal-go': {
+        const url = document.getElementById('gcal-url')?.value.trim() ?? '';
+        const out = calendarLinks(url);
+        app.ui.gcal = { url, ...out };
+        if (out.links && !out.secret) change((data) => { data.school ??= emptySchool(); data.school.calendarUrl = url; }); else render();
+        break;
+      }
       case 'cal-new': app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues(d.scope === 'class' ? { classes: [c.name] } : undefined) }; render(); break;
       case 'cal-edit': {
         const ref = calRef(d);
@@ -1223,6 +1253,10 @@ document.addEventListener('pointercancel', () => endStroke(false));
 document.addEventListener('click', (e) => {
   if (!app.ui.rollMenu || !e.target.isConnected || e.target.closest('.roll-menu, [data-action="roll-cell"], [data-action="roll-day"], [data-action="roll-row"]')) return;
   app.ui.rollMenu = null; render();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.id === 'gcal-url') { e.preventDefault(); document.querySelector('[data-action="gcal-go"]')?.click(); }
 });
 
 // 課表頁 Ctrl+Z：輸入欄打到一半的內容留給瀏覽器自己復原

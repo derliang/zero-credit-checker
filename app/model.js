@@ -555,7 +555,7 @@ export function computeAll(data, rev, classes = trackedClasses(data)) {
     if (!hit) subjects.set(s.subject, { ...s });
     else if (hit.credits !== s.credits) hit.credits = null;   // 各班學分不同 → 表頭不寫學分
   }
-  const prefix = (cls, list) => list.map((a) => ({ ...a, message: `${cls.name}：${a.message}` }));
+  const prefix = (cls, list) => list.map((a) => ({ ...a, classId: cls.id, message: `${cls.name}：${a.message}` }));
   return {
     meta: parts[0].result.meta,
     classes: parts,

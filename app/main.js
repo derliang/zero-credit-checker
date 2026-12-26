@@ -7,7 +7,7 @@ import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor } from './model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
-import { html, icon, fmtDate, todayIso, verdictView, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
+import { html, icon, fmtDate, todayIso, verdictView, officialOf, reportModeOf, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView, isClassHold } from './views/overview.js';
 import { dashboardView } from './views/dashboard.js';
 import { subjectView } from './views/subject.js';
@@ -30,7 +30,8 @@ import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
 import { readAttendanceFile } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindOfFile, planDrop, rosterCandidates, addRoster, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
-import { subjectReport, bundleReports } from './report.js';
+import { subjectReport, bundleReports, summaryReport, reportItems } from './report.js';
+import { MODE_LABELS } from '../src/constants.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { formatShortDate } from '../src/report/model.js';
 import { reportPickView, customSections, pickedSections } from './views/reportpick.js';
@@ -493,7 +494,7 @@ function downloadSlip(cls, studentId, kind) {
   if (!result || result.error) { toast('還不能計算，無法產生預警單'); return; }
   const dates = result.students.flatMap((s) => s.absences.map((a) => a.date)).sort();   // 含缺曠檔匯入的
   const model = buildWarningSlip(result, {
-    studentId, mode: app.ui.slipMode ?? 'narrow', variant: app.ui.variant,
+    studentId, mode: app.ui.slipMode ?? officialOf(app.data), variant: app.ui.variant,
     className: cls.name, termLabel: app.data.semester.label ?? '',
     homeroom: app.data.school?.classes?.[cls.classKey]?.homeroomTeacher ?? cls.homeroomTeacher ?? '',
     through: dates.at(-1) ?? '', generatedAt: todayIso(),
@@ -505,22 +506,16 @@ function downloadSlip(cls, studentId, kind) {
 }
 
 function downloadBundle(c, result, scope, studentId, kinds, sections) {
-  const variant = app.ui.variant;
-  const items = [];
-  for (const st of result.students) {
-    if (scope === 'student' && st.student.id !== studentId) continue;
-    for (const sr of st.subjects) {
-      const v = verdictView(sr, variant);
-      if (v.cls === 'held') continue;   // 暫停判定的科目不出報告
-      if (scope === 'student' || v.cls === 'all') items.push({ studentId: st.student.id, subject: sr.subject });
-    }
-  }
+  const mode = reportModeOf(app);
+  const items = reportItems(result, { mode, variant: app.ui.variant, scope, studentId });
   if (!items.length) { toast('沒有需要產生報告的科目'); return false; }
   const name = scope === 'student' ? `證據報告_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '證據報告_已達';
-  const out = bundleReports(app.data, c, result, items, kinds, sections ? `${name}_選擇版` : name, sections);
+  const label = `${name}${mode === officialOf(app.data) ? '' : '_參考試算'}${sections ? '_選擇版' : ''}`;
+  const out = bundleReports(app.data, c, result, items, kinds, label, sections, new Date(), { mode, summaries: true });
   if (out.count) downloadFile(out.file);
   const what = kinds.map((k) => (k === 'docx' ? 'Word' : 'Excel')).join('＋');
-  toast(out.failed.length ? `已打包 ${out.count} 份；${out.failed.length} 份自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 份（${what}${sections ? '，選擇版' : ''}）`);
+  const extra = out.summaryCount ? `，另附總表 ${out.summaryCount} 人` : '';
+  toast(out.failed.length ? `已打包 ${out.count} 份${extra}；${out.failed.length} 份自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 份${extra}（${what}${sections ? '，選擇版' : ''}，依「${MODE_LABELS[mode]}」）`);
   return out.count > 0;
 }
 
@@ -737,7 +732,7 @@ root.addEventListener('click', async (e) => {
         if (!name) return;
         const key = `custom_${Date.now().toString(36)}`;
         change((data) => { data.settings.markTypes = { ...data.settings.markTypes, [key]: name }; data.settings.modeRules = { ...data.settings.modeRules, narrow: [...data.settings.modeRules.narrow, key] }; });
-        toast(`已新增「${name}」，預設只在實際上課節數扣除`); break;
+        toast(`已新增「${name}」，預設只在「實際有上課」扣除`); break;
       }
       case 'marktype-del': if (!armed(`marktype-del:${d.type}`)) break; change((data) => {
         const { [d.type]: _, ...rest } = data.settings.markTypes; data.settings.markTypes = rest;
@@ -806,7 +801,7 @@ root.addEventListener('click', async (e) => {
       case 'report': {
         const result = compute(app.data, c, app.rev);
         try {
-          const out = subjectReport(app.data, c, result, d.student, d.subject);
+          const out = subjectReport(app.data, c, result, d.student, d.subject, undefined, { mode: reportModeOf(app) });
           downloadFile(out[d.kind]);
           toast(`已產生 ${out[d.kind].fileName}（自我核對 ${out.model.checks.length} 項皆一致）`);
         } catch (err) { toast(err.message); }
@@ -815,6 +810,17 @@ root.addEventListener('click', async (e) => {
       case 'report-bundle': {
         const result = compute(app.data, c, app.rev);
         downloadBundle(c, result, d.scope, d.student, ['docx', 'xlsx'], undefined);
+        break;
+      }
+
+      // 缺課達 1/3 總表（每生或全班）
+      case 'report-summary': {
+        const result = compute(app.data, c, app.rev);
+        try {
+          const out = summaryReport(app.data, c, result, d.scope === 'student' ? d.student : undefined, { mode: reportModeOf(app) });
+          downloadFile(out[d.kind]);
+          toast(`已產生 ${out[d.kind].fileName}（${out.model.rows.length} 科次）`);
+        } catch (err) { toast(err.message); }
         break;
       }
 
@@ -832,7 +838,7 @@ root.addEventListener('click', async (e) => {
         const result = compute(app.data, c, app.rev);
         if (p.scope === 'subject') {
           try {
-            const out = subjectReport(app.data, c, result, p.student, p.subject, sections);
+            const out = subjectReport(app.data, c, result, p.student, p.subject, sections, { mode: reportModeOf(app) });
             kinds.forEach((k, i) => setTimeout(() => downloadFile(out[k]), i * 400));
             toast(`已產生${out.model.edition.label}：${kinds.map((k) => out[k].fileName).join('、')}（自我核對 ${out.model.checks.length} 項皆一致）`);
           } catch (err) { toast(err.message); break; }
@@ -1290,6 +1296,7 @@ root.addEventListener('change', async (e) => {
       // 日期還在輸入中就重畫會打斷：離開欄位後才更新預覽（稍等一下，讓同時按下的按鈕先生效）
       case 'ics-sem': t.addEventListener('blur', () => setTimeout(() => { if (syncIcsSemester()) render(); }, 250), { once: true }); break;
       case 'slip-mode': app.ui.slipMode = t.value; render(); break;
+      case 'report-mode': app.ui.reportMode = t.value; render(); break;
       case 'scope-stu': draftToggleStudent(app.ui.scopeDraft, d.key, d.id, t.checked); render(); break;
       case 'scope-filter': if (d.key === 'grade') app.ui.scopeGrade = t.value; else app.ui.scopeOnlySel = t.value === '1'; render(); break;
       case 'pick-format': app.ui[d.key] = t.checked; render(); break;
@@ -1336,7 +1343,9 @@ root.addEventListener('change', async (e) => {
         data.settings.modeRules = { ...data.settings.modeRules, [d.mode]: [...list] };
       }); break;
       case 'sem': change((data) => { data.semester = { ...data.semester, [d.key]: t.value }; fillVersionDates(data); }); break;
-      case 'set': change((data) => { data.settings[d.key] = t.value; }); break;
+      case 'set':
+        if (d.key === 'officialMode') app.ui.slipMode = app.ui.reportMode = undefined;   // 報告、預警單與儀表板跟著回到正式算法
+        change((data) => { data.settings[d.key] = t.value; }); break;
       case 'set-check': change((data) => { data.settings[d.key] = t.checked; }); break;
       case 'set-num': change((data) => { const n = parseInt(t.value, 10); data.settings[d.key] = Number.isFinite(n) && n > 0 ? n : null; }); break;
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); break; }

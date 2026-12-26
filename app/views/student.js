@@ -1,6 +1,6 @@
 // 單一學生（DESIGN.md §5「學生」、mockups/學生.html）：三個分頁——各科判定、缺曠統計、請假紀錄
-import { daySlots, LEAVE_TYPES, MODE_LABELS } from '../../src/index.js';
-import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon } from '../ui.js';
+import { daySlots, LEAVE_TYPES, MODES, MODE_LABELS, MODE_SHORT } from '../../src/index.js';
+import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportModeSelect } from '../ui.js';
 import { subjectOrder, attendanceState } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { attendanceTab } from './attendance.js';
@@ -16,7 +16,7 @@ export function warnedSubjects(st, mode, variant) {
 }
 
 function warningCard(app, st, subs, variant, pend) {
-  const mode = app.ui.slipMode ?? 'narrow';
+  const mode = app.ui.slipMode ?? officialOf(app.data);
   const hit = pend ? [] : warnedSubjects(st, mode, variant).filter((s) => !s.hold?.length);
   const held = st.subjects.filter((s) => s.hold?.length);
   const off = pend || held.length > 0;
@@ -24,7 +24,7 @@ function warningCard(app, st, subs, variant, pend) {
     ${hit.length ? html`<div class="note warn">! ${st.student.name}：${hit.length} 科缺課達 1/4 以上（${hit.map((s) => `${s.subject}${s.modes[mode][variant].level === 'reached' ? '已達 1/3' : '接近'}`).join('、')}）。</div>` : ''}
     ${!pend && held.length ? html`<div class="note danger">✕ ${held.map((s) => s.subject).join('、')}暫停判定，處理好之前不能下載預警單。</div>` : ''}
     <div class="toolbar">
-      <label class="field">預警單節數算法<select data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}</option>`)}</select></label>
+      <label class="field">預警單節數算法<select data-action="slip-mode">${Object.entries(MODE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === mode ? raw('selected') : ''}>${l}${k === officialOf(app.data) ? '（正式）' : ''}</option>`)}</select></label>
       <div class="actions">
         <button class="btn" data-action="slip-dl" data-kind="docx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>${icon('download', 18)}下載預警單 Word</button>
         <button class="btn" data-action="slip-dl" data-kind="xlsx" data-student="${st.student.id}" ${off ? 'disabled' : ''}>${icon('download', 18)}下載預警單 Excel</button>
@@ -69,16 +69,16 @@ export function studentView(app, cls, result, studentId) {
     ${tab === 'subjects' ? html`
     ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠統計</button></div>` : ''}
     <section class="card">
-      <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>選擇項目…</button><button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>下載本生各科證據報告</button></span></div>
+      <div class="card-head"><h2>各科判定</h2><span class="no-print actions">${variantSeg(app.ui)}${reportModeSelect(app)}<button class="btn sm" data-action="pick-open" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>選擇項目…</button>${['docx', 'xlsx'].map((k) => html`<button class="btn sm" data-action="report-summary" data-scope="student" data-student="${studentId}" data-kind="${k}" ${pend || !subs.some((sr) => !sr.hold?.length && sr.modes[reportModeOf(app)].noExclusion.reached) ? 'disabled title="依所選算法沒有達 1/3 的科目"' : ''}>總表 ${k === 'docx' ? 'Word' : 'Excel'}</button>`)}<button class="btn sm" data-action="report-bundle" data-scope="student" data-student="${studentId}" ${pend ? 'disabled' : ''}>下載本生各科證據報告</button></span></div>
       <div class="scroll"><table class="t stack stu-subj">
-        <thead><tr><th>科目</th><th>正式判定</th><th class="num">實際上課節數</th><th class="num">應上課節數</th><th class="num">表定上課節數</th><th class="num">還能再缺（實際）</th><th></th></tr></thead>
+        <thead><tr><th>科目</th><th>正式判定</th>${MODES.map((k) => html`<th class="num">${modeLabel(k)}${k === officialOf(app.data) ? '（正式）' : ''}</th>`)}<th class="num">還能再缺（正式）</th><th></th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant); const m = (k) => sr.modes[k][variant];
-          if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td><td class="num muted td-num" data-label="實際">—</td><td class="num muted td-num" data-label="應上">—</td><td class="num muted td-num" data-label="表定">—</td><td class="num muted td-rest" data-label="還能再缺（實際）">—</td><td></td></tr>`;
-          if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="num muted td-num" data-label="實際">—</td><td class="num muted td-num" data-label="應上">—</td><td class="num muted td-num" data-label="表定">—</td><td class="num muted td-rest" data-label="還能再缺（實際）">—</td>
+          if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td>${MODES.map((k) => html`<td class="num muted td-num" data-label="${MODE_SHORT[k]}">—</td>`)}<td class="num muted td-rest" data-label="還能再缺（正式）">—</td><td></td></tr>`;
+          if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td>${MODES.map((k) => html`<td class="num muted td-num" data-label="${MODE_SHORT[k]}">—</td>`)}<td class="num muted td-rest" data-label="還能再缺（正式）">—</td>
             <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`;
           return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span></td>
-            ${['narrow', 'broad', 'loose'].map((k) => html`<td class="num td-num" data-label="${{ narrow: '實際', broad: '應上', loose: '表定' }[k]}" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}
-            <td class="num td-rest" data-label="還能再缺（實際）">${m('narrow').reached ? '已達' : m('narrow').remaining}</td>
+            ${MODES.map((k) => html`<td class="num td-num" data-label="${MODE_SHORT[k]}" style="${m(k).reached ? 'color:var(--danger-text);font-weight:700' : ''}">${m(k).numerator}／${m(k).total}</td>`)}
+            <td class="num td-rest" data-label="還能再缺（正式）">${officialResult(sr, variant).reached ? '已達' : officialResult(sr, variant).remaining}</td>
             <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`; })}</tbody>
       </table></div>
     </section>` : ''}
@@ -136,7 +136,7 @@ function leaveRow(app, studentId, a) {
   return html`<tr ${at ? raw('class="row-focus" tabindex="-1"') : ''}>
             <td class="td-head">${fmtDate(a.date)}${at ? html` <span class="pill info no-print">● 前往的這一筆</span>` : ''}</td><td>${periodLabel(a.period)}</td><td>${a.subject ?? '—'}</td>
             <td>${a.typeLabel ?? a.type}${a.majorEvent ? html` <span class="badge v-safe">重大變故</span>` : ''}</td>
-            <td class="small td-end ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.narrow ? '計入' : '計入（部分模式）') : STATUS[a.status] ?? a.status}</td>
+            <td class="small td-end ${a.status === 'counted' ? '' : 'muted'}">${a.status === 'counted' ? (a.counted?.[officialOf(app.data)] ? '計入' : a.counted && Object.values(a.counted).some(Boolean) ? '計入（僅參考算法）' : '不計入（停課）') : STATUS[a.status] ?? a.status}</td>
             <td class="no-print td-full">${a.source === '缺曠匯入' || a.source === '週課表補登' ? html`<div class="actions">${a.source === '週課表補登' ? html`<a class="small" href="#/roll">週課表補登 ›</a>` : html`<span class="small muted">來自缺曠檔</span>`}
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major-att" data-student="${studentId}" data-date="${a.date}" data-period="${a.period}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}</div>` : html`<div class="actions">
               ${a.type === 'personal' ? html`<button class="btn sm" data-action="toggle-major" data-id="${a.id}">${a.majorEvent ? '取消重大變故' : '標為重大變故'}</button>` : ''}

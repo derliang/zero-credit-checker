@@ -30,8 +30,8 @@ test('單科明細：算式、清單、開關；總節數和引擎一致', () =>
   const s = setup();
   const out = subjectPage(s);
   const r = narrowOf(s.result, s.st, '數學');
-  assert.match(out, /實際上課節數怎麼算/);
-  assert.match(out, new RegExp(`＝ <b>${r.total}</b> <span class="muted">實際上課總節數`));
+  assert.match(out, /「實際有上課」的總節數怎麼算/);
+  assert.match(out, new RegExp(`＝ <b>${r.total}</b> <span class="muted">實際有上課總節數`));
   assert.match(out, new RegExp(`${r.numerator} × 3 ＝ ${r.numerator * 3}`));
   assert.match(out, /扣除的日期與事項/);
   assert.match(out, /data-action="ded-set" data-v="off" aria-pressed="true"/);
@@ -63,7 +63,7 @@ test('放假設成列為上課：顯示警告和「改回不列上課」', () =>
   setActual(s.data, find(s.data, '教師節').ref, false);
   recompute(s);
   const out = subjectPage(s);
-  assert.match(out, /在「應上課節數」仍扣除/);
+  assert.match(out, /在「扣掉放假」仍扣除/);
   assert.match(out, /data-action="ded-restore-all" data-scope="class"/);
   const all = String(calendarView(s.app, s.cls));
   assert.match(all, /data-action="ded-restore-all" data-scope="school"/);
@@ -101,7 +101,7 @@ test('對話框試算：新增一天會寫出各科總節數的變化；不動�
   const values = { date: '2026-10-20', endDate: '', type: 'activity', followWeekday: null, label: '虛構校外教學', periods: [], grades: [], classes: [], actual: null };
   const snapshot = JSON.stringify(engineInput(s.data, s.cls));
   const out = String(formPreview(s.app, s.cls, values, null, s.st.student));
-  assert.match(out, /存檔後 高一甲班 各科實際上課總節數：.*\d+→\d+/);
+  assert.match(out, /存檔後 高一甲班 各科「實際有上課」總節數：.*\d+→\d+/);
   assert.match(out, /「跟類別」目前是不列上課/);
   assert.equal(JSON.stringify(engineInput(s.data, s.cls)), snapshot);
   assert.match(String(formPreview(s.app, s.cls, { ...values, actual: false }, null)), /總節數不變/);
@@ -131,7 +131,7 @@ test('報告與預警單：逐筆寫出實際上課扣不扣，使用者指定�
   const slip = () => buildWarningSlip(s.result, { studentId: s.st.student.id, className: s.cls.name, skipHeld: true });
   const plain = report();
   assert.ok(plain.calendar.length > 0);
-  assert.ok(plain.calendar.every((c) => !c.pinned && (c.label.includes('模擬考') ? c.narrow.startsWith('不扣除') : c.narrow.startsWith('扣除'))), '沒有單筆指定時全部照類別：模擬考列為上課，其他扣除');
+  assert.ok(plain.calendar.every((c) => !c.pinned && (c.label.includes('模擬考') ? c.effect.startsWith('不扣除') : c.effect.startsWith('扣除'))), '沒有單筆指定時全部照類別：模擬考列為上課，其他扣除');
   assert.doesNotMatch(slip().notes[0], /使用者指定/);
 
   setActual(s.data, find(s.data, '第一次期中考').ref, false, { now: new Date('2026-12-23T03:00:00Z') });
@@ -139,7 +139,7 @@ test('報告與預警單：逐筆寫出實際上課扣不扣，使用者指定�
   const model = report();
   const exam = model.calendar.find((c) => c.label === '第一次期中考');
   assert.ok(exam, '不扣的考試仍列在行事曆依據');
-  assert.match(exam.narrow, /^不扣除（使用者指定/);
+  assert.match(exam.effect, /^不扣除（使用者指定/);
   assert.equal(exam.pinned, true);
   assert.match(slip().notes[0], /扣除事項有 1 筆由使用者指定扣除與否/);
   assert.ok(renderDocx(model).length > 0);

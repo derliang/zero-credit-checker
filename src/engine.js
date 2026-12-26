@@ -3,7 +3,7 @@ import { eachDay, isValidDate, weekIndex, addDays, weekdayOf } from './date.js';
 import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
-  DEFAULT_OPENING_PERIODS,
+  DEFAULT_OPENING_PERIODS, DEFAULT_OFFICIAL_MODE,
 } from './constants.js';
 import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './schedule.js';
 import { isDeducted } from './deduction.js';
@@ -70,7 +70,7 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
 }
 
 /**
- * 始業式、休業式（使用者 2026-12-11 定案：應上課節數、實際上課節數都扣始業式第 1～3 節、休業式全日）。
+ * 始業式、休業式（使用者 2026-12-11 定案：「扣掉放假」、「實際有上課」都扣始業式第 1～3 節、休業式全日）。
  * 來源優先序：行事曆標記（dayMarks／periodMarks 已有 opening／closing 類型）＞ input.ceremonies 設定 ＞ 學期設定（開學日、休業式日期）。
  * input.ceremonies = { opening?: false | { date?, periods?, actual?, actualAt? }, closing?: 同左 }；false＝不自動產生。
  * periods 沒寫＝預設（始業式第 1～3 節、休業式全日）；null 或 []＝全日。actual 同行事曆標記的單筆指定。
@@ -128,7 +128,7 @@ const listFields = (m) => ({
 
 function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence,…listFields}]
-  let forced = false;       // 有任何一筆指定「實際上課節數要扣」
+  let forced = false;       // 有任何一筆指定「「實際有上課」要扣」
   const add = (date, m) => {
     if (m.actual === true) forced = true;
     if (!byDate.has(date)) byDate.set(date, []);
@@ -178,7 +178,7 @@ function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   return { marksAt, forced };
 }
 
-/** 放假類（應上課節數有扣）的項目被指定「實際上課不扣」：實際上課節數可能大於應上課節數，提醒但不擋判定 */
+/** 放假類（broad 有扣）的項目被指定「narrow 不扣」：narrow 可能大於 broad，提醒但不擋判定 */
 function checkActualOverrides(input, semester, modeRules, markTypes, anomalies) {
   const items = [];
   for (const m of [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])]) {
@@ -192,7 +192,7 @@ function checkActualOverrides(input, semester, modeRules, markTypes, anomalies) 
   items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   anomalies.push({
     code: 'mark_actual_not_nested', severity: 'warning', items,
-    message: `${items.map((x) => `${x.date} ${x.label}`).join('、')}在應上課節數有扣，實際上課節數指定不扣，實際上課節數可能大於應上課節數。如果那天沒上課，請改回扣除`,
+    message: `${items.map((x) => `${x.date} ${x.label}`).join('、')}在「${MODE_LABELS.broad}」有扣，「${MODE_LABELS.narrow}」指定不扣，「${MODE_LABELS.narrow}」的節數可能比較多。如果那天沒上課，請改回扣除`,
   });
 }
 
@@ -208,6 +208,8 @@ export function computeClass(input) {
   }
   const modeRules = { ...DEFAULT_MODE_RULES, ...(input.modeRules ?? {}) };
   const near = input.near ?? DEFAULT_NEAR;
+  const officialMode = input.officialMode ?? DEFAULT_OFFICIAL_MODE;
+  if (!MODES.includes(officialMode)) throw new Error(`officialMode 只能是 ${MODES.join('、')}：${officialMode}`);
   const countedPeriods = new Set((input.countedPeriods ?? DEFAULT_COUNTED_PERIODS).map(periodKey));
   const subjectSettings = input.subjectSettings ?? {};
 
@@ -228,7 +230,7 @@ export function computeClass(input) {
   if (notNested.length) {
     anomalies.push({
       code: 'mode_rules_not_nested', severity: 'warning', pairs: notNested,
-      message: `扣除設定不是逐層包含（${notNested.map(([a, b]) => `${MODE_LABELS[a]}扣的類別${MODE_LABELS[b]}沒扣`).join('；')}），總節數可能不再是 實際上課節數 ≤ 應上課節數 ≤ 表定上課節數`,
+      message: `扣除設定不是逐層包含（${notNested.map(([a, b]) => `「${MODE_LABELS[a]}」扣的類別「${MODE_LABELS[b]}」沒扣`).join('；')}），總節數可能不再是 ${MODES.map((m) => `「${MODE_LABELS[m]}」`).join(' ≤ ')}`,
     });
   }
   const ceremonies = resolveCeremonies(input, schedule, anomalies);
@@ -256,15 +258,15 @@ export function computeClass(input) {
   // 1) 各科節次清單（含扣除原因）
   const subjects = new Map();
   const nonCredit = new Set();
-  // 評量辦法第26條「修習總節數」用：班會、彈性等無學分的課也算修習；記下哪些節次在實際上課節數裡
-  const otherNarrow = new Set();   // 日期#節次
+  // 評量辦法第26條「修習總節數」用：班會、彈性等無學分的課也算修習；記下哪些節次在正式判定的算法裡
+  const otherEnrolled = new Set();   // 日期#節次
   for (const date of eachDay(semester.startDate, semester.endDate)) {
     const day = schedule.days.get(date);
     for (const slot of day.values()) {
       if (!countedPeriods.has(slot.period)) continue;
       if (!isCredited(slot.subject, subjectSettings)) {
         nonCredit.add(slot.subject);
-        if (!marksAt(date, slot.period).some((d) => isDeducted(d, 'narrow', modeRules))) otherNarrow.add(`${date}#${slot.period}`);
+        if (!marksAt(date, slot.period).some((d) => isDeducted(d, officialMode, modeRules))) otherEnrolled.add(`${date}#${slot.period}`);
         continue;
       }
       if (!subjects.has(slot.subject)) {
@@ -393,10 +395,10 @@ export function computeClass(input) {
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
   const subjectIndex = new Map(subjectList.map((s) => [s.subject, s]));
 
-  // 第26條二分之一：全學期修習總節數＝有學分各科的實際上課節數（與 1/3 同一總節數）＋無學分課實際上課的節數
+  // 第26條二分之一：全學期修習總節數＝有學分各科正式判定的總節數（與 1/3 同一套）＋無學分課在同一算法裡的節數
   const enrolled = {
-    total: subjectList.reduce((n, s) => n + s.totals.narrow, 0) + otherNarrow.size,
-    slots: new Set([...otherNarrow, ...subjectList.flatMap((s) => s.sessions.filter((x) => x.inMode.narrow).map((x) => `${x.date}#${x.period}`))]),
+    total: subjectList.reduce((n, s) => n + s.totals[officialMode], 0) + otherEnrolled.size,
+    slots: new Set([...otherEnrolled, ...subjectList.flatMap((s) => s.sessions.filter((x) => x.inMode[officialMode]).map((x) => `${x.date}#${x.period}`))]),
   };
 
   // 2) 學生
@@ -411,7 +413,7 @@ export function computeClass(input) {
   }
 
   const studentResults = students.map((st) =>
-    computeStudent(st, absencesByStudent.get(st.id), { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near }),
+    computeStudent(st, absencesByStudent.get(st.id), { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near, officialMode }),
   );
 
   return {
@@ -419,7 +421,7 @@ export function computeClass(input) {
       engineVersion: ENGINE_VERSION,
       semester: { ...semester, weekOneMonday: schedule.weekOneMonday },
       weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan: weekPlan.map(({ week, monday, full }) => ({ week, monday, full })), totalBasis: basis,
-      modeRules, markTypes, near, countedPeriods: [...countedPeriods], ceremonies: ceremonies.list,
+      modeRules, officialMode, markTypes, near, countedPeriods: [...countedPeriods], ceremonies: ceremonies.list,
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),
@@ -432,7 +434,7 @@ export function computeClass(input) {
 }
 
 function computeStudent(student, rawAbsences, ctx) {
-  const { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near } = ctx;
+  const { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near, officialMode } = ctx;
   const anomalies = [];
   const seen = new Map();
   const mapped = [];
@@ -533,8 +535,8 @@ function computeStudent(student, rawAbsences, ctx) {
     }
     const otherLeave = mapped.filter((r) => r.subject === s.subject && r.status === 'not_counted_type');
     const verdict = {
-      noExclusion: combinedVerdict(modes, 'noExclusion'),
-      majorExcluded: combinedVerdict(modes, 'majorExcluded'),
+      noExclusion: combinedVerdict(modes, 'noExclusion', officialMode),
+      majorExcluded: combinedVerdict(modes, 'majorExcluded', officialMode),
     };
     return { subject: s.subject, modes, verdict, countedAbsenceIds: mine.map((r) => r.id), otherLeaveIds: otherLeave.map((r) => r.id) };
   });
@@ -563,22 +565,19 @@ export const VERDICT_LABELS = Object.freeze({
   no_sessions: '無上課節數',
 });
 
-/** 正式判定採用的模式：實際上課節數（使用者 2026-12-15 定案：正式給 0 分用實際上課節數） */
-export const OFFICIAL_MODE = 'narrow';
-
 /**
- * 正式判定：依實際上課節數（narrow）是否達 1/3。
- * reached＝已達（該科 0 分）；none＝未達；no_sessions＝實際上課節數為 0，無法判定。
- * reachedModes 列出三種模式中有哪些達標，只供參考（應上、表定上課節數不影響正式判定）。
+ * 正式判定：依學校選定的算法（officialMode，預設「實際有上課」）是否達 1/3。
+ * reached＝已達（該科 0 分）；none＝未達；no_sessions＝該算法的總節數為 0，無法判定。
+ * reachedModes 列出三種算法中有哪些達標，只供參考。
  */
-export function combinedVerdict(modes, variant = 'noExclusion') {
-  const official = modes[OFFICIAL_MODE][variant];
+export function combinedVerdict(modes, variant = 'noExclusion', officialMode = DEFAULT_OFFICIAL_MODE) {
+  const official = modes[officialMode][variant];
   const reachedModes = MODES.filter((m) => modes[m][variant].reached);
   if (official.level === 'no_sessions') {
-    return { status: 'no_sessions', label: VERDICT_LABELS.no_sessions, mode: OFFICIAL_MODE, reachedModes };
+    return { status: 'no_sessions', label: VERDICT_LABELS.no_sessions, mode: officialMode, reachedModes };
   }
   const status = official.reached ? 'reached' : 'none';
-  return { status, label: VERDICT_LABELS[status], mode: OFFICIAL_MODE, reachedModes };
+  return { status, label: VERDICT_LABELS[status], mode: officialMode, reachedModes };
 }
 
 function formulaTerms(byType) {

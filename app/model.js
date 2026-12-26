@@ -1,5 +1,5 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
-import { DEFAULT_MODE_RULES, MARK_TYPES, computeClass, dates, importers } from '../src/index.js';
+import { DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf } from '../src/index.js';
 import { attendanceFor, attendanceSignature, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType } from '../src/constants.js';
@@ -8,7 +8,7 @@ import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
 import { overlayOf, rollAbsences, cellKey } from './roll.js';
 
-// 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；表定上課節數零星週算整週。
+// 2：三種節數算法定案（2026-12-11）。新增始業式、休業式扣除類別；「學分×週數」零星週算整週。
 // 3：Issue #9 全校每日正式課表（2026-12-11）。課表、調課、行事曆標記改存全校一份（data.school）；
 //    每班多「統計對象」scope（class 整班／students 挑學生／none 不統計）與 trackedStudentIds。
 // 4：扣除清單（2026-12-23）。行事曆標記多 actual／actualAt（單筆指定實際上課扣不扣），settings.ceremonies
@@ -36,6 +36,7 @@ export function emptyData() {
       weekRule: 'whole',           // 'whole'（零星週算整週，預設）| 'count'（指定週數）
       weekCount: null,
       near: { numerator: 1, denominator: 4 },
+      officialMode: DEFAULT_OFFICIAL_MODE,   // 正式判定依哪一種算法（計算設定可改）
       absentAlert: 42,
       autoSeat: true,
       schoolName: '',
@@ -76,7 +77,7 @@ export function newClass(name = '新班級', scope = 'class') {
 
 /**
  * 舊存檔遷移（第 1 版 → 第 2 版，2026-12-11 三種節數算法定案）：
- * - 扣除勾選：使用者原本的勾選保留；新類別「始業式」「休業式」補勾到應上課節數、實際上課節數（依定案預設）。
+ * - 扣除勾選：使用者原本的勾選保留；新類別「始業式」「休業式」補勾到「扣掉放假」、「實際有上課」（依定案預設）。
  * - 零星週：舊預設「零星週只算實際節數」（partialActual）已被推翻，改為整週；「指定週數」保留。
  */
 export function migrateSettings(settings, fromVersion) {
@@ -349,7 +350,7 @@ function buildInput(data, clsOrView) {
   const { att, manual } = absencesOf(data, cls, ids);
   const input = {
     semester,
-    weekRule: 'whole',   // 表定上課節數：零星週算整週（2026-12-11 定案）；指定週數時由 semester.weekCount 決定
+    weekRule: 'whole',   // 零星週算整週（2026-12-11 定案）；指定週數時由 semester.weekCount 決定
     timetableVersions: timetableOf(data, cls),
     moves: movesOf(data, cls),
     dayMarks: marks.dayMarks,
@@ -363,6 +364,8 @@ function buildInput(data, clsOrView) {
   };
   // 沒動過就不帶：引擎照開學日、休業式日期自動扣，舊資料的輸入（與報告指紋）也不變
   if (Object.keys(s.ceremonies ?? {}).length) input.ceremonies = s.ceremonies;
+  // 預設值不帶，同上：沒改過正式算法的資料，報告指紋不變
+  if (officialModeOf(s.officialMode) !== DEFAULT_OFFICIAL_MODE) input.officialMode = officialModeOf(s.officialMode);
   return { input, att };
 }
 
@@ -457,7 +460,7 @@ export function readinessChecks(data, cls, result) {
 
   const marks = marksOf(data, cls);
   const offDays = [...marks.dayMarks, ...marks.periodMarks].filter((m) => (m.type ?? m.kind) !== 'makeup');
-  item('calendar', '已匯入行事曆', offDays.length > 0, true, '沒有任何假期或停課標記，應上課節數與實際上課節數會算多');
+  item('calendar', '已匯入行事曆', offDays.length > 0, true, '沒有任何假期或停課標記，扣假的算法總節數會算多');
 
   const cal = data.school?.calendar ?? { dayMarks: [], periodMarks: [] };
   const gradeScoped = [...cal.dayMarks, ...cal.periodMarks].filter((m) => m.grades?.length && !m.classes?.length).length;

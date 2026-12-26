@@ -2,11 +2,13 @@
 import { buildSubjectReport, taiwanDate } from './model.js';
 import { renderDocx } from './docx.js';
 import { renderXlsx } from './xlsx.js';
+import { buildSummary, renderSummaryDocx, renderSummaryXlsx } from './summary.js';
 
-export { buildSubjectReport, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate, taiwanDate, dataFingerprint } from './model.js';
+export { buildSubjectReport, TRIAL_TEXT, REGULATIONS, REPORT_VERSION, REPORT_SECTIONS, resolveSections, formatDate, taiwanDate, dataFingerprint } from './model.js';
 export { renderDocx } from './docx.js';
 export { buildWarningSlip, renderWarningDocx, renderWarningXlsx } from './warning.js';
 export { renderXlsx } from './xlsx.js';
+export { buildSummary, renderSummaryDocx, renderSummaryXlsx } from './summary.js';
 export { createZip, readZip, crc32 } from './zip.js';
 export { sha256Hex, stableStringify } from './sha256.js';
 
@@ -43,7 +45,7 @@ export function reportFileName(model, ext) {
   const h = model.header;
   const clean = fileNamePart;
   const day = taiwanDate(h.generatedAt).replace(/-/g, ''); // 與內文「產生時間」同為台灣日期
-  return `證據報告${model.edition.full ? '' : '(選擇版)'}_${clean(h.className)}_${clean(h.student.seat)}_${clean(h.student.name)}_${clean(h.subject)}_${day}.${ext}`;
+  return `證據報告${model.trial ? '(參考試算)' : ''}${model.edition.full ? '' : '(選擇版)'}_${clean(h.className)}_${clean(h.student.seat)}_${clean(h.student.name)}_${clean(h.subject)}_${day}.${ext}`;
 }
 
 /** 一次產生 Word 與 Excel */
@@ -57,6 +59,24 @@ export function exportSubjectReport(result, opts) {
     model,
     docx: { bytes: renderDocx(model), fileName: reportFileName(model, 'docx'), mime: MIME.docx },
     xlsx: { bytes: renderXlsx(model), fileName: reportFileName(model, 'xlsx'), mime: MIME.xlsx },
+  };
+}
+
+/** 建議檔名：缺課總表_班級_座號_姓名_產生日期.docx（全班總表沒有座號姓名，寫「全班」） */
+export function summaryFileName(model, ext) {
+  const clean = fileNamePart;
+  const day = taiwanDate(model.generatedAt).replace(/-/g, '');
+  const whom = model.student ? `${clean(model.student.seat)}_${clean(model.student.name)}` : '全班';
+  return `缺課總表${model.trial ? '(參考試算)' : ''}_${clean(model.className)}_${whom}_${day}.${ext}`;
+}
+
+/** 一次產生總表的 Word 與 Excel */
+export function exportSummary(result, opts) {
+  const model = buildSummary(result, opts);
+  return {
+    model,
+    docx: { bytes: renderSummaryDocx(model), fileName: summaryFileName(model, 'docx'), mime: MIME.docx },
+    xlsx: { bytes: renderSummaryXlsx(model), fileName: summaryFileName(model, 'xlsx'), mime: MIME.xlsx },
   };
 }
 

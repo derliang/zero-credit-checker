@@ -70,15 +70,29 @@ export const DEFAULT_OPENING_PERIODS = Object.freeze([1, 2, 3]);
 
 /** 計算模式（程式代號沿用 narrow／broad／loose，以免舊存檔失效） */
 export const MODES = Object.freeze(['narrow', 'broad', 'loose']);
-export const MODE_LABELS = Object.freeze({ narrow: '實際上課節數', broad: '應上課節數', loose: '表定上課節數' });
+/** 畫面與報表上的名稱（使用者 2026-12-26 定案） */
+export const MODE_LABELS = Object.freeze({ narrow: '實際有上課', broad: '扣掉放假', loose: '學分×週數' });
+/** 手機、窄欄用的短寫 */
+export const MODE_SHORT = Object.freeze({ narrow: '實際', broad: '扣假', loose: '學分' });
+
+/** 正式判定採用哪一種算法：學校可在計算設定改（使用者 2026-12-26）；沒設定或認不得就用預設 */
+export const DEFAULT_OFFICIAL_MODE = 'narrow';
+export const officialModeOf = (mode) => (MODES.includes(mode) ? mode : DEFAULT_OFFICIAL_MODE);
+
+/** 某算法目前扣哪些類別，照實際勾選寫成一句（畫面與報表共用，不寫死） */
+export function deductionText(modeRules, markTypes, mode) {
+  const rule = modeRules?.[mode] ?? [];
+  const names = [...Object.entries(markTypes).filter(([k]) => rule.includes(k)).map(([, label]) => label), ...rule.filter((k) => !(k in markTypes))];
+  return names.length ? `扣 ${names.join('、')}` : '不扣任何節次';
+}
 
 /**
  * 各模式要扣除的標記類型（預設，使用者 2026-12-11 定案）。使用者可用 input.modeRules 逐模式改勾，
  * 也可用 input.markTypes 新增自訂類別（例：{ fieldtrip: '校外教學' }）。
- * 表定上課節數＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
- * 應上課節數＝表定 − 假期、颱風假、始業式第 1～3 節、休業式全日。
- * 實際上課節數＝應上 − 考試、學校活動。模擬考預設列為上課（使用者 2026-12-26，推翻 2026-12-11 的扣模擬考）。
- * 預設下 實際 ≤ 應上 ≤ 表定。
+ * loose（學分×週數）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
+ * broad（扣掉放假）＝loose − 假期、颱風假、始業式第 1～3 節、休業式全日。
+ * narrow（實際有上課）＝broad − 考試、學校活動。模擬考預設列為上課（使用者 2026-12-26，推翻 2026-12-11 的扣模擬考）。
+ * 預設下 narrow ≤ broad ≤ loose。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
   narrow: Object.freeze(['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity']),

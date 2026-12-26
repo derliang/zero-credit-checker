@@ -112,6 +112,9 @@ input[type=text], input[type=search], input[type=date], input[type=number], sele
 textarea { padding: 8px; min-height: 96px; }
 input[type=checkbox], input[type=radio] { width: 18px; height: 18px; accent-color: var(--select); }
 .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+.report-mode { white-space: nowrap; }
+.report-mode select { width: auto; max-width: 100%; }
+.more-menu .report-mode { flex-direction: column; align-items: flex-start; gap: 4px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; }
 /* 有欄位標籤的工具列：欄位與按鈕底部對齊 */
 .toolbar:has(.field) { align-items: flex-end; }

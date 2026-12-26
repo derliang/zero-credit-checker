@@ -1,7 +1,7 @@
 // 行事曆清單（全校總表）：列出、手動新增、編輯、刪除、採用待確認項目。
 // 全校項目存在 data.school.calendar（dayMarks／periodMarks／pending／removed）；
 // 課表頁點格子標的單班項目存在班級裡，一併列出；在清單改過就搬到全校，適用範圍仍是那一班。
-// 扣除清單（使用者 2026-12-23）：每一筆可單獨指定實際上課節數扣不扣（actual）、刪掉的可復原（trash）、
+// 扣除清單（使用者 2026-12-23）：每一筆可單獨指定「實際有上課」扣不扣（actual）、刪掉的可復原（trash）、
 // 始業式與休業式是清單上的「自動」兩列（設定存在 data.settings.ceremonies）。
 import { classKeyOf, marksOf, normGrade, uid } from './model.js';
 import { eachDay, isValidDate, toDayNumber, weekdayOf } from '../src/date.js';
@@ -19,13 +19,13 @@ const calOf = (data) => {
   return cal;
 };
 
-// ---------- 單筆指定：實際上課節數扣不扣 ----------
+// ---------- 單筆指定：「實際有上課」扣不扣 ----------
 const typeOf = (m) => m.type ?? m.kind;
 const hasPin = (m) => typeof m?.actual === 'boolean';
 const pinOf = (m) => (hasPin(m) ? { actual: m.actual, ...(m.actualAt ? { actualAt: m.actualAt } : {}) } : {});
 /** 這個類別在「計算設定」的實際上課欄有沒有勾 */
 export const categoryDeducts = (data, type) => data.settings.modeRules.narrow.includes(type);
-/** 清單上的這一筆在實際上課節數扣不扣 */
+/** 清單上的這一筆在「實際有上課」扣不扣 */
 export const deductsActual = (data, e) => (hasPin(e) ? e.actual : categoryDeducts(data, e.type));
 /** 和類別勾選不同的才標「單筆指定」 */
 export const isPinned = (data, e) => hasPin(e) && e.actual !== categoryDeducts(data, e.type);

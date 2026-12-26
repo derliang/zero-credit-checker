@@ -1,5 +1,5 @@
-// 扣除清單（使用者 2026-12-23）：每一筆標記可以單獨指定「實際上課節數扣不扣」（mark.actual）。
-// 優先順序只有一條：這一筆有指定就照指定，沒有就照類別勾選。應上課、表定上課節數不受影響。
+// 扣除清單（使用者 2026-12-23）：每一筆標記可以單獨指定「「實際有上課」扣不扣」（mark.actual）。
+// 優先順序只有一條：這一筆有指定就照指定，沒有就照類別勾選。「扣掉放假」、「學分×週數」不受影響。
 // 第二套算法（crosscheck.js）刻意不引用本檔，自己另外寫一份同樣的規則。
 import { periodKey } from './schedule.js';
 
@@ -21,7 +21,7 @@ function sameEntry(entry, session, d) {
 }
 
 /**
- * 清單上一筆項目對某一科的影響（只看實際上課節數）。
+ * 清單上一筆項目對某一科的影響（只看「實際有上課」）。
  * 同一節被兩筆扣到只算一次，算在第一筆扣除的那一筆上。
  * @param {{sessions:object[]}} subject computeClass 結果的一科
  * @param {object} entry { date, endDate?, periods?, type, label?, source?, auto? }

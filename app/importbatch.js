@@ -1,7 +1,7 @@
 // 一次匯入多個檔案（調課單、缺曠 .xls）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { importers } from '../src/index.js';
-import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf } from './attendance.js';
+import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf, nameKey, fixedName, rememberName } from './attendance.js';
 import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, setTracked } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
 import { verdictView, officialResult } from './ui.js';
@@ -44,7 +44,8 @@ const plain = (v) => String(v ?? '').replace(/\s+/g, '');
  * - same_name、same_seat：同班有同名（或沒有學號時同座號）的人，對不起來
  * - many_class：班名對到名單上不只一班；no_class：檔案沒寫班名
  * @param {Array<{ analysis }>} reads
- * @returns {{ groups: Array<{ key, name, classId: string|null, scope, students: Array<{ studentNo, seat, name }> }>, skipped: Array<{ className, seat, name, reason }> }}
+ * 學生的 name 是記住的正確姓名（沒改過＝檔案解出的），fileName＝檔案解出的，odd＝含造字／擴充字要核對（#131）。
+ * @returns {{ groups: Array<{ key, name, classId: string|null, scope, students: Array<{ studentNo, seat, name, fileName, nameKey, odd }> }>, skipped: Array<{ className, seat, name, reason }> }}
  */
 export function rosterCandidates(data, reads) {
   const groups = new Map();
@@ -53,6 +54,7 @@ export function rosterCandidates(data, reads) {
   const nos = new Set(data.classes.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo)).filter(Boolean)));
   for (const { analysis } of reads) {
     const matched = matchStudents(data, analysis);
+    const odd = new Set((analysis.preview.anomalies.find((a) => a.code === 'name_extended_chars')?.students ?? []).map(nameKey));
     for (const { student: st } of analysis.attendance.students) {
       if (matched.has(st.key)) continue;
       const hits = classesOfFile(data.classes, st);
@@ -65,15 +67,17 @@ export function rosterCandidates(data, reads) {
       if (seen.has(id)) continue;
       seen.add(id);
       const mates = cls?.students ?? [];
+      const shown = fixedName(data, st) ?? '';
       const reason = hits.length > 1 ? 'many_class'
         : !name ? 'no_class'
           : no && nos.has(no) ? 'same_no'
-            : st.name && mates.some((s) => plain(s.name) === plain(st.name)) ? 'same_name'
+            : shown && mates.some((s) => plain(s.name) === plain(shown)) ? 'same_name'
               : !no && seat && mates.some((s) => Number(s.seat) === seat) ? 'same_seat' : null;
-      if (reason) { skipped.push({ className: name || plain(st.classCode), seat, name: st.name || st.studentNo || '', reason }); continue; }
+      if (reason) { skipped.push({ className: name || plain(st.classCode), seat, name: shown || st.studentNo || '', reason }); continue; }
       const key = cls?.classKey ?? classKeyOf(name);
       if (!groups.has(key)) groups.set(key, { key, name, classId: cls?.id ?? null, scope: cls?.scope ?? 'class', students: [] });
-      groups.get(key).students.push({ studentNo: st.studentNo ?? '', seat, name: st.name ?? '' });
+      const fk = nameKey(st);
+      groups.get(key).students.push({ studentNo: st.studentNo ?? '', seat, name: shown, fileName: st.name ?? '', nameKey: fk, odd: !!fk && odd.has(fk) && shown === st.name });
     }
   }
   for (const g of groups.values()) g.students.sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999) || String(x.studentNo).localeCompare(String(y.studentNo)));
@@ -83,8 +87,9 @@ export function rosterCandidates(data, reads) {
 /**
  * 把勾選班級的缺曠檔學生加進名單（會改 data）。名單上還沒有的班就新增（整班統計）；
  * 挑學生的班，新加的人列入統計；不統計的班只加名單。回傳加入人數。
+ * @param {Record<string,string>} [names] 使用者在預覽裡改過的姓名（鍵＝學生的 nameKey），改了就記住
  */
-export function addRoster(data, groups, keys) {
+export function addRoster(data, groups, keys, names = {}) {
   const want = new Set(keys);
   let added = 0;
   for (const g of groups ?? []) {
@@ -97,7 +102,12 @@ export function addRoster(data, groups, keys) {
       data.classes = [...data.classes, cls];
       data.currentClassId ??= cls.id;
     }
-    const rows = g.students.map((s) => ({ id: uid('s'), seat: s.seat, studentNo: s.studentNo, name: s.name }));
+    const rows = g.students.map((s) => {
+      const typed = String(names[s.nameKey] ?? '').trim();
+      const name = typed || s.name;
+      if (typed) rememberName(data, s.nameKey, s.fileName, name);
+      return { id: uid('s'), seat: s.seat, studentNo: s.studentNo, name };
+    });
     cls.students = [...(cls.students ?? []), ...rows];
     if (cls.scope === 'students') for (const s of rows) setTracked(cls, s.id, true);
     added += rows.length;

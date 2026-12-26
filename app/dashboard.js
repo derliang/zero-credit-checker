@@ -135,7 +135,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
       row.model = buildWarningSlip(result, {
         studentId: s.id, mode, variant, className: c.name, termLabel: data.semester.label ?? '',
         homeroom: schoolClassOf(data, c)?.homeroomTeacher || c.homeroomTeacher || '',
-        through, generatedAt, detailLines: Infinity, skipHeld: true,
+        through, generatedAt, skipHeld: true,
       });
     } catch (e) { row.pending = true; row.problem = e.message; return row; }
     // 暫停判定的科目不判達標，其他科照常；計入節數兩邊都算，缺曠資料本身沒有問題（#81）

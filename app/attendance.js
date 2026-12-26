@@ -10,6 +10,7 @@ import {
   mergeSources, coverRanges, inRange, cellKey, verifyMerged,
 } from '../src/attendance/index.js';
 import { eachDay } from '../src/date.js';
+import { periodKey } from '../src/schedule.js';
 import { uid } from './model.js';
 
 /** 讀 .xls → 預覽用的結果（還沒存） */
@@ -49,6 +50,45 @@ export function classesOfFile(classes, st) {
 /** 比對用的學號：去空白；純數字的去掉前導零（Excel 可能把學號存成數字） */
 export const noOf = (v) => { const t = norm(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
 
+// ---------------------------------------------------------------- 姓名改正（#131）
+// 缺曠檔的造字、擴充字可能解成別的字。使用者改過一次就記在 data.nameFixes：{ 鍵: { from: 檔案解出的姓名, to: 正確姓名 } }。
+// 只記在那一個人身上（不做全域換字，避免把別人正確的字換掉）；檔案姓名和 from 不同時（例如學校系統改好了）就照檔案。
+
+/** 記住改正用的鍵：有學號用學號，否則班級＋座號；都沒有回傳 null */
+export function nameKey(st) {
+  const no = noOf(st.studentNo);
+  if (no) return `no:${no}`;
+  const cls = norm(st.className || st.classCode);
+  return cls && Number(st.seat) > 0 ? `seat:${cls}#${Number(st.seat)}` : null;
+}
+
+/** 缺曠檔的姓名 → 記住的正確姓名（沒改過就原樣） */
+export function fixedName(data, st) {
+  const fix = data.nameFixes?.[nameKey(st)];
+  return fix && norm(fix.from) === norm(st.name) ? fix.to : st.name;
+}
+
+/** 記住一筆改正；to 和 from 相同就是取消。只換掉 data.nameFixes，不改原物件 */
+export function rememberName(data, key, from, to) {
+  if (!key || !from || !to) return;
+  const fixes = { ...(data.nameFixes ?? {}) };
+  if (from === to) delete fixes[key];
+  else fixes[key] = { from, to };
+  data.nameFixes = fixes;
+}
+
+/** 在名單上改姓名時呼叫：舊姓名來自缺曠檔（或之前改正過）就一併記住 */
+export function rememberNameEdit(data, student, newName) {
+  const no = noOf(student.studentNo);
+  if (!no || !newName || newName === student.name) return;
+  const key = `no:${no}`;
+  const old = data.nameFixes?.[key];
+  if (old) { rememberName(data, key, old.from, newName); return; }
+  const fromFile = (data.attendance?.imports ?? []).some((imp) => analysisOf(imp).attendance.students
+    .some(({ student: st }) => noOf(st.studentNo) === no && norm(st.name) === norm(student.name)));
+  if (fromFile) rememberName(data, key, student.name, newName);
+}
+
 /**
  * 名單上同一個學號有好幾筆時挑哪一筆：先看缺曠檔寫的班級，再看有統計的班（轉班後舊班名單還留著）。
  * 剩下的都在同一班＝名單重複輸入同一人：姓名相同優先，再看座號，仍相同就固定取第一筆。
@@ -82,7 +122,7 @@ export function matchStudents(data, analysis) {
       const h = all.filter(({ c, s }) => inFile.has(c) && Number(s.seat) === Number(st.seat) && !(no && noOf(s.studentNo)));
       if (h.length === 1) hit = h[0];
     }
-    if (hit) out.set(st.key, { cls: hit.c, student: hit.s, nameDiffers: !!st.name && !!hit.s.name && norm(st.name) !== norm(hit.s.name) });
+    if (hit) out.set(st.key, { cls: hit.c, student: hit.s, nameDiffers: !!st.name && !!hit.s.name && norm(fixedName(data, st)) !== norm(hit.s.name) });
   }
   return out;
 }
@@ -148,7 +188,10 @@ export function mergedAttendance(data) {
 export function importSummary(data, analysis, imp) {
   const m = matchStudents(data, analysis);
   const unmatched = analysis.attendance.students.filter((s) => !m.has(s.student.key)).map((s) => s.student);
-  const nameDiffers = [...m.entries()].filter(([, v]) => v.nameDiffers).map(([k, v]) => ({ key: k, roster: v.student.name, file: analysis.attendance.students.find((s) => s.student.key === k)?.student.name }));
+  const nameDiffers = [...m.entries()].filter(([, v]) => v.nameDiffers).map(([k, v]) => {
+    const st = analysis.attendance.students.find((s) => s.student.key === k)?.student;
+    return { key: k, roster: v.student.name, file: st?.name, fixKey: st ? nameKey(st) : null };
+  });
   const ids = new Set([...m.values()].map((v) => v.cls.id));
 
   const before = mergedAttendance(data);
@@ -253,13 +296,14 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
  * @returns {{
  *   students: Array<{ student, att, verified, countedB, mismatches }>,  // 名單上、缺曠檔有這個人的學生（不分是否被統計）
  *   absences: Array,          // 要交給每科計算的計入缺席（只含被統計、驗算通過的學生）
+ *   others: Array,            // 不交給計算的其他紀錄（病假、公假、遲到等），只供報告列出（#130）
  *   pending: Map<string,string>, // 學生 id → 待驗算原因
  *   covered: Set<string>,     // 學生|日期|節次：合併後有記錄的格（手動登記的同一節不再送）
  *   imports: Array<{ imp, analysis }>,
  * }}
  */
 export function attendanceFor(data, cls, trackedIds) {
-  const res = { students: [], absences: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map() };
+  const res = { students: [], absences: [], others: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map() };
   if (!(data.attendance?.imports ?? []).length) return res;
   const { sources, merged, check } = mergedAttendance(data);
   const rules = normalizeRules();
@@ -330,10 +374,38 @@ export function attendanceFor(data, cls, trackedIds) {
     for (const r of att.records) res.covered.add(`${sid}|${r.date}|${r.period}`);
     if (!trackedIds.has(sid)) continue;
     if (reason) res.pending.set(sid, reason);
-    else res.absences.push(...sendable);
+    else {
+      res.absences.push(...sendable);
+      const sent = new Set(sendable.map((a) => cellKey(sid, a.date, a.period)));
+      res.others.push(...att.records.filter((r) => !sent.has(cellKey(sid, r.date, r.period)))
+        .map((r) => ({ id: `att-${sid}-${r.date}-${r.period}`, studentId: sid, date: r.date, period: r.period, type: r.type, typeLabel: r.typeLabel, code: r.code })));
+    }
   }
   return res;
 }
+/**
+ * 病假、公假、遲到等不交給每科計算的紀錄：照實際課表標上科目，放在 st.otherRecords，只供證據報告與預警單列出（#130）。
+ * 不動 st.absences，所以節數、判定、曠課累計、統計與核對都不受影響。學期外的不列。
+ */
+export function attachOtherRecords(att, result) {
+  const { startDate, endDate } = result.meta.semester;
+  const countedPeriods = new Set(result.meta.countedPeriods);
+  const credited = new Set(result.subjects.map((s) => s.subject));
+  for (const st of result.students ?? []) {
+    const taken = new Set((st.absences ?? []).map((a) => `${a.date}#${a.period}`));
+    st.otherRecords = att.others.filter((r) => r.studentId === st.student.id && r.date >= startDate && r.date <= endDate).map((r) => {
+      const period = periodKey(r.period);
+      const slot = result.schedule.days.get(r.date)?.get(period);
+      const status = !countedPeriods.has(period) ? 'non_counted_period' : !slot ? 'no_class' : !credited.has(slot.subject) ? 'non_credit' : 'not_counted_type';
+      return {
+        id: r.id, date: r.date, period, type: r.type, typeLabel: r.typeLabel, status,
+        subject: slot?.subject ?? null, teacher: slot?.teacher ?? null, slotOrigin: slot?.origin ?? null, move: slot?.move ?? null,
+        majorEvent: false, note: '', source: '缺曠匯入', deductions: [], counted: { narrow: false, broad: false, loose: false },
+      };
+    }).filter((r) => !taken.has(`${r.date}#${r.period}`));
+  }
+}
+
 /** 計算後核對：交出去的計入缺席，每科計算都收到了（reconcileWithEngine）；沒收到的學生改成待驗算 */
 export function reconcileAttendance(att, result) {
   if (!att.absences.length) return { ok: true, issues: [], notices: [] };

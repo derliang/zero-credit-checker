@@ -28,7 +28,7 @@ import { scopePicker } from './views/scopepicker.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShort } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
-import { readAttendanceFile } from './attendance.js';
+import { readAttendanceFile, rememberName, rememberNameEdit } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindOfFile, planDrop, rosterCandidates, addRoster, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, summaryReport, reportItems } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
@@ -1360,6 +1360,7 @@ root.addEventListener('change', async (e) => {
         }
       }); break;
       case 'student-field': change(() => {
+        if (d.key === 'name') rememberNameEdit(app.data, c.students.find((s) => s.id === d.id) ?? {}, t.value.trim());
         c.students = c.students.map((s) => (s.id === d.id ? { ...s, [d.key]: d.key === 'seat' ? (t.value ? Number(t.value) : null) : t.value.trim() } : s));
       }); break;
       case 'manual-open': {
@@ -1379,6 +1380,8 @@ root.addEventListener('change', async (e) => {
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; reprepareAttendance(); render(); break; }
+      case 'att-name': { app.ui.impAttNames = { ...app.ui.impAttNames, [d.key]: t.value }; break; }
+      case 'att-name-keep': { app.ui.impAttKeepNames = t.checked; break; }
       case 'att-roster': { const s = new Set(app.ui.impAttRoster ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impAttRoster = [...s]; reprepareAttendance(); render(); break; }
       case 'mv-confirm': { const s = new Set(app.ui.impMvConfirm ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvConfirm = [...s]; render(); break; }
       case 'mv-restore': { const s = new Set(app.ui.impMvRestore ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvRestore = [...s]; render(); break; }
@@ -1484,7 +1487,7 @@ async function readImport(kind, files, next = null) {
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, failed }); }
   else try {
     if (kind === 'mv') { mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; }
-    else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; }
+    else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttKeepNames = false; }
     else mine[kind] = read[0];
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
     if (kind === 'tt') { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; if (!read[0].classes.length) mine.error = '這個檔案裡找不到高中部的課表。'; }
@@ -1597,7 +1600,12 @@ function applyAttendance() {
   const left = failed.length + items.length - live.length;
   let out;
   let joined = 0;
-  change((data) => { joined = addRoster(data, roster?.groups, app.ui.impAttRoster ?? []); out = applyAttendanceBatch(data, items); }, { rerender: false });
+  const keep = app.ui.impAttKeepNames ? items.filter((x) => !x.skip).flatMap((x) => x.summary.nameDiffers) : [];
+  change((data) => {
+    joined = addRoster(data, roster?.groups, app.ui.impAttRoster ?? [], app.ui.impAttNames);
+    out = applyAttendanceBatch(data, items);
+    for (const x of keep) rememberName(data, x.fixKey, x.file, x.roster);
+  }, { rerender: false });
   app.ui.imp = {}; app.ui.attSel = null;
   const kept = live.length === 1 ? live[0].summary.plan.reduce((n, p) => n + p.kept, 0) : 0;
   const cleared = live.reduce((n, x) => n + x.summary.plan.reduce((m, p) => m + p.cleared, 0), 0);

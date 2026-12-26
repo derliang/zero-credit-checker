@@ -1,6 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf } from '../src/index.js';
-import { attendanceFor, attendanceSignature, reconcileAttendance } from './attendance.js';
+import { attachOtherRecords, attendanceFor, attendanceSignature, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType } from '../src/constants.js';
 import { issuedDateOf } from '../src/schedule.js';
@@ -392,6 +392,7 @@ function absencesOf(data, cls, ids) {
   const markMajor = (a) => (a.type === 'personal' && major.has(key(a)) ? { ...a, majorEvent: true } : a);
   if (overlay.size) att.absences = att.absences.filter((a) => !overlay.has(key(a)));
   att.absences = att.absences.map(markMajor);
+  att.others = att.others.filter((a) => !overlay.has(key(a)));
   att.rollAbsences = rollAbsences(overlay, ids).map(markMajor);
   return { att, manual: [...manual, ...att.rollAbsences] };
 }
@@ -526,6 +527,7 @@ export function compute(data, cls, rev) {
     att.reconcile = reconcileAttendance(att, result);
     for (const st of result.students ?? []) if (att.pending.has(st.student.id)) st.pendingVerify = att.pending.get(st.student.id);
     result.attendance = att;
+    attachOtherRecords(att, result);
     // 驗算機制 B：第二套算法獨立重算總節數與分子，逐項比對
     try { result.crosscheck = crossCheck(input, result); }
     catch (e) { result.crosscheck = { skipped: null, ok: false, checked: 0, mismatches: [{ kind: 'failed', message: `第二套算法執行失敗（${e.message}）` }] }; }

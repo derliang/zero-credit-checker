@@ -198,7 +198,7 @@ function saveQuiet() {
 /** 平板寬度（720～1100px）頂列放不下完整儲存狀態，包起來的字在那個寬度收掉 */
 const wide = (text) => html`<span class="tab-long">${text}</span>`;
 function saveStatus() {
-  if (app.mode === 'demo') return html`<span id="save-status" class="pill warn">! 範例資料，不會存檔</span>`;
+  if (app.mode === 'demo') return html``;   // 下方黃色提示已寫明不存檔，頂端列的位置留給「離開範例」
   if (app.mode === 'manual') return html`<span id="save-status" class="actions"><span class="pill ${app.manualDirty ? 'warn' : 'ok'}"><span>${app.manualDirty ? html`! ${wide('手動存檔：')}${app.manualDirty} 項${wide('修改尚')}未下載` : html`✓ 已下載${wide('最新存檔')}`}</span></span><button class="btn sm" data-action="manual-download">${icon('download', 16)} <span>下載${wide('存檔')}</span></button></span>`;
   const s = app.save;
   const name = app.store?.name ?? '';

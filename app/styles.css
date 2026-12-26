@@ -82,6 +82,7 @@ summary:not(.btn):hover { border-color: var(--control-border); background: var(-
 a.dash-pick, a.dash-stu, a.risk-row { position: relative; }
 a.dash-pick::after, a.dash-stu::after, a.risk-row::after { content: '›'; position: absolute; right: 8px; bottom: 4px; font-size: 20px; line-height: 24px; color: var(--muted); }
 a.sline::after { content: '›'; flex: none; font-size: 20px; color: var(--muted); }
+.flow-dash, .flow-m, .top .btn { white-space: nowrap; }
 .app-foot { padding: 12px 24px 16px; text-align: center; }
 .btn.leave-demo { border: 2px solid var(--accent); color: var(--accent-text); background: var(--accent-soft); font-weight: 700; white-space: nowrap; }
 
@@ -305,6 +306,7 @@ body:has(.dialog-back) .toast { top: 12px; bottom: auto; }
 .class-focus .lbl { color: var(--accent-text); white-space: nowrap; }
 .class-focus .class-pick { font-size: 16px; font-weight: 700; min-height: 40px; border-color: var(--accent); }
 .theme-seg { flex: none; }
+.top .theme-seg { margin-left: auto; }
 .theme-seg button { min-width: 40px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; }
 .scope-wrap { position: relative; display: inline-flex; }
 .scope-pop { position: absolute; top: calc(100% + 8px); left: 0; z-index: 30; width: 340px; max-width: calc(100vw - 32px); max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left; font-weight: 400; }
@@ -890,7 +892,9 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
 
 /* 平板：頂部第一列擠得下「缺曠儀表板」「計算設定」，不掉到第二行 */
 @media screen and (min-width: 720px) and (max-width: 1100px) {
-  .top { column-gap: 8px; flex-wrap: nowrap; }
+  /* 放不下（例如範例模式多一顆「離開範例」）就換行，不把班級選單擠到看不見 */
+  .top { column-gap: 8px; }
+  .top .class-focus { flex: 0 0 auto; }
   .top .class-pick { max-width: 11em; min-width: 0; flex: 0 1 auto; }
   .top .save-wrap { flex: 0 1 auto; min-width: 0; }
   .top .save-wrap .actions { flex-wrap: nowrap; }

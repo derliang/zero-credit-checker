@@ -1,4 +1,5 @@
 // 班級總覽：矩陣（預設）／風險清單
+import { overviewRange } from './rangecard.js';
 import { html, raw, modeLabel, verdictView, fmtDate, officialOf, officialResult, reportModeOf, reportModeSelect } from '../ui.js';
 import { MODES, MODE_SHORT } from '../../src/index.js';
 import { reportItems } from '../report.js';
@@ -43,12 +44,15 @@ const heldText = (held) => {
 };
 
 /** 頁首下方一條「資料狀態」：檢查結果、調課與缺曠算到哪一天、待確認筆數、預警單 */
+/** 跨班時目前範圍裡的班級 */
+const membersOf = (app, cls) => cls.members ?? trackedClasses(app.data);
+
 function statusCard(app, cls, result, { cross, held, anomalies, variant }) {
   const classHeld = checksOf(result, cross).filter(isClassHold);
   const calPending = calendarBasis(app.data).pending;
   const bad = checksOf(result, cross).filter((c) => !c.ok);
   const cc = cross ? null : result.crosscheck;
-  const classes = cross ? trackedClasses(app.data) : [cls];
+  const classes = cross ? membersOf(app, cls) : [cls];
   const cov = coverageThrough(app.data, classes);
   const covDate = (x) => (x.through ? fmtDate(x.through, false) : '（沒有匯入）');
   const sameCov = cov.every((x) => x.through === cov[0]?.through);
@@ -100,7 +104,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const near2 = app.data.settings.near;
   const absentAlert = app.data.settings.absentAlert;
   // 整班暫停或沒有缺曠資料時，摘要不寫 0（看起來像「沒事」）
-  const scope = cross ? trackedClasses(app.data) : [cls];
+  const scope = cross ? membersOf(app, cls) : [cls];
   const noData = !hasAbsenceData(app.data, scope);
   const classHolds = checksOf(result, cross).filter(isClassHold);
   const allHeld = new Set(classHolds.map((c) => c.classId ?? '')).size >= scope.length && classHolds.length > 0;
@@ -123,14 +127,15 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         ${cross ? '' : reportModeSelect(app)}
         ${bundle('')}`)}
 
+    ${overviewRange(app, cls)}
     ${statusCard(app, cls, result, { cross, held, anomalies, variant })}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${readinessCard(app, result, held, cross)}
     ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到「請假與缺曠」查看</a></div>` : ''}
 
     <section class="stats" aria-label="摘要">
-      ${stat('all', unknown ? '—' : `${ppl(all)} 人`, unknown ? '' : `・${all.length} 人次科`, '✕ 已達 1/3', unknown || brief(all) || '無')}
-      ${stat('near', unknown ? '—' : `${ppl(near)} 人`, unknown ? '' : `・${near.length} 人次科`, `! 接近（≥ ${near2.numerator}/${near2.denominator}）`, unknown || brief(near) || '無')}
+      ${stat('all', unknown ? '—' : `${ppl(all)} 人`, unknown ? '' : `・${all.length} 人次`, '✕ 已達 1/3', unknown || brief(all) || '無')}
+      ${stat('near', unknown ? '—' : `${ppl(near)} 人`, unknown ? '' : `・${near.length} 人次`, `! 接近（≥ ${near2.numerator}/${near2.denominator}，含另有科目已達者）`, unknown || brief(near) || '無')}
       ${stat('plain', unknown ? '—' : `${alerts.length} 人`, '', `曠課累計達 ${absentAlert} 節`, unknown || alerts.map((s) => `${s.student.name} ${s.absentTotal} 節`).join('；') || '無')}
     </section>
 
@@ -223,7 +228,7 @@ function studentCards(app, students, subjects, variant, cross, cls) {
       ${held.map((sr) => html`<a class="sline held" href="${subjHref(st, sr.subject)}"><span class="s">${sr.subject}</span><span>✕ 暫停判定 ›</span></a>`)}
     </section>`;
   })}
-  ${flagged.length ? '' : html`<div class="card"><div class="empty-state">${hasAbsenceData(app.data, cross ? trackedClasses(app.data) : [cls]) ? '沒有需要警示的學生。' : '還沒有缺曠資料，不代表沒有缺課。'}</div></div>`}
+  ${flagged.length ? '' : html`<div class="card"><div class="empty-state">${hasAbsenceData(app.data, cross ? membersOf(app, cls) : [cls]) ? '沒有需要警示的學生。' : '還沒有缺曠資料，不代表沒有缺課。'}</div></div>`}
   ${others.length && !app.ui.onlyAlerts ? html`<section class="card scard">
     <div class="scard-head"><span class="muted">${flagged.length ? '其他 ' : ''}${others.length} 位沒有警示</span><button class="btn sm" data-action="ui-toggle" data-key="ovOthers" aria-expanded="${Boolean(app.ui.ovOthers)}">${app.ui.ovOthers ? '收起 ▴' : '展開 ▾'}</button></div>
     ${app.ui.ovOthers ? others.map(({ st }) => html`<a class="sline plain" href="${stuHref(st)}"><span class="s">${name(st)}</span><span class="muted">曠課 ${st.absentTotal} 節 ›</span></a>`) : ''}
@@ -325,7 +330,7 @@ function riskList(app, students, subjects, variant, cross = false) {
         return html`<div class="bar"><span title="${modeLabel(m)}">${MODE_SHORT[m]}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
       <span class="strong">${officialResult(sr, variant).reached ? '已達' : `${officialResult(sr, variant).remaining} 節`}</span>
     </a>`) : html`<div class="empty-state">沒有接近或達到 1/3 的科目。</div>`}
-    ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 人次科暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
+    ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 人次暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
     ${rest ? html`<p class="small muted" style="padding:12px">其餘 ${rest} 位學生，所有科目都在警示門檻以下。</p>` : ''}
   </div>`;
 }

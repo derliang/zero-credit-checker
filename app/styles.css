@@ -180,6 +180,10 @@ table.t td.nw { white-space: nowrap; }
 table.t td .actions { justify-content: center; flex-wrap: nowrap; }
 table.t td .actions .btn { white-space: nowrap; }
 table.t td .chips { justify-content: center; }
+table.t tr.pick { cursor: pointer; }
+table.t tr.pick:hover td { background: var(--select-soft); }
+table.t tr.pick.sub td:first-child { box-shadow: inset 4px 0 0 var(--select); }
+table.t tr.pick td:last-child::after { content: ' ›'; color: var(--muted); font-size: 18px; }
 table.t tr.sub td { background: var(--surface-sunk); font-weight: 700; }
 table.t tr.tot td { background: var(--select-soft); font-weight: 700; }
 table.t tr.future td { color: var(--muted); }
@@ -594,9 +598,11 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 /* 儀表板頁首：目前檢視哪個範圍 */
 .scope-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: var(--radius-lg); box-shadow: var(--shadow-card); }
 .scope-card .lbl { display: block; }
-.scope-card h1 { font-size: 28px; line-height: 36px; }
 .scope-nav { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
-.scope-nav .btn[aria-current="page"] { background: var(--select); border-color: var(--select); color: var(--on-select); }
+.scope-nav .btn[aria-current="page"], .scope-nav .btn[aria-pressed="true"], .scope-picks .btn[aria-pressed="true"] { background: var(--select); border-color: var(--select); color: var(--on-select); }
+.scope-card .scope-title { margin: 0; font-size: 28px; line-height: 36px; }
+.scope-nav select { min-width: 10em; }
+.scope-picks { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 /* 手機：儀表板入口放在步驟選單按鈕旁邊，不讓頂部多一列 */
 .flow-row { display: contents; }
 .flow-dash { display: none; }

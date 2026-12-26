@@ -25,6 +25,7 @@ import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
 import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect, themeSwitch } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
+import { rangeClasses, rangeName } from './views/rangecard.js';
 import { draftFromData, draftSetScope, draftToggleStudent, applyDraft, scopeShort } from './scope.js';
 import { flowStatus, stepOfRoute, STEPS } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver } from './leavepaste.js';
@@ -226,14 +227,14 @@ function setTheme(v) {
 }
 
 /** 頂部（DESIGN.md §3）：第一列品牌、目前班級、統計對象、儲存狀態、配色、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
-function nav(route, flow) {
+function nav(route, flow, rangeOnPage = false) {
   const cur = stepOfRoute(route);
   const here = route === 'dashboard' ? '缺曠儀表板' : '';
   const title = route === 'roll' ? '週課表補登' : STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '計算設定與備份' : here);
   return html`<header class="nav no-print">
     <div class="top">
       <div class="brand"><span style="color:var(--accent)">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核小幫手</span><span class="brand-page">${title}</span></div>
-      ${focusedClass(route)}
+      ${rangeOnPage ? '' : focusedClass(route)}
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
       <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}${app.ui.folderPop && app.mode === 'folder' ? folderPopover(app, lastSavedAt()) : ''}</span>
@@ -252,9 +253,8 @@ function nav(route, flow) {
 
 /** 目前班級：全頁最醒目的控制項，標籤寫清楚是「目前班級」還是檢核「範圍」 */
 function focusedClass(route) {
-  const label = route === 'overview' ? '範圍' : '班級';
-  const select = classSelect(app.data, { label, allowCross: route === 'overview', cross: app.ui.cross });
-  return select ? html`<span class="class-focus"><span class="lbl" aria-hidden="true">目前${label}</span>${select}</span>` : '';
+  const select = classSelect(app.data, { label: '班級', allowCross: route === 'overview', cross: app.ui.cross });
+  return select ? html`<span class="class-focus"><span class="lbl" aria-hidden="true">目前班級</span>${select}</span>` : '';
 }
 
 // ---------- 路由 ----------
@@ -332,9 +332,9 @@ function render() {
   switch (r.name) {
     case 'overview': {
       if (app.ui.cross) {
-        const all = canCompute(app.data, c) ? computeAll(app.data, app.rev) : null;
-        const n = trackedClasses(app.data).length;
-        const pseudo = { id: '__all__', name: `所有統計對象（${n} 班）`, timetableVersions: trackedClasses(app.data).flatMap((x) => classView(app.data, x).timetableVersions) };
+        const members = rangeClasses(app.data, app.ui.range);
+        const all = canCompute(app.data, c) ? computeAll(app.data, app.rev, members) : null;
+        const pseudo = { id: '__all__', name: rangeName(app.data, app.ui, c), members, timetableVersions: members.flatMap((x) => classView(app.data, x).timetableVersions) };
         body = all ? overviewView(app, pseudo, all, { cross: true }) : needs('還不能檢核：需要統計對象與學期日期', stepHead('overview', '檢核結果'));
         if (all) verdicts = countVerdicts(all);
       } else body = ready ? overviewView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能檢核：需要統計對象與學期日期', stepHead('overview', '檢核結果'));
@@ -359,7 +359,8 @@ function render() {
   const focus = captureFocus();
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
-  root.innerHTML = String(nav(r.name, flow)) + String(body) + String(appFoot())
+  const rangeOnPage = r.name === 'overview' && String(body).includes('class="scope-card"');   // 範圍在頁面的卡片上切換，頂端列不再放一份
+  root.innerHTML = String(nav(r.name, flow, rangeOnPage)) + String(body) + String(appFoot())
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
     + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '', app.theme, app.mode === 'folder')) : '');
@@ -537,6 +538,17 @@ root.addEventListener('click', async (e) => {
       case 'print': window.print(); break;
       case 'theme': setTheme(d.value); render(); break;
       case 'mock-notice-ok': change((data) => { delete data.settings.mockNotice; }); break;
+      case 'range': {
+        app.ui.cross = true;
+        app.ui.range = d.kind === 'grade' ? { grade: Number(d.grade) } : d.kind === 'pick' ? { ids: rangeClasses(app.data, app.ui.cross ? app.ui.range : null).map((x) => x.id) } : null;
+        render(); break;
+      }
+      case 'range-pick': {
+        const ids = new Set(app.ui.range?.ids ?? []);
+        if (ids.has(d.id)) ids.delete(d.id); else ids.add(d.id);
+        if (!ids.size) { toast('至少要留一班'); break; }
+        app.ui.range = { ids: [...ids] }; render(); break;
+      }
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
       case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
       case 'demo': if (!(await okToSwitchSource('demo'))) break;
@@ -959,6 +971,12 @@ document.addEventListener('keydown', (e) => {
   if (to) { e.preventDefault(); to.focus(); }
 });
 
+// 整列可點的表格（課表版本）：鍵盤 Enter／空白鍵等同點擊
+document.addEventListener('keydown', (e) => {
+  if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches?.('tr[data-action]')) return;
+  e.preventDefault(); e.target.click();
+});
+
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (app.ui.rollMenu || app.ui.rollAnchor) { app.ui.rollMenu = null; app.ui.rollAnchor = null; render(); return; }
@@ -1312,7 +1330,9 @@ root.addEventListener('change', async (e) => {
       case 'roll-pick': app.ui.rollSid = t.value; app.ui.rollAnchor = null; render(); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
       case 'dash-class': if (t.value) location.hash = `#/dashboard/class/${encodeURIComponent(t.value)}`; break;
+      case 'range-class': if (!t.value) break; app.ui.cross = false; app.ui.range = null; app.data.currentClassId = t.value; if (app.ui.leaveText?.trim()) refreshLeavePreview(); render(); break;
       case 'class-switch': {
+        app.ui.range = null;
         app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';
         if (t.value === '__all__') { app.ui.cross = true; location.hash = '#/overview'; render(); break; }
         app.ui.cross = false;

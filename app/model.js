@@ -542,9 +542,9 @@ export function compute(data, cls, rev) {
  * 跨班總覽：每個有統計對象的班各算一次，再把學生合併成一張清單（每位附 classId、className）。
  * 回傳形狀與 computeClass 相同（subjects 為各班科目聯集），另有 classes：[{ cls, result }]。
  */
-export function computeAll(data, rev) {
+export function computeAll(data, rev, classes = trackedClasses(data)) {
   const parts = [];
-  for (const c of trackedClasses(data)) {
+  for (const c of classes) {
     const r = compute(data, c, rev);
     if (r && !r.error) parts.push({ cls: c, result: r });
   }

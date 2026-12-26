@@ -48,6 +48,7 @@ const STYLES = {
   sub: [3, 0, 0, { v: 'center' }],
   note: [3, 0, 0, { h: 'left', v: 'top', wrap: true }],
   section: [5, 0, 0, { v: 'center' }],
+  lead: [1, 3, 0, { h: 'left', v: 'center', wrap: true }],
   th: [4, 2, 1, { h: 'center', v: 'center', wrap: true }],
   th2: [1, 8, 1, { h: 'center', v: 'center', wrap: true }],
   td: [0, 0, 1, { h: 'left', v: 'center', wrap: true }],

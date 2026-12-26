@@ -31,16 +31,19 @@ export function timetableView(app, cls, result) {
     </div>`;
   }
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
-  const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版）`]];
+  const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版本）`]];
   return html`<div class="page">
     ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '重新匯入課表檔…' : '匯入課表檔…', '.docx'))}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
+    <div class="toolbar no-print"><button class="btn sm" data-action="tt-undo" ${canUndo(app, cls) ? '' : 'disabled'}>${icon('undo', 16)} 還原上一步</button><span class="small muted">課表頁的修改可以一步一步還原（Ctrl+Z）</span></div>
     ${tab === 'versions' ? versions(app, cls) : actual(app, cls, result)}
     ${cls.timetableVersions.length ? creditStatsCard(app, cls, shownVersion(app, cls, result, tab)) : ''}
   </div>`;
 }
+
+const canUndo = (app, cls) => !!app.ttUndo?.some((x) => x.data === app.data && x.classId === cls.id);
 
 /** 統計看哪一版：版本分頁看正在查看的版本，實際課表看畫面那一週用的版本 */
 function shownVersion(app, cls, result, tab) {
@@ -189,16 +192,15 @@ function versions(app, cls) {
   const parity = !!(sc?.odd || sc?.even);
   return html`<div class="cols">
     <section class="card main">
-      <div class="card-head"><h2>課表版本（共 ${vs.length} 版）</h2><button class="btn sm" data-action="ver-add">＋ 新增版本（複製目前這版）</button></div>
+      <div class="card-head"><h2>課表版本（共 ${vs.length} 版本）</h2><button class="btn sm" data-action="ver-add">＋ 新增版本（複製目前這版）</button></div>
       ${vs.length ? html`<p class="small muted">版本依生效（發布）日期編號：版本 1 是原始課表，每發布一次更新多一版。</p>
       <div class="scroll"><table class="t stack ver-list">
-        <thead><tr><th>版本</th><th>生效（發布）日期</th><th>適用期間</th><th>來源</th><th class="no-print">查看</th></tr></thead>
-        <tbody>${versionsByDate(vs).map((x, i) => html`<tr class="${x.id === v?.id ? 'sub' : ''}">
-          <td class="td-head nw">版本 ${i + 1}</td>
+        <thead><tr><th>版本</th><th>生效（發布）日期</th><th>適用期間</th><th>來源</th></tr></thead>
+        <tbody>${versionsByDate(vs).map((x, i) => html`<tr class="pick ${x.id === v?.id ? 'sub' : ''}" data-action="ui" data-key="ttVersion" data-value="${x.id}" tabindex="0" aria-current="${x.id === v?.id ? 'true' : 'false'}" title="點一下查看版本 ${i + 1}">
+          <td class="td-head nw">版本 ${i + 1}${x.id === v?.id ? html` <span class="tag no-print">查看中</span>` : ''}</td>
           <td class="nw" data-label="生效日期">${fmtDate(x.startDate)}</td>
           <td class="nw" data-label="適用期間">${fmtDate(x.startDate, false)}～${fmtDate(x.endDate, false)}</td>
-          <td class="l" data-label="來源">${x.source || '手動建立'}</td>
-          <td class="td-end no-print"><button class="btn sm" aria-pressed="${x.id === v?.id}" data-action="ui" data-key="ttVersion" data-value="${x.id}">${x.id === v?.id ? '查看中' : '查看'}</button></td></tr>`)}</tbody>
+          <td class="l" data-label="來源">${x.source || '手動建立'}</td></tr>`)}</tbody>
       </table></div>` : ''}
       ${v ? html`
       <div class="toolbar">

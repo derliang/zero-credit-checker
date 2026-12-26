@@ -1,11 +1,14 @@
 // 班級總覽：矩陣（預設）／風險清單
-import { html, raw, modeLabel, verdictView, fmtDate, officialOf, officialResult, reportModeOf, reportModeSelect } from '../ui.js';
+import { overviewRange } from './rangecard.js';
+import { html, raw, modeLabel, verdictView, fmtDate, periodLabel, icon, officialOf, officialResult, reportModeOf, reportModeSelect } from '../ui.js';
 import { MODES, MODE_SHORT } from '../../src/index.js';
 import { reportItems } from '../report.js';
 import { subjectOrder, duplicateMessages, trackedClasses } from '../model.js';
 import { moveNoteOf, coverageThrough } from './movenote.js';
 import { stepHead } from './shell.js';
-import { fixLink } from './fixlink.js';
+import { fixLink, fixTarget } from './fixlink.js';
+import { pendKey, pendSource, isAcked } from '../pending.js';
+import { moveName } from '../../src/schedule.js';
 import { countedEntries, pinnedCount } from './deductions.js';
 import { hasAbsenceData } from '../flow.js';
 import { calendarBasis } from '../dashboard.js';
@@ -43,12 +46,15 @@ const heldText = (held) => {
 };
 
 /** 頁首下方一條「資料狀態」：檢查結果、調課與缺曠算到哪一天、待確認筆數、預警單 */
+/** 跨班時目前範圍裡的班級 */
+const membersOf = (app, cls) => cls.members ?? trackedClasses(app.data);
+
 function statusCard(app, cls, result, { cross, held, anomalies, variant }) {
   const classHeld = checksOf(result, cross).filter(isClassHold);
   const calPending = calendarBasis(app.data).pending;
   const bad = checksOf(result, cross).filter((c) => !c.ok);
   const cc = cross ? null : result.crosscheck;
-  const classes = cross ? trackedClasses(app.data) : [cls];
+  const classes = cross ? membersOf(app, cls) : [cls];
   const cov = coverageThrough(app.data, classes);
   const covDate = (x) => (x.through ? fmtDate(x.through, false) : '（沒有匯入）');
   const sameCov = cov.every((x) => x.through === cov[0]?.through);
@@ -93,14 +99,14 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const ppl = (list) => new Set(list.map((x) => x.st.student.id)).size;
   const brief = (list) => list.slice(0, 4).map((x) => `${x.st.student.name} ${x.sr.subject}`).join('；') + (list.length > 4 ? ' …' : '');
   const alerts = students.filter((s) => s.absentAlert);
-  const anomalies = pendingItems(result, students).length;
+  const anomalies = openItems(app, cls, result, students).length;
 
   const sem = app.data.semester;
 
   const near2 = app.data.settings.near;
   const absentAlert = app.data.settings.absentAlert;
   // 整班暫停或沒有缺曠資料時，摘要不寫 0（看起來像「沒事」）
-  const scope = cross ? trackedClasses(app.data) : [cls];
+  const scope = cross ? membersOf(app, cls) : [cls];
   const noData = !hasAbsenceData(app.data, scope);
   const classHolds = checksOf(result, cross).filter(isClassHold);
   const allHeld = new Set(classHolds.map((c) => c.classId ?? '')).size >= scope.length && classHolds.length > 0;
@@ -123,14 +129,15 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         ${cross ? '' : reportModeSelect(app)}
         ${bundle('')}`)}
 
+    ${overviewRange(app, cls)}
     ${statusCard(app, cls, result, { cross, held, anomalies, variant })}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
     ${readinessCard(app, result, held, cross)}
     ${pending.length ? html`<div class="note danger">✕ ${pending.length} 位學生的缺曠驗算不一致（${pending.slice(0, 5).map((st) => st.student.name).join('、')}${pending.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入摘要、也不出報告。<a href="#/leave">到「請假與缺曠」查看</a></div>` : ''}
 
     <section class="stats" aria-label="摘要">
-      ${stat('all', unknown ? '—' : `${ppl(all)} 人`, unknown ? '' : `・${all.length} 人次科`, '✕ 已達 1/3', unknown || brief(all) || '無')}
-      ${stat('near', unknown ? '—' : `${ppl(near)} 人`, unknown ? '' : `・${near.length} 人次科`, `! 接近（≥ ${near2.numerator}/${near2.denominator}）`, unknown || brief(near) || '無')}
+      ${stat('all', unknown ? '—' : `${ppl(all)} 人`, unknown ? '' : `・${all.length} 人次`, '✕ 已達 1/3', unknown || brief(all) || '無')}
+      ${stat('near', unknown ? '—' : `${ppl(near)} 人`, unknown ? '' : `・${near.length} 人次`, `! 接近（≥ ${near2.numerator}/${near2.denominator}，含另有科目已達者）`, unknown || brief(near) || '無')}
       ${stat('plain', unknown ? '—' : `${alerts.length} 人`, '', `曠課累計達 ${absentAlert} 節`, unknown || alerts.map((s) => `${s.student.name} ${s.absentTotal} 節`).join('；') || '無')}
     </section>
 
@@ -164,7 +171,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       ${ui.mobileView === 'matrix' ? html`<section class="card">${matrix(app, subjects, rows, variant, cross, cls)}</section>` : studentCards(app, students, subjects, variant, cross, cls)}
     </div>
 
-    ${anomalyCard(app, result, students)}
+    ${anomalyCard(app, cls, result, students)}
 
     <div class="m-actions no-print">
       <details class="more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">
@@ -223,7 +230,7 @@ function studentCards(app, students, subjects, variant, cross, cls) {
       ${held.map((sr) => html`<a class="sline held" href="${subjHref(st, sr.subject)}"><span class="s">${sr.subject}</span><span>✕ 暫停判定 ›</span></a>`)}
     </section>`;
   })}
-  ${flagged.length ? '' : html`<div class="card"><div class="empty-state">${hasAbsenceData(app.data, cross ? trackedClasses(app.data) : [cls]) ? '沒有需要警示的學生。' : '還沒有缺曠資料，不代表沒有缺課。'}</div></div>`}
+  ${flagged.length ? '' : html`<div class="card"><div class="empty-state">${hasAbsenceData(app.data, cross ? membersOf(app, cls) : [cls]) ? '沒有需要警示的學生。' : '還沒有缺曠資料，不代表沒有缺課。'}</div></div>`}
   ${others.length && !app.ui.onlyAlerts ? html`<section class="card scard">
     <div class="scard-head"><span class="muted">${flagged.length ? '其他 ' : ''}${others.length} 位沒有警示</span><button class="btn sm" data-action="ui-toggle" data-key="ovOthers" aria-expanded="${Boolean(app.ui.ovOthers)}">${app.ui.ovOthers ? '收起 ▴' : '展開 ▾'}</button></div>
     ${app.ui.ovOthers ? others.map(({ st }) => html`<a class="sline plain" href="${stuHref(st)}"><span class="s">${name(st)}</span><span class="muted">曠課 ${st.absentTotal} 節 ›</span></a>`) : ''}
@@ -325,7 +332,7 @@ function riskList(app, students, subjects, variant, cross = false) {
         return html`<div class="bar"><span title="${modeLabel(m)}">${MODE_SHORT[m]}</span><div class="track"><div class="fill ${r.reached ? 'reached' : r.level === 'near' ? 'near' : ''}" style="width:${pct.toFixed(1)}%"></div><div class="tick"></div></div><span class="${r.reached ? 'strong' : ''}" style="${r.reached ? 'color:var(--danger-text)' : ''}">${r.numerator}／${r.total}${r.reached ? ' ✕' : ''}</span></div>`; })}</div>
       <span class="strong">${officialResult(sr, variant).reached ? '已達' : `${officialResult(sr, variant).remaining} 節`}</span>
     </a>`) : html`<div class="empty-state">沒有接近或達到 1/3 的科目。</div>`}
-    ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 人次科暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
+    ${heldCount ? html`<p class="small" style="padding:12px;color:var(--danger-text)">✕ 另有 ${heldCount} 人次暫停判定，不列在這張清單，處理方式見上方「判定前檢查」。</p>` : ''}
     ${rest ? html`<p class="small muted" style="padding:12px">其餘 ${rest} 位學生，所有科目都在警示門檻以下。</p>` : ''}
   </div>`;
 }
@@ -364,15 +371,57 @@ export function pendingItems(result, students) {
   }
   return out;
 }
-function anomalyCard(app, result, students) {
-  const list = pendingItems(result, students);
-  if (!list.length) return '';
+/** 清單上還要處理的項目：補上班級、拿掉已確認的 */
+export const openItems = (app, cls, result, students) => pendingItems(result, students).map((a) => ({ ...a, classId: a.classId ?? cls.id })).filter((a) => !isAcked(app.data, a));
+
+/** 每一筆的詳細說明：哪裡有問題、相關日期節次與來源、影響、怎麼處理 */
+function pendDetail(a, src) {
+  const where = [a.date ? fmtDate(a.date) : '', a.period != null ? periodLabel(a.period) : ''].filter(Boolean).join(' ');
+  const source = src?.kind === 'move' ? src.moves.map((m) => `${moveName(m)}：${fmtDate(m.from.date)} 第 ${m.from.period} 節改到 ${fmtDate(m.to.date)} 第 ${m.to.period} 節${m.subject ? `（${m.subject}）` : ''}`).join('；')
+    : src?.kind === 'absence' ? `手動登記的請假：${fmtDate(src.record.date)} ${periodLabel(src.record.period)}${src.record.reason ? `（${src.record.reason}）` : ''}`
+      : src?.kind === 'mark' ? `行事曆項目「${src.entry.label}」（${src.entry.source.startsWith('ics:') ? '行事曆檔匯入' : '手動新增'}）` : '';
+  const fix = fixTarget(a, a);
+  const how = src?.kind === 'move' ? '按「修改」到調課單查看或更正；這張調課單不算數就按「刪除」（等於取消調課，可在清單下方復原）。'
+    : src?.kind === 'absence' ? '按「修改」到學生頁更正；重複或登錯就按「刪除」（可在清單下方復原）。'
+      : src?.kind === 'mark' ? '按「修改」改這一筆行事曆項目；不該存在就按「刪除」（可在「學期與行事曆」的「已刪除」復原）。'
+        : fix?.href ? `按「修改」${fix.label}處理。` : '請依上面的說明檢查原始資料。';
+  return html`<dl class="pend-detail small">
+    <dt>哪裡有問題</dt><dd>${a.message}</dd>
+    ${where || source ? html`<dt>日期與來源</dt><dd>${[where, source].filter(Boolean).join('。')}</dd>` : ''}
+    <dt>影響</dt><dd>${a.severity === 'error' ? '系統算不出確定的結果，相關科目暫停判定，處理後才顯示。' : '系統照目前的資料計算，這一筆只是請您核對。'}</dd>
+    <dt>怎麼處理</dt><dd>${how}${a.severity === 'error' ? '' : '核對後沒問題就按「確認」。'}</dd>
+  </dl>`;
+}
+
+function pendRow(app, a) {
+  const key = pendKey(a);
+  const src = pendSource(app.data, a);
+  const open = app.ui.pendOpen === key;
+  const fix = fixTarget(a, a);
+  const armedKey = app.ui.armed === `pend:${key}`;
+  return html`<li class="note pend ${SEV[a.severity] ?? 'info'}">
+    <button class="pend-title" data-action="pend-open" data-key="${key}" aria-expanded="${open}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}</button>
+    <span class="pend-acts no-print">
+      ${src?.kind === 'mark' ? html`<button class="btn sm" data-action="pend-edit" data-key="${key}">修改</button>` : fix?.href ? html`<a class="btn sm" href="${fix.href}">修改</a>` : ''}
+      ${a.severity === 'error' ? '' : html`<button class="btn sm" data-action="pend-ack" data-key="${key}">確認</button>`}
+      ${src ? html`<button class="btn sm row-del ${armedKey ? 'confirm' : ''}" data-action="pend-del" data-key="${key}">${icon('trash', 16)}${armedKey ? '再按一次刪除' : '刪除'}</button>` : ''}
+    </span>
+    ${open ? pendDetail(a, src) : ''}
+  </li>`;
+}
+
+function anomalyCard(app, cls, result, students) {
+  const list = openItems(app, cls, result, students);
+  app.pendingList = list;   // 按鈕事件用 key 找回這一筆
+  const done = app.data.pendingDone ?? [];
+  if (!list.length && !done.length) return '';
   const open = app.ui.showAnomalies;
   return html`<section class="card" id="anomalies">
     <div class="card-head"><h2>待人工確認（${list.length}）</h2>
       <button class="btn sm no-print" data-action="ui-toggle" data-key="showAnomalies">${open ? '收起' : '展開'}</button></div>
     ${open ? html`<ul style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px">
-      ${list.map((a) => html`<li class="note ${SEV[a.severity] ?? 'info'}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}${a.severity === 'error' ? fixLink(a, a) : ''}</li>`)}
-    </ul>` : html`<p class="small muted">錯誤 ${list.filter((a) => a.severity === 'error').length} 筆、提醒 ${list.filter((a) => a.severity !== 'error').length} 筆。有錯誤的科目暫停判定，處理後才顯示結果；提醒請逐筆核對。</p>`}
+      ${list.map((a) => pendRow(app, a))}
+    </ul>
+    ${done.length ? html`<details class="pend-done no-print"><summary>已確認／已刪除（${done.length}）</summary><ul>${done.map((x) => html`<li class="small"><span>${x.action === 'ack' ? '已確認' : '已刪除'}：${x.label}</span> <button class="btn sm" data-action="pend-restore" data-id="${x.id}">${x.action === 'ack' ? '取回' : '復原'}</button></li>`)}</ul></details>` : ''}` : html`<p class="small muted">錯誤 ${list.filter((a) => a.severity === 'error').length} 筆、提醒 ${list.filter((a) => a.severity !== 'error').length} 筆。有錯誤的科目暫停判定，處理後才顯示結果；提醒請逐筆核對。</p>`}
   </section>`;
 }

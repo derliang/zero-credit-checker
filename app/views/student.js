@@ -47,6 +47,10 @@ export function studentView(app, cls, result, studentId) {
   const row = att.students.find((r) => r.student.id === studentId);
   const arow = effectiveAttendance(row, st.student, cls)?.att ?? row?.att;   // 含週課表補登
   const pend = st.pendingVerify;
+  // 頁首說明差額（#143）：缺曠紀錄裡的曠事缺，有多少節真的列入各科（其餘是無學分科目、停課或該節沒課）
+  const official = officialOf(app.data);
+  const inSubjects = new Set(st.absences.filter((a) => a.status === 'counted' && a.counted?.[official]).map((a) => `${a.date}#${Number(a.period)}`));
+  const listed = (arow?.records ?? []).filter((x) => inSubjects.has(`${x.date}#${Number(x.period)}`)).length;
   const tab = app.ui.stuTab ?? 'subjects';
   const TABS = [['subjects', '各科判定'], ['att', '缺曠統計'], ['leave', `請假紀錄（${st.absences.length}）`]];
   const absences = [...st.absences].sort((a, b) => (b.date + String(b.period).padStart(2, '0')).localeCompare(a.date + String(a.period).padStart(2, '0')));
@@ -55,7 +59,7 @@ export function studentView(app, cls, result, studentId) {
     <nav class="crumbs no-print"><a href="#/overview">檢核結果</a><span>›</span><span>${seatName(st.student)}</span></nav>
     <div class="page-head">
       <div><h1><span class="muted">${cls.name}</span> ${seatName(st.student)}</h1>
-        <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・計入 1/3 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節${row ? ' ✓ 驗算通過' : ''}`}` : ''}</p></div>
+        <p class="sub">學號 ${st.student.studentNo || '—'}・${cls.name}・曠課累計 ${st.absentTotal} 節${st.absentAlert ? `（已達 ${app.data.settings.absentAlert} 節）` : ''}${arow ? html`・全部缺曠 ${arow.total} 節・第 1～7 節曠事缺 ${pend ? html`<b style="color:var(--danger-text)">✕ 無法確定</b>` : `${arow.counted} 節，其中 ${listed} 節列入各科${listed < arow.counted ? '（其餘是無學分科目、停課或該節沒課）' : ''}${row ? ' ✓ 驗算通過' : ''}`}` : ''}</p></div>
       <div class="actions no-print">
         ${prev ? html`<a class="btn" href="#/student/${encodeURIComponent(prev.student.id)}" aria-label="上一位：${seatName(prev.student)}">${icon('left', 18)}${seatName(prev.student)}</a>` : ''}
         ${next ? html`<a class="btn" href="#/student/${encodeURIComponent(next.student.id)}" aria-label="下一位：${seatName(next.student)}">${seatName(next.student)}${icon('right', 18)}</a>` : ''}

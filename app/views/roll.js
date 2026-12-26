@@ -7,7 +7,7 @@ import { html, fmtDate, wdName, icon, todayIso, officialResult } from '../ui.js'
 import { trackedStudents, attendanceState, addDays, mondayOf, weekdayOf } from '../model.js';
 import { dayMarksOn, periodMarksOn } from './timetable.js';
 import { stepHead } from './shell.js';
-import { BRUSHES, PRESENT, overlayOf, baseCodes, effectiveCode, cellKey, diffRows, codeLabel, codeClass } from '../roll.js';
+import { BRUSHES, PRESENT, overlayOf, baseCodes, effectiveCode, cellKey, diffRows, codeLabel, codeClass, sameCode } from '../roll.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const counted = (p) => p >= 1 && p <= 7;
@@ -104,13 +104,10 @@ export function rollView(app, cls, result) {
       ${multi ? html`<span class="small" role="status">${anchor ? `起點 ${fmtDate(anchor.date, false)} 第 ${anchor.period} 節，再點另一格框出範圍（點同一格＝只選這格）` : '點兩格選一個範圍'}</span>` : ''}
     </div>` : '';
   const reasonField = html`<label class="check small roll-reason">原因（選填）<input id="roll-reason" type="text" value="${app.ui.rollReason ?? ''}" placeholder="例：家長電話請假" data-action="ui-input" data-key="rollReason" maxlength="60"></label>`;
-  const menuBar = html`<div class="roll-brush roll-hint"><span class="small m-long"><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>9</kbd> 更快。</span>${reasonField}</div>`;
+  const menuBar = html`<div class="roll-brush roll-hint"><span class="small m-long"><b>點格子</b>（或拖曳框選多格、點日期／節次標題）→ 在格子旁選類別。滑鼠停在格子上直接按 <kbd>1</kbd>～<kbd>8</kbd> 更快；同一假別再按一次就取消。</span>${reasonField}</div>`;
   const brushBar = html`<div class="roll-brush" role="toolbar" aria-label="筆刷">
     <span class="small strong">筆刷</span>
     ${BRUSHES.map((b, i) => html`<button class="bb c-${codeClass(b.code)}" data-action="roll-brush" data-code="${b.code}" aria-pressed="${brush === b.code}" title="${b.label}${b.counted ? '（計入 1/3）' : '（不計入 1/3）'}${b.code === '曠' ? '；缺也標曠' : ''}"><b>${b.code}</b><span>${b.label}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`)}
-    <span class="vr" aria-hidden="true"></span>
-    <button class="bb c-present" data-action="roll-brush" data-code="${PRESENT}" aria-pressed="${brush === PRESENT}" title="標為出席：蓋掉底稿的缺曠記錄"><b>到</b><span>標為出席</span><kbd aria-hidden="true">8</kbd></button>
-    <button class="bb" data-action="roll-brush" data-code="reset" aria-pressed="${brush === 'reset'}" title="拿掉這格的補登，回到學務處底稿"><b>↺</b><span>還原底稿</span><kbd aria-hidden="true">9</kbd></button>
     ${reasonField}
   </div>`;
 
@@ -160,14 +157,14 @@ export function rollView(app, cls, result) {
           ${mode === 'student' ? html`<div class="roll-who"><h3>${student.seat ?? ''} 號 ${student.name}</h3>${badge(worstSubject(byStudent.get(sid), app.ui.variant))}</div>` : html`<p class="small muted">點一節課，在旁邊（手機在課表下面）用座號按鈕補登整班。格子上的數字是這節的缺席人數。</p>`}
           ${multiBar}
           <div class="scroll">${grid}</div>
-          ${menu ? rollMenu(menu, overlay, base) : ''}
+          ${menu ? rollMenu(menu, wk, overlay, base) : ''}
           <div class="roll-legend small muted">
-            <span class="lg"><i class="sw c-absent"></i>曠</span><span class="lg"><i class="sw c-personal"></i>事</span><span class="lg"><i class="sw c-sick"></i>病</span><span class="lg"><i class="sw c-official"></i>公</span><span class="lg"><i class="sw c-late"></i>遲／早</span>
-            <span class="lg">缺請標曠</span><span class="lg"><i class="sw ed"></i>粗框＋「補登」＝和學務處底稿不同</span><span class="lg">灰字＝學務處底稿</span>
+            <span class="lg"><i class="sw c-absent"></i>曠</span><span class="lg"><i class="sw c-personal"></i>事</span><span class="lg"><i class="sw c-sick"></i>病</span><span class="lg"><i class="sw c-official"></i>公</span><span class="lg"><i class="sw c-late"></i>遲／早</span><span class="lg"><i class="sw c-menstrual"></i>理</span><span class="lg"><i class="sw c-bereavement"></i>喪</span><span class="lg"><i class="sw c-wellbeing"></i>調</span>
+            <span class="lg">缺視同曠（按「曠」即取消）</span><span class="lg"><i class="sw ed"></i>粗框＋「補登」＝和學務處底稿不同</span><span class="lg">灰字＝學務處底稿</span>
           </div>
           ${copyBar}
           ${mode === 'student' ? html`<details class="roll-help-m small"><summary>操作說明</summary><p class="muted">${tool === 'menu' ? '點格子→選類別；點日期標題＝整天（第 1～7 節），點節次標題＝這一週的這一節；要框選多格開「多選模式」；選到格子現有的同一類別＝擦掉。' : '先選筆刷再點格子；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}</p></details>
-          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～9 直接套用。' : '操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
+          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～8 直接套用。' : '操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
         </div>
         ${mode === 'period' ? html`<div class="roll-side">${side}</div>` : ''}
       </div>
@@ -210,6 +207,7 @@ function studentGrid(wk, student, overlay, base, picked = new Set()) {
     const label = `${fmtDate(d)} 第 ${p} 節 ${slot?.subject ?? '沒有課'}：${code ? codeLabel(code) : '出席'}${edited ? `（補登，底稿${was ? codeLabel(was) : '無記錄'}）` : was ? '（底稿）' : ''}`;
     return html`<button class="rc ${code ? `c-${codeClass(code)}` : ''} ${edited ? 'ed' : ''} ${ok ? '' : 'off'} ${counted(p) ? '' : 'nc'} ${picked.has(`${d}#${p}`) ? 'picked' : ''}" ${ok ? '' : 'disabled'} data-action="roll-cell" data-sid="${student.id}" data-date="${d}" data-period="${p}" aria-label="${label}">
       <span class="s">${slot?.subject ?? '—'}</span>
+      ${slot?.teacher ? html`<span class="tch">${slot.teacher}</span>` : ''}
       ${mark ? html`<span class="tag ${mark.type === 'holiday' || mark.type === 'typhoon' ? 'holiday' : mark.type === 'exam' || mark.type === 'mock' ? 'exam' : 'activity'}">${mark.label}</span>` : ''}
       ${code ? html`<span class="mk ${ov ? '' : 'base'}">${code}</span>` : ''}
       ${edited ? html`<span class="tag ed-tag">補登${was ? `・原${was}` : ''}</span>` : ''}
@@ -229,6 +227,7 @@ function periodGrid(wk, students, overlay, base, slotSel) {
     const names = absent.map((s) => `${s.seat ?? ''}${s.name}`).join('、');
     return html`<button class="rc ${absent.length ? 'c-absent' : ''} ${edits ? 'ed' : ''} ${ok ? '' : 'off'} ${counted(p) ? '' : 'nc'} ${slotSel === k ? 'picked' : ''}" ${ok ? '' : 'disabled'} data-action="roll-slot" data-key="${k}" aria-pressed="${slotSel === k}" aria-label="${fmtDate(d)} 第 ${p} 節 ${slot.subject}，缺席 ${absent.length} 人${names ? `：${names}` : ''}">
       <span class="s">${slot.subject}</span>
+      ${slot.teacher ? html`<span class="tch">${slot.teacher}</span>` : ''}
       ${mark ? html`<span class="tag holiday">${mark.label}</span>` : ''}
       ${absent.length ? html`<span class="mk cnt">缺 ${absent.length}</span>` : ok ? html`<span class="small muted">全到</span>` : ''}
       ${edits ? html`<span class="tag ed-tag">補登 ${edits}</span>` : ''}
@@ -251,9 +250,8 @@ function periodPanel(app, wk, students, overlay, base, brush, slotSel) {
   const [d, ps] = slotSel.split('#');
   const p = Number(ps);
   const slot = wk.slotAt(d, p);
-  const mk = brush === 'reset' ? '↺' : brush;
   return html`<div class="roll-panel" aria-label="全班座號">
-    <div class="roll-ph"><h3>${fmtDate(d)} 第 ${p} 節 ${slot?.subject ?? ''}</h3><span class="small muted">點座號＝${brush === 'reset' ? '還原底稿' : brush === PRESENT ? '標為出席' : `標「${codeLabel(brush)}」`}；再點一次＝擦掉</span></div>
+    <div class="roll-ph"><h3>${fmtDate(d)} 第 ${p} 節 ${subjectTeacher(slot)}</h3><span class="small muted">點座號＝標「${codeLabel(brush)}」；再點一次＝取消</span></div>
     <div class="roll-seats">${students.map((s) => {
       const key = cellKey(s.id, d, p);
       const code = effectiveCode(overlay, base, key);
@@ -263,7 +261,7 @@ function periodPanel(app, wk, students, overlay, base, brush, slotSel) {
         <b>${s.seat ?? '?'}</b><span class="nm">${s.name}</span><span class="cur">${code || '到'}</span></button>`;
     })}</div>
     <div class="roll-type">
-      <label for="roll-seats" class="small strong">或輸入座號，按 Enter 套用目前筆刷（${mk}）</label>
+      <label for="roll-seats" class="small strong">或輸入座號，按 Enter 套用目前筆刷（${brush}）</label>
       <div class="roll-type-row"><input id="roll-seats" type="text" inputmode="numeric" autocomplete="off" placeholder="例：3 12 25　或　3-6" aria-describedby="roll-seats-hint"><button class="btn" data-action="roll-seats-apply">套用</button></div>
       <p id="roll-seats-hint" class="small muted">用空白、逗號分開；也可以寫範圍（3-6）。</p>
     </div>
@@ -296,14 +294,16 @@ function stamp(iso) {
 }
 
 
+/** 「科目・教師」；沒有教師資料只寫科目 */
+const subjectTeacher = (slot) => [slot?.subject, slot?.teacher].filter(Boolean).join('・');
+
 /** 就地類別選單：貼在被點的格子旁（座標相對 .roll-main），一次點選就套用、選單關閉 */
-function rollMenu(menu, overlay, base) {
+function rollMenu(menu, wk, overlay, base) {
   const first = menu.cells[0];
   const cur = first ? effectiveCode(overlay, base, cellKey(first.studentId, first.date, first.period)) : '';
-  const items = [...BRUSHES.map((b, i) => ({ code: b.code, label: b.label, key: i + 1 })), { code: PRESENT, label: '出席', key: 8 }, { code: 'reset', label: '還原底稿', key: 9 }];
   const n = menu.cells.length;
   return html`<div class="roll-menu" role="dialog" aria-label="選擇類別" style="left:${Math.round(menu.x)}px;top:${Math.round(menu.y)}px">
-    <div class="rm-head small">${n > 1 ? `已選 ${n} 格` : fmtDate(first.date, false) + ' 第 ' + first.period + ' 節'}<button class="rm-x" data-action="roll-menu-close" aria-label="關閉選單">✕</button></div>
-    <div class="rm-grid">${items.map((it) => html`<button class="bb ${it.code === 'reset' ? '' : `c-${codeClass(it.code)}`}" data-action="roll-menu-pick" data-code="${it.code}" aria-pressed="${n === 1 && cur === it.code}"><b>${it.code === 'reset' ? '↺' : it.code}</b><span>${it.label}</span><kbd aria-hidden="true">${it.key}</kbd></button>`)}</div>
+    <div class="rm-head small">${n > 1 ? `已選 ${n} 格` : `${fmtDate(first.date, false)} 第 ${first.period} 節 ${subjectTeacher(wk.slotAt(first.date, first.period))}`}<button class="rm-x" data-action="roll-menu-close" aria-label="關閉選單">✕</button></div>
+    <div class="rm-grid">${BRUSHES.map((b, i) => html`<button class="bb c-${codeClass(b.code)}" data-action="roll-menu-pick" data-code="${b.code}" aria-pressed="${n === 1 && sameCode(cur, b.code)}"><b>${b.code}</b><span>${b.label}</span><kbd aria-hidden="true">${i + 1}</kbd></button>`)}</div>
   </div>`;
 }

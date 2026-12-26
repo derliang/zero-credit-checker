@@ -227,7 +227,8 @@ export function parseAttendanceXls(data, opts = {}) {
   const preview = parseAttendanceRows(rows, { ...opts, date1904: wb.date1904, sheetName: sheets.map((s) => s.name).join('、') });
   if (parts.length) preview.anomalies.unshift({ code: 'multiple_sheets', severity: 'info', message: `檔案有 ${sheets.length} 張缺曠工作表，已接在一起讀：「${sheets[0].name}」之後，${parts.join('、')}（下面的列號是接起來後的列號）` });
   const odd = preview.students.filter((s) => wb.extendedText.has(s.name));
-  if (odd.length) preview.anomalies.unshift({ code: 'name_extended_chars', severity: 'warning', message: `${odd.map((s) => (s.seat ? `座號 ${s.seat}` : `學號 ${s.studentNo}`)).join('、')} 的姓名含 Big5 擴充字或造字，顯示的字可能不對。用缺曠檔建名單後，請到第 1 步核對姓名` });
+  if (odd.length) preview.anomalies.unshift({ code: 'name_extended_chars', severity: 'warning', message: `${odd.map((s) => (s.seat ? `座號 ${s.seat}` : `學號 ${s.studentNo}`)).join('、')} 的姓名含 Big5 擴充字或造字，顯示的字可能不對。請逐字核對：用缺曠檔建名單時可直接改正，或到第 1 步改，改一次就記住`,
+    students: odd.map((s) => ({ studentNo: s.studentNo, seat: s.seat, name: s.name, className: s.className })) });
   return { workbook: { biff: wb.biff, codepage: wb.codepage, date1904: wb.date1904 }, rows, preview };
 }
 

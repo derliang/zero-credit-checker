@@ -6,7 +6,7 @@ import { compute, attendanceState, engineInput, normalizeData, addDays, newClass
 import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 import {
-  PRESENT, RESET, overlayOf, baseCodes, effectiveCode, cellKey, planBrush, strokeMode, toEvents, undoLast, diffRows, diffCsv, parseSeats, planCopyWeek, rollAbsences, planCopyUntil, rectCells,
+  PRESENT, RESET, BRUSHES, overlayOf, baseCodes, effectiveCode, cellKey, planBrush, strokeMode, toEvents, undoLast, diffRows, diffCsv, parseSeats, planCopyWeek, rollAbsences, planCopyUntil, rectCells,
 } from '../app/roll.js';
 import { rollView, weekModel, fullDiff } from '../app/views/roll.js';
 import { classView } from '../app/model.js';
@@ -60,6 +60,17 @@ test('刷格：補上、擦掉、標出席、還原，沒有變化的格子不�
   assert.equal(strokeMode(cellKey('s1', 'd', 3), '事', over, base), 'paint');
   // 同一格重複只算一次
   assert.equal(planBrush([cell('s1', 'd', 2), cell('s1', 'd', 2)], '病', none, base).length, 1);
+});
+
+test('筆刷八種假別（#第二輪第 9 條）；「曠」按在底稿的「缺」上也能取消', () => {
+  assert.deepEqual(BRUSHES.map((b) => b.code), ['曠', '事', '病', '公', '遲', '理', '喪', '調']);
+  assert.deepEqual(BRUSHES.filter((b) => b.counted).map((b) => b.code), ['曠', '事']);
+  const base = new Map([[cellKey('s1', 'd', 1), { code: '缺', src: '匯入' }]]);
+  const none = new Map();
+  assert.equal(strokeMode(cellKey('s1', 'd', 1), '曠', none, base), 'erase');
+  assert.deepEqual(planBrush([cell('s1', 'd', 1)], '曠', none, base, 'erase').map((p) => p.code), [PRESENT]);
+  assert.deepEqual(planBrush([cell('s1', 'd', 1)], '曠', none, base), [], '缺視同曠，不必再寫一筆');
+  assert.equal(strokeMode(cellKey('s1', 'd', 1), '事', none, base), 'paint');
 });
 
 test('復原一次退一批；事件保留時間與原因', () => {
@@ -257,7 +268,8 @@ test('補登頁：點格選類別（預設）會就地顯示類別選單，筆�
   const m = String(rollView({ data: d, ui: { ...base, rollMenu: { cells, x: 10, y: 20 } } }, view, r));
   assert.match(m, /class="roll-menu"/);
   assert.match(m, /已選 2 格/);
-  assert.equal((m.match(/data-action="roll-menu-pick"/g) ?? []).length, 9);
+  assert.equal((m.match(/data-action="roll-menu-pick"/g) ?? []).length, 8);
+  for (const word of ['出席', '早退', '還原底稿']) assert.doesNotMatch(m, new RegExp(`<span>${word}</span>`), word);
   assert.equal((m.match(/class="rc [^"]*\bpicked\b/g) ?? []).length, 2);
   assert.doesNotMatch(m, /data-action="roll-brush"/);
   const none = String(rollView({ data: d, ui: base }, view, r));
@@ -283,6 +295,23 @@ test('複製到指定日期為止：含當天、超過的不複製也不算略�
   assert.equal(planCopyUntil(o, 's1', week, '2026-11-08', addDays, () => true, new Map()).plan.length, 0, '還在本週');
 });
 
+test('補登頁：有教師資料才顯示姓名（第二輪第 10 條），選單標題寫「科目・教師」', () => {
+  const d = demoData();
+  const c = d.classes[0];
+  const r = compute(d, c, 1);
+  const view = classView(d, c);
+  const ui = { ...freshUi(), rollDate: '2026-11-23', rollSid: 's1' };
+  const wk = weekModel({ data: d, ui, rev: 1 }, view, r);
+  const day = wk.days[0];
+  const slot = wk.slotAt(day, 1);
+  const before = slot.teacher;
+  slot.teacher = '示範師';
+  const html = String(rollView({ data: d, ui: { ...ui, rollMenu: { cells: [{ studentId: 's1', date: day, period: 1 }], x: 0, y: 0 } }, rev: 1 }, view, r));
+  assert.match(html, /<span class="tch">示範師<\/span>/);
+  assert.match(html, new RegExp(`第 1 節 ${slot.subject}・示範師`));
+  slot.teacher = before;
+});
+
 test('多選模式：兩個角落框出矩形，只含可補登的格子，順序反過來也一樣', () => {
   const days = ['d1', 'd2', 'd3'], rows = [1, 2, 3, 4];
   const usable = (d, p) => !(d === 'd2' && p === 2);
@@ -292,7 +321,7 @@ test('多選模式：兩個角落框出矩形，只含可補登的格子，順�
   assert.deepEqual(rectCells(cell('s1', '別週', 1), cell('s1', 'd1', 1), days, rows, usable), []);
 });
 
-test('補登頁：多選模式開關、複製到指定日期、「缺請標曠」提示', () => {
+test('補登頁：多選模式開關、複製到指定日期、「缺視同曠」提示', () => {
   const d = demoData();
   const c = d.classes[0];
   const r = compute(d, c, 1);
@@ -301,7 +330,7 @@ test('補登頁：多選模式開關、複製到指定日期、「缺請標曠�
   assert.match(off, /data-action="roll-multi" aria-pressed="false">多選模式：關/);
   assert.match(off, /id="roll-until"/);
   assert.match(off, /data-action="roll-copy-until"/);
-  assert.match(off, /缺請標曠/);
+  assert.match(off, /缺視同曠（按「曠」即取消）/);
   const sid = c.students[0].id;
   assert.match(page({ rollMulti: true, rollSid: sid, rollAnchor: { studentId: sid, date: '2026-11-23', period: 2 } }), /起點 11\/23 第 2 節/);
   assert.doesNotMatch(page({ rollMode: 'period' }), /roll-multi/);

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { compute } from '../app/model.js';
 import { buildWarningSlip, renderWarningDocx, renderWarningXlsx, readZip } from '../src/report/index.js';
-import { fitDetail } from '../src/report/warning.js';
 
 const data = demoData();
 const cls = data.classes[0];
@@ -34,14 +33,6 @@ test('缺課很少或沒有缺課也能下載；Word、Excel 都產生，Excel �
   assert.ok(renderWarningDocx(none).length > 1000);
   assert.ok(renderWarningXlsx(none).length > 1000);
   assert.match(unzipText(renderWarningXlsx(few)), /fitToHeight="1"/);
-});
-
-test('明細太長時省略較早日期並註明天數', () => {
-  const items = Array.from({ length: 300 }, (_, i) => `9/${i}(1,2)`);
-  const [row] = fitDetail([{ subject: '數學', type: '事假', count: 600, items }], 10);
-  assert.ok(row.omitted > 0);
-  assert.equal(row.omitted + row.items.length, 300);
-  assert.match(row.dates, /較早 \d+ 天未列/);
 });
 
 test('預警單文字依計算設定的接近門檻與計入節次產生，不寫死四分之一、第 1～7 節', async () => {
@@ -84,8 +75,8 @@ test('預警單 Excel：日期換行時列高放得下全部行數（#82）', ()
     const row = xml.match(/<row r="\d+"(?: ht="(\d+)" customHeight="1")?>(?:(?!<\/row>).)*9\/1\(1\)/);
     return Number(row[1] ?? 16.5);
   };
-  // 欄寬約 39 個半形字，一行最多 5 個日期，每行至少 15 點
-  for (const n of [1, 5, 6, 14, 27]) assert.ok(heightOf(n) >= Math.ceil(n / 5) * 15, `${n} 個日期列高 ${heightOf(n)}`);
+  // 欄寬約 52 個半形字，一行最多 7 個日期，每行至少 15 點
+  for (const n of [1, 5, 6, 14, 27]) assert.ok(heightOf(n) >= Math.ceil(n / 7) * 15, `${n} 個日期列高 ${heightOf(n)}`);
 });
 
 test('Word 預警單：列數越多版面越緊，避免跨到第二頁', async () => {
@@ -93,7 +84,7 @@ test('Word 預警單：列數越多版面越緊，避免跨到第二頁', async 
   const m = (s, d) => ({ subjects: Array(s).fill({}), detail: Array(d).fill({ dates: '12/1(1)' }) });
   assert.equal(warningDensity(m(5, 5)).tight, false);
   assert.equal(warningDensity(m(8, 16)).sz, 13);
-  const dense = warningDensity(m(15, 25));
-  assert.deepEqual([dense.sz, dense.line, dense.margin], [12, 180, 400]);
-  assert.equal(warningDensity(m(15, 45)).sz, 11);
+  // 超過第一頁的列數：明細移到附頁，第一頁只剩科目列，不再壓字
+  assert.equal(warningDensity(m(15, 25)).tight, false);
+  assert.equal(warningDensity(m(8, 26)).sz, 13);
 });

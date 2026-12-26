@@ -60,11 +60,15 @@ export function stepMenu(flow, current, scope = '', theme = 'system', folder = f
 }
 
 /** 步驟頁首：「第 N 步，共 6 步」→ h1 → 一句說明；右邊放頁首按鈕 */
+/** 有檔案可匯入的步驟都能一次選整個資料夾 */
+const FOLDER_STEPS = new Set(['classes', 'timetable', 'moves', 'calendar', 'leave']);
+const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label>`;
+
 export function stepHead(key, title, desc, actions = '') {
   const s = STEPS.find((x) => x.key === key);
   return html`<div class="page-head">
     <div><span class="lbl">${s ? `第 ${s.num} 步，共 6 步` : '設定'}</span><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
-    ${actions ? html`<div class="actions no-print">${actions}</div>` : ''}
+    ${actions || FOLDER_STEPS.has(key) ? html`<div class="actions no-print">${actions}${FOLDER_STEPS.has(key) ? folderButton() : ''}</div>` : ''}
   </div>`;
 }
 
@@ -79,8 +83,10 @@ export function choiceCards(recommended, alternative) {
 }
 
 /** 選檔按鈕：選好檔案就開預覽對話框（DESIGN.md §1 第 5 條）；調課單、缺曠檔可以一次選多個 */
+/** 課表、調課單一律收 Word 和 PDF */
+const ACCEPT = { tt: '.docx,.pdf', mv: '.docx,.pdf' };
 export function fileButton(kind, label, accept, primary = false) {
-  return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${accept}" data-action="import-file" data-kind="${kind}" ${MULTI_KINDS.has(kind) ? 'multiple' : ''}></label>`;
+  return html`<label class="btn ${primary ? 'primary' : ''}">${icon('upload', 18)} ${label}<input type="file" class="hidden" accept="${ACCEPT[kind] ?? accept}" data-action="import-file" data-kind="${kind}" ${MULTI_KINDS.has(kind) ? 'multiple' : ''}></label>`;
 }
 
 /** 上一步／下一步列：第一次準備起，保留到第一次有缺曠資料為止 */

@@ -1,6 +1,6 @@
 # 匯入解析層說明
 
-把學校的 Word 課表、Word 調課單、Google 日曆 ICS 轉成計算引擎要的資料。純 JavaScript ES module，瀏覽器與 Node 18+ 都能跑，**不需要任何套件**（docx 解壓縮用內建的 `DecompressionStream`，XML 自行解析）。
+把學校的課表、調課單（Word 或文字型 PDF）、Google 日曆 ICS、學生名單檔轉成計算引擎要的資料。純 JavaScript ES module，瀏覽器與 Node 18+ 都能跑，**不需要任何套件**（docx 解壓縮用內建的 `DecompressionStream`，XML 自行解析）。
 
 > 所有匯入結果都是「待確認預覽」，每筆都附來源、理由與警示，**不會自動寫入計算**。
 > 警示等級：`error` 紅（必須處理）、`warning` 黃（待確認）、`info` 提示。
@@ -33,6 +33,12 @@ const result = computeClass({ ...input, students, absences });
 - 學年度只取「學年度」前面 2～3 位數字或國字，標題前面緊接校名（「○○高中一一五學年度…」）也讀得到。
 - 表格後的備註：「※自11/23開始調課至期末」「※9/7調課至期末」「※自115/11/23起」→ 版本生效日；並提示「學期初～前一天需要調整前的課表」。年份：備註寫了民國（或西元）年就用；否則依學年度＋學期推；學年度未知時依學期起訖推。只寫「※調課」沒有日期 → 標黃；**有日期卻推不出生效日（日期不存在、缺年份、看不出起訖）→ `timetable_remark_bad_date`（紅）**，不會默默當成從開學日生效。
 - 國中部班級（初／國）略過。
+- **沒整理過的原始檔（2026-12-26）**，讀不準就指出哪張表哪一列，不默默讀錯：
+  - **教師個人課表**（格子寫的是班級，不是任課老師；標題常寫導師班）不匯入（`timetable_teacher_table`）。判斷：有課的格子一半以上寫班名。
+  - 有課卻看不出第幾節的列（午餐、打掃、朝會等除外）→ `timetable_row_unread`（紅）。
+  - 第1～7節出現兩列且內容不同 → 保留先讀到的，`timetable_period_twice`（紅）。
+  - 同一班在一個檔案裡有兩張內容不同的表 → `timetable_duplicate_class`（紅）。
+  - 有**刪除線**的文字不讀，列進 `cellNotes`（`interpretation: 'struck'`，黃）。
 - Word 文字方塊（例如標題旁的「導師：○○○」）的文字會併入所在段落；Word 同時寫在 `mc:Choice` 與 `mc:Fallback` 的內容只讀 `mc:Choice`，不會讀兩次（課表、調課單共用）。
 
 輸出：`{ academicYear, term, classes: [{ className, classKey, grade, homeroomTeacher, version: { id, label, startDate, endDate, cells }, periodTimes, remarks, cellNotes, warnings }], skipped, warnings, stats }`。
@@ -51,7 +57,8 @@ const result = computeClass({ ...input, students, absences });
   - 國中部的列略過。
 - 資料列讀到「教務處」或「調動日期」那一列為止。單據填滿時最後一筆會和「此　致」寫在**同一列**，照樣讀（Issue #78）。有內容但讀不懂的列一律報錯或提醒，不默默略過（`move_row_incomplete`、`move_note_only`）。
 - 「※調動日期自 115 年 10 月 27 日至 10 月 29 日止」→ 調動期間與年份（跨年自動處理）；「教務處 10 月 22 日」→ 發單日。
-- 檢查：日期與星期不符（紅）、日期不在調動期間（黃）、資料不完整（紅）；備註含「取消／作廢／撤銷」→ `cancelled: true`（黃，確認）。
+- 檢查：日期與星期不符（紅）、日期不在調動期間（黃）、資料不完整（紅）；備註含「取消／作廢／撤銷」→ `cancelled: true`（黃，確認）。紅色訊息都寫「原始檔第 N 張表第 R 列」。
+- **有刪除線的列**（2026-12-26）：可能已作廢，`move_struck`（黃）；就算日期、科目都對得上，核對結果也是 `mismatch`，使用者確認後才套用。
 
 `checkMovesAgainstTimetable(preview, versionsByClass, semester)`：以「原訂日期＋節次」在課表上定位科目，比對簡稱（每個字依序出現在全名即相符，數→數學）。
 
@@ -106,6 +113,10 @@ ICS 解析（`parseIcs`）：
 - 只有 `confidence: 'high'` 的項目預設採用（`accepted`）；其餘列在 `reviewItems` 等使用者確認。
 
 `marksForClass(cal, { className, grade, acceptedSources })` → 該班的 `dayMarks`、`periodMarks`（引擎格式）。
+
+匯入預覽列出「略過的項目」與理由，以及不在學期內的事件數；「待確認」有全選／全部不選。
+
+**取得檔案**（`app/gcal.js`、`app/pickfile.js`）：公開 Google 日曆貼網址 → 下載 .ics → 選檔。網址記在使用者資料裡，下次直接顯示下載與選檔按鈕。支援 `showOpenFilePicker` 的瀏覽器（Chrome、Edge）選檔視窗直接停在「下載」資料夾。**瀏覽器做不到的**：網頁不能直接讀 Google 的網址（跨站），也不能自己到下載資料夾找檔案（Chromium 不讓網頁取得整個「下載」資料夾的權限），一定要使用者點選或拖進視窗。
 
 ## 4. 串接：`buildClassInput({ timetables, moves, calendar, semester?, className, confirmedMoveIds?, acceptedMarkSources? })`
 
@@ -222,11 +233,40 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 
 ## 8. 一次多個檔與拖放（v0.11.1，`app/importbatch.js`）
 
+> 種類判斷自 2026-12-26 起看內容：`classifyFile` 讀 Excel 分辨缺曠檔與名單，讀 Word／PDF 分辨課表、調課單、名單。
+
 - 調課單、缺曠 .xls 可以一次選或拖進多個檔（兩種也可以一起拖，先調課單、再缺曠檔，2026-12-25）；課表、行事曆、備份檔一次一個。結果必須和一個一個依序匯入相同（`test/importbatch.test.js`）。
 - 缺曠：依檔案最後日期由舊到新匯入；最後日期相同時，檔案修改時間早的先。日期範圍重疊的檔，修改時間晚的一定排後面（更正檔把最後一天銷掉時，最後日期反而較早），預覽會寫明。每一份的預覽都以「前面幾份已匯入」計算。名單對不到任何人的檔不匯入並寫明。
 - 調課單：每個檔都以「前面幾個檔已匯入」核對（`previewMoves`），再合併列出，每筆標來源檔。不同檔的單號可能相同，勾選用「第幾個檔＋單號」辨識。
 - 讀不了的檔列出原因，其他檔照常；預覽期間不改動資料。
-- 拖放：副檔名決定種類，.docx 看內容分辨（同時有「原訂」「改訂」欄＝調課單；標題有「課表」「課程表」＝課表；`src/import/docxkind.js`）。看不出來，或混放調課單＋缺曠檔以外的不同種類時不匯入，請使用者改用按鈕，不猜。
+- 拖放：.ics、.json、.doc 看副檔名，.docx／.pdf 看內容分辨（同時有「原訂」「改訂」欄＝調課單；標題有「課表」「課程表」＝課表；`src/import/docxkind.js`）。看不出來，或混放調課單＋缺曠檔以外的不同種類時不匯入，請使用者改用按鈕，不猜。
+
+## 9. PDF（`src/import/pdf.js`，2026-12-26）
+
+`readDocx` 遇到 `%PDF` 開頭就改走 `readPdf`，輸出和 Word 相同的 blocks（段落與表格，含合併格、斜線），課表、調課單、名單的解析器直接沿用。**沒有用第三方函式庫**。
+
+- 讀得到：有文字層、表格有框線的 PDF。格子裡自動換行靠 PDF 的段落標記（Word「另存為 PDF」預設有）接回；沒有標記時一行一段，並提醒核對（`pdf_untagged`）。
+- 整份拒絕並說明：掃描影像（不做 OCR；只要有一頁是掃描頁就整份不匯入）、密碼保護或加密、字型沒有文字對照表、不支援的壓縮方式、表格框線不完整到分不出儲存格。
+- PDF 讀不到刪除線（刪除線只是畫上去的線）：可能有作廢內容時請匯入 Word 檔。
+- 驗證範圍：只用 Word 轉出的 PDF 驗過（本機真實檔＋`test/helpers/pdf-builder.js` 合成樣本）；其他軟體產生的 PDF 沒有驗過。若之後常遇到讀不了的 PDF，替代方案是內建 pdf.js（Apache-2.0，體積遠大於現在的讀取器）。
+
+## 10. 學生名單檔（`src/import/roster.js`、`src/import/xlsx.js`，2026-12-26）
+
+`parseRosterFile(data)` 依內容分辨 .xlsx、.xls、.docx／.pdf 表格、.csv／.tsv／.txt（UTF-8 或 Big5）。
+
+- 版面一：標題列有「姓名」和「學號」或「座號」（可另有「班級」欄；沒有時用標題列上方的班名或工作表名稱）。
+- 版面二：各班並排，班名寫在學號欄上方，右邊的座號、姓名欄看內容判斷。
+- 只讀學號、座號、姓名；帳號、信箱等不讀。國中部略過。
+- 列在「讀不準」不匯入：缺姓名、學號或座號看不懂、有刪除線、隱藏的列、學號重複、班名認不出。異動紀錄等看不出名單欄位的工作表列出名稱。
+- 網站端（`rosterFileCandidates`／`addRoster`）：已在名單的學號、同班同名、（沒學號時）同座號不重複加；不會改掉或刪除既有學生。檔案沒寫班名加到目前的班級。預設只勾統計中的班。
+
+## 11. 整個資料夾（`app/folderimport.js`，2026-12-26）
+
+各步驟頁首「匯入整個資料夾…」，或把資料夾拖進視窗。
+
+- 逐檔分辨種類並列出內容（幾班、幾筆）；不匯入的列原因（舊版 .doc、壓縮檔、圖片、存檔檔案、教師個人課表、只有國中部、看不出種類、空檔、壞檔）。暫存檔（`~$`、`.DS_Store` 等）不列。一次最多 500 個檔。
+- 勾選的依「課表 → 行事曆 → 名單 → 調課單 → 缺曠檔」一步步開原本的預覽，每一步按套用才寫入；調課單、缺曠檔各併成一步。行事曆有多份時預設只勾最新修改的一份。
+- 瀏覽器可能先問「要上傳 N 個檔案嗎」：那是瀏覽器的固定用語，檔案只在本機讀，網站的 CSP 不准對外連線。
 
 ## 個資
 

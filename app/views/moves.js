@@ -24,7 +24,7 @@ export function movesView(app, cls, result) {
       ${elsewhere}
       ${noMoves ? html`<div class="note ok">✓ 已標記「本學期沒有調課」，這一步算完成。之後有調課單隨時可以匯入。</div>` : ''}
       ${choiceCards(
-        { title: '匯入調課單', desc: 'Word 調課單（.docx）。可以一次選多個檔，系統會整份讀入全校調課，統計對象的班先列出來。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
+        { title: '匯入調課單', desc: '調課單的 Word 檔（.docx）或文字型 PDF。可以一次選多個檔，系統會整份讀入全校調課，統計對象的班先列出來。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
         noMoves
           ? { title: '取消「沒有調課」標記', desc: '這一步會回到未完成。', action: html`<button class="btn" data-action="no-moves" data-value="0">取消標記</button>` }
           : { title: '本學期沒有調課', desc: '按了會把這一步標為完成；之後有調課單隨時可以再匯入。', action: html`<button class="btn" data-action="no-moves" data-value="1">本學期沒有調課</button>` },
@@ -124,7 +124,7 @@ function movesTab(app, cls, result) {
   return html`<div class="cols">
     <section class="card main">
       <div class="card-head"><h2 class="title-bar">調課紀錄</h2><span class="small muted">${cls.name}・${moves.length} 筆</span></div>
-      ${pendingN ? html`<div class="note warn">! ${pendingN} 筆調課的單據簡稱與課表不符，存成「待確認」，確認前不套用。核對課表後按「確認套用」。</div>` : ''}
+      ${pendingN ? html`<div class="note warn">! ${pendingN} 筆調課的單據簡稱與課表不符（或原始檔有刪除線），存成「待確認」，確認前不套用。核對後按「確認套用」。</div>` : ''}
       ${moves.length ? html`<div class="scroll"><table class="t stack">
         <thead><tr><th>序</th><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上的科目</th><th>狀態</th><th>操作</th></tr></thead>
         <tbody>${moves.map((m, i) => { const l = log.get(m.id); const odd = !m.pending && l?.mismatch; const [c, t] = m.pending ? ['warn', '! 待確認'] : odd ? ['danger', '✕ 科目與課表不符'] : ST[l?.status] ?? ['info', l?.status ?? '—'];
@@ -186,7 +186,7 @@ function schoolMoves(app) {
   const shown = app.ui.moveAt ? rows : filterMoves(rows, app.ui.mvf ?? {}, replaced);
   return html`<section class="card">
     <div class="card-head"><h2 class="title-bar">全校調課紀錄</h2></div>
-    ${pendingN ? html`<div class="note warn">! 全校有 ${pendingN} 筆調課簡稱與課表不符，存成「待確認」，確認前不套用。</div>` : ''}
+    ${pendingN ? html`<div class="note warn">! 全校有 ${pendingN} 筆調課簡稱與課表不符（或原始檔有刪除線），存成「待確認」，確認前不套用。</div>` : ''}
     ${rows.length ? html`${filterBar(app, rows, shown)}<div class="scroll"><table class="t stack">
       <thead><tr><th>序</th><th>班級</th><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>狀態</th><th>操作</th></tr></thead>
       <tbody>${shown.map(({ k, name, m, t }, i) => html`<tr class="${m.pending ? 'row-warn' : ''} ${isAt(app, m) ? 'row-focus' : ''}" tabindex="-1"><td class="muted" data-label="序">${i + 1}</td><td class="td-head nw">${name}${t ? '' : html` <span class="small muted">（不統計）</span>`}</td><td class="nw" data-label="單號">${sheetLabel(m)}</td><td class="nw" data-label="單據">${m.subject ?? ''}</td><td class="td-full nw" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full nw" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>

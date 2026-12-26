@@ -4,6 +4,7 @@ import { stepHead, choiceCards, fileButton } from './shell.js';
 import { SCOPES, trackedStudents, duplicateMessages } from '../model.js';
 
 const ID_RE = /^[A-Za-z]?\d{3,}$/;
+const ROSTER_FILES = '.xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf';
 /**
  * 解析貼上的名單：每行一位；欄位可為 學號、座號、姓名 任意順序，缺的留空。
  * 一行有兩個以上像學號的數字時（多了班級代號欄，例如 101），取最長的當學號，一樣長取後面的；「高一甲班」這種班名欄略過。
@@ -167,12 +168,13 @@ export function classesView(app) {
         { title: '匯入全校課表', desc: '建立全校每天的正式課表，再勾選要統計的班級。第 2 步課表同時完成。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
         { title: '手動新增班級', desc: '課表之後再匯入或逐格填寫。', body: html`<label class="field">班級名稱<input type="text" id="new-class" placeholder="例如：高一甲班"></label>`, action: html`<button class="btn" data-action="class-add">新增</button>` },
       )}
+      <p class="no-print">${fileButton('roster', '匯入名單檔…', ROSTER_FILES)} <span class="small muted">手上只有學生名冊時，從名冊建立班級與名單。</span></p>
     </div>`;
   }
   const cls = app.data.classes.find((c) => c.id === app.data.currentClassId);
   return html`<div class="page">
     ${stepHead('classes', '統計對象設定', '全校課表的每一班都列在這裡。每班選「不統計」「整班」或「挑學生」；挑學生時名單可以只放被挑的幾位。課表、調課、行事曆全校共用一份；每班有自己的名單、請假紀錄與學分設定。',
-      html`<button class="btn" data-action="roster-open" data-id="${cls?.id ?? ''}" ${cls ? '' : 'disabled'}>貼上學生名單…</button>${fileButton('tt', '匯入全校課表…', '.docx')}`)}
+      html`<button class="btn" data-action="roster-open" data-id="${cls?.id ?? ''}" ${cls ? '' : 'disabled'}>貼上學生名單…</button>${fileButton('roster', '匯入名單檔…', ROSTER_FILES, true)}${fileButton('tt', '匯入全校課表…', '.docx')}`)}
     ${(app.data.school?.notes ?? []).map((n) => html`<div class="note warn">! ${n}</div>`)}
     ${scopeSection(app)}
     ${cls ? rosterCard(app, cls) : ''}

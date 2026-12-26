@@ -82,7 +82,7 @@ summary:not(.btn):hover { border-color: var(--control-border); background: var(-
 a.dash-pick, a.dash-stu, a.risk-row { position: relative; }
 a.dash-pick::after, a.dash-stu::after, a.risk-row::after { content: '›'; position: absolute; right: 8px; bottom: 4px; font-size: 20px; line-height: 24px; color: var(--muted); }
 a.sline::after { content: '›'; flex: none; font-size: 20px; color: var(--muted); }
-.flow-dash, .flow-m, .top .btn { white-space: nowrap; }
+.flow-dash, .flow-m, .top .btn, table.t .btn { white-space: nowrap; }
 .note.pend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .pend-title { flex: 1 1 260px; text-align: left; background: none; border: 1px solid currentColor; border-radius: var(--radius-md); color: inherit; font: inherit; padding: 6px 10px; cursor: pointer; }
 .pend-title::after { content: ' ▸'; }
@@ -625,7 +625,8 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 @media screen and (max-width: 719px) {
   .top .top-dash { display: none; }
   .flow-row { display: flex; gap: 8px; width: 100%; align-items: flex-start; }
-  .flow-row .flow-m { flex: 1 1 auto; width: auto; }
+  /* 放不下時右側的提示整段換到第二行，不從字中間斷（Issue 141） */
+  .flow-row .flow-m { flex: 1 1 0; min-width: 0; width: auto; flex-wrap: wrap; column-gap: 8px; }
   .flow-dash { display: inline-flex; min-height: 36px; }
 }
 .dash-tl { display: flex; flex-direction: column; gap: 6px; }

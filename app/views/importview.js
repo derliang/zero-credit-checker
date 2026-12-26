@@ -95,10 +95,10 @@ function icsPreview(app, cal) {
         <p class="small muted">目前採用中的項目已先勾好；取消勾選就不再扣除。</p>
         <div class="scroll"><table class="t"><thead><tr><th>採用</th><th>日期</th><th>判讀</th><th>名稱</th><th>理由</th><th>適用</th><th>節次</th></tr></thead>
         <tbody>${review.map((i) => { const src = srcOf(i); return html`<tr class="row-warn"><td><input type="checkbox" data-action="ics-accept" data-src="${src}" ${accepted.has(src) ? 'checked' : ''} aria-label="採用 ${i.event.summary}"></td>
-          <td>${fmtDate(i.startDate)}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`; })}</tbody></table></div>` : ''}
+          <td class="nw">${fmtDate(i.startDate)}</td><td class="nw">${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`; })}</tbody></table></div>` : ''}
       <details ${review.length ? '' : 'open'}><summary class="strong" style="min-height:40px;cursor:pointer">自動採用的項目（${auto.length}）</summary>
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>判讀</th><th>名稱</th><th>適用</th><th>節次</th></tr></thead>
-        <tbody>${auto.map((i) => html`<tr><td>${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>`,
+        <tbody>${auto.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>`,
     note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單按「採用」。重新匯入時，手動新增、改過、在清單按「採用」、刪掉的都維持原樣；這裡勾選過的會先幫你勾好。',
     apply: html`<button class="btn primary" data-action="ics-apply" ${sem ? '' : 'disabled'}>套用 ${n} 個標記${removed.length ? `、移除 ${removed.length} 筆` : ''}</button>`,
   };
@@ -132,8 +132,8 @@ function ttPreview(app, tt) {
           const ws = (c.warnings ?? []).filter((w) => w.severity !== 'info');
           const cls = ws.some((w) => w.severity === 'error') ? 'row-danger' : ws.length ? 'row-warn' : '';
           return html`<tr class="${cls}">
-          <td class="strong">${c.className}</td><td>${c.homeroomTeacher ?? ''}</td>
-          <td>${c.version.startsFromRemark ? `${fmtDate(c.version.startDate)} 起` : '整學期'}</td>
+          <td class="strong nw">${c.className}</td><td class="nw">${c.homeroomTeacher ?? ''}</td>
+          <td class="nw">${c.version.startsFromRemark ? `${fmtDate(c.version.startDate)} 起` : '整學期'}</td>
           <td><label class="check"><input type="checkbox" data-action="tt-choose" data-key="${c.classKey}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="${c.className} 整班統計"> <span class="small muted">${exist?.scope === 'students' ? `已挑 ${exist.trackedStudentIds?.length ?? 0} 人` : exist ? `目前${SCOPES[exist.scope] ?? ''}` : ''}</span></label></td>
           <td class="small">${sameKeys.has(c.classKey) ? html`<div>! 同一生效日已有舊版本</div>` : had ? html`<div class="muted">加入全校課表既有版本</div>` : ''}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="muted">—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>`,
@@ -154,9 +154,10 @@ function mvPreview(app, mv) {
   const acked = (r) => r.status === 'mismatch' && !!saved(r)?.confirmed;
   const live = mv.rows.filter((r) => !off(r));
   const deletedN = mv.rows.filter((r) => r.deleted).length;
-  // 預設只列有統計對象的班級；可切換顯示其他班（全部都會存進全校調課）
-  const otherN = mv.rows.filter((r) => !r.tracked && !r.unmatched && !r.deleted).length;
-  const rows = app.ui.mvShowOthers ? mv.rows : mv.rows.filter((r) => r.tracked || r.unmatched || r.deleted);
+  // 預設列有統計對象的班級，加上摘要算到的異常列（不管哪一班，#138）；其他班可切換顯示（全部都會存進全校調課）
+  const shown = (r) => r.tracked || r.unmatched || r.deleted || (!['ok', 'cancelled'].includes(r.status) && !acked(r));
+  const otherN = mv.rows.filter((r) => !shown(r)).length;
+  const rows = app.ui.mvShowOthers ? mv.rows : mv.rows.filter(shown);
   const st = (r) => off(r) ? ['info', '● 先前刪除過，不會加回'] : acked(r) ? ['ok', '✓ 已匯入，你已確認'] : saved(r) && !saved(r).pending && r.status !== 'mismatch' ? ['info', '● 已匯入過'] : r.status === 'ok' ? (r.targetWarning ? ['warn', '! 相符，但改訂節次原本有課'] : ['ok', '✓ 可套用']) : r.status === 'cancelled' ? ['info', '● 取消調課'] : r.status === 'mismatch' ? ['warn', `! ${r.message}`] : ['danger', `✕ ${r.message}`];
   const okN = live.filter((r) => r.status === 'ok').length;
   const badN = live.filter((r) => !['ok', 'cancelled', 'mismatch'].includes(r.status)).length;

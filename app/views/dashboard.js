@@ -1,6 +1,7 @@
 // 缺曠儀表板（DESIGN.md §5〈缺曠儀表板〉、mockups/缺曠儀表板.html）：全校 → 年級 → 班級 → 學生。
 // 路由：#/dashboard、#/dashboard/grade/1、#/dashboard/class/班級、#/dashboard/student/班級/學生
 import { MODE_LABELS } from '../../src/index.js';
+import { rangeCard } from './rangecard.js';
 import { html, raw, fmtDate, todayIso, officialOf } from '../ui.js';
 import {
   dashboardData, tally, attentionList, searchStudents, findGaps, gapsInScope, calendarBasis, movesBasis, movesReach,
@@ -40,7 +41,7 @@ const attButton = (primary = false) => fileButton('att', '匯入缺曠 .xls…',
 function tiles(x, through, near = { numerator: 1, denominator: 4 }) {
   return html`<section class="dash-tiles" aria-label="摘要">
     <div class="tile all"><span class="t">✕ 有科目已達 1/3</span><span class="n">${x.reached} 人</span><span class="d">${x.held ? `✕ 另 ${x.held} 人有科目暫停判定` : '該科缺課節數到門檻'}</span></div>
-    <div class="tile near"><span class="t">! 接近（≥ ${near.numerator}/${near.denominator}）</span><span class="n">${x.near} 人</span><span class="d">還沒到 1/3</span></div>
+    <div class="tile near"><span class="t">! 接近（≥ ${near.numerator}/${near.denominator}）</span><span class="n">${x.near} 人</span><span class="d">僅接近、尚無已達科目</span></div>
     <div class="tile plain"><span class="t">有計入缺曠</span><span class="n">${x.any} 人</span><span class="d">共 ${x.sum} 節</span></div>
     <div class="tile plain"><span class="t">統計學生</span><span class="n">${x.n} 人</span><span class="d">${x.noData ? `! ${x.noData} 人沒有缺曠資料` : through ? `缺曠紀錄到 ${md(through)}` : '還沒有缺曠紀錄'}${x.pending ? `・✕ ${x.pending} 人待驗算` : ''}</span></div>
   </section>`;
@@ -51,14 +52,10 @@ const throughOf = (classes) => classes.reduce((m, c) => (c.through > m ? c.throu
 function scopeCard(classes, { title, grade, classId }) {
   const grades = [1, 2, 3].filter((g) => classes.some((c) => c.grade === g));
   const link = (href, label, on) => html`<a class="btn" href="${href}" ${on ? raw('aria-current="page"') : raw('')}>${label}</a>`;
-  return html`<section class="scope-card">
-    <div><span class="lbl small muted">缺曠儀表板・目前檢視</span><h1>${title}</h1></div>
-    <nav class="scope-nav no-print" aria-label="切換檢視範圍">
+  return rangeCard({ eyebrow: '缺曠儀表板・目前檢視', title, label: '切換檢視範圍', controls: html`
       ${link('#/dashboard', '全校', !grade && !classId)}
       ${grades.map((g) => link(gradeHref(g), GRADE_NAMES[g], grade === g && !classId))}
-      <label class="field">班級<select id="dash-class" data-action="dash-class"><option value="">選班級…</option>${classes.map((c) => html`<option value="${c.id}" ${c.id === classId ? raw('selected') : ''}>${c.name}</option>`)}</select></label>
-    </nav>
-  </section>`;
+      <label class="field">班級<select id="dash-class" data-action="dash-class"><option value="">選班級…</option>${classes.map((c) => html`<option value="${c.id}" ${c.id === classId ? raw('selected') : ''}>${c.name}</option>`)}</select></label>` });
 }
 
 function toolbar(app, { search }) {

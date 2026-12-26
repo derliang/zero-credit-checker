@@ -6,7 +6,7 @@ import { html, raw, esc, fmtDate, periodLabel, readableDates, icon, modeLabel, o
 import { allMarkTypes, canCompute, compute, engineInput } from '../model.js';
 import {
   listEntries, ceremonyEntries, entriesForClass, listTrash, appliesToGrade, byDate, checkValues, saveEntry,
-  deductsActual, isPinned, categoryDeducts, planActualCarry, CEREMONY_NAMES,
+  deductsActual, isPinned, categoryDeducts, planActualCarry, CEREMONY_NAMES, pickKey,
 } from '../calendar-list.js';
 
 const WD = ['一', '二', '三', '四', '五'];
@@ -182,6 +182,19 @@ export function schoolDeductions(app, cls) {
     if (!by.length) return '0 節';
     return html`<details class="ded-by"><summary>${by.reduce((a, x) => a + x[1], 0)} 節</summary><span class="small">${by.map(([s, n]) => `${s} ${n}`).join('、')}</span></details>`;
   };
+  const picked = new Set(app.ui.calPicked ?? []);
+  const shownPending = rows.filter((e) => e.pending);
+  const pickedN = shownPending.filter((e) => picked.has(pickKey(e))).length;
+  const armedDel = app.ui.armed === 'cal-batch-del';
+  const batchBar = shownPending.length ? html`<div class="toolbar no-print cal-batch" role="group" aria-label="待確認批次處理">
+      <span class="strong">待確認已勾 ${pickedN} 筆</span>
+      <button class="btn sm" data-action="cal-pick-all">全選（${shownPending.length}）</button>
+      <label class="field">依類型勾選<select data-action="cal-pick-type">${opt('', '選一類…', '')}${[...new Set(shownPending.map((e) => e.type))].map((k) => opt(k, typeName(types, k), ''))}</select></label>
+      ${pickedN ? html`<button class="btn sm primary" data-action="cal-batch-adopt">採用勾選的 ${pickedN} 筆</button>
+        <button class="btn sm row-del ${armedDel ? 'confirm' : ''}" data-action="cal-batch-del">${icon('trash', 16)}${armedDel ? `再按一次刪除 ${pickedN} 筆` : `刪除勾選的 ${pickedN} 筆`}</button>
+        <button class="btn sm ghost" data-action="cal-pick-none">取消勾選</button>` : ''}
+    </div>` : '';
+  const pickBox = (e) => (e.pending ? html`<label class="check no-print"><input type="checkbox" data-action="cal-pick" data-key="${pickKey(e)}" aria-label="勾選 ${e.label}" ${picked.has(pickKey(e)) ? 'checked' : ''}></label> ` : '');
   return html`<section class="card">
     <div class="card-head"><h2>扣除清單（行事曆）・全校</h2><button class="btn" data-action="cal-new">＋ 新增扣除日期</button></div>
     <p class="small muted">全校共用一份，依「適用」欄套到各班；改一筆會影響所有適用的班級（在課表頁對單一班級調整過的除外）。${ok ? `共扣節數看的是：${real.name}。` : ''}</p>
@@ -192,10 +205,11 @@ export function schoolDeductions(app, cls) {
       <label class="field">類別<select data-action="cal-filter" data-key="calType">${opt('', '全部', t)}${opt('pending', '只看待確認', t)}${usedTypes.map((k) => opt(k, typeName(types, k), t))}</select></label>
       <span class="small muted">顯示 ${rows.length}／${all.length} 筆</span>
     </div>
+    ${batchBar}
     <div class="scroll"><table class="t cal-list stack">
       <thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th class="col-scope">適用</th><th>${ok ? real.name : '所選班級'}共扣</th><th>這天算上課嗎</th><th class="no-print">操作</th></tr></thead>
       <tbody>${rows.map((e) => html`<tr class="${e.pending ? 'row-warn' : ''}">
-          <td class="td-head nw">${dateText(e)}</td>
+          <td class="td-head nw">${pickBox(e)}${dateText(e)}</td>
           <td class="td-full l">${e.label} <span class="small muted">${sourceText(e)}</span>${e.pending ? html`<div class="small" style="color:var(--warn-text)">! 待確認：${e.reason}</div>` : ''}${pinnedNote(data, e)}</td>
           <td class="nw" data-label="類別">${typeName(types, e.type)}${e.type === 'makeup' && e.followWeekday ? `（上週${WD[e.followWeekday - 1]}的課）` : ''}</td>
           <td class="nw" data-label="節次">${periodText(e.periods)}</td>

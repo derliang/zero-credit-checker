@@ -35,7 +35,7 @@ export function flowNav(flow, current) {
 export function flowMobileButton(flow, current, open, here = false) {
   const s = flow.steps.find((x) => x.key === current);
   const right = flow.attention ? `! ${flow.attention} 項待處理` : !flow.prepDone ? `準備 ${flow.prepCount}／3` : '';
-  return html`<button class="btn sm flow-m" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog">${here ? '工作流程' : s ? `第 ${s.num} 步／共 6 步・${s.label}` : '計算設定與備份'}<span class="small">${right} ${open ? '▴' : '▾'}</span></button>`;
+  return html`<button class="btn sm flow-m" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog">${here ? '工作流程' : s ? `第 ${s.num} 步・${s.label}` : '計算設定與備份'}<span class="small">${right} ${open ? '▴' : '▾'}</span></button>`;
 }
 
 /** 配色：淺色／深色／跟隨系統（DESIGN.md §2） */

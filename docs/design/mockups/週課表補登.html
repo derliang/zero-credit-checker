@@ -243,10 +243,10 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
   .risk-row { grid-template-columns: 1fr; }
 }
 
-/* 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html） */
+/* 挑選 0 學分檢核對象（DESIGN.md §5〈0 學分檢核對象〉、模擬頁 檢核對象挑選.html） */
 .scope-btn .muted { font-weight: 500; }
 .scope-btn .short { display: none; }
-/* 720～1100px：頂部一列放不下完整的統計對象文字，改短標籤，避免「計算設定」換到第二行 */
+/* 720～1100px：頂部一列放不下完整的 0 學分檢核對象文字，改短標籤，避免「計算設定」換到第二行 */
 @media screen and (min-width: 720px) and (max-width: 1100px) { .scope-btn .long { display: none; } .scope-btn .short { display: inline; } }
 .class-pick { max-width: 16em; }
 .scope-wrap { position: relative; display: inline-flex; }
@@ -387,7 +387,7 @@ tr.row-focus { outline: 3px solid var(--select); outline-offset: -3px; }
   .flow { display: none; }
   .flow-m { display: inline-flex; width: 100%; justify-content: space-between; }
   .top .brand-text { display: none; }
-  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：統計對象收進工作流程選單 */
+  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：0 學分檢核對象收進工作流程選單 */
   .nav { row-gap: 4px; }
   .top { min-height: 52px; }
   .top .scope-wrap, .top .save-wrap.quiet { display: none; }
@@ -407,7 +407,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 .brand-page { display: none; }
 @media screen and (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 16px; } }
 
-/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉） */
+/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠檢核〉） */
 .c.pend { background: var(--danger-soft); color: var(--danger-text) !important; font-size: 12px; }
 .att-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .att-list li.small { padding-left: 4px; }
@@ -428,7 +428,7 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
   table.att-stat th, table.att-stat td { padding-left: 4px; padding-right: 4px; }
 }
 
-/* 第 1 步 統計對象設定（mockups/班級名單.html） */
+/* 第 1 步 0 學分檢核對象設定（mockups/班級名單.html） */
 .warn-text { color: var(--warn-text); font-weight: 700; }
 .cls-sum { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .cls-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1 1 320px; }
@@ -1284,7 +1284,7 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
         <td data-label=&quot;原因&quot;></td><td class=&quot;small muted&quot;>11/24 17:30</td>
         <td class=&quot;td-end&quot;><button class=&quot;btn sm&quot; data-action=&quot;roll-revert&quot; data-sid=&quot;s4&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot;>還原</button></td></tr></tbody></table></div>
       
-    <p class=&quot;small muted&quot;>補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 10 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
+    <p class=&quot;small muted&quot;>補登已計入各科判定與缺曠儀表板；學生頁「缺曠檢核」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 10 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>
   </div></div></body></html>"></iframe></section>
 <section class="frame"><h2>桌機・以節為主</h2><p class="note-line">點一節課，右邊出現全班座號大按鈕；也可輸入「3 12 25」按 Enter。</p><iframe title="桌機・以節為主" width="1180" height="1280" srcdoc="<!DOCTYPE html><html lang=&quot;zh-Hant&quot;><head><meta charset=&quot;utf-8&quot;><meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;><style>/* 0 學分檢核：樣式。tokens 沿用「調課小幫手 設計規範」，見 docs/design/DESIGN.md */
@@ -1515,10 +1515,10 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
   .risk-row { grid-template-columns: 1fr; }
 }
 
-/* 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html） */
+/* 挑選 0 學分檢核對象（DESIGN.md §5〈0 學分檢核對象〉、模擬頁 檢核對象挑選.html） */
 .scope-btn .muted { font-weight: 500; }
 .scope-btn .short { display: none; }
-/* 720～1100px：頂部一列放不下完整的統計對象文字，改短標籤，避免「計算設定」換到第二行 */
+/* 720～1100px：頂部一列放不下完整的 0 學分檢核對象文字，改短標籤，避免「計算設定」換到第二行 */
 @media screen and (min-width: 720px) and (max-width: 1100px) { .scope-btn .long { display: none; } .scope-btn .short { display: inline; } }
 .class-pick { max-width: 16em; }
 .scope-wrap { position: relative; display: inline-flex; }
@@ -1659,7 +1659,7 @@ tr.row-focus { outline: 3px solid var(--select); outline-offset: -3px; }
   .flow { display: none; }
   .flow-m { display: inline-flex; width: 100%; justify-content: space-between; }
   .top .brand-text { display: none; }
-  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：統計對象收進工作流程選單 */
+  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：0 學分檢核對象收進工作流程選單 */
   .nav { row-gap: 4px; }
   .top { min-height: 52px; }
   .top .scope-wrap, .top .save-wrap.quiet { display: none; }
@@ -1679,7 +1679,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 .brand-page { display: none; }
 @media screen and (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 16px; } }
 
-/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉） */
+/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠檢核〉） */
 .c.pend { background: var(--danger-soft); color: var(--danger-text) !important; font-size: 12px; }
 .att-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .att-list li.small { padding-left: 4px; }
@@ -1700,7 +1700,7 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
   table.att-stat th, table.att-stat td { padding-left: 4px; padding-right: 4px; }
 }
 
-/* 第 1 步 統計對象設定（mockups/班級名單.html） */
+/* 第 1 步 0 學分檢核對象設定（mockups/班級名單.html） */
 .warn-text { color: var(--warn-text); font-weight: 700; }
 .cls-sum { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .cls-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1 1 320px; }
@@ -2541,7 +2541,7 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
         <td data-label=&quot;原因&quot;></td><td class=&quot;small muted&quot;>11/24 17:30</td>
         <td class=&quot;td-end&quot;><button class=&quot;btn sm&quot; data-action=&quot;roll-revert&quot; data-sid=&quot;s4&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot;>還原</button></td></tr></tbody></table></div>
       
-    <p class=&quot;small muted&quot;>補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 10 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
+    <p class=&quot;small muted&quot;>補登已計入各科判定與缺曠儀表板；學生頁「缺曠檢核」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 10 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>
   </div></div></body></html>"></iframe></section>
 <section class="frame"><h2>手機 390・以學生為主</h2><p class="note-line">學生清單收成下拉選單與上下一位；課表五天一次看完，不用橫向捲動。</p><iframe title="手機 390・以學生為主" width="390" height="2000" srcdoc="<!DOCTYPE html><html lang=&quot;zh-Hant&quot;><head><meta charset=&quot;utf-8&quot;><meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;><style>/* 0 學分檢核：樣式。tokens 沿用「調課小幫手 設計規範」，見 docs/design/DESIGN.md */
@@ -2772,10 +2772,10 @@ table.grid thead th { background: var(--surface-sunk); font-size: 13px; font-wei
   .risk-row { grid-template-columns: 1fr; }
 }
 
-/* 挑選統計對象（DESIGN.md §5〈統計對象〉、模擬頁 統計對象挑選.html） */
+/* 挑選 0 學分檢核對象（DESIGN.md §5〈0 學分檢核對象〉、模擬頁 檢核對象挑選.html） */
 .scope-btn .muted { font-weight: 500; }
 .scope-btn .short { display: none; }
-/* 720～1100px：頂部一列放不下完整的統計對象文字，改短標籤，避免「計算設定」換到第二行 */
+/* 720～1100px：頂部一列放不下完整的 0 學分檢核對象文字，改短標籤，避免「計算設定」換到第二行 */
 @media screen and (min-width: 720px) and (max-width: 1100px) { .scope-btn .long { display: none; } .scope-btn .short { display: inline; } }
 .class-pick { max-width: 16em; }
 .scope-wrap { position: relative; display: inline-flex; }
@@ -2916,7 +2916,7 @@ tr.row-focus { outline: 3px solid var(--select); outline-offset: -3px; }
   .flow { display: none; }
   .flow-m { display: inline-flex; width: 100%; justify-content: space-between; }
   .top .brand-text { display: none; }
-  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：統計對象收進工作流程選單 */
+  /* 頁首壓成兩列＋資料更新日（#91 第 8 項）：0 學分檢核對象收進工作流程選單 */
   .nav { row-gap: 4px; }
   .top { min-height: 52px; }
   .top .scope-wrap, .top .save-wrap.quiet { display: none; }
@@ -2936,7 +2936,7 @@ details.more > summary::-webkit-details-marker { display: none; }
 .brand-page { display: none; }
 @media screen and (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 16px; } }
 
-/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉） */
+/* 介面包 C：學生缺曠（DESIGN.md §5〈缺曠檢核〉） */
 .c.pend { background: var(--danger-soft); color: var(--danger-text) !important; font-size: 12px; }
 .att-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
 .att-list li.small { padding-left: 4px; }
@@ -2957,7 +2957,7 @@ table.att-stat tr.sub td.nc { background: var(--surface-sunk); }
   table.att-stat th, table.att-stat td { padding-left: 4px; padding-right: 4px; }
 }
 
-/* 第 1 步 統計對象設定（mockups/班級名單.html） */
+/* 第 1 步 0 學分檢核對象設定（mockups/班級名單.html） */
 .warn-text { color: var(--warn-text); font-weight: 700; }
 .cls-sum { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .cls-sum-text { display: flex; flex-direction: column; gap: 2px; min-width: 240px; flex: 1 1 320px; }
@@ -3813,7 +3813,7 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
         <td data-label=&quot;原因&quot;></td><td class=&quot;small muted&quot;>11/24 17:30</td>
         <td class=&quot;td-end&quot;><button class=&quot;btn sm&quot; data-action=&quot;roll-revert&quot; data-sid=&quot;s4&quot; data-date=&quot;2026-11-24&quot; data-period=&quot;3&quot;>還原</button></td></tr></tbody></table></div>
       
-    <p class=&quot;small muted&quot;>補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 10 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
+    <p class=&quot;small muted&quot;>補登已計入各科判定與缺曠儀表板；學生頁「缺曠檢核」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 10 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>
   </div></div></body></html>"></iframe></section>
 </body>

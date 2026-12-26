@@ -77,7 +77,7 @@ test('對不到科目的班級錯誤（某上課日沒有課表）：擋整班',
   assert.equal(heldSubjects(r).length, r.subjects.length);
 });
 
-test('請假記錄的學生不在名單中：不影響被統計的學生', () => {
+test('請假記錄的學生不在名單中：不影響被檢核的學生', () => {
   const r = computeClass(baseInput({ absences: [{ id: 'a1', studentId: 'zz', date: '2026-09-07', period: 1, type: '曠課' }] }));
   applyHolds(r);
   assert.deepEqual(heldSubjects(r), []);

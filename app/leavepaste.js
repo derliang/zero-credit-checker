@@ -68,10 +68,10 @@ export function findStudent(students, key) {
 }
 
 /**
- * 跨班找學生（DESIGN.md §5〈統計對象〉第 5 個入口）。
+ * 跨班找學生（DESIGN.md §5〈0 學分檢核對象〉第 5 個入口）。
  * - 學生欄可加班級在前面：「高一乙班 7」「高一丙 王小明」。
- * - 只寫座號時指目前的班；姓名、學號在所有有名單的班裡找，對到多位時優先取被統計的那位。
- * - 找到但不在統計對象 → tracked: false（預覽標黃，可一鍵加入）。
+ * - 只寫座號時指目前的班；姓名、學號在所有有名單的班裡找，對到多位時優先取被檢核的那位。
+ * - 找到但不在 0 學分檢核對象 → tracked: false（預覽標黃，可一鍵加入）。
  * @param {Array<{id, name, classKey, students, trackedIds: Set}>} classes
  */
 export function makeResolver(classes, currentId) {
@@ -139,7 +139,7 @@ export function parseLeavePaste(text, ctx) {
     const subj = new Map(slots.map((s) => [Number(s.period), s.subject]));
     if (periods === 'full') {
       periods = [1, 2, 3, 4, 5, 6, 7].filter((p) => subj.has(p));
-      if (!periods.length) { rows.push({ ...base, ...who2, level: 'error', message: st.tracked ? '這天沒有課（全天無法展開）' : '不在統計對象，無法展開「全天」；加入後再看', date, type, period: null, untracked: !st.tracked }); continue; }
+      if (!periods.length) { rows.push({ ...base, ...who2, level: 'error', message: st.tracked ? '這天沒有課（全天無法展開）' : '不在 0 學分檢核對象，無法展開「全天」；加入後再看', date, type, period: null, untracked: !st.tracked }); continue; }
     }
     const majorEvent = type === 'personal' && /重大變故/.test(note);
     for (const p of periods) {
@@ -147,7 +147,7 @@ export function parseLeavePaste(text, ctx) {
       const row = { ...base, ...who2, date, period: p, type, majorEvent, subject: subj.get(p) ?? null, level: 'ok', message: '' };
       if (existing.has(key)) Object.assign(row, { level: 'skip', message: '已經登記過，略過' });
       else if (seen.has(key)) Object.assign(row, { level: 'skip', message: '貼上內容重複，略過' });
-      else if (!st.tracked) Object.assign(row, { level: 'untracked', message: '不在統計對象' });
+      else if (!st.tracked) Object.assign(row, { level: 'untracked', message: '不在 0 學分檢核對象' });
       else if (!row.subject) Object.assign(row, { level: 'warn', message: '該節沒有課，會記錄但不計入' });
       seen.add(key);
       rows.push(row);

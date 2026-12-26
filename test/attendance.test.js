@@ -190,9 +190,9 @@ test('解析：日期看不懂、沒有學號座號的列列為錯誤，格數�
   assert.equal(a.verification.ok, true);
 });
 
-// ───────────── 統計（兩套數字） ─────────────
+// ───────────── 檢核（兩套數字） ─────────────
 
-test('統計：全部節次與計入 1/3（第1～7節 × 曠事缺）分開，數字逐格正確', () => {
+test('檢核：全部節次與計入 1/3（第1～7節 × 曠事缺）分開，數字逐格正確', () => {
   const a = analyze(sampleRows());
   assert.equal(a.verification.ok, true, JSON.stringify(a.verification.mismatches));
   const sa = stu(a, '900001');

@@ -56,7 +56,7 @@ test('同班兩筆相同學號、姓名不同又對不出來：不猜', () => {
   assert.equal(importSummary(d, read(row(33, s.studentNo, '第三人', { 1: '曠' })).analysis).matched, 0);
 });
 
-test('轉班後舊班（不統計）名單還在：依檔案寫的班級對到新班，座號不同也對得到', () => {
+test('轉班後舊班（不檢核）名單還在：依檔案寫的班級對到新班，座號不同也對得到', () => {
   const d = base();
   const s = d.classes[0].students[0];
   const old = newClass('高一乙班');

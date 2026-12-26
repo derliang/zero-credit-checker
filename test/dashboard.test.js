@@ -46,7 +46,7 @@ test('明細列出全部日期', () => {
   }
 });
 
-test('摘要格與需要注意的學生：只含統計對象，已達排在接近前面', () => {
+test('摘要格與需要注意的學生：只含 0 學分檢核對象，已達排在接近前面', () => {
   const data = dashboardData(demoData(), 1);
   const x = tally(data.classes);
   assert.equal(x.n, 14);
@@ -57,7 +57,7 @@ test('摘要格與需要注意的學生：只含統計對象，已達排在接�
   assert.ok(x.reached > 0);
   const firstNear = list.findIndex((s) => s.level === 'near');
   if (firstNear >= 0) assert.ok(list.slice(firstNear).every((s) => s.level === 'near'));
-  assert.ok(!searchStudents(data.classes, '施明遠').length, '沒被統計的學生不列');
+  assert.ok(!searchStudents(data.classes, '施明遠').length, '沒被檢核的學生不列');
   assert.equal(searchStudents(data.classes, '林一')[0].student.id, 's1');
 });
 

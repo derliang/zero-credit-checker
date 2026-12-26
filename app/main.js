@@ -264,7 +264,7 @@ function setTheme(v) {
   try { localStorage.setItem(THEME_KEY, v); } catch { /* 隱私模式不能寫入：這次仍套用 */ }
 }
 
-/** 頂部（DESIGN.md §3）：第一列品牌、目前班級、統計對象、儲存狀態、配色、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
+/** 頂部（DESIGN.md §3）：第一列品牌、目前班級、0 學分檢核對象、儲存狀態、配色、計算設定；第二列流程導覽列（手機改成步驟選單按鈕） */
 function nav(route, flow, rangeOnPage = false) {
   const cur = stepOfRoute(route);
   const here = route === 'dashboard' ? '缺曠儀表板' : '';
@@ -349,7 +349,7 @@ function render() {
   if (r.name === 'timetable' && r.query.get('tab')) { app.ui.ttTab = r.query.get('tab'); history.replaceState(null, '', '#/timetable'); }
   if (r.name === 'overview' && r.query.get('anomalies')) { app.ui.showAnomalies = true; }
   if (r.name === 'student') {
-    // 換了學生回到「各科判定」；?tab=att 等直接開指定分頁（學生缺曠清單的「看統計」）
+    // 換了學生回到「各科判定」；?tab=att 等直接開指定分頁（學生缺曠清單的「看檢核」）
     if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; app.ui.confirmDelAbs = ''; }
     // ?month=2026-10：請假紀錄直接展開那個月
     if (r.query.get('month')) app.ui.absMonths = { ...app.ui.absMonths, [`${r.args[0]}|${r.query.get('month')}`]: true };
@@ -364,7 +364,7 @@ function render() {
   }
   let body;
   const needs = (what, head = '') => html`<div class="page">${head}<div class="card empty-state"><h2>${what}</h2>
-    <div class="actions">${!trackedClasses(app.data).length ? html`<a class="btn primary" href="#/classes">到第 1 步設定統計對象</a>` : ''}
+    <div class="actions">${!trackedClasses(app.data).length ? html`<a class="btn primary" href="#/classes">到第 1 步設定 0 學分檢核對象</a>` : ''}
     ${!canCompute(app.data, c) ? html`<a class="btn" href="#/calendar">到第 3 步設定學期</a>` : ''}</div></div></div>`;
   const ready = c && result && !result.error;
   let verdicts = null;
@@ -374,9 +374,9 @@ function render() {
         const members = rangeClasses(app.data, app.ui.range);
         const all = canCompute(app.data, c) ? computeAll(app.data, app.rev, members) : null;
         const pseudo = { id: '__all__', name: rangeName(app.data, app.ui, c), members, timetableVersions: members.flatMap((x) => classView(app.data, x).timetableVersions) };
-        body = all ? overviewView(app, pseudo, all, { cross: true }) : needs('還不能檢核：需要統計對象與學期日期', stepHead('overview', '檢核結果'));
+        body = all ? overviewView(app, pseudo, all, { cross: true }) : needs('還不能檢核：需要 0 學分檢核對象與學期日期', stepHead('overview', '檢核結果'));
         if (all) verdicts = countVerdicts(all);
-      } else body = ready ? overviewView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能檢核：需要統計對象與學期日期', stepHead('overview', '檢核結果'));
+      } else body = ready ? overviewView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能檢核：需要 0 學分檢核對象與學期日期', stepHead('overview', '檢核結果'));
       break;
     }
     case 'student': body = ready ? studentView(app, view, result, r.args[0]) : needs('還不能計算'); break;
@@ -874,7 +874,7 @@ root.addEventListener('click', async (e) => {
       case 'scope-set':
         change((data) => { setScope(data, d.key, d.value); }, { rerender: false });
         if (d.value === 'students') app.ui.clsOpen = [...new Set([...(app.ui.clsOpen ?? []), d.key])];
-        // 名單是空的：直接打開那一班的貼上框（統計整班也需要名單）
+        // 名單是空的：直接打開那一班的貼上框（整班檢核也需要名單）
         { const rec = d.value !== 'none' ? app.data.classes.find((x) => x.classKey === d.key) : null;
           const empty = rec && !rec.students.length;
           if (empty) { if (app.data.currentClassId !== rec.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; } app.data.currentClassId = rec.id; app.ui.cross = false; app.ui.rosterOpen = true; }
@@ -900,7 +900,7 @@ root.addEventListener('click', async (e) => {
           const seat = app.data.settings.autoSeat ? Math.max(0, ...k.students.map((s) => Number(s.seat) || 0)) + 1 : null;
           const id = uid('s');
           k.students = [...k.students, { id, seat, studentNo: '', name: '' }];
-          if (k.scope === 'students') setTracked(k, id, true);   // 挑學生模式下新增的人預設統計
+          if (k.scope === 'students') setTracked(k, id, true);   // 挑學生模式下新增的人預設檢核
         });
         break;
       }
@@ -915,7 +915,7 @@ root.addEventListener('click', async (e) => {
         change(() => {
           const added = rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }));
           c.students = [...c.students, ...added];
-          if (c.scope === 'students') for (const s of added) setTracked(c, s.id, true);   // 挑學生模式：貼上的名單預設統計
+          if (c.scope === 'students') for (const s of added) setTracked(c, s.id, true);   // 挑學生模式：貼上的名單預設檢核
         }, { rerender: false });
         app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位${skipped ? `，${skipped} 位學號已在名單上，略過` : ''}`); break;
       }
@@ -982,14 +982,14 @@ root.addEventListener('click', async (e) => {
         toast(`已加入 ${n.added} 節請假紀錄${n.skipped ? `；${n.skipped} 節的班級或學生已不在名單裡，沒有加入` : ''}`); break;
       }
       case 'leave-track': {
-        // 預覽裡「加入並設為統計」：不統計的班改成挑學生，再把這位加進挑選名單；整班的班本來就在內
+        // 預覽裡「加入並設為檢核對象」：不檢核的班改成挑學生，再把這位加進挑選名單；整班的班本來就在內
         change((data) => {
           const k = data.classes.find((x) => x.id === d.class);
           if (!k) return;
           if (k.scope === 'none') { k.scope = 'students'; k.trackedStudentIds = []; }
           if (k.scope === 'students') setTracked(k, d.id, true);
         }, { rerender: false });
-        refreshLeavePreview(); render(); toast('已加入統計對象'); break;
+        refreshLeavePreview(); render(); toast('已加入 0 學分檢核對象'); break;
       }
       case 'leave-clear': app.ui.leavePreview = null; app.ui.leaveText = ''; app.ui.leavePaste = false; render(); break;
       case 'att-sort': if (app.ui.attSort === d.value) app.ui.attDir = -(app.ui.attDir ?? 1); else { app.ui.attSort = d.value; app.ui.attDir = d.value === 'seat' ? 1 : -1; } render(); break;
@@ -999,10 +999,10 @@ root.addEventListener('click', async (e) => {
       // 匯入
       case 'import-clear': closeImport(); break;
       case 'import-backdrop': if (e.target === t) closeImport(); break;
-      // 頂部統計對象：先開摘要浮層
+      // 頂部 0 學分檢核對象：先開摘要浮層
       case 'scope-pop': app.ui.scopePop = !app.ui.scopePop; render(); if (app.ui.scopePop) document.getElementById('scope-pop-title')?.focus(); break;
       case 'scope-pop-close': app.ui.scopePop = false; if (t.getAttribute('href') === location.hash) render(); break;
-      // 挑選統計對象（草稿，按套用才寫回）
+      // 挑選 0 學分檢核對象（草稿，按套用才寫回）
       case 'scope-open': app.ui.scopePop = false; app.ui.stepMenu = false; app.ui.scopeDraft = draftFromData(app.data); app.ui.scopeQuery = ''; app.ui.scopeTab = 'classes'; app.ui.scopeOpenKeys = app.data.classes.filter((x) => x.scope === 'students').map((x) => x.classKey).slice(0, 3); render(); document.getElementById('sp-title')?.focus(); break;
       case 'scope-close': closeScope(); break;
       case 'scope-backdrop': if (e.target === t) closeScope(); break;
@@ -1028,7 +1028,7 @@ root.addEventListener('click', async (e) => {
         let n = 0;
         change((data) => { n = applyDraft(data, app.ui.scopeDraft); }, { rerender: false });
         closeScope(); app.ui.cross = app.ui.cross && trackedClasses(app.data).length > 1;
-        toast(n ? '已更新統計對象，判定已重算' : '統計對象沒有改變'); break;
+        toast(n ? '已更新 0 學分檢核對象，判定已重算' : '0 學分檢核對象沒有改變'); break;
       }
       case 'close-menu': app.ui.stepMenu = false; if (t.tagName !== 'A' || t.getAttribute('href') === location.hash) render(); break;
       case 'no-moves': change((data) => { data.settings.noMoves = d.value === '1'; }); toast(d.value === '1' ? '已標記本學期沒有調課' : '已取消標記'); break;
@@ -1232,7 +1232,7 @@ function rollApplySeats() {
   const missing = parsed.seats.filter((n) => !list.some((s) => Number(s.seat) === n));
   const cells = parsed.seats.map((n) => list.find((s) => Number(s.seat) === n)).filter(Boolean).map((s) => ({ studentId: s.id, date, period: Number(p) }));
   if (!cells.length) { toast(`找不到座號 ${missing.join('、')}`); return; }
-  const n = rollCommit(planBrush(cells, rollBrushCode(), ctx.overlay, ctx.base, 'paint'), missing.length ? `已套用，座號 ${missing.join('、')} 不在統計名單裡，略過` : '');
+  const n = rollCommit(planBrush(cells, rollBrushCode(), ctx.overlay, ctx.base, 'paint'), missing.length ? `已套用，座號 ${missing.join('、')} 不在檢核名單裡，略過` : '');
   if (n || !missing.length) { const el = document.getElementById('roll-seats'); if (el) { el.value = ''; el.focus(); } }
 }
 function rollCopy(weeks) {
@@ -1359,7 +1359,7 @@ document.addEventListener('keydown', (e) => {
   if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && app.ui.rollMode !== 'period') { e.preventDefault(); rollStepStudent(e.key === 'ArrowUp' ? -1 : 1); }
 });
 
-/** 關閉挑選統計對象＝放棄草稿 */
+/** 關閉挑選 0 學分檢核對象＝放棄草稿 */
 function closeScope() {
   app.ui.scopeDraft = null; app.ui.scopeQuery = '';
   render();
@@ -1471,7 +1471,7 @@ root.addEventListener('change', async (e) => {
         if (t.value === '__all__') { app.ui.cross = true; location.hash = '#/overview'; render(); break; }
         app.ui.cross = false;
         if (t.value.startsWith('school:')) {
-          // 全校課表裡還沒有班級資料的班：建立一筆「不統計」的班級資料，用來看課表
+          // 全校課表裡還沒有班級資料的班：建立一筆「不檢核」的班級資料，用來看課表
           change((data) => { data.currentClassId = ensureClassRecord(data, t.value.slice(7)).id; }, { rerender: false });
           if (!['timetable', 'calendar', 'moves'].includes(parseRoute().name)) location.hash = '#/timetable';
           render(); break;
@@ -1821,7 +1821,7 @@ function applyTimetable() {
   let out;
   change((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf, replaceSameDate: app.ui.impTtReplace === 'replace', from: validFrom(app.ui.impTtFrom) }); }, { rerender: false });
   app.ui.imp = {}; app.ui.impTtFrom = '';
-  toast(`課表已匯入：讀到 ${out.stored} 班、新增 ${out.versions} 個版本${out.unchanged ? `（${out.unchanged} 班內容相同，沒有新增）` : ''}${out.added ? `，新增統計班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}`);
+  toast(`課表已匯入：讀到 ${out.stored} 班、新增 ${out.versions} 個版本${out.unchanged ? `（${out.unchanged} 班內容相同，沒有新增）` : ''}${out.added ? `，新增檢核班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}`);
   continueImport(next);
 }
 function applyRoster() {

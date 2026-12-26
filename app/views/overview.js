@@ -23,7 +23,7 @@ export const subjHref = (st, subject) => `#/subject/${encodeURIComponent(st.stud
 export const dedHref = (st, subject) => `${subjHref(st, subject)}${st.classId ? '&' : '?'}at=ded`;
 
 /**
- * 班級總覽。cross＝true 時是跨班總覽（Issue #9 最小版）：所有被統計的學生一張表，多一欄「班級」；
+ * 班級總覽。cross＝true 時是跨班總覽（Issue #9 最小版）：所有被檢核的學生一張表，多一欄「班級」；
  * result 由 computeAll 合併而來，學生各帶 classId、className。
  */
 /** 有科目缺課達 1/4 的學生（以正式判定的算法計）→ 可下載預警單 */
@@ -67,7 +67,7 @@ function statusCard(app, cls, result, { cross, held, anomalies, variant }) {
         : html`<span class="st-ok">✓ 判定前檢查全部通過${cc && !cc.skipped ? html`<span class="m-long">（第二套算法 ${cc.checked} 個數字一致）</span>` : ''}</span>`}
     <span>● ${move}</span>
     ${!cov.length ? '' : cov.every((x) => !x.through) ? html`<span>● 尚未匯入缺曠檔<span class="m-long">（只算手動登記、貼上與補登）</span></span>`
-      : html`<span class="${cov.some((x) => x.stale) ? 'st-warn strong' : ''}">${cov.some((x) => x.stale) ? '!' : '●'} 缺曠統計到 ${sameCov ? covDate(cov[0]) : cov.map((x) => `${x.name} ${covDate(x)}`).join('、')}${cov.some((x) => x.stale) ? '，超過一週沒有匯入' : html`<span class="m-long">（之後尚未匯入，不是定案）</span>`}</span>`}
+      : html`<span class="${cov.some((x) => x.stale) ? 'st-warn strong' : ''}">${cov.some((x) => x.stale) ? '!' : '●'} 缺曠紀錄到 ${sameCov ? covDate(cov[0]) : cov.map((x) => `${x.name} ${covDate(x)}`).join('、')}${cov.some((x) => x.stale) ? '，超過一週沒有匯入' : html`<span class="m-long">（之後尚未匯入，不是定案）</span>`}</span>`}
     ${anomalies ? html`<button class="st-link st-warn" data-action="show-anomalies">! 待人工確認 ${anomalies} 筆</button>` : ''}
     ${calPending ? html`<a class="st-warn" href="#/calendar">! 行事曆 ${calPending} 筆待確認</a>` : ''}
     ${slipLinks(result, variant)}
@@ -80,7 +80,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const variant = ui.variant;
   const order = subjectOrder(cls);
   const subjects = [...result.subjects].sort((a, b) => order(a.subject) - order(b.subject));
-  // 跨班：依班級順序分組（照統計對象的班級順序），組內依座號
+  // 跨班：依班級順序分組（照 0 學分檢核對象的班級順序），組內依座號
   const classRank = new Map((result.classes ?? []).map((x, i) => [x.cls.id, i]));
   const students = [...result.students].sort((a, b) => (cross ? (classRank.get(a.classId) ?? 0) - (classRank.get(b.classId) ?? 0) : 0) || (a.student.seat ?? 999) - (b.student.seat ?? 999));
   const alertOf = (st) => st.subjects.some((sr) => { const v = verdictView(sr, variant); return v.cls !== 'safe' && v.cls !== 'none'; }) || st.absentAlert;
@@ -120,7 +120,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
   return html`
   <div class="page ov">
-    ${stepHead('overview', '檢核結果', html`${cls.name}${!cross && cls.scope === 'students' ? '（只統計挑選的學生）' : ''}・${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生`, html`
+    ${stepHead('overview', '檢核結果', html`${cls.name}${!cross && cls.scope === 'students' ? '（只檢核挑選的學生）' : ''}・${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生`, html`
         <a class="btn" href="#/leave">登記請假</a>
         <details class="more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">
           <button class="btn sm ghost" data-action="print">列印</button>
@@ -271,8 +271,8 @@ function cellFor(sr, mode, variant) {
   return { cls, main: `${r.reached ? '✕ ' : r.level === 'near' ? '! ' : r.level === 'remind' ? '△ ' : ''}${r.numerator}／${r.total}`, sub: r.reached ? '已達 1/3' : `剩 ${r.remaining}` };
 }
 
-const emptyText = (app, cls) => (cls?.scope === 'none' ? html`這個班「不統計」。到「班級與學生」設定統計對象（整班或挑學生）。<a class="btn" href="#/classes">設定統計對象</a>`
-  : cls?.scope === 'students' ? '這個班還沒有挑選要統計的學生。到「班級與學生」勾選。' : '這個班還沒有學生。');
+const emptyText = (app, cls) => (cls?.scope === 'none' ? html`這個班「不檢核」。到「班級與學生」設定 0 學分檢核對象（整班或挑學生）。<a class="btn" href="#/classes">設定 0 學分檢核對象</a>`
+  : cls?.scope === 'students' ? '這個班還沒有挑選要檢核的學生。到「班級與學生」勾選。' : '這個班還沒有學生。');
 
 function matrix(app, subjects, rows, variant, cross = false, cls = null) {
   const mode = app.ui.mode;

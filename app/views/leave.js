@@ -16,8 +16,8 @@ export function leaveView(app, cls, result) {
   const hasManual = (cls?.absences ?? []).some((a) => ids.has(a.studentId));
   const emptyShown = !!att && !att.imports.length && !pasteOpen && !hasManual;
   const acts = html`<a class="btn" href="#/roll">週課表補登</a><button class="btn" data-action="ui-toggle" data-key="leavePaste" aria-expanded="${pasteOpen}">從 Excel 貼上…</button>${attFileButton(!emptyShown)}`;
-  const head = stepHead('leave', '請假與缺曠', '從學校系統匯出的缺曠 .xls 匯入，點學生看假別與節次統計。點名不確實時，用「週課表補登」直接在課表上標出缺。也可以從 Excel 貼上請假，或在學生頁逐筆登記。在電腦上也可以把缺曠檔直接拖進視窗。', cls ? acts : '');
-  if (!cls) return html`<div class="page">${head}<div class="card empty-state">請先到第 1 步建立班級、設定統計對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
+  const head = stepHead('leave', '請假與缺曠', '從學校系統匯出的缺曠 .xls 匯入，點學生看假別與節次檢核。點名不確實時，用「週課表補登」直接在課表上標出缺。也可以從 Excel 貼上請假，或在學生頁逐筆登記。在電腦上也可以把缺曠檔直接拖進視窗。', cls ? acts : '');
+  if (!cls) return html`<div class="page">${head}<div class="card empty-state">請先到第 1 步建立班級、設定 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
   const main = att.imports.length ? attendanceList(app, cls, att, tracked) : pasteOpen ? ''
     : hasManual ? html`<p class="note info">● 還沒匯入缺曠檔；下面是手動登記與貼上的請假。</p>` : attendanceEmpty();
   return html`<div class="page">${head}

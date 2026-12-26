@@ -28,7 +28,7 @@ const NAMES = ['林一帆', '陳二立', '張三和', '李四方', '王五月', 
 export function demoData() {
   const d = emptyData();
   d.semester = { startDate: '2026-08-31', endDate: '2027-01-20', label: '115 學年度第一學期（範例）' };
-  // 全校課表與調課（範例只放三班；高一丙班不統計，只能看課表）
+  // 全校課表與調課（範例只放三班；高一丙班不檢核，只能看課表）
   const moves = [
     { id: 'm1', sheetId: '1', subject: '數', issuedDate: '2026-10-08', from: { date: '2026-10-13', period: 1 }, to: { date: '2026-10-15', period: 5 }, note: '範例' },
     { id: 'm2', sheetId: '1', subject: '生', issuedDate: '2026-10-08', from: { date: '2026-10-15', period: 5 }, to: { date: '2026-10-13', period: 1 } },
@@ -78,12 +78,12 @@ export function demoData() {
     ],
   };
 
-  // 高一甲班：整班統計
+  // 高一甲班：整班檢核
   const a = newClass('高一甲班', 'class');
   a.grade = 10; a.homeroomTeacher = '導師';
   a.students = NAMES.map((name, i) => ({ id: `s${i + 1}`, seat: i + 1, studentNo: `9150${String(i + 1).padStart(2, '0')}`, name }));
   a.subjectSettings = { 地理: { credits: 2 }, 生物: { credits: 2 }, 美術: { credits: 1 } };
-  // 高一乙班：只挑兩位學生統計（名單只放被挑的人也可以）
+  // 高一乙班：只挑兩位學生檢核（名單只放被挑的人也可以）
   const b = newClass('高一乙班', 'students');
   b.grade = 10; b.homeroomTeacher = '乙班導師';
   b.students = [
@@ -125,7 +125,7 @@ function slotsFinder(sch) {
   };
 }
 
-/** 乙班：兩位被挑的學生有缺席；未被挑的施明遠也有請假紀錄，但不計入統計 */
+/** 乙班：兩位被挑的學生有缺席；未被挑的施明遠也有請假紀錄，但不計入檢核 */
 function demoAbsencesB(d, cls) {
   const slotsOf = slotsFinder(scheduleOf(d, cls));
   const list = [];

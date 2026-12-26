@@ -36,7 +36,7 @@ for (const [name, order] of [
     else if (order === 'cal-first') { ics(); imp(a); imp(b); imp(c); }
     else { imp(a); imp(b); ics(); imp(c); }
     assert.deepEqual(shape(d, '高三甲'), EXPECT);
-    assert.deepEqual(shape(d, '高三乙'), EXPECT, '沒統計的班也一樣');
+    assert.deepEqual(shape(d, '高三乙'), EXPECT, '沒檢核的班也一樣');
     const cls = d.classes[0];
     assert.equal(timetableOf(d, cls).length, 3);
     assert.ok(!compute(d, cls).error);

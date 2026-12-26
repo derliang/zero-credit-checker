@@ -15,7 +15,7 @@ const setup = () => {
   return { data, app, cls };
 };
 
-test('範圍卡：單班時班級選單選中目前班級，範例有兩個以上統計班級時有整批按鈕', () => {
+test('範圍卡：單班時班級選單選中目前班級，範例有兩個以上檢核班級時有整批按鈕', () => {
   const { data, app, cls } = setup();
   const out = String(overviewRange(app, cls));
   assert.match(out, /目前範圍/);

@@ -1,7 +1,7 @@
-// 介面包 C：學生缺曠（DESIGN.md §5〈缺曠統計〉、mockups/學生缺曠.html、學生.html「缺曠統計」分頁、匯入預覽.html）
+// 介面包 C：學生缺曠（DESIGN.md §5〈缺曠檢核〉、mockups/學生缺曠.html、學生.html「缺曠檢核」分頁、匯入預覽.html）
 // - 匯入預覽對話框：摘要格、假別分布、異常清單、對名單結果；有衝突的格要勾選處理方式才能匯入。
 // - 學生缺曠清單（#/leave 主畫面）：全部缺曠、計入 1/3、驗算；欄頭可排序；不一致的學生列 danger、計入欄「✕ 不一致」。
-// - 學生頁「缺曠統計」分頁：假別 × 節次統計表、點格看明細、驗算結果、計入的缺席交給各科。
+// - 學生頁「缺曠檢核」分頁：假別 × 節次檢核表、點格看明細、驗算結果、計入的缺席交給各科。
 import { html, fmtDate, verdictView, readableDates, officialResult } from '../ui.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails } from '../../src/attendance/index.js';
 import { subjectOrder } from '../model.js';
@@ -81,8 +81,8 @@ function rosterAsk(app, roster) {
   const who = (g) => `${g.students.slice(0, 8).map((s) => `${s.seat ?? ''} ${s.name || s.studentNo}`.trim()).join('、')}${g.students.length > 8 ? '⋯' : ''}`;
   const label = (g) => {
     const n = g.students.length;
-    if (!g.classId) return `${g.name}：新增班級（整班統計）並加入 ${n} 人`;
-    return g.scope === 'students' ? `${g.name}：加入 ${n} 人並列入統計` : g.scope === 'none' ? `${g.name}：加入 ${n} 人（這班目前不統計）` : `${g.name}：加入 ${n} 人`;
+    if (!g.classId) return `${g.name}：新增班級（整班檢核）並加入 ${n} 人`;
+    return g.scope === 'students' ? `${g.name}：加入 ${n} 人並列入檢核` : g.scope === 'none' ? `${g.name}：加入 ${n} 人（這班目前不檢核）` : `${g.name}：加入 ${n} 人`;
   };
   return html`<div class="note info att-roster"><span class="strong">名單上沒有的學生，可以直接用缺曠檔建名單</span>
     ${roster.groups.length ? html`<ul class="att-list">${roster.groups.map((g) => html`<li><label class="check"><input type="checkbox" data-action="att-roster" data-key="${g.key}" ${on.has(g.key) ? 'checked' : ''}> ${label(g)}</label><div class="small muted">${who(g)}</div>${on.has(g.key) ? nameEditor(app, g) : ''}</li>`)}</ul>
@@ -172,7 +172,7 @@ function attOne(app, p, batch = false, roster = null) {
       ${[...errors, ...others].length ? html`<ul class="att-list">${[...errors, ...others].map((a) => { const sev = a.code === 'unknown_code' ? 'warning' : a.severity; return html`<li class="note ${SEV[sev] ?? 'info'}">${SEV_MARK[sev] ?? '●'} ${readableDates(a.message)}</li>`; })}</ul>` : ''}
       <div><h3>對名單</h3>
         <p class="small">對到 ${summary.matched} 人（${summary.classes.map((c) => c.name).join('、') || '沒有'}）。學號優先，其次班級＋座號。</p>
-        ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要統計他們，${roster?.groups.length ? '勾選上面的建名單，或' : ''}到第 1 步加入名單。</div>` : ''}
+        ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要檢核他們，${roster?.groups.length ? '勾選上面的建名單，或' : ''}到第 1 步加入名單。</div>` : ''}
         ${summary.nameDiffers.length ? html`<div class="note warn">! ${summary.nameDiffers.length} 人學號或座號對到了，但姓名不同：${summary.nameDiffers.slice(0, 8).map((x) => `${x.roster}／${x.file}`).join('、')}。請確認是同一人。
           <label class="check"><input type="checkbox" data-action="att-name-keep" ${app.ui.impAttKeepNames ? 'checked' : ''}> 是同一人，以名單上的姓名為準，以後不再提醒</label></div>` : ''}
       </div>
@@ -194,7 +194,7 @@ const SORTS = { seat: '座號', total: '全部缺曠', counted: '計入 1/3' };
 export function attendanceList(app, cls, att, tracked) {
   const trackedIds = new Set(tracked.map((s) => s.id));
   const rows = att.students.filter((r) => trackedIds.has(r.student.id));
-  // 沒有缺曠記錄的統計對象也列出（全部 0）
+  // 沒有缺曠記錄的 0 學分檢核對象也列出（全部 0）
   const seen = new Set(rows.map((r) => r.student.id));
   const zero = tracked.filter((s) => !seen.has(s.id)).map((student) => ({ student, att: null, verified: true }));
   // 疊上週課表補登，清單的節數和學生頁、各科判定一致
@@ -209,11 +209,11 @@ export function attendanceList(app, cls, att, tracked) {
   const last = att.imports.at(-1);
   const head = (k) => html`<th class="${k === 'seat' ? '' : 'num'}"><button class="btn ghost sm" data-action="att-sort" data-value="${k}" aria-sort="${sort === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${SORTS[k]} ${sort === k ? (dir > 0 ? '▲' : '▼') : '⇅'}</button></th>`;
   return html`
-    ${bad.length ? html`<div class="note danger">✕ 統計對象驗算：${list.length} 人中 ${okN} 人通過、${bad.length} 人不一致（${bad.slice(0, 5).map((r) => r.student.name).join('、')}${bad.length > 5 ? '⋯' : ''}）。不一致的學生不顯示計入數字，也不出報告。</div>` : ''}
+    ${bad.length ? html`<div class="note danger">✕ 0 學分檢核對象驗算：${list.length} 人中 ${okN} 人通過、${bad.length} 人不一致（${bad.slice(0, 5).map((r) => r.student.name).join('、')}${bad.length > 5 ? '⋯' : ''}）。不一致的學生不顯示計入數字，也不出報告。</div>` : ''}
     ${att.skippedManual ? html`<div class="note info">● 有 ${att.skippedManual} 節手動登記的請假，缺曠檔同一節也有紀錄，以缺曠檔為準（手動那筆保留但不計算；手動那筆若標了重大變故，會帶到缺曠檔的事假上）。</div>` : ''}
     ${att.supersededManual ? html`<div class="note warn">! 有 ${att.supersededManual} 節手動登記的請假，日期在缺曠檔涵蓋的範圍內，但缺曠檔沒有這一節，以缺曠檔為準、未計入。請到學生的「請假紀錄」確認後刪除，或請學務處更正缺曠檔後重新匯入。</div>` : ''}
     <section class="card">
-      <div class="card-head"><span class="small muted">統計對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(localDate(last.imp.importedAt))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
+      <div class="card-head"><span class="small muted">0 學分檢核對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(localDate(last.imp.importedAt))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
       <div class="scroll"><table class="t att-students stack">
         <thead><tr>${head('seat')}<th class="m-hide">姓名</th>${head('total')}${head('counted')}<th class="m-hide">驗算</th><th class="m-hide"></th></tr></thead>
@@ -224,7 +224,7 @@ export function attendanceList(app, cls, att, tracked) {
             <td class="num td-total" data-label="全部缺曠">${r.att?.total ?? 0}</td>
             <td class="num td-counted" data-label="計入 1/3">${pend ? html`<span class="strong" style="color:var(--danger-text)">✕ 不一致</span>` : r.att?.counted ?? 0}</td>
             <td class="td-ok">${pend ? html`<span class="pill danger" title="${att.pending.get(r.student.id)}">✕ 不一致</span>` : html`<span class="pill ok">✓ 通過</span>`}</td>
-            <td class="td-go"><a class="small" href="${href}">看統計 ›</a></td></tr>`;
+            <td class="td-go"><a class="small" href="${href}">看檢核 ›</a></td></tr>`;
         })}
         ${showAll ? '' : html`<tr class="no-print"><td colspan="6" class="small muted td-all">⋯ 另外 ${list.length - 30} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
@@ -241,7 +241,7 @@ export function attendanceEmpty() {
   </section>`;
 }
 
-// ---------------------------------------------------------------- 學生頁「缺曠統計」分頁
+// ---------------------------------------------------------------- 學生頁「缺曠檢核」分頁
 
 /**
  * @param st  計算結果裡的學生（含 subjects、pendingVerify）
@@ -249,11 +249,11 @@ export function attendanceEmpty() {
  */
 export function attendanceTab(app, cls, st, att) {
   const row = att.students.find((r) => r.student.id === st.student.id);
-  const eff = effectiveAttendance(row, st.student, cls);   // 疊上週課表補登後的統計；沒有補登時為 null
+  const eff = effectiveAttendance(row, st.student, cls);   // 疊上週課表補登後的檢核；沒有補登時為 null
   if (!row?.att && !eff) {
     const manual = (cls.absences ?? []).filter((a) => a.studentId === st.student.id).length;
     return html`<section class="card empty-state"><h2>這位學生沒有匯入的缺曠紀錄</h2>
-      <p class="small muted">${att.imports.length ? '缺曠檔裡沒有這位學生的紀錄，或學號、座號對不到名單。' : '到「請假與缺曠」匯入學校系統的缺曠 .xls 後，這裡會列出假別與節次統計。'}</p>
+      <p class="small muted">${att.imports.length ? '缺曠檔裡沒有這位學生的紀錄，或學號、座號對不到名單。' : '到「請假與缺曠」匯入學校系統的缺曠 .xls 後，這裡會列出假別與節次檢核。'}</p>
       ${manual ? html`<p class="small">手動登記的 ${manual} 節在上方「請假紀錄」分頁。</p>` : ''}
       <div class="actions"><a class="btn" href="#/leave">到請假與缺曠</a></div></section>`;
   }
@@ -286,7 +286,7 @@ export function attendanceTab(app, cls, st, att) {
   return html`
     ${verifyHead}
     <section class="card">
-      <div class="card-head"><h2>假別與節次統計${pend ? '（計入欄暫停顯示）' : ''}</h2>
+      <div class="card-head"><h2>假別與節次檢核${pend ? '（計入欄暫停顯示）' : ''}</h2>
         ${pend || !row ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">${eff ? `學務處底稿的兩條路徑都是 ${row.countedB} 節；補登後計入 ${a.counted} 節` : `兩條路徑都是 ${row.countedB} 節`}</span></span>`}</div>
       ${eff ? html`<div class="note info">● 這位學生有週課表補登：${eff.rolled} 節補登的缺曠已併入下表${eff.cleared ? `，並取代了學務處底稿的 ${eff.cleared} 節` : ''}；明細裡標「補登」的就是。計入 1/3 的數字已含補登，和各科判定一致。<a href="#/roll">到週課表補登</a></div>` : ''}
       <p class="small muted">計入 1/3＝曠、事、缺的第 1～7 節。第 0、8、9 節與其他假別完整列出，灰底標「不計入」；「自」只記錄。點假別或任一格看明細。</p>

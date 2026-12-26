@@ -24,7 +24,7 @@ export function movesView(app, cls, result) {
       ${elsewhere}
       ${noMoves ? html`<div class="note ok">✓ 已標記「本學期沒有調課」，這一步算完成。之後有調課單隨時可以匯入。</div>` : ''}
       ${choiceCards(
-        { title: '匯入調課單', desc: '調課單的 Word 檔（.docx）或文字型 PDF。可以一次選多個檔，系統會整份讀入全校調課，統計對象的班先列出來。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
+        { title: '匯入調課單', desc: '調課單的 Word 檔（.docx）或文字型 PDF。可以一次選多個檔，系統會整份讀入全校調課，0 學分檢核對象的班先列出來。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
         noMoves
           ? { title: '取消「沒有調課」標記', desc: '這一步會回到未完成。', action: html`<button class="btn" data-action="no-moves" data-value="0">取消標記</button>` }
           : { title: '本學期沒有調課', desc: '按了會把這一步標為完成；之後有調課單隨時可以再匯入。', action: html`<button class="btn" data-action="no-moves" data-value="1">本學期沒有調課</button>` },
@@ -37,7 +37,7 @@ export function movesView(app, cls, result) {
   return html`<div class="page">${head()}<div class="toolbar no-print"><span class="small muted">顯示</span>${toggle}</div>${leftoverNotes(app, all ? Object.keys(app.data.school?.classes ?? {}) : [cls.classKey])}${all ? schoolMoves(app) : html`${elsewhere}${moveNote(app, cls)}${movesTab(app, cls, result)}`}</div>`;
 }
 
-/** 導覽列的「N 筆待確認」算的是所有統計班；不在目前班級的要指出是哪一班 */
+/** 導覽列的「N 筆待確認」算的是所有檢核班；不在目前班級的要指出是哪一班 */
 function pendingElsewhere(app, cls) {
   const rows = (app.data.classes ?? []).filter((c) => (c.scope ?? 'class') !== 'none' && c.id !== cls.id)
     .map((c) => ({ name: c.name, n: (schoolClassOf(app.data, c)?.moves ?? []).filter((m) => m.pending).length }))
@@ -175,7 +175,7 @@ function filterBar(app, rows, shown) {
   </div>`;
 }
 
-/** 全校調課（DESIGN.md §5 頁面清單「調課單」：頁面顯示範圍統計對象／全校）；統計對象的班排前面，待確認的排最前 */
+/** 全校調課（DESIGN.md §5 頁面清單「調課單」：頁面顯示範圍 0 學分檢核對象／全校）；0 學分檢核對象的班排前面，待確認的排最前 */
 function schoolMoves(app) {
   const tracked = trackedKeys(app.data);
   const rows = Object.entries(app.data.school?.classes ?? {}).flatMap(([k, sc]) => (sc.moves ?? []).map((m) => ({ k, name: sc.className ?? k, m, t: tracked.has(k) })))
@@ -189,7 +189,7 @@ function schoolMoves(app) {
     ${pendingN ? html`<div class="note warn">! 全校有 ${pendingN} 筆調課簡稱與課表不符（或原始檔有刪除線），存成「待確認」，確認前不套用。</div>` : ''}
     ${rows.length ? html`${filterBar(app, rows, shown)}<div class="scroll"><table class="t stack">
       <thead><tr><th>序</th><th>班級</th><th>單號</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>狀態</th><th>操作</th></tr></thead>
-      <tbody>${shown.map(({ k, name, m, t }, i) => html`<tr class="${m.pending ? 'row-warn' : ''} ${isAt(app, m) ? 'row-focus' : ''}" tabindex="-1"><td class="muted" data-label="序">${i + 1}</td><td class="td-head nw">${name}${t ? '' : html` <span class="small muted">（不統計）</span>`}</td><td class="nw" data-label="單號">${sheetLabel(m)}</td><td class="nw" data-label="單據">${m.subject ?? ''}</td><td class="td-full nw" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full nw" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
+      <tbody>${shown.map(({ k, name, m, t }, i) => html`<tr class="${m.pending ? 'row-warn' : ''} ${isAt(app, m) ? 'row-focus' : ''}" tabindex="-1"><td class="muted" data-label="序">${i + 1}</td><td class="td-head nw">${name}${t ? '' : html` <span class="small muted">（不檢核）</span>`}</td><td class="nw" data-label="單號">${sheetLabel(m)}</td><td class="nw" data-label="單據">${m.subject ?? ''}</td><td class="td-full nw" data-label="原訂">${fmtDate(m.from?.date)} ${periodLabel(m.from?.period)}</td><td class="td-full nw" data-label="改訂">${fmtDate(m.to?.date)} ${periodLabel(m.to?.period)}</td>
         <td class="td-full">${isAt(app, m) ? AT_PILL : ''}${m.pending ? html`<span class="pill warn">! 待確認</span>${m.pendingReason ? html`<div class="small" style="color:var(--warn-text)">${m.pendingReason}</div>` : ''}` : replaced.has(m) ? html`<span class="pill info">${replaced.get(m).status === 'superseded' ? '● 被後發單取代' : '● 重複，只算一次'}</span>${replacedNote({ ...replaced.get(m).by, issuedDate: issuedDateOf(replaced.get(m).by) })}` : m.cancelled ? html`<span class="pill info">● 已取消</span>` : html`<span class="pill ok">✓ 已存入</span>`}</td>
         <td class="td-full"><div class="actions">${m.pending ? html`<button class="btn sm primary" data-action="move-confirm" data-ck="${k}" data-id="${m.id}">確認套用</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${k}" data-id="${m.id}">${m.cancelled ? '恢復' : '取消調課'}</button></div></td></tr>`)}</tbody>
     </table></div>${shown.length ? '' : html`<div class="empty-state">沒有符合篩選的調課。</div>`}` : html`<div class="empty-state">全校都沒有調課紀錄。</div>`}

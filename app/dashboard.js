@@ -154,7 +154,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
   };
 }
 
-/** 全部統計班級。學期未設定或沒有統計對象時 ready=false */
+/** 全部檢核班級。學期未設定或沒有 0 學分檢核對象時 ready=false */
 export function dashboardData(data, rev, { mode = officialModeOf(data.settings.officialMode), variant = 'noExclusion', generatedAt } = {}) {
   const list = trackedClasses(data);
   if (!list.length || !canCompute(data, list[0])) return { ready: false, classes: [] };
@@ -332,5 +332,5 @@ export function gapsInScope(gaps, { classId = '', grade = null } = {}) {
   return gaps.filter((g) => !g.classId || (classId ? g.classId === classId : grade == null || g.grade === grade));
 }
 
-/** 調課反映到哪一天（統計班級） */
+/** 調課反映到哪一天（檢核班級） */
 export const movesReach = (data, rev) => moveSummary(data, trackedClasses(data), rev);

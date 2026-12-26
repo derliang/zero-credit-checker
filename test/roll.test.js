@@ -136,7 +136,7 @@ test('補登送進每科計算：補上一節、蓋掉手動登記、「到」�
   const s2 = r.students.find((s) => s.student.id === 's2');
   assert.equal(s2.absences.filter((a) => a.source === '週課表補登').length, 1);
   assert.ok(s2.absences.find((a) => a.source === '週課表補登').status === 'counted');
-  // 沒被統計的學生不送
+  // 沒被檢核的學生不送
   assert.equal(rollAbsences(overlayOf({ rollEdits: [ev({ ...cell('x', date, 1), code: '曠' })] }), new Set(['s1'])).length, 0);
 });
 
@@ -193,7 +193,7 @@ test('舊存檔沒有補登紀錄也能開；備份還原保留補登', () => {
   assert.deepEqual(newClass('新班').rollEdits, []);
 });
 
-test('補登頁：兩種模式都能畫出，格子與鍵盤標籤齊全；沒有統計對象時給提示', () => {
+test('補登頁：兩種模式都能畫出，格子與鍵盤標籤齊全；沒有 0 學分檢核對象時給提示', () => {
   const d = demoData();
   const cls = d.classes[0];
   const r = compute(d, cls, 31);
@@ -215,11 +215,11 @@ test('補登頁：兩種模式都能畫出，格子與鍵盤標籤齊全；沒�
   const none = String(rollView(app, null, null));
   assert.match(none, /請先到第 1 步/);
   const empty = { ...view, scope: 'none' };
-  assert.match(String(rollView(app, empty, r)), /沒有統計對象/);
+  assert.match(String(rollView(app, empty, r)), /沒有 0 學分檢核對象/);
   assert.equal(weekModel(app, view, r).days.length, 5);
 });
 
-test('學生頁「缺曠統計」併入補登：數字與各科判定一致，明細標補登，底稿被蓋掉的不列', () => {
+test('學生頁「缺曠檢核」併入補登：數字與各科判定一致，明細標補登，底稿被蓋掉的不列', () => {
   const d = demoData();
   const cls = d.classes[0];
   const { imp, analysis } = readAttendanceFile(file([

@@ -38,7 +38,7 @@ test('舊頁面不再雙重跳脫：名稱有 & 與引號時，畫面上只跳�
   assert.match(pages[2], /A&amp;B 高中/);
 });
 
-test('頂部統計對象：按鈕先開摘要浮層（逐班整班／挑學生與人數），浮層再進挑選對話框', async () => {
+test('頂部 0 學分檢核對象：按鈕先開摘要浮層（逐班整班／挑學生與人數），浮層再進挑選對話框', async () => {
   const { demoData } = await import('../app/demo.js');
   const { scopeButton } = await import('../app/views/shell.js');
   const d = demoData();
@@ -67,7 +67,7 @@ test('目前班級選單在頂部第一列，各步驟頁不再放第二個', as
   const view = classView(d, c);
   const pages = [overviewView(app, view, r), timetableView(app, view, r), calendarView(app, view), movesView(app, view, r), leaveView(app, view, r)];
   for (const p of pages) assert.ok(!String(p).includes('class-switch'));
-  assert.match(String(classSelect(d, { label: '範圍', allowCross: true })), /id="class-switch"[^>]*aria-label="範圍"[\s\S]*所有統計對象（跨班）/);
+  assert.match(String(classSelect(d, { label: '範圍', allowCross: true })), /id="class-switch"[^>]*aria-label="範圍"[\s\S]*所有 0 學分檢核對象（跨班）/);
 });
 
 test('日期格式：星期日寫「日」（#87）', async () => {

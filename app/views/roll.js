@@ -70,12 +70,12 @@ function badge(w) {
 
 export function rollView(app, cls, result) {
   const head = (acts = '') => stepHead('leave', '週課表補登', '點名不確實時，在這裡直接補登學生出缺。補登疊在學務處的缺曠檔上，不會改到匯入的原始資料。', acts);
-  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級、設定統計對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
+  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級、設定 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
   if (!result || result.error || !result.schedule) {
     return html`<div class="page">${head()}<div class="card empty-state">還不能排出實際課表：需要學期日期與課表。<div class="actions"><a class="btn" href="#/calendar">設定學期與行事曆</a><a class="btn" href="#/timetable">匯入課表</a></div></div></div>`;
   }
   const students = [...trackedStudents(cls)].sort(bySeat);
-  if (!students.length) return html`<div class="page">${head()}<div class="card empty-state">這班目前沒有統計對象，沒有學生可以補登。<div class="actions"><a class="btn" href="#/classes">到第 1 步設定統計對象</a></div></div></div>`;
+  if (!students.length) return html`<div class="page">${head()}<div class="card empty-state">這班目前沒有 0 學分檢核對象，沒有學生可以補登。<div class="actions"><a class="btn" href="#/classes">到第 1 步設定 0 學分檢核對象</a></div></div></div>`;
 
   const mode = app.ui.rollMode === 'period' ? 'period' : 'student';
   const brush = app.ui.rollBrush ?? '曠';
@@ -283,7 +283,7 @@ function diffCard(diff, nEvents) {
         <td data-label="原因">${r.reason ?? ''}</td><td class="small muted">${stamp(r.at)}</td>
         <td class="td-end"><button class="btn sm" data-action="roll-revert" data-sid="${r.studentId}" data-date="${r.date}" data-period="${r.period}">還原</button></td></tr>`)}</tbody></table></div>
       ${diff.length > shown.length ? html`<p class="small muted">只列最近 ${shown.length} 格，完整內容請按上方「匯出差異清單」。</p>` : ''}` : ''}
-    <p class="small muted">補登已計入各科判定與缺曠儀表板；學生頁「缺曠統計」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 ${nEvents} 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
+    <p class="small muted">補登已計入各科判定與缺曠儀表板；學生頁「缺曠檢核」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 ${nEvents} 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>`;
 }
 

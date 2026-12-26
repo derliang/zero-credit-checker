@@ -249,4 +249,4 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ## 學生缺曠模組（`src/attendance/`）
 
-學校系統匯出的缺曠 .xls → 學生 × 假別 × 節次（第 0～9 節完整）統計與明細、計入 1/3 篩選（規則集中在 `DEFAULT_ATTENDANCE_RULES`）、兩條路徑驗算，再以 `toEngineAbsences` 把計入的缺席交給 `computeClass`。格式、異常與驗算見 [IMPORT.md §6](IMPORT.md)。
+學校系統匯出的缺曠 .xls → 學生 × 假別 × 節次（第 0～9 節完整）檢核與明細、計入 1/3 篩選（規則集中在 `DEFAULT_ATTENDANCE_RULES`）、兩條路徑驗算，再以 `toEngineAbsences` 把計入的缺席交給 `computeClass`。格式、異常與驗算見 [IMPORT.md §6](IMPORT.md)。

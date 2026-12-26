@@ -1,4 +1,4 @@
-// 每週節數與學分統計、學期應有學分驗算（使用者 2026-12-26）。純函式，不碰畫面。
+// 每週節數與學分檢核、學期應有學分驗算（使用者 2026-12-26）。純函式，不碰畫面。
 import { isCredited, resolveCredits, periodKey, DEFAULT_COUNTED_PERIODS } from '../src/index.js';
 import { normGrade, schoolClassOf } from './model.js';
 

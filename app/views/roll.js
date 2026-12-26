@@ -3,7 +3,7 @@
 //   A 以學生為主：選一位學生，選筆刷，點或拖曳刷格；點日期標題刷整天、點節次標題刷整排。
 //   B 以節為主：點某一節，彈出全班座號大按鈕，點座號切換，或輸入「3 12 25」Enter。
 import { daySlots } from '../../src/index.js';
-import { html, fmtDate, wdName, icon, todayIso } from '../ui.js';
+import { html, fmtDate, wdName, icon, todayIso, officialResult } from '../ui.js';
 import { trackedStudents, attendanceState, addDays, mondayOf, weekdayOf } from '../model.js';
 import { dayMarksOn, periodMarksOn } from './timetable.js';
 import { stepHead } from './shell.js';
@@ -52,7 +52,7 @@ export function fullDiff(app, cls, result) {
 function worstSubject(st, variant) {
   let best = null;
   for (const sr of st?.subjects ?? []) {
-    const m = sr.modes?.narrow?.[variant];
+    const m = sr.modes && officialResult(sr, variant);
     if (!m || !(m.total > 0) || !(m.numerator > 0)) continue;
     const th = Math.ceil(m.total / 3);
     const ratio = m.numerator / th;

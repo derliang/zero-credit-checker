@@ -2,6 +2,7 @@
 // 學生的缺課數字一律取自預警單的 buildWarningSlip，不另外算，所以和預警單一致。
 import { buildWarningSlip } from '../src/report/warning.js';
 import { coverRanges } from '../src/attendance/index.js';
+import { officialModeOf } from '../src/constants.js';
 import { compute, canCompute, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, movesOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
 import { effectiveAttendance, overlayOf, rollAbsences } from './roll.js';
 import { mergedAttendance } from './attendance.js';
@@ -154,7 +155,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
 }
 
 /** 全部統計班級。學期未設定或沒有統計對象時 ready=false */
-export function dashboardData(data, rev, { mode = 'narrow', variant = 'noExclusion', generatedAt } = {}) {
+export function dashboardData(data, rev, { mode = officialModeOf(data.settings.officialMode), variant = 'noExclusion', generatedAt } = {}) {
   const list = trackedClasses(data);
   if (!list.length || !canCompute(data, list[0])) return { ready: false, classes: [] };
   const coverage = attendanceCoverage(data);

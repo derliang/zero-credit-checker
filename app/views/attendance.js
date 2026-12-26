@@ -2,7 +2,7 @@
 // - 匯入預覽對話框：摘要格、假別分布、異常清單、對名單結果；有衝突的格要勾選處理方式才能匯入。
 // - 學生缺曠清單（#/leave 主畫面）：全部缺曠、計入 1/3、驗算；欄頭可排序；不一致的學生列 danger、計入欄「✕ 不一致」。
 // - 學生頁「缺曠統計」分頁：假別 × 節次統計表、點格看明細、驗算結果、計入的缺席交給各科。
-import { html, fmtDate, verdictView, readableDates } from '../ui.js';
+import { html, fmtDate, verdictView, readableDates, officialResult } from '../ui.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails } from '../../src/attendance/index.js';
 import { subjectOrder } from '../model.js';
 import { fileButton } from './shell.js';
@@ -300,7 +300,7 @@ export function attendanceTab(app, cls, st, att) {
     ${pend ? '' : html`<section class="card">
       <h2>計入的缺席交給各科判定</h2>
       <p class="small muted">${a.counted} 節依當天實際課表分到各科${eff ? '（含週課表補登）' : ''}。</p>
-      <div class="chips">${subs.map((sr) => { const v = verdictView(sr, app.ui.variant); const n = sr.modes.narrow[app.ui.variant].numerator;
+      <div class="chips">${subs.map((sr) => { const v = verdictView(sr, app.ui.variant); const n = officialResult(sr, app.ui.variant).numerator;
         return html`<a class="chip ${v.cls === 'all' ? 'absent' : v.cls === 'near' ? 'personal' : ''}" href="#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(sr.subject)}">${sr.subject} ${n}${v.cls === 'all' ? ` ${v.badge}` : ''}</a>`; })}
         <button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="subjects">各科判定 ›</button></div>
     </section>`}`;

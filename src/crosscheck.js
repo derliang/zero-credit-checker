@@ -214,7 +214,7 @@ export function recompute(input) {
     for (const p of day.keys()) if (!here.has(`${iso}|${p}`) && isoWeekday(dayNo(iso)) >= 6) makeupAt.add(`${iso}|${p}`);
   }
 
-  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）只影響實際上課節數（narrow）：有指定照指定，沒有照類別勾選
+  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）只影響「實際有上課」（narrow）：有指定照指定，沒有照類別勾選
   const known = new Set([...BUILTIN_MARKS, ...Object.keys(input.markTypes ?? {})]);
   const rules = { ...RULES, ...(input.modeRules ?? {}) };
   const marks = new Map();

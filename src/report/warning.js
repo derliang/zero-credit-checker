@@ -255,7 +255,7 @@ function warningSheet(m, appendix) {
   full('學生缺曠預警單', 'title', 24);
   full(metaLine(m), 'note');
   if (m.dataDates) full(`資料更新：${m.dataDates}`, 'note');
-  full(m.headline, 'note');
+  full(m.headline, 'lead');
   if (m.subjects.length) {
     sh.row(r++, SUMMARY_HEAD, 'th');
     for (const s of m.subjects) sh.row(r++, summaryRow(s), 'td');
@@ -263,6 +263,7 @@ function warningSheet(m, appendix) {
     if (appendix) full(APPENDIX_NOTE);
     else detailTable();
   }
+  r++;
   if (m.other) full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日已扣除）：${m.other}。`);
   for (const n of m.notes) full(n);
   r++;

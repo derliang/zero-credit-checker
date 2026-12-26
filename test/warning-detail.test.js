@@ -44,3 +44,9 @@ test('第一頁列不下：另附明細頁，全部日期都列出，不省略�
   assert.match(excel, /fitToHeight="0"/);
   assert.match(excel, /<rowBreaks /);
 });
+
+test('預警單 Excel 欄寬用滿直向 A4，列印不必縮小（#133）', () => {
+  const xml = unzipText(renderWarningXlsx(slip(6, 4)));
+  const total = [...xml.matchAll(/<col [^>]*width="([\d.]+)"/g)].reduce((n, x) => n + Number(x[1]), 0);
+  assert.ok(total >= 90 && total * 7 + 35 <= (8.27 - 0.8) * 96, String(total));
+});

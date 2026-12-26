@@ -6,6 +6,7 @@ import { compute, attendanceState, engineInput } from '../app/model.js';
 import { subjectReport } from '../app/report.js';
 import { buildSubjectReport, buildWarningSlip } from '../src/report/index.js';
 import { readAttendanceFile, importSummary, applyAttendanceImport, matchStudents, mergedAttendance, classesOfFile, rememberNameEdit } from '../app/attendance.js';
+import { attPreview } from '../app/views/attendance.js';
 import { rosterCandidates, addRoster } from '../app/importbatch.js';
 import { normalizeData } from '../app/model.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
@@ -287,4 +288,12 @@ test('#131：在名單上改掉缺曠檔帶進來的姓名，一併記住；手�
   assert.deepEqual(d.nameFixes['no:999001'], { from: '王錯字', to: '王正字' });
   rememberNameEdit(d, d.classes[0].students[0], '另一個名字');
   assert.equal(Object.keys(d.nameFixes).length, 1);
+});
+
+test('#131：匯入預覽勾了建名單後，可以逐字改正姓名', () => {
+  const { d, analysis, imp } = setup([attendanceRow({ cls: '999', clsName: '虛構班', seat: 1, no: '999001', name: '王錯字', date: '2026-09-07', cells: { 1: '曠' } })]);
+  const roster = rosterCandidates(d, [{ analysis }]);
+  const item = { imp, analysis, summary: importSummary(d, analysis, imp), stale: [] };
+  const out = attPreview({ data: d, ui: { impAttRoster: [roster.groups[0].key] } }, { items: [item], failed: [], roster });
+  assert.match(String(out.body), /data-action="att-name" data-key="no:999001" value="王錯字"/);
 });

@@ -479,3 +479,11 @@ test('週六補課（2026-12-15 定案）：報表的總節數算式、週次表
   assert.match(all, /週末補課/);
   assert.match(all, /COUNTIFS\([^<]*(?:"|&quot;)補課(?:"|&quot;)\)/);
 });
+
+test('#132：證據報告簽核欄和前面的內容綁在同一頁', () => {
+  const xml = dec.decode(readZip(renderDocx(demo().model)).get('word/document.xml'));
+  const tables = xml.split('<w:tbl>');
+  const sign = tables.at(-1);
+  assert.match(sign.split('</w:tr>')[0], /<w:keepNext\/>/);
+  assert.match(tables.at(-2).split('</w:tbl>').at(-1), /^(<w:p><w:pPr><w:keepNext\/>.*?<\/w:p>)+$/);
+});

@@ -160,9 +160,16 @@ export function buildSubjectReport(result, opts) {
   const typeLabel = (t) => markTypes[t] ?? t;
 
   // ---- 缺席（本科全部，含不計入者），依時間排序 ----
+  // otherRecords：病假、公假、遲到等未送進計算的缺曠紀錄（#130），只列出、不計入
   const absences = st.absences
     .filter((a) => a.subject === subject && a.status !== 'duplicate')
     .map((a) => ({ ...a }));
+  const others = (st.otherRecords ?? []).filter((a) => a.subject === subject).map((a) => ({ ...a }));
+  // 有其他紀錄才重排（依日期、節次）；沒有時維持引擎原本的順序
+  if (others.length) {
+    absences.push(...others);
+    absences.sort((a, b) => a.date.localeCompare(b.date) || Number(a.period) - Number(b.period));
+  }
   const sessionAt = new Map(subj.sessions.map((x) => [`${x.date}#${x.period}`, x]));
   const disputes = new Map((opts.disputes ?? []).map((d) => [d.absenceId, d]));
   const used = {};

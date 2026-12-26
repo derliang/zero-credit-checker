@@ -1,6 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
-import { DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf } from '../src/index.js';
-import { attachOtherRecords, attendanceFor, attendanceSignature, reconcileAttendance } from './attendance.js';
+import { DEFAULT_AM_LAST, DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf } from '../src/index.js';
+import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType } from '../src/constants.js';
 import { issuedDateOf } from '../src/schedule.js';
@@ -14,7 +14,8 @@ import { overlayOf, rollAbsences, cellKey } from './roll.js';
 // 4：扣除清單（2026-12-23）。行事曆標記多 actual／actualAt（單筆指定實際上課扣不扣），settings.ceremonies
 //    （始業式、休業式的停用與調整），全校行事曆多 trash（刪掉可復原）。舊存檔沒有這些欄位，計算結果不變，不需遷移。
 // 5：模擬考預設改為列為上課（2026-12-26），舊存檔的「實際上課扣模擬考」改掉一次並提示
-export const DATA_VERSION = 5;
+// 6：分母規則定案（2026-12-26）。「到校都算」只扣假日、天災停課、考試節次，且改為正式判定預設；舊存檔換一次並提示。
+export const DATA_VERSION = 6;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不統計' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -43,6 +44,8 @@ export function emptyData() {
       signers: '',
       reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
       noMoves: false,              // 使用者按了「本學期沒有調課」：調課單這一步算完成
+      movesConfirmed: null,        // 「調課單都已匯入」的確認 { sig, at }；調課單或缺曠有新匯入就要再確認
+      amLast: DEFAULT_AM_LAST,     // 停課半天：上午＝第 1～amLast 節，下午＝之後到第 7 節
       ceremonies: {},              // 始業式、休業式（扣除清單的「自動」兩列）：false＝停用，或 { date, periods, actual, actualAt }
     },
     school: emptySchool(),
@@ -99,8 +102,31 @@ export function migrateSettings(settings, fromVersion) {
     s.modeRules = { ...s.modeRules, narrow: s.modeRules.narrow.filter((t) => t !== 'mock') };
     s.mockNotice = true;
   }
+  // 第 6 版：「到校都算」換成定案的扣除項目（自訂類別的勾選保留），正式判定改到校都算（原本照學分算的不動）。畫面提示一次
+  if (fromVersion < 6 && (s.modeRules || s.officialMode)) {
+    if (s.modeRules?.broad) {
+      const custom = s.modeRules.broad.filter((t) => !(t in MARK_TYPES));
+      s.modeRules = { ...s.modeRules, broad: [...DEFAULT_MODE_RULES.broad, ...custom] };
+    }
+    if (s.officialMode !== 'loose') s.officialMode = DEFAULT_OFFICIAL_MODE;
+    s.denomNotice = true;
+  }
   return s;
 }
+
+/**
+ * 「調課單都已匯入」確認時的資料指紋：調課單內容或缺曠匯入有變動，就要重新確認。
+ * stamps：缺曠匯入的時間戳；計算時用 attendanceFor 已經讀到的那一份，不另外再取一次。
+ */
+export function movesSignature(data, stamps = importStamps(data.attendance?.imports)) {
+  const moves = Object.entries(data.school?.classes ?? {}).sort(([a], [b]) => (a < b ? -1 : 1))
+    .flatMap(([k, c]) => (c.moves ?? []).map((m) => [k, m.id, m.from?.date, m.from?.period, m.to?.date, m.to?.period, !!m.pending, !!m.cancelled]));
+  const text = JSON.stringify([moves, stamps]);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return `${moves.length}-${h.toString(36)}`;
+}
+export const movesConfirmed = (data, stamps) => !!data.settings.movesConfirmed && data.settings.movesConfirmed.sig === movesSignature(data, stamps);
 
 const isIcsMark = (m) => String(m?.source ?? '').startsWith('ics:');
 const dayMarkKey = (m) => JSON.stringify([m.date, m.endDate ?? null, m.type, m.label, m.source, m.followWeekday ?? null]);
@@ -362,6 +388,12 @@ function buildInput(data, clsOrView) {
     students,
     absences: [...manual, ...att.absences],
   };
+  // 有「缺」才需要判斷返校日（其他假別的缺席與缺曠資料涵蓋日期）；沒有就不帶，報告指紋不變
+  if (input.absences.some((a) => ids.has(a.studentId) && normalizeLeaveType(a.type) === 'missing')) {
+    input.otherLeaves = att.others.map((r) => ({ studentId: r.studentId, date: r.date, period: r.period, type: r.type }));
+    input.attendanceCoverage = Object.fromEntries([...att.coverOf].filter(([id]) => ids.has(id))
+      .map(([id, ranges]) => [id, ranges.map((r) => ({ from: r.from, to: r.to, ...(r.extra ? { extra: [...r.extra].sort() } : {}) }))]));
+  }
   // 沒動過就不帶：引擎照開學日、休業式日期自動扣，舊資料的輸入（與報告指紋）也不變
   if (Object.keys(s.ceremonies ?? {}).length) input.ceremonies = s.ceremonies;
   // 預設值不帶，同上：沒改過正式算法的資料，報告指紋不變
@@ -483,6 +515,8 @@ export function readinessChecks(data, cls, result) {
   item('moves', '調課都已確認', pendingMoves.length === 0, true,
     `有 ${pendingMoves.length} 筆調課待確認，還沒套用到課表${unknown ? '' : `（影響${[...touched].join('、')}）`}`);
   if (!unknown && pendingMoves.length) out.at(-1).subjects = [...touched];
+
+  item('moves_imported', '調課單都已匯入', movesConfirmed(data, result.attendance?.stamps), false, '正式判定前請確認本學期的調課單都已匯入；確認後才能下載證據報告與總表');
 
   const students = trackedStudents(cls);
   const hasLeave = (result.attendance?.absences?.length ?? 0) + (result.attendance?.rollAbsences?.length ?? 0) + (cls.absences ?? []).length > 0;

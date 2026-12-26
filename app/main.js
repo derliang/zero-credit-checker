@@ -1,10 +1,10 @@
 // 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
-import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, normalizeLeaveType } from '../src/index.js';
+import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, halfDayPeriods, normalizeLeaveType } from '../src/index.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm } from './storage.js';
 import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
 import { folderPopover, folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
-import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool } from './model.js';
+import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature } from './model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, officialOf, reportModeOf, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
@@ -283,6 +283,7 @@ function nav(route, flow, rangeOnPage = false) {
     <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">${icon('chart', 16)} 儀表板</a></div>
     <div class="data-dates small muted"><span class="strong">資料更新</span>　${dataDatesText(dataDates(app.data), (d) => fmtDate(d, false))}</div>
   </header>
+  ${app.data.settings.denomNotice ? html`<div class="note info no-print" role="status" style="border-radius:0;text-align:center">● 分母規則已更新：「到校都算」只扣假日、天災停課、考試節次（始業式、休業式改回計入），正式判定改依「到校都算」，總節數與判定會跟著變。可到<a href="#/settings">計算設定</a>查看或改選。<button class="btn sm" data-action="denom-notice-ok" style="margin-left:8px">知道了</button></div>` : ''}
   ${app.data.settings.mockNotice ? html`<div class="note info no-print" role="status" style="border-radius:0;text-align:center">● 模擬考已改為預設「列為上課」（原本不列上課），這份資料的總節數與判定會跟著變。要改回，到<a href="#/settings">計算設定</a>勾回「模擬考」。<button class="btn sm" data-action="mock-notice-ok" style="margin-left:8px">知道了</button></div>` : ''}
   ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。要用自己的資料，按上方「離開範例，回開始頁」。</div>` : ''}`;
 }
@@ -526,9 +527,31 @@ const calValues = (e) => ({ date: e?.date ?? '', endDate: e?.endDate ?? '', type
 function readCalForm() {
   const checked = (name) => [...document.querySelectorAll(`input[name=${name}]:checked`)].map((x) => x.value);
   const pick = checked('cal-actual')[0];
-  return { date: val('cal-date'), endDate: val('cal-end'), type: val('cal-type'), followWeekday: Number(val('cal-follow')) || null, label: val('cal-label'), periods: checked('cal-period').map(Number), grades: checked('cal-grade').map(Number), classes: checked('cal-class'), actual: pick === 'yes' ? true : pick === 'no' ? false : null };
+  const out = { date: val('cal-date'), endDate: val('cal-end'), type: val('cal-type'), followWeekday: Number(val('cal-follow')) || null, label: val('cal-label'), periods: checked('cal-period').map(Number), grades: checked('cal-grade').map(Number), classes: checked('cal-class'), actual: pick === 'yes' ? true : pick === 'no' ? false : null };
+  if (!checked('cal-bygrade').length || out.type === 'makeup') return out;
+  const prev = app.ui.calForm?.values ?? {};
+  // 剛勾上「分年級」：畫面上還沒有各年級的列，用原本的年級與節次當起點
+  if (!prev.byGrade) return { ...out, byGrade: Object.fromEntries((out.grades.length ? out.grades : [1, 2, 3]).map((g) => [g, out.periods])) };
+  return { ...out, byGrade: Object.fromEntries(checked('cal-grade-on').map((g) => [g, checked(`cal-period-g${g}`).map(Number)])) };
 }
 const previewStudent = () => (parseRoute().name === 'subject' ? cls()?.students.find((x) => x.id === parseRoute().args[0]) ?? null : null);
+
+/** 行事曆對話框：讀表單、只換存檔前試算那一塊 */
+function refreshCalPreview(c) {
+  app.ui.calForm.values = readCalForm();
+  const box = document.getElementById('cal-preview');
+  if (box) box.innerHTML = String(formPreview(app, c, app.ui.calForm.values, app.ui.calForm.ref, previewStudent()));
+}
+
+const saveMovesConfirmed = (data) => { data.settings.movesConfirmed = { sig: movesSignature(data), at: todayIso() }; };
+/** 正式文件（證據報告、總表）下載前要確認調課單都匯入了（使用者 2026-12-26）：第一下提醒，再按一次＝確認並下載 */
+function confirmMoves() {
+  if (movesConfirmed(app.data)) return true;
+  if (app.ui.armed !== 'moves-imported') { app.ui.armed = 'moves-imported'; toast('先確認：本學期的調課單都匯入了嗎？都匯入了就再按一次下載。'); return false; }
+  app.ui.armed = '';
+  change(saveMovesConfirmed);
+  return true;
+}
 
 /** 打包下載（學生頁：本生全部科目；總覽：已達 1/3 的科目）。回傳是否有產生 */
 function downloadSlip(cls, studentId, kind) {
@@ -575,6 +598,8 @@ root.addEventListener('click', async (e) => {
       case 'print': window.print(); break;
       case 'theme': setTheme(d.value); render(); break;
       case 'mock-notice-ok': change((data) => { delete data.settings.mockNotice; }); break;
+      case 'denom-notice-ok': change((data) => { delete data.settings.denomNotice; }); break;
+      case 'moves-confirm': change(saveMovesConfirmed); toast('已確認調課單都已匯入；之後有新的調課單或缺曠檔會再問一次'); break;
       case 'range': {
         app.ui.cross = true;
         app.ui.range = d.kind === 'grade' ? { grade: Number(d.grade) } : d.kind === 'pick' ? { ids: rangeClasses(app.data, app.ui.cross ? app.ui.range : null).map((x) => x.id) } : null;
@@ -773,6 +798,12 @@ root.addEventListener('click', async (e) => {
         if (!found) break;
         app.ui.calForm = { ref, error: '', imported: found.source.startsWith('ics:'), values: calValues(found) }; render(); break;
       }
+      case 'cal-half': {   // 整天／上午／下午：改勾節次後只重算試算
+        const half = halfDayPeriods(app.data.settings.amLast);
+        const want = d.v === 'am' ? half.am : d.v === 'pm' ? half.pm : [];
+        for (const x of document.querySelectorAll(`input[name=${d.grade ? `cal-period-g${d.grade}` : 'cal-period'}]`)) x.checked = want.includes(Number(x.value));
+        refreshCalPreview(c); break;
+      }
       case 'cal-cancel': app.ui.calForm = null; render(); break;
       case 'cal-backdrop': if (e.target === t) { app.ui.calForm = null; render(); } break;
       case 'cal-save': {
@@ -816,7 +847,7 @@ root.addEventListener('click', async (e) => {
         if (!name) return;
         const key = `custom_${Date.now().toString(36)}`;
         change((data) => { data.settings.markTypes = { ...data.settings.markTypes, [key]: name }; data.settings.modeRules = { ...data.settings.modeRules, narrow: [...data.settings.modeRules.narrow, key] }; });
-        toast(`已新增「${name}」，預設只在「實際有上課」扣除`); break;
+        toast(`已新增「${name}」，預設只在「只算授課」扣除`); break;
       }
       case 'marktype-del': if (!armed(`marktype-del:${d.type}`)) break; change((data) => {
         const { [d.type]: _, ...rest } = data.settings.markTypes; data.settings.markTypes = rest;
@@ -883,6 +914,7 @@ root.addEventListener('click', async (e) => {
 
       // 證據報告
       case 'report': {
+        if (!confirmMoves()) break;
         const result = compute(app.data, c, app.rev);
         try {
           const out = subjectReport(app.data, c, result, d.student, d.subject, undefined, { mode: reportModeOf(app) });
@@ -892,6 +924,7 @@ root.addEventListener('click', async (e) => {
         break;
       }
       case 'report-bundle': {
+        if (!confirmMoves()) break;
         const result = compute(app.data, c, app.rev);
         downloadBundle(c, result, d.scope, d.student, ['docx', 'xlsx'], undefined);
         break;
@@ -899,6 +932,7 @@ root.addEventListener('click', async (e) => {
 
       // 缺課達 1/3 總表（每生或全班）
       case 'report-summary': {
+        if (!confirmMoves()) break;
         const result = compute(app.data, c, app.rev);
         try {
           const out = summaryReport(app.data, c, result, d.scope === 'student' ? d.student : undefined, { mode: reportModeOf(app) });
@@ -916,6 +950,7 @@ root.addEventListener('click', async (e) => {
       case 'pick-mode': app.ui.pickMode = d.value; app.ui.pickModeSet = true; render(); break;
       case 'pick-all': change((data) => { data.settings.reportSections = d.value === '1' ? REPORT_SECTIONS.map((x) => x.key) : []; }); break;
       case 'pick-download': {
+        if (!confirmMoves()) break;
         const p = app.ui.pick;
         const kinds = [app.ui.pickWord !== false ? 'docx' : null, app.ui.pickExcel !== false ? 'xlsx' : null].filter(Boolean);
         const sections = pickedSections(app);
@@ -1385,9 +1420,9 @@ root.addEventListener('change', async (e) => {
       case 'cal-field': {
         // 只換試算那一塊：整頁重畫會打斷日期輸入
         if (!app.ui.calForm) break;
-        app.ui.calForm.values = readCalForm();
-        const box = document.getElementById('cal-preview');
-        if (box) box.innerHTML = String(formPreview(app, c, app.ui.calForm.values, app.ui.calForm.ref, previewStudent()));
+        // 切換類別或「分年級」會改版面，整個重畫
+        if (t.id === 'cal-type' || t.name === 'cal-bygrade') { app.ui.calForm.values = readCalForm(); render(); break; }
+        refreshCalPreview(c);
         break;
       }
       case 'ics-carry': {
@@ -1454,9 +1489,17 @@ root.addEventListener('change', async (e) => {
         change((data) => { data.settings[d.key] = t.value; }); break;
       case 'set-check': change((data) => { data.settings[d.key] = t.checked; }); break;
       case 'set-num': change((data) => { const n = parseInt(t.value, 10); data.settings[d.key] = Number.isFinite(n) && n > 0 ? n : null; }); break;
+      case 'am-last': change((data) => { data.settings.amLast = Number(t.value); }); break;
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); break; }
       case 'subj-credits': ttChange('學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
       case 'subj-credited': ttChange('是否計學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
+      case 'enroll-field': change(() => {
+        c.students = c.students.map((s) => {
+          if (s.id !== d.student) return s;
+          const { [d.key]: _, ...rest } = s;
+          return t.value ? { ...rest, [d.key]: t.value } : rest;   // 清空＝拿掉欄位
+        });
+      }); break;
       case 'class-field': change((data) => {
         c[d.key] = d.key === 'grade' ? (t.value ? Number(t.value) : null) : t.value;
         if (d.key === 'name') {

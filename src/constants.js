@@ -70,13 +70,13 @@ export const DEFAULT_OPENING_PERIODS = Object.freeze([1, 2, 3]);
 
 /** 計算模式（程式代號沿用 narrow／broad／loose，以免舊存檔失效） */
 export const MODES = Object.freeze(['narrow', 'broad', 'loose']);
-/** 畫面與報表上的名稱（使用者 2026-12-26 定案） */
-export const MODE_LABELS = Object.freeze({ narrow: '實際有上課', broad: '扣掉放假', loose: '學分×週數' });
+/** 畫面與報表上的名稱（使用者 2026-12-26 定案）：只算授課／到校都算／照學分算 */
+export const MODE_LABELS = Object.freeze({ narrow: '只算授課', broad: '到校都算', loose: '照學分算' });
 /** 手機、窄欄用的短寫 */
-export const MODE_SHORT = Object.freeze({ narrow: '實際', broad: '扣假', loose: '學分' });
+export const MODE_SHORT = Object.freeze({ narrow: '授課', broad: '到校', loose: '學分' });
 
 /** 正式判定採用哪一種算法：學校可在計算設定改（使用者 2026-12-26）；沒設定或認不得就用預設 */
-export const DEFAULT_OFFICIAL_MODE = 'narrow';
+export const DEFAULT_OFFICIAL_MODE = 'broad';
 export const officialModeOf = (mode) => (MODES.includes(mode) ? mode : DEFAULT_OFFICIAL_MODE);
 
 /** 某算法目前扣哪些類別，照實際勾選寫成一句（畫面與報表共用，不寫死） */
@@ -87,21 +87,46 @@ export function deductionText(modeRules, markTypes, mode) {
 }
 
 /**
- * 各模式要扣除的標記類型（預設，使用者 2026-12-11 定案）。使用者可用 input.modeRules 逐模式改勾，
+ * 各模式要扣除的標記類型（預設，使用者 2026-12-26 定案）。使用者可用 input.modeRules 逐模式改勾，
  * 也可用 input.markTypes 新增自訂類別（例：{ fieldtrip: '校外教學' }）。
- * loose（學分×週數）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
- * broad（扣掉放假）＝loose − 假期、颱風假、始業式第 1～3 節、休業式全日。
- * narrow（實際有上課）＝broad − 考試、學校活動。模擬考預設列為上課（使用者 2026-12-26，推翻 2026-12-11 的扣模擬考）。
- * 預設下 narrow ≤ broad ≤ loose。
+ * loose（照學分算）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
+ * broad（到校都算，正式判定預設）＝loose − 假日、天災停課、考試節次。始業式、休業式留在分母；
+ *   考試逐節標記時只扣考試的節次，考完當天照常上課的節次照算。
+ * narrow（只算授課）＝loose − 假日、天災停課、始業式第 1～3 節、休業式全日、考試、學校活動。
+ * 模擬考兩種都不扣（按節實施，歸到課表科目）。預設下 narrow ≤ broad ≤ loose。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
   narrow: Object.freeze(['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity']),
-  broad: Object.freeze(['holiday', 'typhoon', 'opening', 'closing']),
+  broad: Object.freeze(['holiday', 'typhoon', 'exam']),
   loose: Object.freeze([]),
 });
 
-/** 「接近 1/3」黃燈門檻：(曠課+事假+缺) / 總節數 ≥ 1/4（整數比較） */
+/** 預警兩段（使用者 2026-12-26）：(曠課+事假+缺)×5 ≥ 總節數為「提醒」，×4 ≥ 為「預警」，×3 ≥ 為達零分。整數比較 */
+export const DEFAULT_REMIND = Object.freeze({ numerator: 1, denominator: 5 });
 export const DEFAULT_NEAR = Object.freeze({ numerator: 1, denominator: 4 });
+/** 畫面與報表上的層級名稱 */
+export const LEVEL_NAMES = Object.freeze({ reached: '已達 1/3', near: '預警', remind: '提醒' });
+
+/** 停課半天時「上午」的最後一節（上午＝第 1～4 節、下午＝第 5～7 節；可在計算設定改） */
+export const DEFAULT_AM_LAST = 4;
+/** 上午／下午各是哪幾節 */
+export function halfDayPeriods(amLast = DEFAULT_AM_LAST) {
+  const n = Number.isInteger(amLast) && amLast >= 1 && amLast <= 6 ? amLast : DEFAULT_AM_LAST;
+  return { am: DEFAULT_COUNTED_PERIODS.filter((p) => p <= n), pm: DEFAULT_COUNTED_PERIODS.filter((p) => p > n) };
+}
+
+/**
+ * 跨班選修、分組上課（使用者 2026-12-26）：照算，結果附提醒「請人工對照修課名單」。
+ * 依科目名稱認：含「跨班」「多元選修」＝跨班選修；含「分組」或課表匯入的分組寫法「／」＝分組上課。
+ */
+export function electiveKind(subject) {
+  const s = String(subject ?? '');
+  if (/跨班|多元選修/.test(s)) return 'cross';
+  if (/分組|／/.test(s)) return 'group';
+  return null;
+}
+export const ELECTIVE_NAMES = Object.freeze({ cross: '跨班選修', group: '分組上課' });
+export const ELECTIVE_NOTE = '請人工對照修課名單';
 
 /** 曠課累計提示門檻 */
 export const ABSENT_ALERT_THRESHOLD = 42;

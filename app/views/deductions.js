@@ -1,7 +1,8 @@
 // 扣除日期清單（使用者 2026-12-23；稿 docs/design/drafts/扣除日期清單-草稿.html）：
 // 單科明細的算式與清單、第 3 步的全校版清單、新增／修改／刪除對話框、匯入預覽的「日期改了要不要帶過去」。
 // 清單只有一份資料（app/calendar-list.js）；這裡只負責畫面。
-import { computeClass, entryImpact, judge } from '../../src/index.js';
+import { computeClass, entryImpact, halfDayPeriods, judge } from '../../src/index.js';
+import { isEnrolled } from '../../src/enrollment.js';
 import { html, raw, esc, fmtDate, periodLabel, readableDates, icon, modeLabel, officialOf, officialResult } from '../ui.js';
 import { allMarkTypes, canCompute, compute, engineInput } from '../model.js';
 import {
@@ -48,6 +49,9 @@ function actions(e) {
   </div>`;
 }
 
+/** 整天的考試：考完當天照常上課的話，那些節次要算（使用者 2026-12-26） */
+const examHint = (e) => (e.type === 'exam' && !e.periods ? html`<div class="small muted">整天扣除；考完照常上課的話，按「修改」只勾考試的節次。</div>` : '');
+
 /** 放假類（應上課有扣）被單筆指定「不扣」的項目 */
 export const conflictsOf = (data, entries) => entries.filter((e) => e.actual === false && data.settings.modeRules.broad.includes(e.type));
 
@@ -89,26 +93,27 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
   // 這一科被扣掉的節次裡，學生缺課的；以及「清單全部都扣」時會是多少
   const byId = new Map(st.absences.map((a) => [a.id, a]));
   const used = new Set(r.absenceIds.map((id) => `${byId.get(id)?.date}#${byId.get(id)?.period}`));
-  const freed = s.sessions.filter((x) => x.inMode.narrow && x.deductions.length);
+  const freed = s.sessions.filter((x) => x.inMode.narrow && x.deductions.length && isEnrolled(st.student, x.date));
   const fullTotal = r.total - freed.length;
   const fullNum = r.numerator - freed.filter((x) => used.has(`${x.date}#${x.period}`)).length;
   const kept = entries.filter((e) => !deductsActual(data, e) && impacts.get(e).sessions.length).length;
   const fullReached = judge(fullNum, fullTotal).reached;
 
   const makeup = s.basis === 'credits' ? (s.added?.narrow ?? 0) : 0;
-  const base = r.total + s.deducted.narrow - makeup;
+  const removed = sr.removed?.narrow ?? 0;   // 轉入前、休學期間
+  const base = r.total + s.deducted.narrow - makeup + removed;
   const baseText = s.basis === 'credits' ? (!s.creditFormula || s.creditFormula.includes('完整週') ? `${base} 節` : s.creditFormula.replace(/＝\d+$/, '').replace('學分×', ' 學分 × ').replace(/週.*$/, ' 週')) : `課表逐節 ${base} 節`;
   const byType = Object.entries(s.deductedByType?.narrow ?? {}).map(([k, n]) => `${types[k] ?? k} ${n}`).join('＋') || '沒有扣除';
   const pct = r.total ? (Math.floor((r.numerator * 1000) / r.total) / 10).toFixed(1) : '0.0';
   const verdict = held ? html`<span class="pill danger">✕ 暫停判定</span>`
     : r.level === 'no_sessions' ? html`<span class="badge v-none">無法判定</span>`
-      : html`<span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : 'v-safe'}">${r.reached ? '✕ 已達 1/3' : r.level === 'near' ? '! 接近' : '未達'}</span>`;
+      : html`<span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : r.level === 'remind' ? 'v-remind' : 'v-safe'}">${r.reached ? '✕ 已達 1/3' : r.level === 'near' ? '! 預警' : r.level === 'remind' ? '△ 提醒' : '未達'}</span>`;
 
   const formula = html`<section class="card ded-formula" id="ded">
     <div class="card-head"><h2>「${modeLabel('narrow')}」的總節數怎麼算</h2>${officialOf(data) === 'narrow' || held ? verdict : html`<span class="pill info">參考試算，非正式判定</span>`}</div>
     ${officialOf(data) === 'narrow' ? '' : html`<div class="note info">● 本校正式判定依「${modeLabel(officialOf(data))}」。這張卡只說明「${modeLabel('narrow')}」，下面清單的「不列上課／列為上課」不影響正式判定。</div>`}
-    <p class="ded-eq"><b>${baseText}</b> − <b>${s.deducted.narrow}</b> <span class="muted">扣除節數</span>${makeup ? html` ＋ <b>${makeup}</b> <span class="muted">週末補課</span>` : ''} ＝ <b>${r.total}</b> <span class="muted">${modeLabel('narrow')}總節數</span></p>
-    <p class="small">${base} − ${s.deducted.narrow}${makeup ? ` ＋ ${makeup}` : ''} ＝ ${r.total}；扣除 ${s.deducted.narrow} 節 ＝ ${byType}</p>
+    <p class="ded-eq"><b>${baseText}</b> − <b>${s.deducted.narrow}</b> <span class="muted">扣除節數</span>${makeup ? html` ＋ <b>${makeup}</b> <span class="muted">週末補課</span>` : ''}${removed ? html` − <b>${removed}</b> <span class="muted">轉入前／休學期間</span>` : ''} ＝ <b>${r.total}</b> <span class="muted">${modeLabel('narrow')}總節數</span></p>
+    <p class="small">${base} − ${s.deducted.narrow}${makeup ? ` ＋ ${makeup}` : ''}${removed ? ` − ${removed}` : ''} ＝ ${r.total}；扣除 ${s.deducted.narrow} 節 ＝ ${byType}</p>
     <p class="ded-eq"><b>${r.numerator}</b> <span class="muted">缺課節數</span> ÷ <b>${r.total}</b> <span class="muted">總節數</span> ＝ ${pct}%（${r.numerator} × 3 ＝ ${r.numerator * 3} ${r.reached ? '≥' : '<'} ${r.total}）</p>
     ${held ? html`<p class="small">這一科暫停判定，上面的數字只供核對。</p>`
       : r.level === 'no_sessions' ? '' : html`<p class="small">${r.reached ? `已達門檻。門檻是 ${Math.ceil(r.total / 3)} 節，已缺 ${r.numerator} 節。` : `還能再缺 ${r.remaining} 節。`}</p>`}
@@ -133,7 +138,7 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
         const absent = p.free.filter((x) => st.absences.some((a) => a.status === 'counted' && a.date === x.date && a.period === x.period)).length;
         return html`<tr>
           <td class="td-head nw">${dateText(e)}</td>
-          <td class="td-full l">${e.label}${scopeText(e) !== '全校' ? html` <span class="tag">${scopeText(e)}</span>` : ''} <span class="small muted">${sourceText(e)}</span>${pinnedNote(data, e)}</td>
+          <td class="td-full l">${e.label}${scopeText(e) !== '全校' ? html` <span class="tag">${scopeText(e)}</span>` : ''} <span class="small muted">${sourceText(e)}</span>${pinnedNote(data, e)}${examHint(e)}</td>
           <td class="nw" data-label="類別">${typeName(types, e.type)}</td>
           <td class="nw" data-label="節次">${periodText(e.periods)}</td>
           <td class="td-full l" data-label="本科扣"><b>${p.deducted.length} 節</b> <span class="small muted">${p.sessions.length ? `${which}${p.sessions.length > 6 ? ` 等 ${p.sessions.length} 節` : ''}` : '本科沒課'}</span>
@@ -210,7 +215,7 @@ export function schoolDeductions(app, cls) {
       <thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th class="col-scope">適用</th><th>${ok ? real.name : '所選班級'}共扣</th><th>這天算上課嗎</th><th class="no-print">操作</th></tr></thead>
       <tbody>${rows.map((e) => html`<tr class="${e.pending ? 'row-warn' : ''}">
           <td class="td-head nw">${pickBox(e)}${dateText(e)}</td>
-          <td class="td-full l">${e.label} <span class="small muted">${sourceText(e)}</span>${e.pending ? html`<div class="small" style="color:var(--warn-text)">! 待確認：${e.reason}</div>` : ''}${pinnedNote(data, e)}</td>
+          <td class="td-full l">${e.label} <span class="small muted">${sourceText(e)}</span>${e.pending ? html`<div class="small" style="color:var(--warn-text)">! 待確認：${e.reason}</div>` : ''}${pinnedNote(data, e)}${examHint(e)}</td>
           <td class="nw" data-label="類別">${typeName(types, e.type)}${e.type === 'makeup' && e.followWeekday ? `（上週${WD[e.followWeekday - 1]}的課）` : ''}</td>
           <td class="nw" data-label="節次">${periodText(e.periods)}</td>
           <td class="col-scope" data-label="適用">${scopeText(e)}</td>
@@ -224,7 +229,7 @@ export function schoolDeductions(app, cls) {
 
 // ---------- 對話框 ----------
 
-/** 存檔前試算：這一班各科「實際有上課」總節數（單科明細再加這位學生的缺課與判定）會怎麼變 */
+/** 存檔前試算：這一班各科正式判定的總節數（單科明細再加這位學生的缺課與判定）會怎麼變 */
 export function formPreview(app, cls, values, ref, student = null) {
   if (checkValues(values) || !cls || !canCompute(app.data, cls)) return '';
   const real = realClass(app, cls);
@@ -243,10 +248,13 @@ export function formPreview(app, cls, values, ref, student = null) {
     before = computeClass(engineInput(src, real));
     after = computeClass(engineInput(draft, draft.classes.find((c) => c.id === real.id)));
   } catch { return ''; }
-  const follow = values.type === 'makeup' ? '' : `「跟類別」目前是${categoryDeducts(src, values.type) ? '不列上課' : '列為上課'}。`;
+  const mode = officialOf(src);
+  // 開關只管「只算授課」；正式判定用別的算法時，另外寫清楚它扣不扣這個類別
+  const officialRule = mode === 'narrow' ? '' : `「${modeLabel(mode)}」${(src.settings.modeRules[mode] ?? []).includes(values.type) ? '會' : '不'}扣這個類別。`;
+  const follow = values.type === 'makeup' ? '' : `「跟類別」目前是${categoryDeducts(src, values.type) ? '不列上課' : '列為上課'}（${modeLabel('narrow')}）。${officialRule}`;
   const changed = after.subjects.map((s) => [s, before.subjects.find((x) => x.subject === s.subject)])
-    .filter(([a, b]) => b && a.totals.narrow !== b.totals.narrow)
-    .map(([a, b]) => `${a.subject} ${b.totals.narrow}→${a.totals.narrow}`);
+    .filter(([a, b]) => b && a.totals[mode] !== b.totals[mode])
+    .map(([a, b]) => `${a.subject} ${b.totals[mode]}→${a.totals[mode]}`);
   const who = student ? after.students.find((x) => x.student.id === student.id) : null;
   const flips = who ? who.subjects.map((sr) => {
     const old = before.students.find((x) => x.student.id === student.id)?.subjects.find((x) => x.subject === sr.subject);
@@ -254,7 +262,7 @@ export function formPreview(app, cls, values, ref, student = null) {
     const b = old && officialResult(old, app.ui.variant);
     return b && a.reached !== b.reached ? `${sr.subject}改為${a.reached ? '已達 1/3' : '未達'}` : null;
   }).filter(Boolean) : [];
-  return html`<div class="note info">● ${follow}${changed.length ? `存檔後 ${real.name} 各科「${modeLabel('narrow')}」總節數：${changed.join('、')}` : `存檔後 ${real.name} 各科「${modeLabel('narrow')}」總節數不變`}${flips.length ? `；${student.name}：${flips.join('、')}` : ''}</div>`;
+  return html`<div class="note info">● ${follow}${changed.length ? `存檔後 ${real.name} 各科「${modeLabel(mode)}」總節數：${changed.join('、')}` : `存檔後 ${real.name} 各科「${modeLabel(mode)}」總節數不變`}${flips.length ? `；${student.name}：${flips.join('、')}` : ''}</div>`;
 }
 
 function formDialog(app, cls, student) {
@@ -265,6 +273,12 @@ function formDialog(app, cls, student) {
   const classes = Object.values(app.data.school?.classes ?? {}).map((c) => c.className);
   for (const n of [...app.data.classes.map((c) => c.name), ...v.classes]) if (!classes.includes(n)) classes.push(n);
   const box = (name, value, label, on) => html`<label class="check"><input type="checkbox" name="${name}" value="${value}" data-action="cal-field" ${on ? raw('checked') : ''}>${label}</label>`;
+  const half = halfDayPeriods(app.data.settings.amLast);
+  const span = (list) => (list.length > 1 ? `第 ${list[0]}～${list.at(-1)} 節` : `第 ${list[0]} 節`);
+  // 節次勾選＋整天／上午／下午快捷。grade 有值＝分年級設定裡那一個年級的列
+  const periodRow = (name, picked, grade = '') => html`<div class="actions">
+    ${[['all', '整天'], ['am', `上午（${span(half.am)}）`], ['pm', `下午（${span(half.pm)}）`]].map(([k, l]) => html`<button type="button" class="btn sm" data-action="cal-half" data-v="${k}" data-grade="${grade}">${l}</button>`)}
+    </div><div class="actions">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => box(name, p, `第 ${p} 節`, picked.includes(p)))}</div>`;
   const radio = (value, label) => {
     const cur = v.actual === true ? 'yes' : v.actual === false ? 'no' : 'follow';
     return html`<label class="check"><input type="radio" name="cal-actual" value="${value}" data-action="cal-field" ${cur === value ? raw('checked') : ''}>${label}</label>`;
@@ -282,10 +296,13 @@ function formDialog(app, cls, student) {
           <label class="field">補課日上星期幾的課<select id="cal-follow" data-action="cal-field"><option value="">（補課才要填）</option>${WD.map((w, i) => html`<option value="${i + 1}" ${Number(v.followWeekday) === i + 1 ? raw('selected') : ''}>週${w}</option>`)}</select></label>
         </div>
         <label class="field">事由<input type="text" id="cal-label" value="${v.label}" placeholder="留空＝用類別名稱"></label>
-        <fieldset><legend>節次（都不勾＝整天）</legend><div class="actions">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => box('cal-period', p, `第 ${p} 節`, v.periods.includes(p)))}</div></fieldset>
+        <div class="note info ${v.type === 'typhoon' ? '' : 'hidden'}" id="cal-typhoon">● 天災停課請人工輸入，只扣停課的節次；只看臺南市：<a href="https://www.dgpa.gov.tw/typh/daily/nds.html" target="_blank" rel="noopener">人事行政總處停班停課公告</a>。只停半天就按「上午」或「下午」。</div>
+        ${v.type === 'makeup' ? '' : box('cal-bygrade', '1', '分年級設定節次（同一件事，各年級停的節次不一樣）', !!v.byGrade)}
+        ${v.byGrade ? html`${[1, 2, 3].map((n) => html`<fieldset><legend>${box('cal-grade-on', n, `${GRADE[n]}適用`, !!v.byGrade[n])}　節次（都不勾＝整天）</legend>${periodRow(`cal-period-g${n}`, v.byGrade[n] ?? [], n)}</fieldset>`)}` : html`
+        <fieldset><legend>節次（都不勾＝整天）</legend>${periodRow('cal-period', v.periods)}</fieldset>
         <fieldset><legend>適用年級（年級、班級都不勾＝全校）</legend><div class="actions">${[1, 2, 3].map((n) => box('cal-grade', n, GRADE[n], v.grades.includes(n)))}</div></fieldset>
         <details ${v.classes.length ? raw('open') : ''}><summary class="strong" style="min-height:40px;cursor:pointer">只適用特定班級（勾了就以班級為準）</summary>
-          <div class="actions">${classes.map((n) => box('cal-class', n, n, v.classes.includes(n)))}</div></details>
+          <div class="actions">${classes.map((n) => box('cal-class', n, n, v.classes.includes(n)))}</div></details>`}
         <fieldset><legend>這天算上課嗎（${modeLabel('narrow')}）</legend><div class="actions">${radio('follow', '跟類別')}${radio('yes', '不列上課')}${radio('no', '列為上課')}</div></fieldset>
         <div id="cal-preview">${formPreview(app, cls, v, f.ref, student)}</div>
       </div>

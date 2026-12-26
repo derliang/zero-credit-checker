@@ -10,7 +10,8 @@ const allModes = (r, mode, v = 'noExclusion') => r.modes[mode][v];
 test('判定：剛好 1/3 算達標、差一節未達標、還能缺幾節', () => {
   assert.deepEqual(judge(8, 24), { reached: true, remaining: 0, level: 'reached' }); // 8×3=24 ≥ 24
   assert.deepEqual(judge(7, 24), { reached: false, remaining: 0, level: 'near' }); // 21 < 24；再缺 1 節即達標
-  assert.deepEqual(judge(5, 24), { reached: false, remaining: 2, level: 'safe' }); // 5×4=20 < 24
+  assert.deepEqual(judge(5, 24), { reached: false, remaining: 2, level: 'remind' }); // 5×4=20 < 24，5×5=25 ≥ 24 → 提醒
+  assert.deepEqual(judge(4, 24), { reached: false, remaining: 3, level: 'safe' }); // 4×5=20 < 24
   assert.deepEqual(judge(6, 24), { reached: false, remaining: 1, level: 'near' }); // 6×4=24 ≥ 24 → 接近
   assert.deepEqual(judge(8, 25), { reached: false, remaining: 0, level: 'near' }); // 24 < 25
   assert.deepEqual(judge(9, 25), { reached: true, remaining: 0, level: 'reached' });
@@ -119,8 +120,8 @@ test('三模式：假日、期中考、模擬考、活動停課的扣除差異',
     ],
   });
   const r = computeClass(input);
-  // 數學：全學期 24；扣除假日 24−2(09/28)=22；實際上課 22−1(10/14)−2(10/19)−1(10/26 第2節)=18
-  assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 18, broad: 22, loose: 24 });
+  // 數學：照學分 24；到校都算 24−2(09/28)−1(10/14 考試)=21；只算授課 21−2(10/19)−1(10/26 第2節)=18
+  assert.deepEqual(subjectOf(r, '數學').totals, { narrow: 18, broad: 21, loose: 24 });
   // 英文：模擬考 10/20 週二 2 節 → 實際上課 14
   assert.deepEqual(subjectOf(r, '英文').totals, { narrow: 14, broad: 16, loose: 16 });
   // 國文（週一第3節）：09/28 假日、10/19 模擬考、10/26 活動
@@ -130,7 +131,7 @@ test('三模式：假日、期中考、模擬考、活動停課的扣除差異',
 
   const sr = studentSubject(r, '數學');
   assert.equal(allModes(sr, 'loose').numerator, 2); // 假日、考試日的缺席都在全學期分母內
-  assert.equal(allModes(sr, 'broad').numerator, 1); // 只有考試日那節
+  assert.equal(allModes(sr, 'broad').numerator, 0); // 假日、考試節都不在分母，分子也不算
   assert.equal(allModes(sr, 'narrow').numerator, 0);
   const st = r.students[0];
   assert.deepEqual(codes(st.anomalies), ['absence_on_exam', 'absence_on_holiday']);

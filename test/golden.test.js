@@ -61,20 +61,22 @@ test('標準案例 5：第 0 節、課後輔導不計入。7 節第 1～7 節曠
   check(input({ absences }), '數學', { narrow: [7, 24, false], broad: [7, 24, false], loose: [7, 24, false] });
 });
 
-test('標準案例 6：三種總節數。9/28 放假（扣數學 2 節）、10/14 期中考（扣數學 1 節）', () => {
-  // 表定＝3×8＝24；應上＝24−2（放假）＝22；實際＝22−1（考試）＝21
-  // 門檻：表定 8 節、應上 8 節（7×3＝21<22）、實際 7 節（7×3＝21≥21）
-  const dayMarks = [{ date: '2026-09-28', type: 'holiday', label: '虛構假日' }, { date: '2026-10-14', type: 'exam', label: '期中考' }];
-  const sr = check(input({ dayMarks, absences: leave(Array(7).fill('曠課')) }), '數學', { narrow: [7, 21, true], broad: [7, 22, false], loose: [7, 24, false] });
-  // 正式判定用實際上課節數（2026-12-15 定案）：已達 1/3；應上、表定未達只供參考
+test('標準案例 6：三種總節數。9/28 放假（扣數學 2 節）、10/14 期中考（扣數學 1 節）、9/30 學校活動（扣數學 1 節）', () => {
+  // 照學分＝3×8＝24；到校都算＝24−2（放假）−1（考試）＝21；只算授課＝21−1（活動）＝20
+  // 缺 7 節：授課 7×3＝21≥20、到校 21≥21 → 已達；學分 21<24 → 未達
+  const dayMarks = [{ date: '2026-09-28', type: 'holiday', label: '虛構假日' }, { date: '2026-10-14', type: 'exam', label: '期中考' }, { date: '2026-09-30', type: 'activity', label: '虛構活動' }];
+  const absences = leave(Array(7).fill('曠課'));
+  const sr = check(input({ dayMarks, absences }), '數學', { narrow: [7, 20, true], broad: [7, 21, true], loose: [7, 24, false] });
+  // 正式判定依「到校都算」（使用者 2026-12-26 定案）
+  assert.equal(sr.verdict.noExclusion.mode, 'broad');
   assert.equal(sr.verdict.noExclusion.status, 'reached');
-  assert.deepEqual(sr.verdict.noExclusion.reachedModes, ['narrow']);
+  assert.deepEqual(sr.verdict.noExclusion.reachedModes, ['narrow', 'broad']);
 });
 
-test('標準案例 7：缺課落在被扣除的節次，只算在沒扣那節的模式。10/14 期中考當節曠課：實際不算、應上與表定算', () => {
+test('標準案例 7：缺課落在被扣除的節次，只算在沒扣那節的模式。10/14 期中考當節曠課：授課與到校不算、學分算', () => {
   const dayMarks = [{ date: '2026-10-14', type: 'exam', label: '期中考' }];
   const absences = [{ id: 'e1', studentId: 's1', date: '2026-10-14', period: 3, type: '曠課' }];
-  check(input({ dayMarks, absences }), '數學', { narrow: [0, 23, false], broad: [1, 24, false], loose: [1, 24, false] });
+  check(input({ dayMarks, absences }), '數學', { narrow: [0, 23, false], broad: [0, 23, false], loose: [1, 24, false] });
 });
 
 test('標準案例 8：調課後依實際課表對科目。9/9 第 3 節數學調到 9/10 第 2 節：9/10 第 2 節曠課算數學，9/9 第 3 節曠課對不到課', () => {
@@ -93,26 +95,27 @@ test('標準案例 9：學期外的請假不算。11/2（學期結束後）曠�
 });
 
 test('標準案例 10：始業式第 1～3 節、休業式全日（預設）。始業式 9/7 扣數學 2 節，休業式 10/30 週五沒數學', () => {
-  // 表定 24；應上、實際都扣始業式 2 節＝22。始業式當節曠課只算在表定
+  // 學分 24；只算授課扣始業式 2 節＝22；到校都算始業式留在分母＝24。始業式當節曠課：授課不算、到校與學分算
   const x = input({ absences: [{ id: 'c1', studentId: 's1', date: '2026-09-07', period: 1, type: '曠課' }] });
   delete x.ceremonies;
-  check(x, '數學', { narrow: [0, 22, false], broad: [0, 22, false], loose: [1, 24, false] });
+  check(x, '數學', { narrow: [0, 22, false], broad: [1, 24, false], loose: [1, 24, false] });
 });
 
 test('標準案例 11：examples/demo-input.js 的王小明（虛構）數學（手算見 1/3 判定正確性檢核報告）', () => {
   // 4 學分 × 21 週＝84（表定）
-  // 應上扣 6 節＝78：9/25 中秋、9/28 颱風 2 節、10/9 補假、1/21 休業式 2 節
-  // 實際再扣 7 節＝71：10/14 期中考、12/3 期中考 2 節、12/24 聖誕活動 2 節、1/18、1/19 期末考
-  // 分子：實際 24、應上 25、表定 25 → 24×3＝72 ≥ 71 達標；25×3＝75 < 78、< 84 未達
-  // 正式判定用實際上課節數（2026-12-15 定案）→ 已達 1/3
-  // 排除重大變故事假：20／21／21 → 都未達
+  // 假日、颱風假扣 4 節：9/25 中秋、9/28 颱風 2 節、10/9 補假
+  // 考試扣 5 節：10/14 期中考、12/3 期中考 2 節、1/18、1/19 期末考
+  // 到校都算＝84−4−5＝75；只算授課再扣 12/24 聖誕活動 2 節、1/21 休業式 2 節＝71
+  // 分子：授課 24、到校 24（12/3 考試節的缺席兩種都不算）、學分 25 → 24×3＝72 ≥ 71 達；72 < 75、75 < 84 未達
+  // 正式判定依到校都算（2026-12-26 定案）→ 未達
+  // 排除重大變故事假：20／20／21 → 都未達
   const inp = structuredClone(demoInput);
   const r = computeClass(inp);
   const sr = r.students.find((s) => s.student.id === 'st01').subjects.find((s) => s.subject === '數學');
   const got = (v) => Object.fromEntries(['narrow', 'broad', 'loose'].map((m) => [m, [sr.modes[m][v].numerator, sr.modes[m][v].total, sr.modes[m][v].reached]]));
-  assert.deepEqual(got('noExclusion'), { narrow: [24, 71, true], broad: [25, 78, false], loose: [25, 84, false] });
-  assert.deepEqual(got('majorExcluded'), { narrow: [20, 71, false], broad: [21, 78, false], loose: [21, 84, false] });
-  assert.equal(sr.verdict.noExclusion.status, 'reached');
+  assert.deepEqual(got('noExclusion'), { narrow: [24, 71, true], broad: [24, 75, false], loose: [25, 84, false] });
+  assert.deepEqual(got('majorExcluded'), { narrow: [20, 71, false], broad: [20, 75, false], loose: [21, 84, false] });
+  assert.equal(sr.verdict.noExclusion.status, 'none');
   assert.equal(sr.verdict.majorExcluded.status, 'none');
   const indep = recompute(inp).students.get('st01').get('數學');
   for (const v of ['noExclusion', 'majorExcluded']) {

@@ -10,6 +10,8 @@ export function fixTarget(item, { studentId = '', classId = '' } = {}) {
   };
   if (code === 'errors') return { action: 'show-anomalies', label: '看是哪幾筆' };
   if (studentId && code.startsWith('absence')) return { href: `#/student/${encodeURIComponent(studentId)}${q({ tab: 'leave', month: item.date?.slice(0, 7), at: item.date && item.period != null && item.period !== '' ? `${item.date}_${item.period}` : item.date, class: classId })}`, label: '前往這一筆' };
+  if (code === 'moves_imported') return { action: 'moves-confirm', label: '確認都匯入了' };
+  if (studentId && code === 'enrollment_invalid') return { href: `#/student/${encodeURIComponent(studentId)}`, label: '到學生頁' };
   if (code === 'grade') return { href: `#/classes${q({ class: classId })}`, label: '到班級與學生' };
   if (code.startsWith('move')) {
     // 指出是哪一筆：判定前檢查的「調課都已確認」指向待確認的那幾筆

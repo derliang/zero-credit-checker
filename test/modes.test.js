@@ -1,8 +1,8 @@
-// 三種節數算法（使用者 2026-12-11 正式定案）的標準答案測試，全部虛構資料。
-//   表定上課節數（loose）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子
-//   應上課節數（broad）＝表定 − 假期、颱風假、始業式第 1～3 節、休業式全日
-//   實際上課節數（narrow）＝應上 − 考試、模擬考、學校活動
-// 必須 實際 ≤ 應上 ≤ 表定。
+// 三種節數算法（使用者 2026-12-11 定案、2026-12-26 改到校都算的扣除項目）的標準答案測試，全部虛構資料。
+//   照學分算（loose）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子
+//   到校都算（broad）＝照學分 − 假日、颱風假、考試節次（始業式、休業式留在分母）
+//   只算授課（narrow）＝照學分 − 假日、颱風假、始業式第 1～3 節、休業式全日、考試、學校活動
+// 預設規則下 只算授課 ≤ 到校都算 ≤ 照學分算。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeClass, DEFAULT_MODE_RULES, MODE_LABELS } from '../src/index.js';
@@ -29,12 +29,12 @@ const marks = {
   periodMarks: [{ date: '2026-10-26', periods: [2], kind: 'activity', label: '校慶預演' }], // 週一第2節：數學 1
 };
 
-test('名稱：實際有上課、扣掉放假、學分×週數（程式代號 narrow／broad／loose 不變）', () => {
-  assert.deepEqual(MODE_LABELS, { narrow: '實際有上課', broad: '扣掉放假', loose: '學分×週數' });
+test('名稱：只算授課、到校都算、照學分算（程式代號 narrow／broad／loose 不變）', () => {
+  assert.deepEqual(MODE_LABELS, { narrow: '只算授課', broad: '到校都算', loose: '照學分算' });
 });
 
-test('預設扣除：應上扣假期、颱風假、始業式、休業式；實際再扣考試、學校活動（模擬考預設列為上課）；表定不扣', () => {
-  assert.deepEqual([...DEFAULT_MODE_RULES.broad], ['holiday', 'typhoon', 'opening', 'closing']);
+test('預設扣除：到校都算扣假日、颱風假、考試；只算授課再扣始業式、休業式、學校活動（模擬考預設列為上課）；照學分算不扣', () => {
+  assert.deepEqual([...DEFAULT_MODE_RULES.broad], ['holiday', 'typhoon', 'exam']);
   assert.deepEqual([...DEFAULT_MODE_RULES.narrow], ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity']);
   assert.deepEqual([...DEFAULT_MODE_RULES.loose], []);
   // 包含關係保證 實際 ≤ 應上 ≤ 表定
@@ -44,19 +44,19 @@ test('預設扣除：應上扣假期、颱風假、始業式、休業式；實�
 test('標準答案：三種節數與各類扣除（含始業式第1～3節、休業式全日）', () => {
   const r = computeClass(modeInput(marks));
   assert.equal(r.meta.weekRule, 'whole');
-  // 數學 3×8＝24；應上 24−始業式2−假期2＝20；實際 20−考試1−活動1＝18
-  assert.deepEqual(subjectOf(r, '數學').totals, { loose: 24, broad: 20, narrow: 18 });
-  assert.deepEqual(subjectOf(r, '數學').deductedByType.broad, { opening: 2, holiday: 2 });
+  // 數學 3×8＝24；到校都算 24−假日2−考試1＝21；只算授課 24−始業式2−假日2−考試1−活動1＝18
+  assert.deepEqual(subjectOf(r, '數學').totals, { loose: 24, broad: 21, narrow: 18 });
+  assert.deepEqual(subjectOf(r, '數學').deductedByType.broad, { holiday: 2, exam: 1 });
   assert.deepEqual(subjectOf(r, '數學').deductedByType.narrow, { opening: 2, holiday: 2, exam: 1, activity: 1 });
-  // 國文 1×8＝8；應上 8−始業式1−假期1＝6；實際 6
-  assert.deepEqual(subjectOf(r, '國文').totals, { loose: 8, broad: 6, narrow: 6 });
-  // 英文 2×8＝16；應上 16；實際 16−模擬考2＝14
+  // 國文 1×8＝8；到校都算 8−假日1＝7；只算授課再扣始業式1＝6
+  assert.deepEqual(subjectOf(r, '國文').totals, { loose: 8, broad: 7, narrow: 6 });
+  // 英文 2×8＝16；到校都算 16；只算授課 16−模擬考2＝14（本檔的 narrow 勾了模擬考）
   assert.deepEqual(subjectOf(r, '英文').totals, { loose: 16, broad: 16, narrow: 14 });
-  // 物理 1×8＝8；應上 8−颱風假1＝7；實際 7
+  // 物理 1×8＝8；兩種都扣颱風假1＝7
   assert.deepEqual(subjectOf(r, '物理').totals, { loose: 8, broad: 7, narrow: 7 });
   // 音樂（單雙週，學分無法推算，暫以逐節計數）：休業式那節扣除
-  assert.deepEqual(subjectOf(r, '音樂').deductedByType.broad, { closing: 1 });
-  assert.deepEqual(subjectOf(r, '音樂').totals, { loose: 4, broad: 3, narrow: 3 });
+  assert.deepEqual(subjectOf(r, '音樂').deductedByType.narrow, { closing: 1 });
+  assert.deepEqual(subjectOf(r, '音樂').totals, { loose: 4, broad: 4, narrow: 3 });
   // 每一科都必須 實際 ≤ 應上 ≤ 表定
   for (const s of r.subjects) assert.ok(s.totals.narrow <= s.totals.broad && s.totals.broad <= s.totals.loose, s.subject);
   assert.deepEqual(r.meta.ceremonies, [
@@ -77,11 +77,12 @@ test('表定上課節數：3 學分、學期跨 21 週（兩端零星週）＝63
   assert.equal(g.credits, 3);
   assert.equal(g.totals.loose, 63);
   assert.equal(g.creditFormula, '3學分×21週（含零星週2週，算整週）＝63');
-  // 第4節不在始業式第1～3節；休業式 01/20（三）全日扣 1 節
-  assert.equal(g.totals.broad, 62);
+  // 第4節不在始業式第1～3節；休業式 01/20（三）全日：只算授課扣 1 節，到校都算留在分母
+  assert.equal(g.totals.narrow, 62);
+  assert.equal(g.totals.broad, 63);
 });
 
-test('缺席落在始業式節次：只計入表定上課節數（該節不在應上、實際的總節數內）', () => {
+test('缺席落在始業式節次：只算授課不計（該節不在分母），到校都算、照學分算要計', () => {
   const r = computeClass(modeInput({
     absences: [
       { id: 'o1', studentId: 's1', date: '2026-09-07', period: 1, type: '曠課' },
@@ -89,11 +90,11 @@ test('缺席落在始業式節次：只計入表定上課節數（該節不在�
     ],
   }));
   const a = r.students[0].absences.find((x) => x.id === 'o1');
-  assert.deepEqual(a.counted, { narrow: false, broad: false, loose: true });
+  assert.deepEqual(a.counted, { narrow: false, broad: true, loose: true });
   assert.equal(a.deductions[0].type, 'opening');
   const m = studentSubject(r, '數學').modes;
   assert.equal(m.loose.noExclusion.numerator, 2);
-  assert.equal(m.broad.noExclusion.numerator, 1);
+  assert.equal(m.broad.noExclusion.numerator, 2);
   assert.equal(m.narrow.noExclusion.numerator, 1);
 });
 
@@ -101,7 +102,7 @@ test('颱風假與始業式同一天：同一節只扣一次，總節數不變�
   const r = computeClass(modeInput({ dayMarks: [{ date: '2026-09-07', type: 'typhoon', label: '颱風停課' }] }));
   const m = subjectOf(r, '數學');
   assert.deepEqual(m.totals, { loose: 24, broad: 22, narrow: 22 });
-  assert.deepEqual(m.deductedByType.broad, { typhoon: 2 });
+  assert.deepEqual(m.deductedByType.narrow, { typhoon: 2 });
   // 該節同時列出兩個原因供追溯
   assert.deepEqual(m.sessions[0].deductions.map((d) => d.type).sort(), ['opening', 'typhoon']);
 });
@@ -111,7 +112,7 @@ test('行事曆有始業式標記時，以行事曆為準（不再由開學日�
     periodMarks: [{ date: '2026-09-08', periods: [1, 2], kind: 'opening', label: '始業式（行事曆）', source: 'ICS' }],
   }));
   assert.deepEqual(subjectOf(r, '數學').totals, { loose: 24, broad: 24, narrow: 24 });
-  assert.deepEqual(subjectOf(r, '英文').totals, { loose: 16, broad: 14, narrow: 14 });
+  assert.deepEqual(subjectOf(r, '英文').totals, { loose: 16, broad: 16, narrow: 14 });
   assert.deepEqual(r.meta.ceremonies[0], { type: 'opening', date: '2026-09-08', periods: ['1', '2'], source: 'calendar' });
 });
 
@@ -121,8 +122,8 @@ test('ceremonies 設定：可關閉、可指定日期與節次', () => {
   assert.deepEqual(off.meta.ceremonies, []);
   const set = computeClass(modeInput({ ceremonies: { opening: { date: '2026-09-08', periods: [1] }, closing: { date: '2026-10-29' } } }));
   // 始業式 09/08（二）第1節：英文 1；休業式 10/29（四）全日：物理 1
-  assert.deepEqual(subjectOf(set, '英文').totals, { loose: 16, broad: 15, narrow: 15 });
-  assert.deepEqual(subjectOf(set, '物理').totals, { loose: 8, broad: 7, narrow: 7 });
+  assert.deepEqual(subjectOf(set, '英文').totals, { loose: 16, broad: 16, narrow: 15 });
+  assert.deepEqual(subjectOf(set, '物理').totals, { loose: 8, broad: 8, narrow: 7 });
   assert.deepEqual(subjectOf(set, '數學').totals, { loose: 24, broad: 24, narrow: 24 });
   assert.equal(set.meta.ceremonies[0].source, 'settings');
 });

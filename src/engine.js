@@ -3,8 +3,10 @@ import { eachDay, isValidDate, weekIndex, addDays, weekdayOf } from './date.js';
 import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
-  DEFAULT_OPENING_PERIODS, DEFAULT_OFFICIAL_MODE,
+  DEFAULT_OPENING_PERIODS, DEFAULT_OFFICIAL_MODE, DEFAULT_REMIND, electiveKind,
 } from './constants.js';
+import { hasEnrollment, enrollmentError, isEnrolled, removedByWeek } from './enrollment.js';
+import { resolveMissing } from './pending-leave.js';
 import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './schedule.js';
 import { isDeducted } from './deduction.js';
 
@@ -26,14 +28,16 @@ export function isCredited(subject, subjectSettings = {}) {
  * 判定（純整數）。
  * reached：numerator*3 >= total（剛好 1/3 算達標）
  * remaining：還能再缺幾節仍不達標 = floor((total-1)/3) - numerator
+ * level：reached（×3 ≥ 總節數）＞ near「預警」（×4）＞ remind「提醒」（×5）＞ safe
  */
-export function judge(numerator, total, near = DEFAULT_NEAR) {
+export function judge(numerator, total, near = DEFAULT_NEAR, remind = DEFAULT_REMIND) {
   if (!Number.isInteger(numerator) || !Number.isInteger(total)) throw new Error('judge 只接受整數');
   if (total <= 0) return { reached: false, remaining: null, level: 'no_sessions' };
   const reached = numerator * 3 >= total;
   if (reached) return { reached, remaining: 0, level: 'reached' };
   const remaining = Math.floor((total - 1) / 3) - numerator;
-  const level = numerator * near.denominator >= total * near.numerator ? 'near' : 'safe';
+  const over = (f) => numerator * f.denominator >= total * f.numerator;
+  const level = over(near) ? 'near' : over(remind) ? 'remind' : 'safe';
   return { reached, remaining, level };
 }
 
@@ -128,7 +132,7 @@ const listFields = (m) => ({
 
 function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence,…listFields}]
-  let forced = false;       // 有任何一筆指定「「實際有上課」要扣」
+  let forced = false;       // 有任何一筆指定「「只算授課」要扣」
   const add = (date, m) => {
     if (m.actual === true) forced = true;
     if (!byDate.has(date)) byDate.set(date, []);
@@ -208,6 +212,7 @@ export function computeClass(input) {
   }
   const modeRules = { ...DEFAULT_MODE_RULES, ...(input.modeRules ?? {}) };
   const near = input.near ?? DEFAULT_NEAR;
+  const remind = input.remind ?? DEFAULT_REMIND;
   const officialMode = input.officialMode ?? DEFAULT_OFFICIAL_MODE;
   if (!MODES.includes(officialMode)) throw new Error(`officialMode 只能是 ${MODES.join('、')}：${officialMode}`);
   const countedPeriods = new Set((input.countedPeriods ?? DEFAULT_COUNTED_PERIODS).map(periodKey));
@@ -390,6 +395,7 @@ export function computeClass(input) {
         subject: s.subject, teachers: [...s.teachers].sort(),
         credits: cr.credits, creditsSource: cr.source, weeks, basis: usedBasis, creditFormula, weekAllotment,
         totals, slotTotals, creditTotals, deducted, added: creditTotals ? added : Object.fromEntries(MODES.map((m) => [m, 0])), makeupCount, deductedByType, sessions: s.sessions,
+        elective: electiveKind(s.subject),   // 跨班選修／分組上課：結果要提醒人工對照修課名單
       };
     })
     .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
@@ -412,16 +418,18 @@ export function computeClass(input) {
     absencesByStudent.get(a.studentId).push(a);
   }
 
-  const studentResults = students.map((st) =>
-    computeStudent(st, absencesByStudent.get(st.id), { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near, officialMode }),
-  );
+  const ctx = {
+    knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near, remind, officialMode, otherEnrolled,
+    weekOneMonday: schedule.weekOneMonday, otherLeaves: input.otherLeaves ?? [], coverage: input.attendanceCoverage ?? {},
+  };
+  const studentResults = students.map((st) => computeStudent(st, absencesByStudent.get(st.id), ctx));
 
   return {
     meta: {
       engineVersion: ENGINE_VERSION,
       semester: { ...semester, weekOneMonday: schedule.weekOneMonday },
       weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan: weekPlan.map(({ week, monday, full }) => ({ week, monday, full })), totalBasis: basis,
-      modeRules, officialMode, markTypes, near, countedPeriods: [...countedPeriods], ceremonies: ceremonies.list,
+      modeRules, officialMode, markTypes, near, remind, countedPeriods: [...countedPeriods], ceremonies: ceremonies.list,
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),
@@ -433,11 +441,34 @@ export function computeClass(input) {
   };
 }
 
+/**
+ * 第四道鎖（使用者 2026-12-26）：計入分子的每一筆缺席，那一節一定要在該模式的分母裡。
+ * @param records 要算進某模式分子的紀錄
+ * @param keys 該模式分母裡的節次（日期#節次）
+ * @returns 不在分母裡的紀錄
+ */
+export const outsideDenominator = (records, keys) => records.filter((r) => !keys.has(`${r.date}#${r.period}`));
+
+/** 這位學生在該科各模式的分母：總節數、拿掉的節數、節次 */
+function studentDenominator(s, student, ctx) {
+  const totals = {};
+  const removed = {};
+  const keys = {};
+  for (const mode of MODES) {
+    removed[mode] = [...removedByWeek(s, student, mode, ctx).values()].reduce((a, b) => a + b, 0);
+    totals[mode] = Math.max(0, s.totals[mode] - removed[mode]);
+    keys[mode] = new Set(s.sessions.filter((x) => x.inMode[mode] && isEnrolled(student, x.date)).map((x) => `${x.date}#${x.period}`));
+  }
+  return { totals, removed, keys };
+}
+
 function computeStudent(student, rawAbsences, ctx) {
-  const { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near, officialMode } = ctx;
+  const { knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, subjectIndex, subjectList, modeRules, near, remind, officialMode } = ctx;
   const anomalies = [];
   const seen = new Map();
   const mapped = [];
+  const badDates = enrollmentError(student);
+  if (badDates) anomalies.push({ code: 'enrollment_invalid', severity: 'error', message: `${student.name ?? student.id}：${badDates}，請到學生頁修正` });
 
   for (const a of rawAbsences) {
     const type = normalizeLeaveType(a.type);
@@ -485,6 +516,11 @@ function computeStudent(student, rawAbsences, ctx) {
       flag('absence_outside_semester', 'warning', `${a.date} 不在學期內（${semester.startDate}～${semester.endDate}）`);
       continue;
     }
+    if (!isEnrolled(student, a.date)) {
+      rec.status = 'not_enrolled';
+      flag('absence_not_enrolled', 'warning', `${a.date} 第${period}節 在轉入前或休學期間，分子分母都不算`);
+      continue;
+    }
     rec.deductions = marksAt(a.date, period);
     for (const d of rec.deductions) {
       flag(`absence_on_${d.type}`, 'warning', `${a.date} 第${period}節 是「${d.label}」，卻登記${rec.typeLabel}`);
@@ -519,18 +555,32 @@ function computeStudent(student, rawAbsences, ctx) {
   // 曠課累計（曠課＋缺：使用者 2026-12-11「缺就是曠」；第 0～7 節、全部科目含沒對到科目的節次，去重後、學期內。
   // 第 8、9 節輔導課不算（使用者 2026-12-15 定案）
   const absentTotal = mapped.filter((r) => ABSENT_TALLY_TYPES.includes(r.type) && !ABSENT_TALLY_EXCLUDED_PERIODS.includes(String(r.period))
-    && !['duplicate', 'invalid', 'outside_semester', 'superseded'].includes(r.status)).length;
+    && !['duplicate', 'invalid', 'outside_semester', 'superseded', 'not_enrolled'].includes(r.status)).length;
+
+  // 「缺」：自返校日起超過一個月仍未請假才轉曠課，其餘標暫定／待補假（分子一樣照算）
+  resolveMissing(mapped, {
+    others: ctx.otherLeaves.filter((r) => r.studentId === student.id),
+    coverage: ctx.coverage[student.id] ?? [],
+    semesterEnd: semester.endDate, countedPeriods, schedule, marksAt, enrolled: (d) => isEnrolled(student, d),
+  });
 
   // 各科結果
   const subjectsOut = subjectList.map((s) => {
     const mine = mapped.filter((r) => r.subject === s.subject && r.status === 'counted').sort(compareSlotPos);
+    const own = studentDenominator(s, student, ctx);
     const modes = {};
     for (const mode of MODES) {
-      const total = s.totals[mode];
+      const total = own.totals[mode];
       const inMode = mine.filter((r) => r.counted[mode]);
+      for (const r of outsideDenominator(inMode, own.keys[mode])) {
+        anomalies.push({
+          code: 'numerator_outside_denominator', severity: 'error', subject: s.subject, date: r.date, period: r.period, mode,
+          message: `${r.date} 第${r.period}節 計入「${MODE_LABELS[mode]}」的缺課，但這一節不在總節數裡，${s.subject}暫停判定`,
+        });
+      }
       modes[mode] = {
-        noExclusion: variantResult(inMode, total, false, near),
-        majorExcluded: variantResult(inMode, total, true, near),
+        noExclusion: variantResult(inMode, total, false, near, remind),
+        majorExcluded: variantResult(inMode, total, true, near, remind),
       };
     }
     const otherLeave = mapped.filter((r) => r.subject === s.subject && r.status === 'not_counted_type');
@@ -538,8 +588,19 @@ function computeStudent(student, rawAbsences, ctx) {
       noExclusion: combinedVerdict(modes, 'noExclusion', officialMode),
       majorExcluded: combinedVerdict(modes, 'majorExcluded', officialMode),
     };
-    return { subject: s.subject, modes, verdict, countedAbsenceIds: mine.map((r) => r.id), otherLeaveIds: otherLeave.map((r) => r.id) };
+    return { subject: s.subject, modes, verdict, totals: own.totals, removed: own.removed, countedAbsenceIds: mine.map((r) => r.id), otherLeaveIds: otherLeave.map((r) => r.id) };
   });
+
+  // 有轉入／休學日期的學生：第26條的修習總節數也只算在校期間
+  let enrolled = null;
+  if (hasEnrollment(student) && !badDates) {
+    const inside = (key) => isEnrolled(student, key.slice(0, 10));
+    const other = [...ctx.otherEnrolled].filter(inside);
+    enrolled = {
+      total: subjectsOut.reduce((n, x) => n + x.totals[officialMode], 0) + other.length,
+      slots: new Set([...other, ...subjectList.flatMap((s) => s.sessions.filter((x) => x.inMode[officialMode]).map((x) => `${x.date}#${x.period}`).filter(inside))]),
+    };
+  }
 
   // 總覽用：各正式判定的科目數
   const summary = {};
@@ -556,6 +617,7 @@ function computeStudent(student, rawAbsences, ctx) {
     absences: mapped.sort(compareSlotPos),
     subjects: subjectsOut,
     anomalies,
+    ...(enrolled ? { enrolled } : {}),
   };
 }
 
@@ -566,7 +628,7 @@ export const VERDICT_LABELS = Object.freeze({
 });
 
 /**
- * 正式判定：依學校選定的算法（officialMode，預設「實際有上課」）是否達 1/3。
+ * 正式判定：依學校選定的算法（officialMode，預設「到校都算」）是否達 1/3。
  * reached＝已達（該科 0 分）；none＝未達；no_sessions＝該算法的總節數為 0，無法判定。
  * reachedModes 列出三種算法中有哪些達標，只供參考。
  */
@@ -585,7 +647,7 @@ function formulaTerms(byType) {
   return keys.map((t) => byType[t] ?? 0);
 }
 
-function variantResult(records, total, excludeMajor, near) {
+function variantResult(records, total, excludeMajor, near, remind) {
   const used = [];
   const excluded = [];
   for (const r of records) {
@@ -599,7 +661,8 @@ function variantResult(records, total, excludeMajor, near) {
   const personal = byType.personal ?? 0;
   const missing = byType.missing ?? 0;
   const numerator = used.length;
-  const j = judge(numerator, total, near);
+  const j = judge(numerator, total, near, remind);
+  const provisional = used.filter((r) => r.pendingLeave);
   let crossing = null;
   if (j.reached) {
     for (let i = 0; i < used.length; i++) {
@@ -612,6 +675,8 @@ function variantResult(records, total, excludeMajor, near) {
   return {
     total, absent, personal, missing, byType, numerator,
     excludedMajor: excluded.length,
+    // 分子裡還沒定案的「缺」：結果標暫定；final＝學期已結束仍未滿一個月（待補假，請生輔組確認）
+    provisionalMissing: provisional.length, awaitingLeave: provisional.some((r) => r.pendingLeave.final),
     // 算式：曠課＋事假一定列出，其他計入假別（如「缺」）有數字才列，各項加總必為 numerator
     formula: `(${formulaTerms(byType).join(' + ')}) × 3 = ${numerator * 3} ${j.reached ? '≥' : '<'} ${total}`,
     ...j, crossing,
@@ -645,11 +710,14 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
     if (!x.inMode[mode]) w.deducted++;
     if (byCredits && x.makeup && (s.added?.[mode] ?? 0) > 0) w.added++;
   }
+  const removed = removedByWeek(s, st.student, mode, { weekOneMonday: classResult.meta.semester.weekOneMonday, semester: classResult.meta.semester });
   for (const w of weeks.values()) {
     w.slotSessions = w.slotSessions ?? 0;
-    // 學分制：每週應上 學分 節，扣掉該週被扣除的節次，加上週末補課節次；逐節制：該週實際課表節數
+    // 學分制：每週應上 學分 節，扣掉該週被扣除的節次，加上週末補課節次；逐節制：該週實際課表節數。
+    // 轉入前、休學期間的節次再拿掉（notEnrolled）
+    w.notEnrolled = removed.get(w.week) ?? 0;
     w.allotted = byCredits ? (allot.get(w.week) ?? 0) : null;
-    w.sessions = byCredits ? w.allotted - w.deducted + w.added : w.slotSessions;
+    w.sessions = byCredits ? w.allotted - w.deducted + w.added - w.notEnrolled : w.slotSessions - w.notEnrolled;
   }
   // 該週全部缺席（含病假等不計入者，供明細列出）
   for (const a of st.absences) {

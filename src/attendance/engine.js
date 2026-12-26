@@ -223,7 +223,7 @@ export function reconcileWithEngine(engineAbsences, engineResult) {
     const r = found.get(a.id);
     if (!r) { issues.push({ id: a.id, code: 'missing', message: `${a.date} 第${a.period}節 沒有出現在每科計算結果` }); continue; }
     statusCount[r.status] = (statusCount[r.status] ?? 0) + 1;
-    if (r.type !== a.type) issues.push({ id: a.id, code: 'type', message: `${a.date} 第${a.period}節 假別不一致（${a.type}／${r.type}）` });
+    if ((r.originalType ?? r.type) !== a.type) issues.push({ id: a.id, code: 'type', message: `${a.date} 第${a.period}節 假別不一致（${a.type}／${r.type}）` });
     if (r.status === 'not_counted_type' || r.status === 'unknown_type') issues.push({ id: a.id, code: 'status', message: `${a.date} 第${a.period}節 每科計算判為「${r.status}」，與缺曠規則不一致` });
     if (r.status === 'outside_semester') notices.push({ id: a.id, code: 'outside_semester', message: `${a.date} 第${a.period}節 不在學期內，沒有計入（請確認匯入檔的日期與學期設定）` });
   }

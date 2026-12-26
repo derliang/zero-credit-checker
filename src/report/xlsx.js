@@ -107,11 +107,12 @@ export function renderXlsx(model) {
     ];
     const c = L(WG.cumulative);
     const cnt = L(WG.counted);
+    const away = w.notEnrolled[mode] ? `-${w.notEnrolled[mode]}` : '';   // 轉入前、休學期間
     cells.push(
       { v: w.deducted[mode], f: `COUNTIFS(${sessRange(sessCol.week)},$A${r},${sessRange(sessCol.mode)},"扣除")`, s: w.deducted[mode] ? 'warn' : 'tdn' },
       byCredits
-        ? { v: w.sessions[mode], f: `$D${r}-${L(WG.deducted)}${r}${added ? `+COUNTIFS(${sessRange(sessCol.week)},$A${r},${sessRange(sessCol.makeup)},"補課")` : ''}`, s: 'tdn' }
-        : { v: w.sessions[mode], f: `COUNTIFS(${sessRange(sessCol.week)},$A${r},${sessRange(sessCol.mode)},"計入")`, s: 'tdn' },
+        ? { v: w.sessions[mode], f: `$D${r}-${L(WG.deducted)}${r}${added ? `+COUNTIFS(${sessRange(sessCol.week)},$A${r},${sessRange(sessCol.makeup)},"補課")` : ''}${away}`, s: 'tdn' }
+        : { v: w.sessions[mode], f: `COUNTIFS(${sessRange(sessCol.week)},$A${r},${sessRange(sessCol.mode)},"計入")${away}`, s: 'tdn' },
       { v: w.counted[mode], f: `COUNTIFS(${absRange(absCol.week)},$A${r},${absRange(absCol.noExclusion)},"計入")`, s: w.counted[mode] ? 'bad' : 'tdn' },
       { v: w.cumulativeCounted[mode], f: i === 0 ? `${cnt}${r}` : `${c}${r - 1}+${cnt}${r}`, s: 'tdn' },
     );
@@ -119,6 +120,7 @@ export function renderXlsx(model) {
       v: [
         ...w.absences.map((a) => `缺 ${a.shortDate} 第${a.period}節 ${a.typeLabel}${a.countsIn[mode] ? '' : '（不計）'}`),
         ...w.deductions.map((d) => `扣 ${d.shortDate} 第${d.period}節 ${d.reasons}`),
+        ...(w.notEnrolled[mode] ? [`轉入前／休學期間 ${w.notEnrolled[mode]} 節不算`] : []),
       ].join('\n'),
       s: 'detail',
     });
@@ -150,6 +152,7 @@ export function renderXlsx(model) {
     ['總節數算法', model.basisText],
     ['週數規則', model.weekRuleText],
     ...(h.dataDates ? [['資料更新', h.dataDates]] : []),
+    ...(h.note ? [['備註', h.note]] : []),
     ['產生時間', `${h.generatedAtText}　資料指紋：${h.fingerprintShort || '（未提供原始資料）'}`],
     ['報告內容', model.edition.text],
   ];
@@ -225,8 +228,8 @@ export function renderXlsx(model) {
         byCredits ? { v: t.base, f: `${q(S.week)}!D${WT}`, s: 'tdn' } : { v: t.base, f: `COUNTA(${sessRange('C')})`, s: 'tdn' },
         { v: t.deducted, f: wkTotal(WG.deducted), s: 'tdn' },
       ]);
-      sum.merge(r, 4, r, 5, { v: t.total, f: `B${r}-C${r}${t.added ? `+COUNTIF(${sessRange(sessCol.makeup)},"補課")` : ''}`, s: 'total' });
-      sum.merge(r, 6, r, 8, { v: (t.byType.map((b) => `${b.label} ${b.count} 節`).join('、') || '無') + (t.added ? `；加回週末補課 ${t.added} 節` : ''), s: 'td' });
+      sum.merge(r, 4, r, 5, { v: t.total, f: `B${r}-C${r}${t.added ? `+COUNTIF(${sessRange(sessCol.makeup)},"補課")` : ''}${t.removed ? `-${t.removed}` : ''}`, s: 'total' });
+      sum.merge(r, 6, r, 8, { v: (t.byType.map((b) => `${b.label} ${b.count} 節`).join('、') || '無') + (t.added ? `；加回週末補課 ${t.added} 節` : '') + (t.removed ? `；扣掉不在校期間 ${t.removed} 節` : ''), s: 'td' });
       sum.merge(r, 9, r, NC, { v: t.rule.join('、') || '不扣除', s: 'td' });
       r++;
     }
@@ -281,7 +284,7 @@ export function renderXlsx(model) {
   const cal = new Sheet(S.cal);
   cal.merge(1, 1, 1, 7, { v: '行事曆依據（影響本科節數者）', s: 'title' });
   const pins = model.calendar.filter((c) => c.pinned).length;
-  if (pins) cal.merge(2, 1, 2, 7, { v: `其中 ${pins} 筆的「實際有上課」扣不扣由使用者指定，與類別的預設不同。`, s: 'note' });
+  if (pins) cal.merge(2, 1, 2, 7, { v: `其中 ${pins} 筆的「只算授課」扣不扣由使用者指定，與類別的預設不同。`, s: 'note' });
   cal.row(3, ['日期', '類別', '名稱', '範圍', '資料來源', '信心度', name], 'th');
   cal.printTitleRows = [3, 3];
   let cr = 4;
@@ -327,7 +330,7 @@ export function renderXlsx(model) {
     [`「${name}」扣除項目`, model.settings.modeRules[mode].join('、') || '不扣除'],
     ['總節數算法', model.basisText],
     ['週數規則', model.weekRuleText],
-    ['接近門檻（黃燈）', `≥ ${model.settings.near.numerator}/${model.settings.near.denominator}`],
+    ['預警門檻', `≥ ${model.settings.near.numerator}/${model.settings.near.denominator}（提醒 ≥ 1/5）`],
   ];
   section('計算設定', settingRows.length);
   kv(settingRows);

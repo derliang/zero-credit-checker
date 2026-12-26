@@ -235,8 +235,26 @@ export function checkValues(v, semester = null) {
   if (semester?.startDate && semester?.endDate && (v.date > semester.endDate || (v.endDate || v.date) < semester.startDate)) return `日期不在學期內（${semester.startDate}～${semester.endDate}），請檢查年份`;
   if (!v.type) return '請選類別';
   if (v.type === 'makeup' && !v.followWeekday) return '補課日要指定上星期幾的課';
+  if (v.byGrade && v.type !== 'makeup') {
+    const lists = Object.values(v.byGrade);
+    if (!lists.length) return '分年級設定節次時，至少要勾一個年級';
+    if (lists.some((x) => x.length) && !periodDates(v).length) return '指定節次時，日期範圍裡至少要有一個週一到週五';
+    return null;
+  }
   if (v.type !== 'makeup' && v.periods?.length && !periodDates(v).length) return '指定節次時，日期範圍裡至少要有一個週一到週五';
   return null;
+}
+
+/** 分年級設定 → 節次相同的年級併成一組：[{ grades, periods }] */
+export function gradeGroups(byGrade) {
+  const groups = new Map();
+  for (const [g, list] of Object.entries(byGrade)) {
+    const periods = list.map(Number).sort((a, b) => a - b);
+    const key = periods.join();
+    if (!groups.has(key)) groups.set(key, { grades: [], periods });
+    groups.get(key).grades.push(Number(g));
+  }
+  return [...groups.values()].map((x) => ({ ...x, grades: x.grades.sort((a, b) => a - b) }));
 }
 
 const periodDates = (v) => eachDay(v.date, v.endDate || v.date).filter((d) => weekdayOf(d) <= 5);
@@ -255,7 +273,8 @@ function sameContent(data, ref, m, v, label) {
 
 /**
  * 新增（ref 為 null）或修改一筆。回傳錯誤訊息；null＝已存。
- * v = { date, endDate, periods: number[]（空＝整天）, type, label, followWeekday, grades: number[], classes: string[], actual }
+ * v = { date, endDate, periods: number[]（空＝整天）, type, label, followWeekday, grades: number[], classes: string[], actual, byGrade? }
+ * v.byGrade：分年級設定節次 { 年級: number[] }（有給就不看 periods、grades、classes）；節次不同的年級各存一筆。
  * v.actual：true 扣、false 不扣、null 跟類別、沒給＝維持原本的指定。
  */
 export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}) {
@@ -263,6 +282,7 @@ export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}
   if (error) return error;
   const cal = calOf(data);
   const label = String(v.label ?? '').trim() || typeName || v.type;
+  const byGrade = v.type === 'makeup' ? null : v.byGrade ?? null;
   /** 表單指定 → 標記上的欄位；和原本相同時保留原本的指定日期 */
   const pinFrom = (m) => (v.actual === undefined || (hasPin(m) && m.actual === v.actual) ? pinOf(m)
     : v.actual === null || v.type === 'makeup' ? {} : { actual: v.actual, actualAt: taiwanDate(now) });
@@ -271,7 +291,7 @@ export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}
   if (ref?.store === 'ceremony') {
     const cfg = data.settings.ceremonies?.[ref.which];
     if (cfg === false) return '找不到這筆項目，請重新整理清單';
-    const plain = v.type === ref.which && !v.grades?.length && !v.classes?.length && (!v.endDate || v.endDate === v.date)
+    const plain = v.type === ref.which && !byGrade && !v.grades?.length && !v.classes?.length && (!v.endDate || v.endDate === v.date)
       && (label === CEREMONY_NAMES[ref.which] || !String(v.label ?? '').trim());
     if (plain) return saveCeremony(data, ref.which, v, pinFrom(cfg));
     oldPin = cfg ?? null;
@@ -281,7 +301,7 @@ export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}
     const { list } = storeOf(data, ref);
     old = list?.[ref.i];
     if (!old) return '找不到這筆項目，請重新整理清單';
-    if (ref.store !== 'pending' && sameContent(data, ref, old, v, label)) {
+    if (ref.store !== 'pending' && !byGrade && sameContent(data, ref, old, v, label)) {
       list[ref.i] = withPin(old, pinFrom(old));
       return null;
     }
@@ -294,16 +314,21 @@ export function saveEntry(data, ref, v, { typeName = '', now = new Date() } = {}
     ...pinFrom(old ?? oldPin),
     source: imported ? old.source : `manual:${uid('m')}`,
     ...(imported ? { edited: true, origin } : { manual: true, ...(origin ? { origin } : {}) }),
-    ...(v.classes?.length ? { classes: [...v.classes] } : v.grades?.length ? { grades: v.grades.map(Number) } : {}),
   };
   // 原本是行事曆項目但改成手動來源時（例如單班已調整的副本），仍記住原始項目
   if (origin && !imported) block(data, { origin });
-  const periods = v.type === 'makeup' ? [] : (v.periods ?? []).map(Number).sort((a, b) => a - b);
-  if (periods.length) {
-    for (const date of periodDates(v)) cal.periodMarks.push({ date, periods, kind: v.type, ...base });
-  } else {
-    const range = v.type !== 'makeup' && v.endDate && v.endDate !== v.date ? { endDate: v.endDate } : {};
-    cal.dayMarks.push({ date: v.date, ...range, type: v.type, ...(v.type === 'makeup' ? { followWeekday: Number(v.followWeekday) } : {}), ...base });
+  const groups = byGrade ? gradeGroups(byGrade).map((x) => ({ periods: x.periods, scope: { grades: x.grades } }))
+    : [{
+      periods: v.type === 'makeup' ? [] : (v.periods ?? []).map(Number).sort((a, b) => a - b),
+      scope: v.classes?.length ? { classes: [...v.classes] } : v.grades?.length ? { grades: v.grades.map(Number) } : {},
+    }];
+  for (const { periods, scope } of groups) {
+    if (periods.length) {
+      for (const date of periodDates(v)) cal.periodMarks.push({ date, periods: [...periods], kind: v.type, ...base, ...scope });
+    } else {
+      const range = v.type !== 'makeup' && v.endDate && v.endDate !== v.date ? { endDate: v.endDate } : {};
+      cal.dayMarks.push({ date: v.date, ...range, type: v.type, ...(v.type === 'makeup' ? { followWeekday: Number(v.followWeekday) } : {}), ...base, ...scope });
+    }
   }
   return null;
 }

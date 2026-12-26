@@ -113,7 +113,7 @@ test('長訊息停留久一點：兩個分頁互相覆蓋的提示 3 秒讀不�
 test('整班暫停判定時，匯入完成訊息不能說「沒有學生新變成接近或已達」', () => {
   assert.match(noChangeText({ held: 7 }), /7 人次暫停判定，沒辦法確認/);
   assert.doesNotMatch(noChangeText({ held: 7 }), /沒有學生/);
-  assert.equal(noChangeText({ held: 0 }), '；沒有學生新變成「接近」或「已達」');
+  assert.equal(noChangeText({ held: 0 }), '；沒有學生新變成「預警」或「已達」');
 });
 
 test('手機：列內刪除鈕的確認字樣不折成直排', () => {

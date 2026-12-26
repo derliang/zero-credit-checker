@@ -1,6 +1,6 @@
 // 範例資料：班級、教師、學生全部虛構，只供試用與截圖。
 import { buildActualSchedule, daySlots } from '../src/index.js';
-import { emptyData, newClass, newSchoolClass, uid } from './model.js';
+import { emptyData, movesSignature, newClass, newSchoolClass, uid } from './model.js';
 
 const T = (subject, teacher) => ({ subject, teacher });
 const TEACH = { 國文: '丙老師', 英文: '丁老師', 數學: '甲老師', 歷史: '戊老師', 地理: '己老師', 公民: '庚老師', 物理: '乙老師', 化學: '辛老師', 生物: '壬老師', 體育: '癸老師', 音樂: '子老師', 美術: '午老師', 資訊: '丑老師', 彈性學習: '導師', 自主學習: '導師', 社團: '導師', 自治活動: '導師', 晨讀: '導師', 輔導課: '甲老師', 課後營隊: '寅老師' };
@@ -97,6 +97,7 @@ export function demoData() {
   a.absences = demoAbsences(d, a);
   b.absences = demoAbsencesB(d, b);
   d.currentClassId = a.id;
+  d.settings.movesConfirmed = { sig: movesSignature(d), at: '2026-12-01' };   // 範例資料的調課單視為已確認匯入
   return d;
 }
 

@@ -33,7 +33,7 @@ test('科目頁逐週表：有「缺」時每週、小計、總計都分欄，�
   const out = String(subjectView({ data: d, ui: { variant: 'noExclusion', selAbs: null } }, cls, r, st.id, subject));
 
   assert.match(out, /<th class="num">事假<\/th><th class="num">缺<\/th><th class="num">累計<\/th>/);
-  assert.match(out, /曠課、事假、缺、累計以正式判定的「實際有上課」計/);
+  assert.match(out, /曠課、事假、缺、累計以正式判定的「到校都算」計/);
   // 計入的「缺」標籤用 missing 樣式，與曠課同色（缺就是曠）
   assert.match(out, /class="chip missing"/);
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf-8');
@@ -44,7 +44,7 @@ test('科目頁逐週表：有「缺」時每週、小計、總計都分欄，�
   const [a, p, m, cum] = nums.slice(-4);
   assert.ok(m >= 1, `缺欄總計應 ≥ 1（實得 ${m}）`);
   assert.equal(a + p + m, cum, `曠課 ${a}＋事假 ${p}＋缺 ${m} 應等於累計 ${cum}`);
-  const narrow = r.students.find((x) => x.student.id === st.id).subjects.find((x) => x.subject === subject).modes.narrow.noExclusion;
-  assert.equal(cum, narrow.numerator);
-  assert.equal(m, narrow.missing);
+  const official = r.students.find((x) => x.student.id === st.id).subjects.find((x) => x.subject === subject).modes.broad.noExclusion;
+  assert.equal(cum, official.numerator);
+  assert.equal(m, official.missing);
 });

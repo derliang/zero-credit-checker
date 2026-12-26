@@ -21,7 +21,7 @@ const NON_CREDIT_WORDS = ['自主學習', '彈性', '社團', '自治', '(輔)',
 const BUILTIN_MARKS = ['holiday', 'typhoon', 'exam', 'mock', 'activity', 'opening', 'closing'];
 const RULES = {
   narrow: ['holiday', 'typhoon', 'opening', 'closing', 'exam', 'activity'],
-  broad: ['holiday', 'typhoon', 'opening', 'closing'],
+  broad: ['holiday', 'typhoon', 'exam'],
   loose: [],
 };
 const MODES = ['narrow', 'broad', 'loose'];
@@ -214,7 +214,7 @@ export function recompute(input) {
     for (const p of day.keys()) if (!here.has(`${iso}|${p}`) && isoWeekday(dayNo(iso)) >= 6) makeupAt.add(`${iso}|${p}`);
   }
 
-  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）只影響「實際有上課」（narrow）：有指定照指定，沒有照類別勾選
+  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）只影響「只算授課」（narrow）：有指定照指定，沒有照類別勾選
   const known = new Set([...BUILTIN_MARKS, ...Object.keys(input.markTypes ?? {})]);
   const rules = { ...RULES, ...(input.modeRules ?? {}) };
   const marks = new Map();
@@ -287,6 +287,7 @@ export function recompute(input) {
   };
   const weeks = fixedWeeks ? sem.weekCount : weekOf(s1) - weekOf(s0) + 1;
   const totals = new Map();
+  const info = new Map();   // 科目 → 學分、各模式有沒有加回補課（算轉入、休學學生的總節數用）
   for (const [subject, list] of sessions) {
     const cr = bySlots ? null : creditsOf(subject);
     const t = {};
@@ -298,13 +299,56 @@ export function recompute(input) {
       t[mode] = cr == null ? held : cr * weeks - (list.size - held) + (anyOff ? extra : 0);
     }
     totals.set(subject, t);
+    info.set(subject, { cr, addsMakeup: Object.fromEntries(MODES.map((m) => [m, cr == null || rules[m].length > 0 || (m === 'narrow' && forced)])) });
   }
+
+  // 轉入、休學（使用者 2026-12-26）：分子分母只算在校期間
+  const firstWeek = weekOf(s0);
+  /** 這位學生某天是否在校；沒填日期或日期有錯＝全學期在校 */
+  const attends = (st) => {
+    const { enrolledFrom: from, suspendFrom: a, suspendTo: b } = st;
+    const bad = [from, a, b].some((d) => d && !okDate(d)) || (a && b && b < a);
+    if (bad || !(from || a || b)) return null;
+    return (iso) => !(from && iso < from) && !((a || b) && (!a || iso >= a) && (!b || iso <= b));
+  };
+  const totalsFor = (subject, here) => {
+    const list = sessions.get(subject);
+    const { cr, addsMakeup } = info.get(subject);
+    const out = {};
+    for (const mode of MODES) {
+      const weekly = new Map();   // 週次 → { deducted, makeup, inside, held }
+      const of = (w) => (weekly.get(w) ?? weekly.set(w, { deducted: 0, makeup: 0, inside: 0, held: 0 }).get(w));
+      if (cr != null) for (let i = 0; i < weeks; i++) of(firstWeek + i);
+      let held = 0;
+      for (const [key, x] of list) {
+        const iso = key.split('|')[0];
+        const w = of(weekOf(dayNo(iso)));
+        if (here(iso)) w.inside++;
+        if (x.makeup && addsMakeup[mode]) w.makeup++;
+        if (!x[mode]) { w.deducted++; continue; }
+        if (here(iso)) held++;
+        else if (!x.makeup || addsMakeup[mode]) w.held++;
+      }
+      if (cr == null) { out[mode] = held; continue; }
+      let removed = 0;
+      for (const [w, x] of weekly) {
+        const monday = monday0 + (w - 1) * 7;
+        const days = [0, 1, 2, 3, 4].map((d) => monday + d).filter((n) => n >= s0 && n <= s1);
+        const away = days.length > 0 && !x.inside && days.every((n) => !here(isoOf(n)));
+        const allot = w >= firstWeek && w < firstWeek + weeks ? cr : 0;
+        removed += away ? allot - x.deducted + x.makeup : x.held;
+      }
+      out[mode] = Math.max(0, totals.get(subject)[mode] - removed);
+    }
+    return out;
+  };
 
   // 學生：同一節重複登記以第一筆為準；學期外、沒課、不計入節次、無學分科目、不計入假別都不算
   const students = new Map();
   for (const st of input.students ?? []) {
     const n = new Map([...sessions.keys()].map((s) => [s, Object.fromEntries(MODES.map((m) => [m, { noExclusion: 0, majorExcluded: 0 }]))]));
     const seen = new Set();
+    const here = attends(st);
     for (const a of input.absences ?? []) {
       if (a.studentId !== st.id || a.superseded) continue;   // 被缺曠檔取代的手動登記不算
       const type = leaveCode(a.type);
@@ -315,6 +359,7 @@ export function recompute(input) {
       seen.add(key);
       const d = dayNo(a.date);
       if (d < s0 || d > s1) continue;
+      if (here && !here(a.date)) continue;
       const subject = actual.get(a.date)?.get(p);
       if (!subject || !counted.has(p) || !credited(subject, settings) || !COUNTED.includes(type)) continue;
       const inMode = sessions.get(subject).get(key);
@@ -327,10 +372,11 @@ export function recompute(input) {
     const out = new Map();
     for (const [subject, byMode] of n) {
       const r = {};
+      const mine = here ? totalsFor(subject, here) : totals.get(subject);
       for (const mode of MODES) {
         r[mode] = {};
         for (const v of VARIANTS) {
-          const total = totals.get(subject)[mode];
+          const total = mine[mode];
           const numerator = byMode[mode][v];
           r[mode][v] = { total, numerator, reached: total > 0 && numerator * 3 >= total };
         }

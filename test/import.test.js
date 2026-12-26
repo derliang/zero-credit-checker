@@ -346,12 +346,12 @@ test('串接：三種匯入 → buildClassInput → computeClass 節數正確', 
     absences: [{ id: 'x1', studentId: 's1', date: '2026-09-03', period: 3, type: '曠課' }],
   });
   const math = res.subjects.find((s) => s.subject === '數學');
-  // 數學 2 學分 × 2 週＝表定 4；應上扣 9/7 颱風假 1 節、8/31 開學日始業式第1節 1 節＝2；
-  // 實際上課再扣 9/10 期中考（英語文那天，數學已調到 9/3）不影響數學＝2。休業式 9/11（五）沒有數學、英語文
-  assert.deepEqual(math.totals, { loose: 4, broad: 2, narrow: 2 });
-  assert.deepEqual(math.deductedByType.broad, { typhoon: 1, opening: 1 });
+  // 數學 2 學分 × 2 週＝照學分 4；到校都算扣 9/7 颱風假 1 節＝3；只算授課再扣 8/31 開學日始業式第1節 1 節＝2。
+  // 9/10 期中考（英語文那天，數學已調到 9/3）不影響數學。休業式 9/11（五）沒有數學、英語文
+  assert.deepEqual(math.totals, { loose: 4, broad: 3, narrow: 2 });
+  assert.deepEqual(math.deductedByType.narrow, { typhoon: 1, opening: 1 });
   const eng = res.subjects.find((s) => s.subject === '英語文');
-  assert.deepEqual(eng.totals, { loose: 2, broad: 2, narrow: 1 });
+  assert.deepEqual(eng.totals, { loose: 2, broad: 1, narrow: 1 });
   // 9/3 第3節已調成數學 → 這筆曠課記在數學
   const st = res.students[0].subjects.find((s) => s.subject === '數學');
   assert.equal(st.modes.loose.noExclusion.absent, 1);
@@ -400,7 +400,7 @@ test('行事曆：始業式 → 始業式標記（預設第1～3節，標題寫�
   });
   assert.deepEqual(res.meta.ceremonies.find((c) => c.type === 'opening'), { type: 'opening', date: '2026-09-01', periods: ['1', '2', '3'], source: 'calendar' });
   assert.deepEqual(res.subjects.find((s) => s.subject === '數學').totals, { loose: 2, broad: 2, narrow: 2 });
-  assert.deepEqual(res.subjects.find((s) => s.subject === '英語文').totals, { loose: 2, broad: 1, narrow: 1 });
+  assert.deepEqual(res.subjects.find((s) => s.subject === '英語文').totals, { loose: 2, broad: 2, narrow: 1 });
 });
 
 test('調課單：班級欄寫「班名 2-(1)」兩行時，班名不可把「2-」併進去（否則整張單對不到課表）', async () => {

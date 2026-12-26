@@ -5,9 +5,12 @@ import { computeClass } from '../src/index.js';
 import {
   buildSubjectReport, renderDocx, renderXlsx, exportSubjectReport, createZip, readZip, crc32, sha256Hex, stableStringify, formatDate, reportFileName,
 } from '../src/report/index.js';
-import { demoInput, demoDisputes, demoOptions } from '../examples/demo-input.js';
+import { demoInput as rawDemo, demoDisputes, demoOptions } from '../examples/demo-input.js';
 import { baseInput, mathSlots, absencesAt } from './fixtures.js';
 
+// 這裡驗的是報表機制（達標日、參考試算、休業式列）。範例資料在「只算授課」才有達標的科目，
+// 因此本檔把它當正式判定算法；預設（到校都算）的行為另見 rules-1226.test.js
+const demoInput = { ...rawDemo, officialMode: 'narrow' };
 const dec = new TextDecoder();
 const GEN = '2026-12-22T02:30:00Z';
 const demo = () => {
@@ -60,24 +63,25 @@ test('報表數字全部直接取自引擎，三種算法各自出報告、兩�
   }
 });
 
-test('範例：實際有上課達標、另兩種未達 → 正式判定已達；排除重大變故後未達', () => {
+test('範例：只算授課達標、另兩種未達 → 正式判定已達；排除重大變故後未達', () => {
   const { result, model } = demo();
   const [noEx, ex] = model.conclusion;
   assert.equal(noEx.verdict.status, 'reached');
   assert.equal(noEx.verdict.short, '達標');
-  assert.equal(noEx.verdict.explain, '依「實際有上課」已達 1/3');
+  assert.equal(noEx.verdict.explain, '依「只算授課」已達 1/3');
   const all = ['narrow', 'broad', 'loose'].map((m) => demoOf(result, m).conclusion[0].rows[0]);
-  assert.deepEqual(all.map((r) => r.total), [71, 78, 84]);
-  assert.deepEqual(all.map((r) => r.numerator), [24, 25, 25]);
+  assert.deepEqual(all.map((r) => r.total), [71, 75, 84]);
+  assert.deepEqual(all.map((r) => r.numerator), [24, 24, 25]);
   assert.equal(ex.verdict.status, 'none');
   assert.equal(model.hasMajor, true);
   assert.equal(model.majorCount, 4);
   // 達標時間點：實際上課節數 71，第 24 節缺課（12/11 第1節，調課後之數學）跨過 1/3
   assert.deepEqual(noEx.rows[0].crossing && { date: noEx.rows[0].crossing.date, period: noEx.rows[0].crossing.period, n: noEx.rows[0].crossing.cumulative }, { date: '2026-12-11', period: '1', n: 24 });
-  // 考試日缺席只計入應上課節數、表定上課節數
+  // 考試節的缺席：只算授課、到校都算都不計（考試節不在分母），只有照學分算計入
   const onExam = model.absences.find((a) => a.id === 'L27');
   assert.deepEqual(onExam.countsIn, { narrow: false });
-  assert.deepEqual(demoOf(result, 'broad').absences.find((a) => a.id === 'L27').countsIn, { broad: true });
+  assert.deepEqual(demoOf(result, 'broad').absences.find((a) => a.id === 'L27').countsIn, { broad: false });
+  assert.deepEqual(demoOf(result, 'loose').absences.find((a) => a.id === 'L27').countsIn, { loose: true });
 });
 
 test('週次表：每週上課節數加總＝總修習節數，累計缺課最後一週＝合計', () => {
@@ -145,7 +149,7 @@ test('Word：A4、含結論、每筆缺席、規定條文與資料指紋', () =>
   const files = readZip(renderDocx(model));
   const doc = dec.decode(files.get('word/document.xml'));
   assert.match(doc, /<w:pgSz w:w="11906" w:h="16838"\/>/);
-  assert.ok(doc.includes('正式判定（實際有上課）'));
+  assert.ok(doc.includes('正式判定（只算授課）'));
   assert.ok(!doc.includes('有爭議'));
   assert.ok(doc.includes('第25條第1項'));
   assert.ok(doc.includes(model.header.fingerprint));
@@ -261,17 +265,17 @@ test('Excel 列印：每頁一頁寬、固定內容欄寬足夠、缺席明細�
 
 test('節數算法名稱與始業式／休業式：報表用新名稱，休業式扣除列入行事曆依據', () => {
   const { result, model } = demo();
-  assert.deepEqual(model.conclusion[0].rows.map((r) => r.modeLabel ?? r.label ?? r.mode), ['實際有上課']);
+  assert.deepEqual(model.conclusion[0].rows.map((r) => r.modeLabel ?? r.label ?? r.mode), ['只算授課']);
   // 範例休業式 116/01/21（四）全日：數學第2、3節（第二版課表）
-  assert.deepEqual(result.subjects.find((s) => s.subject === '數學').deductedByType.broad, { holiday: 2, typhoon: 2, closing: 2 });
+  assert.deepEqual(result.subjects.find((s) => s.subject === '數學').deductedByType.narrow, { holiday: 2, typhoon: 2, exam: 5, activity: 2, closing: 2 });
   const row = model.calendar.find((c) => c.type === '休業式');
   assert.ok(row, '行事曆依據缺休業式');
   assert.equal(row.scope, '整天');
   assert.equal(row.source, '學期設定：休業式');
   assert.match(model.weekRuleText, /零星週也算整週/);
   const doc = dec.decode(readZip(exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions }).docx.bytes).get('word/document.xml'));
-  assert.ok(doc.includes('實際有上課'));
-  for (const other of ['扣掉放假', '學分×週數', '參考試算']) assert.ok(!doc.includes(other), `只輸出選到的算法：${other}`);
+  assert.ok(doc.includes('只算授課'));
+  for (const other of ['到校都算', '照學分算', '參考試算']) assert.ok(!doc.includes(other), `只輸出選到的算法：${other}`);
   for (const old of ['扣除假日', '>全學期<']) assert.ok(!doc.includes(old), old);
 });
 
@@ -300,15 +304,15 @@ test('報表說明文字的計入假別依設定產生，不寫死「曠課、�
 });
 
 test('某種算法總修習節數為 0：Excel 判定公式與引擎一致（無上課節數），Word 不出現 null 節', () => {
-  // 物理整段停課到只剩表定上課節數有節數 → 實際、應上上課節數為 0
+  // 物理整段停課到只剩照學分算有節數 → 到校都算、只算授課的節數為 0
   const input = baseInput({ dayMarks: [{ date: '2026-08-01', endDate: '2027-02-28', type: 'typhoon', label: '長期停課' }] });
   const result = computeClass(input);
   const sr = result.students[0].subjects.find((s) => s.subject === '物理');
-  assert.equal(sr.modes.narrow.noExclusion.level, 'no_sessions');
-  // 正式判定依實際上課節數：實際上課節數為 0 → 無上課節數（不給 0 分）
+  assert.equal(sr.modes.broad.noExclusion.level, 'no_sessions');
+  // 正式判定依到校都算：節數為 0 → 無上課節數（不給 0 分）
   assert.equal(sr.verdict.noExclusion.status, 'no_sessions');
   const model = buildSubjectReport(result, { studentId: 's1', subject: '物理', input, generatedAt: GEN });
-  const row = model.conclusion[0].rows.find((r) => r.mode === 'narrow');
+  const row = model.conclusion[0].rows.find((r) => r.mode === 'broad');
   assert.equal(row.noSessions, true);
   assert.doesNotMatch(row.formula, /0 < 0|≥ 0/);
 
@@ -464,9 +468,9 @@ test('週六補課（2026-12-15 定案）：報表的總節數算式、週次表
   delete input.totalBasis;
   const result = computeClass(input);
   const model = buildSubjectReport(result, { studentId: 's1', subject: '數學', input, generatedAt: GEN });
-  const narrow = model.totalsDetail.find((t) => t.mode === 'narrow');
-  assert.deepEqual([narrow.base, narrow.deducted, narrow.added, narrow.total], [24, 2, 2, 24]);
-  assert.match(narrow.formula, /24 − 2（.*） ＋ 週末補課 2 ＝ 24/);
+  const broad = model.totalsDetail.find((t) => t.mode === 'broad');
+  assert.deepEqual([broad.base, broad.deducted, broad.added, broad.total], [24, 2, 2, 24]);
+  assert.match(broad.formula, /24 − 2（.*） ＋ 週末補課 2 ＝ 24/);
   const of = (mode) => buildSubjectReport(result, { studentId: 's1', subject: '數學', input, generatedAt: GEN, mode });
   assert.equal(of('loose').totalsDetail[0].added, 0);
   for (const m of ['narrow', 'broad', 'loose']) {

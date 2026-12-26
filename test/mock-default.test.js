@@ -16,7 +16,8 @@ test('預設規則：模擬考不扣、考試要扣；兩套算法一致', () =>
   delete input.modeRules;
   delete input.totalBasis;
   const r = computeClass(input);
-  assert.equal(subjectOf(r, '數學').totals.narrow, subjectOf(r, '數學').totals.broad - 1);
+  // 3×8＝24，只扣考試 1 節；模擬考兩種算法都不扣
+  assert.deepEqual(subjectOf(r, '數學').totals, { loose: 24, broad: 23, narrow: 23 });
   assert.deepEqual(crossCheck(input, r).mismatches, []);
   assert.ok(!DEFAULT_MODE_RULES.narrow.includes('mock'));
   assert.ok(DEFAULT_MODE_RULES.narrow.includes('exam'));

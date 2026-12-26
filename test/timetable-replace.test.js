@@ -23,7 +23,9 @@ test('找出同一生效日、內容不同的班；相同內容、不同生效�
   assert.deepEqual(sameDateVersions(d, tt('數學'), SEM), []);
   assert.deepEqual(sameDateVersions(d, tt('國文', '2026-10-01'), SEM), []);
   assert.deepEqual(sameDateVersions(d, tt('國文', null, '乙'), SEM), []);
-  assert.deepEqual(sameDateVersions(d, tt('國文'), SEM).map((s) => [s.className, s.startDate, s.old.length]), [['甲班', SEM.startDate, 1]]);
+  // 沒有任何日期的檔要先填生效日；填開學日才是「同一天」
+  assert.deepEqual(sameDateVersions(d, tt('國文'), SEM), []);
+  assert.deepEqual(sameDateVersions(d, tt('國文'), SEM, SEM.startDate).map((s) => [s.className, s.startDate, s.old.length]), [['甲班', SEM.startDate, 1]]);
   // 備註寫「開學日起」和沒寫是同一天
   assert.equal(sameDateVersions(d, tt('國文', SEM.startDate), SEM).length, 1);
 });
@@ -32,7 +34,7 @@ test('取代：只剩新版本，不再重疊；其他生效日的版本不動',
   const d = data();
   imp(d, tt('數學'));
   imp(d, tt('物理', '2026-10-01'));
-  const out = imp(d, tt('國文'), { replaceSameDate: true });
+  const out = imp(d, tt('國文'), { replaceSameDate: true, from: SEM.startDate });
   assert.equal(out.replaced, 1);
   assert.deepEqual(versions(d), [['國文', '2026-08-31', '2026-09-30'], ['物理', '2026-10-01', '2026-10-30']]);
   const c = newClass('甲班');
@@ -43,7 +45,7 @@ test('取代：只剩新版本，不再重疊；其他生效日的版本不動',
 test('兩份都保留：和以前相同（重疊並提示），之後選取代可以收掉', () => {
   const d = data();
   imp(d, tt('數學'));
-  imp(d, tt('國文'));
+  imp(d, tt('國文'), { from: SEM.startDate });
   assert.equal(versions(d).length, 2);
   const c = newClass('甲班');
   d.classes = [c];
@@ -52,17 +54,18 @@ test('兩份都保留：和以前相同（重疊並提示），之後選取代�
   assert.deepEqual(versions(d), [['國文', SEM.startDate, SEM.endDate]]);
 });
 
-test('學期還沒設定：沒標日期的重匯也會問、也能取代', () => {
+test('學期還沒設定：同一生效日的重匯一樣會問、也能取代', () => {
   const d = emptyData();
   applyTimetableImport(d, tt('數學'), []);
-  assert.equal(sameDateVersions(d, tt('國文'), null).length, 1);
-  applyTimetableImport(d, tt('國文'), [], { replaceSameDate: true });
-  assert.deepEqual(d.school.classes.甲.timetableVersions.map((v) => v.cells[1][1].subject), ['國文']);
+  applyTimetableImport(d, tt('物理', '2026-10-01'), []);
+  assert.equal(sameDateVersions(d, tt('國文', '2026-10-01'), null).length, 1);
+  applyTimetableImport(d, tt('國文', '2026-10-01'), [], { replaceSameDate: true });
+  assert.deepEqual(d.school.classes.甲.timetableVersions.map((v) => v.cells[1][1].subject), ['數學', '國文']);
 });
 
 test('預覽：有衝突時要先選才能套用；沒有衝突不出現', () => {
   const d = data();
-  const view = (t, choice) => String(importDialog({ data: d, ui: { ...freshUi(), imp: { tt: t }, impTtReplace: choice } }));
+  const view = (t, choice) => String(importDialog({ data: d, ui: { ...freshUi(), imp: { tt: t }, impTtReplace: choice, impTtFrom: SEM.startDate } }));
   assert.doesNotMatch(view(tt('數學'), ''), /tt-replace/);
   imp(d, tt('數學'));
   const asking = view(tt('國文'), '');

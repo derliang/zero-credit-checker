@@ -10,6 +10,7 @@ import {
   mergeSources, coverRanges, inRange, cellKey, verifyMerged,
 } from '../src/attendance/index.js';
 import { eachDay } from '../src/date.js';
+import { periodKey } from '../src/schedule.js';
 import { uid } from './model.js';
 
 /** 讀 .xls → 預覽用的結果（還沒存） */
@@ -253,13 +254,14 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
  * @returns {{
  *   students: Array<{ student, att, verified, countedB, mismatches }>,  // 名單上、缺曠檔有這個人的學生（不分是否被統計）
  *   absences: Array,          // 要交給每科計算的計入缺席（只含被統計、驗算通過的學生）
+ *   others: Array,            // 不交給計算的其他紀錄（病假、公假、遲到等），只供報告列出（#130）
  *   pending: Map<string,string>, // 學生 id → 待驗算原因
  *   covered: Set<string>,     // 學生|日期|節次：合併後有記錄的格（手動登記的同一節不再送）
  *   imports: Array<{ imp, analysis }>,
  * }}
  */
 export function attendanceFor(data, cls, trackedIds) {
-  const res = { students: [], absences: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map() };
+  const res = { students: [], absences: [], others: [], pending: new Map(), covered: new Set(), imports: [], coverOf: new Map() };
   if (!(data.attendance?.imports ?? []).length) return res;
   const { sources, merged, check } = mergedAttendance(data);
   const rules = normalizeRules();
@@ -330,10 +332,38 @@ export function attendanceFor(data, cls, trackedIds) {
     for (const r of att.records) res.covered.add(`${sid}|${r.date}|${r.period}`);
     if (!trackedIds.has(sid)) continue;
     if (reason) res.pending.set(sid, reason);
-    else res.absences.push(...sendable);
+    else {
+      res.absences.push(...sendable);
+      const sent = new Set(sendable.map((a) => cellKey(sid, a.date, a.period)));
+      res.others.push(...att.records.filter((r) => !sent.has(cellKey(sid, r.date, r.period)))
+        .map((r) => ({ id: `att-${sid}-${r.date}-${r.period}`, studentId: sid, date: r.date, period: r.period, type: r.type, typeLabel: r.typeLabel, code: r.code })));
+    }
   }
   return res;
 }
+/**
+ * 病假、公假、遲到等不交給每科計算的紀錄：照實際課表標上科目，放在 st.otherRecords，只供證據報告與預警單列出（#130）。
+ * 不動 st.absences，所以節數、判定、曠課累計、統計與核對都不受影響。學期外的不列。
+ */
+export function attachOtherRecords(att, result) {
+  const { startDate, endDate } = result.meta.semester;
+  const countedPeriods = new Set(result.meta.countedPeriods);
+  const credited = new Set(result.subjects.map((s) => s.subject));
+  for (const st of result.students ?? []) {
+    const taken = new Set((st.absences ?? []).map((a) => `${a.date}#${a.period}`));
+    st.otherRecords = att.others.filter((r) => r.studentId === st.student.id && r.date >= startDate && r.date <= endDate).map((r) => {
+      const period = periodKey(r.period);
+      const slot = result.schedule.days.get(r.date)?.get(period);
+      const status = !countedPeriods.has(period) ? 'non_counted_period' : !slot ? 'no_class' : !credited.has(slot.subject) ? 'non_credit' : 'not_counted_type';
+      return {
+        id: r.id, date: r.date, period, type: r.type, typeLabel: r.typeLabel, status,
+        subject: slot?.subject ?? null, teacher: slot?.teacher ?? null, slotOrigin: slot?.origin ?? null, move: slot?.move ?? null,
+        majorEvent: false, note: '', source: '缺曠匯入', deductions: [], counted: { narrow: false, broad: false, loose: false },
+      };
+    }).filter((r) => !taken.has(`${r.date}#${r.period}`));
+  }
+}
+
 /** 計算後核對：交出去的計入缺席，每科計算都收到了（reconcileWithEngine）；沒收到的學生改成待驗算 */
 export function reconcileAttendance(att, result) {
   if (!att.absences.length) return { ok: true, issues: [], notices: [] };

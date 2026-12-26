@@ -134,7 +134,7 @@ export function buildWarningSlip(result, opts) {
     }
   }
   const other = new Map();
-  for (const a of st.absences) {
+  for (const a of [...st.absences, ...(st.otherRecords ?? [])]) {
     if (isCounted(a) || a.status === 'duplicate') continue;
     const type = a.typeLabel ?? LEAVE_TYPES[a.type] ?? a.type;
     other.set(type, (other.get(type) ?? 0) + 1);

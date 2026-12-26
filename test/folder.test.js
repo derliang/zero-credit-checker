@@ -116,13 +116,16 @@ test('資料位置浮層：資料夾名稱、上次儲存、三個動作', () =>
   assert.match(savedText(new Date(2026, 2, 13, 9, 5).toISOString(), '2026-03-14'), /3\/13.* 09:05/);
 });
 
-test('開始頁：接著工作和第一次使用分開；沒有記住資料夾時「開啟資料夾」是主按鈕', () => {
+test('開始頁：沒記住資料夾時「建立新資料」是主按鈕；記住時「繼續使用」是主按鈕、引導收合', () => {
   const none = String(setupView({ data: null, mode: null, ui: {} }, { folderAccess: true }));
-  assert.match(none, /btn primary" data-action="pick-folder" data-intent="open"/);
-  assert.match(none, /data-intent="new"/);
+  assert.match(none, /btn primary" data-action="pick-folder" data-intent="new"/);
+  assert.match(none, /data-intent="open"/);
+  assert.doesNotMatch(none, /<details/);
+  for (const ext of ['.docx', '.ics', '.xls', '學號、座號、姓名']) assert.ok(none.includes(ext), `要準備的檔案缺 ${ext}（#145）`);
   assert.doesNotMatch(none, /use-recalled/);
   const has = String(setupView({ data: null, mode: null, ui: {}, recalled: { name: '0學分資料' } }, { folderAccess: true }));
   assert.match(has, /繼續使用資料夾「0學分資料」/);
   assert.match(has, /開啟其他資料夾/);
   assert.doesNotMatch(has, /btn primary" data-action="pick-folder"/);
+  assert.match(has, /<details class="card start-guide">/);
 });

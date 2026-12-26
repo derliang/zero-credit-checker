@@ -13,6 +13,7 @@ import { dashboardView } from './views/dashboard.js';
 import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
 import { timetableView } from './views/timetable.js';
+import { ttSnapshot, ttEntry, ttRevert } from './tt-undo.js';
 import { settingsView } from './views/settings.js';
 import { classesView, parseRoster, fillSeats, skipExisting } from './views/classes.js';
 import { importDialog } from './views/importview.js';
@@ -61,6 +62,28 @@ function change(fn, { rerender = true } = {}) {
   if (app.mode === 'folder' && app.saver) app.saver.schedule(app.data);
   else if (app.mode === 'manual') app.manualDirty++;
   if (rerender) render();
+}
+/** 課表頁的修改走這裡，記下前後值才能逐步還原（其他頁呼叫到同一個控制項時照一般寫入） */
+function ttChange(label, fn, { rerender = true } = {}) {
+  const c = cls();
+  const before = parseRoute().name === 'timetable' && c ? ttSnapshot(c, sch(c)) : null;
+  change(fn, { rerender: false });
+  const entry = before && ttEntry(label, before, ttSnapshot(c, sch(c)));
+  if (entry) app.ttUndo = [...(app.ttUndo ?? []), { ...entry, data: app.data, classId: c.id }].slice(-100);
+  if (rerender) render();
+}
+function ttUndo() {
+  const c = cls();
+  const entry = c && app.ttUndo?.findLast((x) => x.data === app.data && x.classId === c.id);
+  if (!entry) { toast('沒有可以還原的課表修改'); return; }
+  const s = sch(c);
+  if (!ttRevert(entry, c, s)) {
+    app.ttUndo = app.ttUndo.filter((x) => x.classId !== c.id);
+    toast('這一步之後資料已在別處改過，無法還原'); render(); return;
+  }
+  app.ttUndo = app.ttUndo.filter((x) => x !== entry);
+  change(() => {});
+  toast(`已還原：${entry.label}`);
 }
 /** 難復原的刪除按兩下才執行（DESIGN.md §4）。第一下只記住是哪一顆，按鈕改成確認字樣 */
 function armed(key) {
@@ -611,13 +634,14 @@ root.addEventListener('click', async (e) => {
       case 'roll-copy-until': rollCopyUntil(); break;
       case 'roll-multi': app.ui.rollMulti = !app.ui.rollMulti; app.ui.rollAnchor = null; app.ui.rollMenu = null; render(); break;
       case 'roll-export': rollExport(); break;
+      case 'tt-undo': ttUndo(); break;
 
       // 課表
       case 'tt-week': app.ui.ttDate = addDays(app.ui.ttDate || todayIso(), Number(d.step)); app.ui.ttSel = ''; render(); break;
       case 'tt-day': {
         const tool = app.ui.ttTool;
         if (!tool) { app.ui.ttDate = d.date; render(); break; }
-        change((data) => {
+        ttChange('整天標示', (data) => {
           detachCalendar(data, c, (m) => m.date <= d.date && d.date <= (m.endDate ?? m.date) && m.type !== 'makeup', 'day');
           c.dayMarks = removeDate(c.dayMarks, d.date);
           if (tool !== 'clear') c.dayMarks = [...c.dayMarks, { date: d.date, type: tool, label: app.ui.ttLabel || allMarkTypes(app.data)[tool], source: '人工標示' }];
@@ -627,14 +651,14 @@ root.addEventListener('click', async (e) => {
         const tool = app.ui.ttTool;
         const p = Number(d.period);
         if (!tool) { app.ui.ttSel = app.ui.ttSel === `${d.date}#${p}` ? '' : `${d.date}#${p}`; render(); break; }
-        change((data) => {
+        ttChange('節次標示', (data) => {
           detachCalendar(data, c, (m) => m.date === d.date && m.periods.map(Number).includes(p), 'period');
           const had = c.periodMarks.some((m) => m.date === d.date && m.periods.map(Number).includes(p) && m.kind === tool);
           c.periodMarks = removePeriod(c.periodMarks, d.date, p);
           if (tool !== 'clear' && !had) c.periodMarks = [...c.periodMarks, { date: d.date, periods: [p], kind: tool, label: app.ui.ttLabel || allMarkTypes(app.data)[tool], source: '人工標示' }];
         }); break;
       }
-      case 'tt-unmark': change((data) => {
+      case 'tt-unmark': ttChange('移除節次標記', (data) => {
         detachCalendar(data, c, (m) => m.date === d.date && m.periods.map(Number).includes(Number(d.period)), 'period');
         c.periodMarks = removePeriod(c.periodMarks, d.date, Number(d.period));
       }); break;
@@ -646,11 +670,11 @@ root.addEventListener('click', async (e) => {
         const s = sch(c);
         const cur = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions.at(-1);
         const id = uid('v');
-        change(() => { s.timetableVersions = [...s.timetableVersions, { id, label: cur ? `${cur.label}（新版本）` : '課表', startDate: cur ? cur.endDate : app.data.semester.startDate, endDate: app.data.semester.endDate, cells: cur ? structuredClone(cur.cells) : {} }]; }, { rerender: false });
+        ttChange('新增版本', () => { s.timetableVersions = [...s.timetableVersions, { id, label: cur ? `${cur.label}（新版本）` : '課表', startDate: cur ? cur.endDate : app.data.semester.startDate, endDate: app.data.semester.endDate, cells: cur ? structuredClone(cur.cells) : {} }]; }, { rerender: false });
         app.ui.ttVersion = id; app.ui.ttTab = 'versions'; render();
         if (cur) toast('已複製成新版本，請調整開始與結束日期，避免與舊版重疊'); break;
       }
-      case 'ver-del': if (!armed(`ver-del:${d.id}`)) break; app.ui.ttVersion = ''; change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.filter((x) => x.id !== d.id); }); break;
+      case 'ver-del': if (!armed(`ver-del:${d.id}`)) break; app.ui.ttVersion = ''; ttChange('刪除版本', () => { const s = sch(c); s.timetableVersions = s.timetableVersions.filter((x) => x.id !== d.id); }); break;
       case 'ver-cell-save': case 'ver-cell-clear': {
         if (a === 'ver-cell-clear' && !armed(`cell-clear:${app.ui.ttVCell}`)) break;
         const s = sch(c);
@@ -664,7 +688,7 @@ root.addEventListener('click', async (e) => {
             cell = odd || even ? { ...(odd ? { odd } : {}), ...(even ? { even } : {}) } : null;
           } else if (val('vc-s').trim()) cell = { subject: val('vc-s').trim(), teacher: val('vc-t').trim() };
         }
-        change(() => {
+        ttChange('修改課表格子', () => {
           const cells = structuredClone(v.cells ?? {});
           cells[wd] = cells[wd] ?? {};
           if (cell) cells[wd][p] = cell; else delete cells[wd][p];
@@ -1201,6 +1225,14 @@ document.addEventListener('click', (e) => {
   app.ui.rollMenu = null; render();
 });
 
+// 課表頁 Ctrl+Z：輸入欄打到一半的內容留給瀏覽器自己復原
+document.addEventListener('keydown', (e) => {
+  if (parseRoute().name !== 'timetable' || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'z') return;
+  const t = e.target;
+  if ((['INPUT', 'TEXTAREA'].includes(t.tagName) && t.value !== t.defaultValue) || modalDialog()) return;
+  e.preventDefault(); ttUndo();
+});
+
 // 補登頁的鍵盤：↑↓ 換學生、←→ 換週、1～8 選筆刷、Ctrl+Z 復原；座號欄 Enter 套用
 document.addEventListener('keydown', (e) => {
   if (parseRoute().name !== 'roll' || e.altKey) return;
@@ -1348,12 +1380,12 @@ root.addEventListener('change', async (e) => {
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render(); break;
       }
       case 'track-student': change(() => { setTracked(d.cls ? app.data.classes.find((x) => x.id === d.cls) ?? c : c, d.id, t.checked); }); break;
-      case 'ver-field': change(() => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value, ...(d.key === 'endDate' ? { endsAtSemesterEnd: t.value >= app.data.semester.endDate } : {}) } : v)); }); break;
+      case 'ver-field': ttChange('版本名稱或日期', () => { const s = sch(c); s.timetableVersions = s.timetableVersions.map((v) => (v.id === d.id ? { ...v, [d.key]: t.value, ...(d.key === 'endDate' ? { endsAtSemesterEnd: t.value >= app.data.semester.endDate } : {}) } : v)); }); break;
       case 'ver-parity': {
         const s = sch(c);
         const v = s.timetableVersions.find((x) => x.id === app.ui.ttVersion) ?? s.timetableVersions[0];
         const [wd, p] = app.ui.ttVCell.split('#');
-        change(() => {
+        ttChange('單雙週設定', () => {
           const cells = structuredClone(v.cells ?? {}); cells[wd] = cells[wd] ?? {};
           const cur = cells[wd][p];
           if (t.checked) cells[wd][p] = { odd: cur?.subject ? { subject: cur.subject, teacher: cur.teacher } : cur?.odd, even: cur?.even ?? (cur?.subject ? { subject: cur.subject, teacher: cur.teacher } : undefined) };
@@ -1373,8 +1405,8 @@ root.addEventListener('change', async (e) => {
       case 'set-check': change((data) => { data.settings[d.key] = t.checked; }); break;
       case 'set-num': change((data) => { const n = parseInt(t.value, 10); data.settings[d.key] = Number.isFinite(n) && n > 0 ? n : null; }); break;
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); break; }
-      case 'subj-credits': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
-      case 'subj-credited': change(() => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
+      case 'subj-credits': ttChange('學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
+      case 'subj-credited': ttChange('是否計學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
       case 'class-field': change((data) => {
         c[d.key] = d.key === 'grade' ? (t.value ? Number(t.value) : null) : t.value;
         if (d.key === 'name') {

@@ -37,10 +37,13 @@ export function timetableView(app, cls, result) {
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
+    <div class="toolbar no-print"><button class="btn sm" data-action="tt-undo" ${canUndo(app, cls) ? '' : 'disabled'}>${icon('undo', 16)} 還原上一步</button><span class="small muted">課表頁的修改可以一步一步還原（Ctrl+Z）</span></div>
     ${tab === 'versions' ? versions(app, cls) : actual(app, cls, result)}
     ${cls.timetableVersions.length ? creditStatsCard(app, cls, shownVersion(app, cls, result, tab)) : ''}
   </div>`;
 }
+
+const canUndo = (app, cls) => !!app.ttUndo?.some((x) => x.data === app.data && x.classId === cls.id);
 
 /** 統計看哪一版：版本分頁看正在查看的版本，實際課表看畫面那一週用的版本 */
 function shownVersion(app, cls, result, tab) {

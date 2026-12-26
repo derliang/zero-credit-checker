@@ -6,7 +6,7 @@
   - 不提供跳過旗標，不要用 `--no-verify`。強制全套：`PRE_PUSH_FULL=1`；看會跑什麼：`PRE_PUSH_DRYRUN=1 PRE_PUSH_FILES=檔名 python .ci/ci-runner.py plan`。
   - **合併前關卡（整合者併 PR 前必跑）**：`python .ci/ci-runner.py gate`（全套 `npm test`）。範圍化全綠不等於全套全綠。新增測試或讀取新資料檔時，同步檢查 `.ci/scopes.json`。
   - 規則與工具來源：claude-skills 的 `共同記憶/WORKFLOW.md`〈本機 CI：範圍化測試〉。
-- 個資：repo 只放虛構資料。真實課表、調課單、行事曆、請假紀錄、學生名單一律不得提交。
+- **GitHub 上不得出現真實資料**（本 repo 是公開的）：repo 只放虛構資料，真實課表、調課單、行事曆、請假紀錄、學生名單一律不得提交；文件、Issue、PR、留言、commit 訊息與截圖也不得出現由真實資料算出的數字（人數、節數、班級數）、班名、檔名、本機路徑。用真實資料驗證只寫「已在本機驗過」。commit、push、開 PR／Issue 前逐項檢查。
 
 ## 設計規範（改頁面前必讀）
 

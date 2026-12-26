@@ -164,7 +164,7 @@ export function dashboardData(data, rev, { mode = officialModeOf(data.settings.o
   return { ready: true, classes };
 }
 
-/** 摘要格：沒有缺曠資料的班不算人數在已達／接近裡 */
+/** 摘要格：沒有缺曠資料的班不算人數在已達／預警裡 */
 export function tally(classes) {
   const x = { n: 0, reached: 0, near: 0, remind: 0, any: 0, sum: 0, pending: 0, held: 0, noData: 0 };
   for (const c of classes) for (const s of c.students) {

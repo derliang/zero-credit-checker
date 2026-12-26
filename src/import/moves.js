@@ -91,10 +91,10 @@ export function parseMovesBlocks(blocks, options = {}) {
   const sheets = [];
   const skipped = [];
   let tableIndex = 0;
-  for (const b of blocks) {
+  for (const [i, b] of blocks.entries()) {
     if (b.type !== 'table') continue;
     tableIndex++;
-    const r = parseSheet(tableGrid(b), { ...options, tableIndex });
+    const r = parseSheet([...tableGrid(b), ...footerRows(blocks, i)], { ...options, tableIndex });
     if (!r) { skipped.push({ tableIndex, reason: '不是調課單表格（找不到「原訂」「改訂」欄）' }); continue; }
     skipped.push(...r.skipped);
     sheets.push(...r.sheets);
@@ -116,6 +116,7 @@ export function parseMovesBlocks(blocks, options = {}) {
     s.warnings.push(...s.moves.flatMap((m) => m.warnings.map((w) => ({ ...w, row: m.row }))));
     warnings.push(...s.warnings.map((w) => ({ ...w, className: s.className, sheetId: s.id })));
   }
+  if (blocks.fromPdf) warn(warnings, 'info', 'pdf_source', '這份調課單由 PDF 讀出');
   const moves = sheets.flatMap((s) => s.moves);
   return {
     kind: 'moves',
@@ -173,6 +174,25 @@ function dropTeacherDuplicates(sheets) {
     if (s.classKey == null && s.moves.length) warn(s.warnings, 'error', 'moves_no_class', `第 ${s.source.tableIndex} 張調課單第 ${s.moves.map((m) => m.row).join('、')} 列讀不出班級，沒有套用`);
   }
   return n;
+}
+
+/**
+ * 署名、發單日、調動日期寫在表格下方的一般文字裡（沒有框線的表尾，PDF 常見）時，接成表格的列。
+ * 表格裡本來就有表尾的不動；遇到下一張單的標題就停。
+ */
+function footerRows(blocks, at) {
+  if (/教務處|調動日期/.test(norm(blocks[at].rows.flat().map((c) => c.text).join('')))) return [];
+  const out = [];
+  for (let i = at + 1; i < blocks.length && blocks[i].type === 'p'; i++) {
+    let text = toHalfWidth(blocks[i].text).trim();
+    if (!text) continue;
+    if (/調\s*課\s*通\s*知\s*單/.test(text)) break;
+    // 調動日期被換到下一行時接回來
+    if (/調動日期/.test(text) && !/止/.test(text) && blocks[i + 1]?.type === 'p') text += toHalfWidth(blocks[++i].text).trim();
+    const parts = /調動日期|教務處\s*$/.test(text) && !/^\S+\s+教務處/.test(text) ? [text] : text.split(/\s+/);
+    out.push(parts.map((t) => ({ paragraphs: [t], text: t, span: 1 })));
+  }
+  return out;
 }
 
 /** 一張表 → { sheets, skipped }：班級通知單是一張；任課教師聯依每列的班級拆成各班一張 */
@@ -260,7 +280,8 @@ function parseSheet(grid, ctx) {
       if (note && !/以下空白/.test(note) && !row[cols.note[0]]?.mergedFromAbove) warn(warnings, 'warning', 'move_note_only', `${label0} 第 ${r + 1} 列只有備註「${note}」，沒有科目與日期，請看原始單據`);
       continue;
     }
-    rows.push({ r, fromText, toText, subject, note, clsText });
+    const struck = [...new Set(row.filter(Boolean))].map((c) => c.struck ?? '').join('');
+    rows.push({ r, fromText, toText, subject, note, clsText, struck });
   }
   const own = rows.map((x) => (x.clsText ? readClass(x.clsText, known) : null));
   const only = new Map(own.filter(Boolean).map((c) => [classKey(c.className), c]));
@@ -277,7 +298,8 @@ function parseSheet(grid, ctx) {
   });
   if (!groups.size) groups.set(signed ? classKey(signed.className) : null, { cls: signed, moves: [] });
 
-  function readMove({ r, fromText, toText, subject, note }, className, no) {
+  function readMove({ r, fromText, toText, subject, note, struck }, className, no) {
+    const where = `（原始檔第 ${ctx.tableIndex} 張表第 ${r + 1} 列）`;
     const from = parseSlot(fromText);
     const to = parseSlot(toText);
     const mv = {
@@ -289,14 +311,14 @@ function parseSheet(grid, ctx) {
     for (const [key, slot, text] of [['from', from, fromText], ['to', to, toText]]) {
       const name = key === 'from' ? '原訂' : '改訂';
       if (!slot || slot.period == null) {
-        warn(mv.warnings, 'error', 'move_row_incomplete', `${label}：${name}「${text || '空白'}」無法解析`);
+        warn(mv.warnings, 'error', 'move_row_incomplete', `${label}：${name}「${text || '空白'}」無法解析${where}`);
         continue;
       }
       const date = anchor ? nearestYearDate(slot.month, slot.day, anchor) : null;
-      if (!date) { warn(mv.warnings, 'error', 'move_bad_date', `${label}：${name}日期 ${slot.month}/${slot.day} 不存在或缺年份`); continue; }
+      if (!date) { warn(mv.warnings, 'error', 'move_bad_date', `${label}：${name}日期 ${slot.month}/${slot.day} 不存在或缺年份${where}`); continue; }
       mv[key] = { date, weekday: slot.weekday, period: String(slot.period) };
       if (slot.weekday && weekdayOf(date) !== slot.weekday) {
-        warn(mv.warnings, 'error', 'move_weekday_mismatch', `${label}：${name} ${date} 實際是星期${'一二三四五六日'[weekdayOf(date) - 1]}，單據寫星期${'一二三四五六日'[slot.weekday - 1]}`);
+        warn(mv.warnings, 'error', 'move_weekday_mismatch', `${label}：${name} ${date} 實際是星期${'一二三四五六日'[weekdayOf(date) - 1]}，單據寫星期${'一二三四五六日'[slot.weekday - 1]}${where}`);
       }
       if (range?.startDate && range?.endDate && (date < range.startDate || date > range.endDate)) {
         warn(mv.warnings, 'warning', 'move_outside_range', `${label}：${name} ${date} 不在單據的調動期間 ${range.startDate}～${range.endDate} 內`);
@@ -306,6 +328,10 @@ function parseSheet(grid, ctx) {
     if (/取消|作廢|撤銷|不調/.test(note)) {
       mv.cancelled = true;
       warn(mv.warnings, 'warning', 'move_cancelled', `${label}：備註「${note}」→ 視為取消調課（不套用），請確認`);
+    }
+    if (struck && !mv.cancelled) {
+      mv.struck = struck;
+      warn(mv.warnings, 'warning', 'move_struck', `${label}：這一列有刪除線（「${struck}」），可能已作廢，確認後才套用${where}`);
     }
     return mv;
   }
@@ -393,7 +419,8 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       if (mv.cancelled) {
         Object.assign(r, { status: 'cancelled', severity: 'warning', message: '取消調課，不套用' });
       } else if (!mv.from || !mv.to || mv.warnings.some((w) => w.severity === 'error')) {
-        Object.assign(r, { status: 'invalid', severity: 'error', message: '單據資料有誤，無法套用' });
+        const why = mv.warnings.filter((w) => w.severity === 'error').map((w) => w.message).join('；');
+        Object.assign(r, { status: 'invalid', severity: 'error', message: why ? `單據資料有誤，無法套用：${why}` : '單據資料有誤，無法套用' });
       } else if (!versions) {
         Object.assign(r, { status: 'no_timetable', severity: 'error', message: `沒有 ${sheet.className} 的課表` });
       } else {
@@ -418,6 +445,14 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     }
   }
   for (const [ck, list] of chained) resolveChained(movesPreview, results, list, versionsByClass[ck], semester, context[ck] ?? {}, ck);
+  // 有刪除線的列：就算日期、科目都對得上，也要使用者確認才套用
+  const struck = new Set(movesPreview.sheets.flatMap((s) => s.moves.filter((m) => m.struck).map((m) => m.id)));
+  for (const r of results) {
+    if (!struck.has(r.moveId)) continue;
+    const why = '原始檔這一列有刪除線（可能已作廢）';
+    if (r.status === 'ok') Object.assign(r, { status: 'mismatch', severity: 'error', accepted: false, struck: true, message: `${why}，確認後才套用` });
+    else Object.assign(r, { struck: true, message: `${why}；${r.message}` });
+  }
   return {
     results,
     stats: {

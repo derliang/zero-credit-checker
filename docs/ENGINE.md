@@ -38,11 +38,11 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ### 扣除清單：單筆指定（使用者 2026-12-23，`src/deduction.js`）
 
-- 每一筆標記（`dayMarks`、`periodMarks`、`ceremonies`）可帶 `actual`（布林）與 `actualAt`（指定日期）：**這一筆在只算授課扣不扣**。有指定照指定，沒有照 `modeRules.narrow` 類別勾選。到校都算、照學分算不看這個欄位。
+- 每一筆標記（`dayMarks`、`periodMarks`、`ceremonies`）可帶 `actual`（布林）與 `actualAt`（指定日期）：**這一筆這天算不算上課**（`true`＝扣）。有指定時「只算授課」「到校都算」都照指定（使用者 2026-12-26：跟著正式算法），沒有照各自的 `modeRules` 類別勾選；「照學分算」不扣任何日子。
 - 同一節被兩筆以上扣到只算一次；任一筆「扣」就扣。`deductedByType` 只歸給真的扣的那些原因。
-- 只算授課有任何一筆指定「要扣」時，週末補課節數照「有扣除項目」處理（加回）。
-- 到校都算有扣的類別被指定 `actual: false` → 列 `mark_actual_not_nested` 警告（只算授課可能大於到校都算），不暫停判定。
-- 扣除原因（`sessions[].deductions[]`）帶出 `actual`、`actualAt`、`manual`、`edited`、`auto`（沒有的不帶）。`entryImpact(科目, 清單項目, modeRules)` 回傳這一筆碰得到的節次，分成 `deducted`（算在這筆扣）、`covered`（由另一筆扣）、`free`（最後沒扣）。
+- 有任何一筆指定「要扣」時，只算授課、到校都算的週末補課節數照「有扣除項目」處理（加回）。
+- 清單與開關顯示的是正式判定算法那一欄的勾選（正式判定是「照學分算」時看「只算授課」）；會讓只算授課或到校都算偏離類別勾選的才標「單筆指定」。
+- 扣除原因（`sessions[].deductions[]`）帶出 `actual`、`actualAt`、`manual`、`edited`、`auto`（沒有的不帶）。`entryImpact(科目, 清單項目, modeRules, 算法)` 回傳這一筆碰得到的節次，分成 `deducted`（算在這筆扣）、`covered`（由另一筆扣）、`free`（最後沒扣）。
 - 沒有上述欄位的舊資料，計算結果與以前相同。
 
 #### 網頁端資料（`app/`）
@@ -196,7 +196,6 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | mark_unknown_type / mark_invalid_date | error | 行事曆標記類別不明／標記有問題而沒有正確扣除（日期不存在、結束日早於開始日、逐節標記沒有節次或跨多天、補課日日期錯誤） |
 | mode_rule_unknown_type | error | 扣除項目勾了未定義的類別 |
 | mode_rules_not_nested | warning | 扣除設定不是逐層包含，可能違反 只算授課 ≤ 到校都算 ≤ 照學分算 |
-| mark_actual_not_nested | warning | 放假類的某一筆指定「只算授課不扣」，只算授課可能大於到校都算 |
 | ceremony_not_school_day | warning | 始業式／休業式日期不是週一～週五，未扣任何節次 |
 | ceremony_invalid_date | error | 始業式／休業式日期不在學期內，未扣除 |
 

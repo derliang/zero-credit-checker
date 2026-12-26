@@ -347,8 +347,8 @@ export function buildSubjectReport(result, opts) {
   const withReason = subj.sessions.filter((x) => x.deductions.length);
   const modeRule = meta.modeRules[mode] ?? [];
   const effectOf = (type, m, from, to, periods) => {
-    // 單筆指定只影響「實際有上課」
-    const pinned = mode === 'narrow' && typeof m.actual === 'boolean' && m.actual !== modeRule.includes(type);
+    // 單筆指定影響「只算授課」「到校都算」
+    const pinned = mode !== 'loose' && typeof m.actual === 'boolean' && m.actual !== modeRule.includes(type);
     const on = isDeducted({ type, actual: m.actual }, mode, meta.modeRules);
     const wanted = periods?.length ? new Set(periods.map(String)) : null;
     const other = on ? 0 : withReason.filter((x) => x.date >= from && x.date <= to && (!wanted || wanted.has(String(x.period))) && !x.inMode[mode]).length;

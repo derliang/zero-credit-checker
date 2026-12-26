@@ -22,7 +22,7 @@ import { settingsView } from './views/settings.js';
 import { classesView, parseRoster, fillSeats, skipExisting } from './views/classes.js';
 import { importDialog } from './views/importview.js';
 import { calendarView } from './views/calendar.js';
-import { refKey, schoolEntries, conflictsOf, formPreview } from './views/deductions.js';
+import { refKey, schoolEntries, formPreview } from './views/deductions.js';
 import { saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending } from './calendar-list.js';
 import { movesView, pickedDate, weekdayNote } from './views/moves.js';
 import { leaveView } from './views/leave.js';
@@ -840,10 +840,6 @@ root.addEventListener('click', async (e) => {
         if (t.getAttribute('aria-pressed') !== 'true') change((data) => { setActual(data, calRef(d), d.v === 'off'); });
         break;
       case 'ded-follow': change((data) => { setActual(data, calRef(d), null); }); break;
-      case 'ded-restore-all': change((data) => {
-        const list = d.scope === 'class' ? entriesForClass(data, c) : schoolEntries(data);
-        for (const x of conflictsOf(data, list)) setActual(data, x.ref, true);
-      }); toast('已改回扣除'); break;
       case 'ded-zero': app.ui.dedZero = !app.ui.dedZero; render(); break;
       case 'ded-trash': app.ui.dedTrash = !app.ui.dedTrash; break;
       case 'cal-adopt': {

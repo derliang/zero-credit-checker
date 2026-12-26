@@ -60,15 +60,21 @@ test('單筆改成不扣：標「單筆指定」、算式多一段前後對照�
   assert.equal(pinnedCount(s.data), 1);
 });
 
-test('放假設成列為上課：顯示警告和「改回不列上課」', () => {
+test('正式判定是到校都算時：開關、算式卡、整類勾選都看到校都算，切了正式節數跟著變', () => {
   const s = setup();
-  setActual(s.data, find(s.data, '教師節').ref, false);
+  s.data.settings.officialMode = 'broad';
   recompute(s);
+  const broad = () => s.result.students[0].subjects.find((x) => x.subject === '數學').modes.broad.noExclusion.total;
+  const before = broad();
   const out = subjectPage(s);
-  assert.match(out, /在「到校都算」仍扣除/);
-  assert.match(out, /data-action="ded-restore-all" data-scope="class"/);
-  const all = String(calendarView(s.app, s.cls));
-  assert.match(all, /data-action="ded-restore-all" data-scope="school"/);
+  assert.match(out, /「到校都算」的總節數怎麼算/);
+  assert.match(out, /data-action="rule" data-mode="broad"/);
+  const exam = find(s.data, '第一次期中考');
+  assert.equal(setActual(s.data, exam.ref, false), true);
+  recompute(s);
+  assert.ok(broad() > before, '考試改成列為上課，到校都算的總節數跟著變多');
+  assert.match(subjectPage(s), /單筆指定<\/span>/);
+  assert.doesNotMatch(String(calendarView(s.app, s.cls)), /ded-restore-all/);
 });
 
 test('第 3 步全校清單：含自動的始業式、休業式，列出該班各筆扣幾節', () => {

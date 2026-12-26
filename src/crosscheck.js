@@ -214,7 +214,7 @@ export function recompute(input) {
     for (const p of day.keys()) if (!here.has(`${iso}|${p}`) && isoWeekday(dayNo(iso)) >= 6) makeupAt.add(`${iso}|${p}`);
   }
 
-  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）只影響「只算授課」（narrow）：有指定照指定，沒有照類別勾選
+  // 扣除標記（含始業式、休業式）。單筆指定（mark.actual）：「只算授課」「到校都算」都照指定，沒有照各自的類別勾選；「照學分算」不扣
   const known = new Set([...BUILTIN_MARKS, ...Object.keys(input.markTypes ?? {})]);
   const rules = { ...RULES, ...(input.modeRules ?? {}) };
   const marks = new Map();
@@ -246,7 +246,7 @@ export function recompute(input) {
     if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, type, list?.length ? new Set(list.map(pk)) : null, c?.actual);
   }
   const marksOn = (iso, p) => (marks.get(iso) ?? []).filter((m) => m.periods === null || m.periods.has(p));
-  const takesOff = (m, mode) => (mode === 'narrow' && m.pin !== null ? m.pin : rules[mode].includes(m.type));
+  const takesOff = (m, mode) => (mode !== 'loose' && m.pin !== null ? m.pin : rules[mode].includes(m.type));
 
   // 各科每一節在各模式是否上課
   const sessions = new Map();   // subject -> Map('date|p' -> {narrow,broad,loose})
@@ -295,11 +295,11 @@ export function recompute(input) {
     const extra = [...list.values()].filter((x) => x.makeup).length;
     for (const mode of MODES) {
       const held = [...list.values()].filter((x) => x[mode]).length;
-      const anyOff = rules[mode].length > 0 || (mode === 'narrow' && forced);
+      const anyOff = rules[mode].length > 0 || (mode !== 'loose' && forced);
       t[mode] = cr == null ? held : cr * weeks - (list.size - held) + (anyOff ? extra : 0);
     }
     totals.set(subject, t);
-    info.set(subject, { cr, addsMakeup: Object.fromEntries(MODES.map((m) => [m, cr == null || rules[m].length > 0 || (m === 'narrow' && forced)])) });
+    info.set(subject, { cr, addsMakeup: Object.fromEntries(MODES.map((m) => [m, cr == null || rules[m].length > 0 || (m !== 'loose' && forced)])) });
   }
 
   // 轉入、休學（使用者 2026-12-26）：分子分母只算在校期間

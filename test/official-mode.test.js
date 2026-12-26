@@ -84,7 +84,8 @@ test('各頁文字與判定跟著正式算法：單科明細、學生頁、總�
     const subject = String(subjectView(s.app, s.cls, s.result, s.st.student.id, '數學'));
     assert.ok(subject.includes(`累計以正式判定的${name}計`), `${mode} 單科明細`);
     assert.ok(subject.includes(`正式判定依${name}`), `${mode} 扣除規則列`);
-    assert.equal(subject.includes('這張卡只說明'), mode !== 'narrow', `${mode} 扣除清單提示`);
+    assert.ok(subject.includes(`「${MODE_LABELS[mode === 'loose' ? 'narrow' : mode]}」的總節數怎麼算`), `${mode} 扣除清單卡跟著正式算法`);
+    assert.equal(subject.includes('下面清單的「不列上課／列為上課」不影響正式判定'), mode === 'loose', `${mode} 扣除清單提示`);
     assert.ok(String(studentView(s.app, s.cls, s.result, s.st.student.id)).includes(`${MODE_LABELS[mode]}（正式）`), `${mode} 學生頁`);
     assert.ok(String(overviewView(s.app, s.cls, s.result)).includes(`還能再缺（${MODE_LABELS[mode]}）`), `${mode} 總覽`);
     s.app.ui.setTab = 'rules';

@@ -132,7 +132,7 @@ const listFields = (m) => ({
 
 function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   const byDate = new Map(); // date -> [{type,label,scope,periods:Set|null,source,confidence,…listFields}]
-  let forced = false;       // 有任何一筆指定「「只算授課」要扣」
+  let forced = false;       // 有任何一筆指定「這天不列上課」
   const add = (date, m) => {
     if (m.actual === true) forced = true;
     if (!byDate.has(date)) byDate.set(date, []);
@@ -183,22 +183,6 @@ function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
 }
 
 /** 放假類（broad 有扣）的項目被指定「narrow 不扣」：narrow 可能大於 broad，提醒但不擋判定 */
-function checkActualOverrides(input, semester, modeRules, markTypes, anomalies) {
-  const items = [];
-  for (const m of [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])]) {
-    const type = m.type ?? m.kind ?? 'activity';
-    const end = m.endDate ?? m.date;
-    if (m.actual !== false || !modeRules.broad.includes(type) || !isValidDate(m.date ?? '')) continue;
-    if (end < semester.startDate || m.date > semester.endDate) continue;
-    items.push({ date: m.date, type, label: m.label ?? markTypes[type] ?? type, source: m.source ?? null });
-  }
-  if (!items.length) return;
-  items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-  anomalies.push({
-    code: 'mark_actual_not_nested', severity: 'warning', items,
-    message: `${items.map((x) => `${x.date} ${x.label}`).join('、')}在「${MODE_LABELS.broad}」有扣，「${MODE_LABELS.narrow}」指定不扣，「${MODE_LABELS.narrow}」的節數可能比較多。如果那天沒上課，請改回扣除`,
-  });
-}
 
 /**
  * 計算整班。
@@ -244,7 +228,6 @@ export function computeClass(input) {
     periodMarks: [...(input.periodMarks ?? []), ...ceremonies.periodMarks],
   };
   const { marksAt, forced } = buildMarkIndex(allMarks, semester, anomalies, markTypes);
-  checkActualOverrides(allMarks, semester, modeRules, markTypes, anomalies);
 
   // 調課落在假日/考試日
   for (const mv of schedule.moveLog) {
@@ -343,7 +326,7 @@ export function computeClass(input) {
       // 週末補課節數（學分×週數沒有包含）：有扣除項目的模式才加回，「不扣除」模式本來就不扣假日，不加
       const makeupCount = s.sessions.filter((x) => x.makeup).length;
       const added = {};
-      for (const mode of MODES) added[mode] = modeRules[mode].length || (mode === 'narrow' && forced) ? makeupCount : 0;
+      for (const mode of MODES) added[mode] = modeRules[mode].length || (mode !== 'loose' && forced) ? makeupCount : 0;
       const cr = resolveCredits(s.subject, subjectSettings, input.timetableVersions ?? [], semester, countedPeriods);
       let creditTotals = null;
       let weekAllotment = null;

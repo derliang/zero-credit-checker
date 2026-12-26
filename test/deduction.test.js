@@ -56,7 +56,8 @@ test('整類不扣（模擬考不勾）但某一次指定要扣；依類別歸�
   const r = agree(input({ modeRules, dayMarks: [EXAM, MOCK, { ...second, actual: true }] }));
   assert.equal(math(r).narrow, 19);   // 24 − 始業式2 − 期中考1 − 指定的那次模擬考2
   assert.deepEqual(subjectOf(r, '數學').deductedByType.narrow, { opening: 2, exam: 1, mock: 2 });
-  assert.equal(isDeducted({ type: 'mock', actual: true }, 'broad', { broad: [] }), false, '單筆指定不影響應上課節數');
+  assert.equal(isDeducted({ type: 'mock', actual: true }, 'broad', { broad: [] }), true, '到校都算也照單筆指定');
+  assert.equal(isDeducted({ type: 'mock', actual: true }, 'loose', { loose: [] }), false, '照學分算不扣任何日子');
 });
 
 test('同一節被兩筆扣到只算一次；關掉一筆，另一筆仍扣', () => {
@@ -78,13 +79,11 @@ test('同一節被兩筆扣到只算一次；關掉一筆，另一筆仍扣', ()
   assert.equal(entryImpact(subjectOf(none, '數學'), entry(EXAM), rules).free.length, 1);
 });
 
-test('放假日指定不扣：跳提醒（不暫停判定），只算授課的節數沒跟著扣', () => {
+test('放假日指定列為上課：只算授課、到校都算都算進去，照學分算不變（跟著正式算法）', () => {
   const r = agree(input({ dayMarks: [{ ...HOLIDAY, actual: false }] }));
-  assert.deepEqual([math(r).narrow, math(r).broad], [22, 22]);
-  const a = r.anomalies.find((x) => x.code === 'mark_actual_not_nested');
-  assert.equal(a.severity, 'warning');
-  assert.deepEqual(a.items.map((x) => x.label), ['虛構紀念日']);
-  assert.ok(!agree(input({ dayMarks: [HOLIDAY, { ...MOCK, actual: false }] })).anomalies.some((x) => x.code === 'mark_actual_not_nested'), '模擬考本來就不在到校都算扣，不提醒');
+  assert.deepEqual([math(r).narrow, math(r).broad, math(r).loose], [22, 24, 24]);
+  const pinned = agree(input({ dayMarks: [{ ...EXAM, actual: false }] }));
+  assert.ok(math(pinned).narrow <= math(pinned).broad);
 });
 
 test('始業式、休業式：可切開關、改日期節次、停用；第二套算法一致', () => {
@@ -115,7 +114,8 @@ test('週末補課：有任何一筆要扣時才把補課節數加回，兩套�
   assert.equal(math(agree(input(extra))).narrow, 24);
   const forced = agree(input({ ...extra, dayMarks: [...extra.dayMarks, { ...EXAM, actual: true }] }));
   assert.equal(math(forced).narrow, 24 - 1 + 2);
-  assert.equal(math(forced).broad, 24);
+  assert.equal(math(forced).broad, 24 - 1 + 2);
+  assert.equal(math(forced).loose, 24);
 });
 
 test('隨機 1500 組單筆指定與始業式休業式調整：引擎和第二套算法完全一致', () => {
@@ -160,6 +160,7 @@ const make = () => {
   const d = emptyData();
   // 這組測試要有「整類照扣」的模擬考（新資料預設不扣，見 mock-default.test.js）
   d.settings.modeRules = { ...d.settings.modeRules, narrow: [...d.settings.modeRules.narrow, 'mock'] };
+  d.settings.officialMode = 'narrow';   // 開關與清單跟著正式算法（另一組見下方「到校都算」）
   d.semester = { startDate: '2026-09-07', endDate: '2026-10-30', label: '虛構學期' };
   const cls = newClass('高一甲班');
   cls.grade = 10;

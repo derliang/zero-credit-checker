@@ -1,5 +1,5 @@
 // 介面小工具
-import { MODE_LABELS, officialModeOf } from '../src/index.js';
+import { MODES, MODE_LABELS, officialModeOf } from '../src/index.js';
 import { weekdayOf } from './model.js';
 
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -60,6 +60,16 @@ export function icon(name, size = 20) {
   };
   const extra = { cal: '<rect x="3" y="4" width="18" height="17" rx="2"></rect>', sun: '<circle cx="12" cy="12" r="4"></circle>', monitor: '<rect x="3" y="4" width="18" height="12" rx="2"></rect>' }[name] ?? '';
   return raw(`<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${extra}<path d="${paths[name]}"></path></svg>`);
+}
+
+/** 下載報告用的算法：沒另外選就是學校正式判定的算法 */
+export const reportModeOf = (app) => app.ui.reportMode ?? officialOf(app.data);
+
+/** 「報告算法」下拉：證據報告與總表只輸出選到的這一種 */
+export function reportModeSelect(app) {
+  const current = reportModeOf(app);
+  const official = officialOf(app.data);
+  return html`<label class="check report-mode">報告算法<select data-action="report-mode">${MODES.map((m) => html`<option value="${m}" ${m === current ? raw('selected') : ''}>${modeLabel(m)}${m === official ? '（正式）' : '（參考試算）'}</option>`)}</select></label>`;
 }
 
 /**

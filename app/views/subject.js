@@ -1,6 +1,6 @@
 // 單科證據明細：判定、三模式算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
 import { weeklyBreakdown, LEAVE_TYPES, MODES, dates, isDeducted, deductionText } from '../../src/index.js';
-import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso, officialOf } from '../ui.js';
+import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso, officialOf, reportModeSelect } from '../ui.js';
 import { allMarkTypes, classView } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
 import { coverageNote } from './movenote.js';
@@ -85,6 +85,7 @@ export function subjectView(app, cls, result, studentId, subject) {
         <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}</p></div>
       <div class="actions no-print">
         <button class="btn" data-action="print">列印</button>
+        ${reportModeSelect(app)}
         <button class="btn" data-action="pick-open" data-scope="subject" data-student="${studentId}" data-subject="${subject}" aria-expanded="${app.ui.pick?.scope === 'subject'}">選擇項目…</button>
         <button class="btn" data-action="report" data-kind="xlsx" data-student="${studentId}" data-subject="${subject}" ${held ? 'disabled' : ''}>下載 Excel</button>
         <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}" ${held ? 'disabled' : ''}>下載 Word 證據報告</button>

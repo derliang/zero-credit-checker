@@ -104,18 +104,18 @@ export function weekdayLabel(iso) {
 }
 
 const VERDICT_SHORT = { reached: '達標', none: '未達標', no_sessions: '無課' };
+const VERDICT_LABEL = { reached: '已達 1/3', none: '未達 1/3', no_sessions: '無上課節數' };
+/** 選到的算法不是學校正式算法時，整份報告都標這句（使用者 2026-12-26 定案） */
+export const TRIAL_TEXT = '參考試算，非正式判定';
 const VERDICT_TONE = { reached: 'bad', none: 'ok', no_sessions: 'muted' };
 
-/** 正式判定：直接採用引擎的 verdict（依學校選定的算法：已達 1/3／未達 1/3），只補報表用文字 */
-function reportVerdict(v) {
-  const mode = officialModeOf(v.mode);
+/** 本報告的判定：依所選的那一種算法（使用者 2026-12-26：只輸出被選擇的算法）；不是正式算法時標明是參考試算 */
+function reportVerdict(r, mode, officialMode) {
+  const status = r.level === 'no_sessions' ? 'no_sessions' : r.reached ? 'reached' : 'none';
   const name = `「${MODE_LABELS[mode]}」`;
-  const others = MODES.filter((m) => m !== mode);
-  const ref = others.map((m) => `${MODE_LABELS[m]}${v.reachedModes.includes(m) ? '達' : '未達'}`).join('、');
-  const explain = v.status === 'reached' ? `依${name}已達 1/3（參考：${ref}）`
-    : v.status === 'none' ? `依${name}未達 1/3（參考：${ref}）`
-      : `${name}的節數為 0，無法判定`;
-  return { ...v, code: v.status, short: VERDICT_SHORT[v.status] ?? v.status, tone: VERDICT_TONE[v.status] ?? 'muted', explain };
+  const body = status === 'reached' ? `依${name}已達 1/3` : status === 'none' ? `依${name}未達 1/3` : `${name}的節數為 0，無法判定`;
+  const explain = mode === officialMode ? body : `${TRIAL_TEXT}：${body}（本校正式判定依「${MODE_LABELS[officialMode]}」）`;
+  return { status, code: status, label: VERDICT_LABEL[status], mode, short: VERDICT_SHORT[status], tone: VERDICT_TONE[status], explain };
 }
 
 /** 輸入資料指紋（SHA-256，鍵排序後序列化）；沒有輸入資料時為 null */
@@ -137,6 +137,7 @@ export function dataFingerprint(input) {
  * @param {{absenceId, raisedOn, claim, handling, result, decidedOn}[]} [opts.disputes] 家長異議
  * @param {string[]} [opts.signers] 簽核欄
  * @param {string[]} [opts.sections] 要包含的區塊（REPORT_SECTIONS 的 key）；省略＝完整版
+ * @param {'narrow'|'broad'|'loose'} [opts.mode] 本報告用哪一種算法；省略＝學校正式判定的算法
  */
 export function buildSubjectReport(result, opts) {
   const { studentId, subject } = opts;
@@ -150,6 +151,11 @@ export function buildSubjectReport(result, opts) {
   if (!subj) throw new Error(`找不到科目：${subject}`);
   const sr = st.subjects.find((s) => s.subject === subject);
   const meta = result.meta;
+  const officialMode = officialModeOf(meta.officialMode);
+  const mode = opts.mode ?? officialMode;
+  if (!MODES.includes(mode)) throw new Error(`未知的算法：${mode}`);
+  const trial = mode !== officialMode;
+  const picked = [mode];   // 報告只放這一種算法
   const markTypes = meta.markTypes ?? {};
   const typeLabel = (t) => markTypes[t] ?? t;
 
@@ -160,8 +166,8 @@ export function buildSubjectReport(result, opts) {
   const sessionAt = new Map(subj.sessions.map((x) => [`${x.date}#${x.period}`, x]));
   const disputes = new Map((opts.disputes ?? []).map((d) => [d.absenceId, d]));
   const used = {};
-  for (const mode of MODES) for (const v of VARIANTS) used[`${mode}.${v}`] = new Set(sr.modes[mode][v].absenceIds);
-  const cum = Object.fromEntries(MODES.map((m) => [m, 0]));
+  for (const v of VARIANTS) used[`${mode}.${v}`] = new Set(sr.modes[mode][v].absenceIds);
+  const cum = { [mode]: 0 };
   absences.forEach((a, i) => {
     const sess = sessionAt.get(`${a.date}#${a.period}`);
     a.seq = i + 1;
@@ -172,11 +178,9 @@ export function buildSubjectReport(result, opts) {
     a.statusLabel = STATUS_LABELS[a.status] ?? a.status;
     a.countsIn = {};
     a.countsInExcluded = {};
-    for (const mode of MODES) {
-      a.countsIn[mode] = used[`${mode}.noExclusion`].has(a.id);
-      a.countsInExcluded[mode] = used[`${mode}.majorExcluded`].has(a.id);
-      if (a.countsIn[mode]) cum[mode]++;
-    }
+    a.countsIn[mode] = used[`${mode}.noExclusion`].has(a.id);
+    a.countsInExcluded[mode] = used[`${mode}.majorExcluded`].has(a.id);
+    if (a.countsIn[mode]) cum[mode]++;
     a.cumulative = { ...cum };
     a.originText = a.slotOrigin === 'move' && a.move ? `調課（原訂 ${fd(a.move.fromDate)} 第${a.move.fromPeriod}節）` : '課表';
     a.deductionText = (a.deductions ?? []).map((d) => d.label).join('、');
@@ -185,9 +189,9 @@ export function buildSubjectReport(result, opts) {
   });
   const absById = new Map(absences.map((a) => [a.id, a]));
 
-  // ---- 結論（兩種排除方式 × 三模式） ----
+  // ---- 結論（兩種排除方式 × 所選算法） ----
   const conclusion = VARIANTS.map((variant) => {
-    const rows = MODES.map((mode) => {
+    const rows = picked.map((mode) => {
       const r = sr.modes[mode][variant];
       const threshold = Math.ceil(r.total / 3); // 達到此節數即達 1/3（整數：n×3 ≥ total ⇔ n ≥ ceil(total/3)）
       if (r.crossing && absById.has(r.crossing.absenceId) && variant === 'noExclusion') absById.get(r.crossing.absenceId).crossingIn.push(mode);
@@ -203,7 +207,7 @@ export function buildSubjectReport(result, opts) {
       };
     });
     if (!['reached', 'none', 'no_sessions'].includes(sr.verdict?.[variant]?.status)) throw new Error('引擎版本過舊：缺少正式判定 verdict（需 0.11.0 以上）');
-    const verdict = reportVerdict(sr.verdict[variant]);
+    const verdict = reportVerdict(sr.modes[mode][variant], mode, officialMode);
     return { variant, label: VARIANT_LABELS[variant], rows, verdict };
   });
   const majorCount = absences.filter((a) => a.majorEvent && a.type === 'personal' && a.status === 'counted').length;
@@ -213,11 +217,10 @@ export function buildSubjectReport(result, opts) {
     if (a.status === 'not_counted_type') parts.push(`${a.typeLabel}不列入 1/3`);
     else if (a.status !== 'counted') parts.push(a.statusLabel);
     else {
-      const off = MODES.filter((m) => !a.countsIn[m]);
-      if (off.length) parts.push(`${off.map((m) => MODE_LABELS[m]).join('、')}不計：${a.deductionText || '該節不在總修習節數內'}`);
-      if (MODES.some((m) => a.countsIn[m] && !a.countsInExcluded[m])) parts.push('重大變故事假：排除後不計');
+      if (!a.countsIn[mode]) parts.push(`不計：${a.deductionText || '該節不在總修習節數內'}`);
+      if (a.countsIn[mode] && !a.countsInExcluded[mode]) parts.push('重大變故事假：排除後不計');
     }
-    if (a.crossingIn.length) parts.push(`◆ ${a.crossingIn.map((m) => MODE_LABELS[m]).join('、')}在此節達 1/3`);
+    if (a.crossingIn.length) parts.push('◆ 在此節達 1/3');
     if (a.slotOrigin === 'move' && a.move) parts.push(a.originText);
     if (a.dispute) parts.push(`家長異議（${a.dispute.result}）：${a.dispute.claim}`);
     if (a.note) parts.push(`備註：${a.note}`);
@@ -225,7 +228,7 @@ export function buildSubjectReport(result, opts) {
   }
 
   // ---- 總節數明細 ----
-  const totalsDetail = MODES.map((mode) => {
+  const totalsDetail = picked.map((mode) => {
     const add = subj.basis === 'credits' ? (subj.added?.[mode] ?? 0) : 0;
     const base = subj.basis === 'credits' ? subj.creditTotals[mode] + subj.deducted[mode] - add : subj.slotTotals[mode] + subj.deducted[mode];
     const byType = Object.entries(subj.deductedByType?.[mode] ?? {}).map(([type, count]) => ({ type, label: typeLabel(type), count }));
@@ -246,25 +249,26 @@ export function buildSubjectReport(result, opts) {
     versionLabel: versionLabel.get(x.versionId) ?? x.versionId ?? '',
     reasons: x.deductions.map((d) => d.label).join('、'),
     sources: [...new Set(x.deductions.map((d) => sourceText(d.source, d.label)).filter(Boolean))].join('、'),
-    deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
+    deductedIn: { [mode]: !x.inMode[mode] },
     conflict: x.conflict,
     makeup: !!x.makeup,
   }));
   const deductedSessions = subj.sessions
-    .filter((x) => MODES.some((m) => !x.inMode[m]))
+    .filter((x) => !x.inMode[mode])
     .map((x) => ({ shortDate: `${formatShortDate(x.date)}(${weekdayLabel(x.date)})`,
       date: x.date, dateText: fd(x.date), period: x.period, week: x.week,
       reasons: x.deductions.map((d) => d.label).join('、'),
       types: x.deductions.map((d) => typeLabel(d.type)).join('、'),
       sources: [...new Set(x.deductions.map((d) => sourceText(d.source, d.label)).filter(Boolean))].join('、'),
       confidence: [...new Set(x.deductions.map((d) => d.confidence).filter((c) => c != null))].join('、'),
-      deductedIn: Object.fromEntries(MODES.map((m) => [m, !x.inMode[m]])),
+      deductedIn: { [mode]: true },
       origin: x.origin,
     }));
 
-  // ---- 週次對照表（不排除版本為主；三模式並列） ----
-  const wb = Object.fromEntries(MODES.map((m) => [m, weeklyBreakdown(result, studentId, subject, m, 'noExclusion')]));
-  const weekNums = [...new Set(MODES.flatMap((m) => wb[m].rows.map((r) => r.week)))].sort((a, b) => a - b);
+  // ---- 週次對照表（不排除版本為主） ----
+  // loose 只用來取每週的日期與實際課表節數，不寫進報告的數字
+  const wb = Object.fromEntries([...new Set([mode, 'loose'])].map((m) => [m, weeklyBreakdown(result, studentId, subject, m, 'noExclusion')]));
+  const weekNums = [...new Set(Object.values(wb).flatMap((x) => x.rows.map((r) => r.week)))].sort((a, b) => a - b);
   const allot = new Map((subj.weekAllotment ?? []).map((w) => [w.week, w]));
   const plan = new Map((meta.weekPlan ?? []).map((w) => [w.week, w]));
   const weeks = weekNums.map((w) => {
@@ -280,7 +284,7 @@ export function buildSubjectReport(result, opts) {
       slotSessions: rowOf('loose')?.slotSessions ?? 0,
       sessions: {}, deducted: {}, counted: {}, cumulativeSessions: {}, cumulativeCounted: {},
     };
-    for (const m of MODES) {
+    for (const m of picked) {
       const r = rowOf(m);
       out.sessions[m] = r?.sessions ?? 0;
       out.deducted[m] = r?.deducted ?? 0;
@@ -294,9 +298,9 @@ export function buildSubjectReport(result, opts) {
   });
   const weekTotals = {
     allotted: subj.basis === 'credits' ? weeks.reduce((a, w) => a + (w.allotted ?? 0), 0) : null,
-    sessions: Object.fromEntries(MODES.map((m) => [m, wb[m].totalSessions])),
-    counted: Object.fromEntries(MODES.map((m) => [m, wb[m].totalCounted])),
-    deducted: Object.fromEntries(MODES.map((m) => [m, weeks.reduce((a, w) => a + w.deducted[m], 0)])),
+    sessions: { [mode]: wb[mode].totalSessions },
+    counted: { [mode]: wb[mode].totalCounted },
+    deducted: { [mode]: weeks.reduce((a, w) => a + w.deducted[mode], 0) },
   };
 
   // ---- 調課紀錄與課表版本 ----
@@ -321,16 +325,17 @@ export function buildSubjectReport(result, opts) {
     sessions: subj.sessions.filter((x) => x.versionId === v.id).length,
   }));
 
-  // ---- 行事曆依據（本科有扣除事由的標記，逐筆寫出「實際有上課」扣不扣） ----
+  // ---- 行事曆依據（本科有扣除事由的標記，逐筆寫出所選算法扣不扣） ----
   const withReason = subj.sessions.filter((x) => x.deductions.length);
-  const narrowRule = meta.modeRules.narrow ?? [];
-  const narrowOf = (type, m, from, to, periods) => {
-    const pinned = typeof m.actual === 'boolean' && m.actual !== narrowRule.includes(type);
-    const on = isDeducted({ type, actual: m.actual }, 'narrow', meta.modeRules);
+  const modeRule = meta.modeRules[mode] ?? [];
+  const effectOf = (type, m, from, to, periods) => {
+    // 單筆指定只影響「實際有上課」
+    const pinned = mode === 'narrow' && typeof m.actual === 'boolean' && m.actual !== modeRule.includes(type);
+    const on = isDeducted({ type, actual: m.actual }, mode, meta.modeRules);
     const wanted = periods?.length ? new Set(periods.map(String)) : null;
-    const other = on ? 0 : withReason.filter((x) => x.date >= from && x.date <= to && (!wanted || wanted.has(String(x.period))) && !x.inMode.narrow).length;
+    const other = on ? 0 : withReason.filter((x) => x.date >= from && x.date <= to && (!wanted || wanted.has(String(x.period))) && !x.inMode[mode]).length;
     const who = pinned ? `（使用者指定${m.actualAt ? `，${fd(m.actualAt, false)}` : ''}）` : '';
-    return { pinned, narrow: `${on ? '扣除' : '不扣除'}${who}${other ? `；其中 ${other} 節另有事由扣除` : ''}` };
+    return { pinned, effect: `${on ? '扣除' : '不扣除'}${who}${other ? `；其中 ${other} 節另有事由扣除` : ''}` };
   };
   const calendar = [];
   const reasonDates = new Set([...deductedSessions, ...withReason].map((d) => d.date));
@@ -338,7 +343,7 @@ export function buildSubjectReport(result, opts) {
     const touched = reasonDates;
     for (const m of opts.input.dayMarks ?? []) {
       if (m.type === 'makeup') {
-        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '', narrow: '—', pinned: false });
+        calendar.push({ dateText: fd(m.date), type: '補課日', label: m.label ?? '', scope: `依星期${WEEKDAY[m.followWeekday]}課表`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '', effect: '—', pinned: false });
         continue;
       }
       const end = m.endDate ?? m.date;
@@ -346,12 +351,12 @@ export function buildSubjectReport(result, opts) {
       if (!hit) continue;
       calendar.push({
         dateText: end !== m.date ? `${fd(m.date)}～${fd(end)}` : fd(m.date), type: typeLabel(m.type), label: m.label ?? '',
-        scope: '整天', source: sourceText(m.source, m.label), confidence: m.confidence ?? '', ...narrowOf(m.type, m, m.date, end, null),
+        scope: '整天', source: sourceText(m.source, m.label), confidence: m.confidence ?? '', ...effectOf(m.type, m, m.date, end, null),
       });
     }
     for (const m of opts.input.periodMarks ?? []) {
       if (!touched.has(m.date)) continue;
-      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '', ...narrowOf(m.kind ?? 'activity', m, m.date, m.date, m.periods) });
+      calendar.push({ dateText: fd(m.date), type: typeLabel(m.kind ?? 'activity'), label: m.label ?? '', scope: `第${(m.periods ?? []).join('、')}節`, source: sourceText(m.source, m.label), confidence: m.confidence ?? '', ...effectOf(m.kind ?? 'activity', m, m.date, m.date, m.periods) });
     }
   }
   // 由學期設定（開學日、休業式日期）或計算設定自動產生的始業式、休業式（行事曆來源的已在上面列出）
@@ -362,7 +367,7 @@ export function buildSubjectReport(result, opts) {
       calendar.push({
         dateText: fd(c.date), type: typeLabel(c.type), label: c.type === 'opening' ? '始業式' : '休業式',
         scope: c.periods ? `第${c.periods.join('、')}節` : '整天',
-        source: c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '', ...narrowOf(c.type, c, c.date, c.date, c.periods),
+        source: c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '', ...effectOf(c.type, c, c.date, c.date, c.periods),
       });
     }
   }
@@ -382,7 +387,7 @@ export function buildSubjectReport(result, opts) {
 
   // 自我核對：週次表總計必須等於判定用總節數與分子；不符就是報表或引擎錯誤，不可輸出
   const checks = [];
-  for (const m of MODES) {
+  for (const m of picked) {
     const r = sr.modes[m].noExclusion;
     checks.push({ name: `${MODE_LABELS[m]}：週次表上課節數合計＝總修習節數`, expected: r.total, actual: weekTotals.sessions[m] });
     checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假＋缺`, expected: r.numerator, actual: weekTotals.counted[m] });
@@ -400,7 +405,7 @@ export function buildSubjectReport(result, opts) {
       text: full ? '完整版（包含全部項目）' : `選擇版：${REPORT_SECTIONS.filter((x) => sections[x.key]).map((x) => x.label).join('、') || '只有基本資料'}`,
     },
     header: {
-      title: '單科缺課證據報告',
+      title: trial ? `單科缺課證據報告（${TRIAL_TEXT}）` : '單科缺課證據報告',
       schoolName: opts.schoolName ?? '',
       termLabel: opts.termLabel ?? '',
       className: opts.className ?? '',
@@ -413,7 +418,7 @@ export function buildSubjectReport(result, opts) {
       fingerprint, fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
       dateStyle: ds,
     },
-    officialMode: officialModeOf(meta.officialMode),
+    officialMode, mode, trial,
     basis: subj.basis,
     basisText: subj.basis === 'credits' ? '學分 × 週數（第5條第2項：每週修習一節為一學分）' : '實際課表逐節計數',
     creditFormula: subj.creditFormula,
@@ -432,15 +437,15 @@ export function buildSubjectReport(result, opts) {
     absentTotal: st.absentTotal, absentAlert: st.absentAlert,
     regulations: REGULATIONS,
     regulationNote: subj.basis === 'credits'
-      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算基準節數，各算法再扣除依設定不列入的節數（扣除類別見計算設定）。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。'
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算基準節數，本報告依「' + MODE_LABELS[mode] + '」再扣除依設定不列入的節數（扣除類別見計算設定）。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。'
       : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期總修習節數，請核對學分設定。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。',
     settings: {
-      modeRules: Object.fromEntries(MODES.map((m) => [m, (meta.modeRules[m] ?? []).map(typeLabel)])),
+      modeRules: { [mode]: (meta.modeRules[mode] ?? []).map(typeLabel) },
       near: meta.near, countedPeriods: meta.countedPeriods,
     },
     signers: opts.signers ?? ['製表人', '導師', '教務處', '學務處', '家長簽收'],
     checks, checksOk: checks.every((c) => c.ok),
-    modes: MODES.map((m) => ({ mode: m, label: MODE_LABELS[m] })),
+    modes: [{ mode, label: MODE_LABELS[mode] }],
     leaveTypes: LEAVE_TYPES,
   };
 }
@@ -457,7 +462,7 @@ export function taiwanDate(when) {
   return taiwanIso(when)?.slice(0, 10) ?? String(when ?? '').slice(0, 10);
 }
 
-function formatDateTime(iso, ds) {
+export function formatDateTime(iso, ds) {
   const t = taiwanIso(iso);
   if (!t) return iso;
   return `${formatDate(t.slice(0, 10), ds, false)} ${t.slice(11, 16)}`;

@@ -1,6 +1,7 @@
 // 班級總覽：矩陣（預設）／風險清單
-import { html, raw, modeLabel, verdictView, fmtDate, officialOf, officialResult } from '../ui.js';
+import { html, raw, modeLabel, verdictView, fmtDate, officialOf, officialResult, reportModeOf, reportModeSelect } from '../ui.js';
 import { MODES, MODE_SHORT } from '../../src/index.js';
+import { reportItems } from '../report.js';
 import { subjectOrder, duplicateMessages, trackedClasses } from '../model.js';
 import { moveNoteOf, coverageThrough } from './movenote.js';
 import { stepHead } from './shell.js';
@@ -104,8 +105,11 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const classHolds = checksOf(result, cross).filter(isClassHold);
   const allHeld = new Set(classHolds.map((c) => c.classId ?? '')).size >= scope.length && classHolds.length > 0;
   const unknown = allHeld ? '整班暫停判定' : noData ? '還沒有缺曠資料' : '';
-  const bundle = (extra) => (cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary ${extra}" data-action="report-bundle" data-scope="flagged" ${all.length ? '' : 'disabled'} title="已達 1/3 的科目，每科一份 Word＋Excel，打包成 zip">下載證據報告（${all.length} 份）</button>`);
-  const pickItem = cross ? '' : html`<button class="btn sm ghost" data-action="pick-open" data-scope="flagged" ${all.length ? '' : 'disabled'}>證據報告：選擇項目…</button>`;
+  const reportCount = reportItems(result, { mode: reportModeOf(app), variant }).length;
+  const bundle = (extra) => (cross ? html`<span class="small muted">證據報告請切到各班下載</span>` : html`<button class="btn primary ${extra}" data-action="report-bundle" data-scope="flagged" ${reportCount ? '' : 'disabled'} title="已達 1/3 的科目，每科一份 Word＋Excel，加上每位學生的總表，打包成 zip">下載證據報告（${reportCount} 份）</button>`);
+  const pickItem = cross ? '' : html`<button class="btn sm ghost" data-action="pick-open" data-scope="flagged" ${reportCount ? '' : 'disabled'}>證據報告：選擇項目…</button>
+          <button class="btn sm ghost" data-action="report-summary" data-scope="class" data-kind="docx">全班總表 Word</button>
+          <button class="btn sm ghost" data-action="report-summary" data-scope="class" data-kind="xlsx">全班總表 Excel</button>`;
   const stat = (kind, num, more, label, detail) => html`<div class="stat ${kind}"><b>${num}${more ? html`<span class="m-long">${more}</span>` : ''}</b><span><strong>${label}</strong><span class="m-long stat-d">${detail}</span></span></div>`;
 
   return html`
@@ -116,6 +120,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
           <button class="btn sm ghost" data-action="print">列印</button>
           ${pickItem}
         </div></details>
+        ${cross ? '' : reportModeSelect(app)}
         ${bundle('')}`)}
 
     ${statusCard(app, cls, result, { cross, held, anomalies, variant })}
@@ -163,6 +168,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
     <div class="m-actions no-print">
       <details class="more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">
+        ${cross ? '' : reportModeSelect(app)}
         <a class="btn sm ghost" href="#/leave">登記請假</a>
         <button class="btn sm ghost" data-action="print">列印</button>
         ${pickItem}

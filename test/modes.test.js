@@ -1,7 +1,7 @@
 // 三種節數算法（使用者 2026-12-11 定案、2026-12-26 改到校都算的扣除項目）的標準答案測試，全部虛構資料。
 //   照學分算（loose）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子
-//   到校都算（broad）＝照學分 − 假日、颱風假、考試節次（始業式、休業式留在分母）
-//   只算授課（narrow）＝照學分 − 假日、颱風假、始業式第 1～3 節、休業式全日、考試、學校活動
+//   到校都算（broad）＝照學分 − 假日、颱風假、考試節次、休業式下午（沒有課）；始業式、休業式上午留在分母
+//   只算授課（narrow）＝照學分 − 假日、颱風假、始業式第 1～3 節、休業式（上午第 1～4 節＋下午沒有課）、考試、學校活動
 // 預設規則下 只算授課 ≤ 到校都算 ≤ 照學分算。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ const modeInput = (o = {}) => {
 
 // 學期 09/07（一）開學～10/30（五）休業式，共 8 週
 //   始業式 09/07 第1～3節：數學 2（一1、一2）、國文 1（一3）
-//   休業式 10/30（五）全日：第5節社團（無學分）、第6節第8週雙週＝音樂 1
+//   休業式 10/30（五）下午沒有課：第5節社團（無學分）、第6節第8週雙週＝音樂 1
 const marks = {
   dayMarks: [
     { date: '2026-09-28', type: 'holiday', label: '虛構紀念日' },  // 週一：數學 2、國文 1
@@ -41,7 +41,7 @@ test('預設扣除：到校都算扣假日、颱風假、考試；只算授課�
   for (const t of DEFAULT_MODE_RULES.broad) assert.ok(DEFAULT_MODE_RULES.narrow.includes(t));
 });
 
-test('標準答案：三種節數與各類扣除（含始業式第1～3節、休業式全日）', () => {
+test('標準答案：三種節數與各類扣除（含始業式第1～3節、休業式只上半天）', () => {
   const r = computeClass(modeInput(marks));
   assert.equal(r.meta.weekRule, 'whole');
   // 數學 3×8＝24；到校都算 24−假日2−考試1＝21；只算授課 24−始業式2−假日2−考試1−活動1＝18
@@ -54,14 +54,16 @@ test('標準答案：三種節數與各類扣除（含始業式第1～3節、休
   assert.deepEqual(subjectOf(r, '英文').totals, { loose: 16, broad: 16, narrow: 14 });
   // 物理 1×8＝8；兩種都扣颱風假1＝7
   assert.deepEqual(subjectOf(r, '物理').totals, { loose: 8, broad: 7, narrow: 7 });
-  // 音樂（單雙週，學分無法推算，暫以逐節計數）：休業式那節扣除
+  // 音樂（單雙週，學分無法推算，暫以逐節計數）：休業式下午那節沒有課，兩種都扣
   assert.deepEqual(subjectOf(r, '音樂').deductedByType.narrow, { closing: 1 });
-  assert.deepEqual(subjectOf(r, '音樂').totals, { loose: 4, broad: 4, narrow: 3 });
+  assert.deepEqual(subjectOf(r, '音樂').deductedByType.broad, { closing: 1 });
+  assert.deepEqual(subjectOf(r, '音樂').totals, { loose: 4, broad: 3, narrow: 3 });
   // 每一科都必須 實際 ≤ 應上 ≤ 表定
   for (const s of r.subjects) assert.ok(s.totals.narrow <= s.totals.broad && s.totals.broad <= s.totals.loose, s.subject);
   assert.deepEqual(r.meta.ceremonies, [
     { type: 'opening', date: '2026-09-07', periods: ['1', '2', '3'], source: 'semester' },
-    { type: 'closing', date: '2026-10-30', periods: null, source: 'semester' },
+    { type: 'closing', date: '2026-10-30', periods: ['1', '2', '3', '4'], source: 'semester' },
+    { type: 'closing', date: '2026-10-30', periods: ['5', '6', '7'], source: 'fixed', noClass: true },
   ]);
   assert.ok(!r.anomalies.some((a) => a.code === 'mode_rules_not_nested' || a.code.startsWith('ceremony_')));
 });
@@ -77,7 +79,7 @@ test('表定上課節數：3 學分、學期跨 21 週（兩端零星週）＝63
   assert.equal(g.credits, 3);
   assert.equal(g.totals.loose, 63);
   assert.equal(g.creditFormula, '3學分×21週（含零星週2週，算整週）＝63');
-  // 第4節不在始業式第1～3節；休業式 01/20（三）全日：只算授課扣 1 節，到校都算留在分母
+  // 第4節不在始業式第1～3節；休業式 01/20（三）第4節是上午：只算授課扣 1 節，到校都算留在分母
   assert.equal(g.totals.narrow, 62);
   assert.equal(g.totals.broad, 63);
 });
@@ -119,9 +121,10 @@ test('行事曆有始業式標記時，以行事曆為準（不再由開學日�
 test('ceremonies 設定：可關閉、可指定日期與節次', () => {
   const off = computeClass(modeInput({ ceremonies: { opening: false, closing: false } }));
   assert.deepEqual(subjectOf(off, '數學').totals, { loose: 24, broad: 24, narrow: 24 });
-  assert.deepEqual(off.meta.ceremonies, []);
+  // 停用的是「扣休業式上午」；下午沒有課是事實，仍在
+  assert.deepEqual(off.meta.ceremonies, [{ type: 'closing', date: '2026-10-30', periods: ['5', '6', '7'], source: 'fixed', noClass: true }]);
   const set = computeClass(modeInput({ ceremonies: { opening: { date: '2026-09-08', periods: [1] }, closing: { date: '2026-10-29' } } }));
-  // 始業式 09/08（二）第1節：英文 1；休業式 10/29（四）全日：物理 1
+  // 始業式 09/08（二）第1節：英文 1；休業式 10/29（四）上午第1～4節：物理 1
   assert.deepEqual(subjectOf(set, '英文').totals, { loose: 16, broad: 16, narrow: 15 });
   assert.deepEqual(subjectOf(set, '物理').totals, { loose: 8, broad: 8, narrow: 7 });
   assert.deepEqual(subjectOf(set, '數學').totals, { loose: 24, broad: 24, narrow: 24 });

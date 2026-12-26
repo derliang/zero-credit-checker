@@ -4,13 +4,14 @@ import {
   LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, ABSENT_ALERT_THRESHOLD, MARK_TYPES as BUILTIN_MARK_TYPES,
   DEFAULT_OPENING_PERIODS, DEFAULT_OFFICIAL_MODE, DEFAULT_REMIND, electiveKind,
+  halfDayPeriods, CLOSING_PM_LABEL, CLOSING_PM_SOURCE,
 } from './constants.js';
 import { hasEnrollment, enrollmentError, isEnrolled, removedByWeek } from './enrollment.js';
 import { resolveMissing } from './pending-leave.js';
 import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './schedule.js';
 import { isDeducted } from './deduction.js';
 
-export const ENGINE_VERSION = '1.7.1';
+export const ENGINE_VERSION = '1.8.0';
 
 /** 曠課累計（42 節提示）算哪些假別：曠課＋缺（使用者 2026-12-11：「缺就是曠」）。與計入 1/3 的假別無關 */
 export const ABSENT_TALLY_TYPES = Object.freeze(['absent', 'missing']);
@@ -74,10 +75,11 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
 }
 
 /**
- * 始業式、休業式（使用者 2026-12-11 定案：「扣掉放假」、「實際有上課」都扣始業式第 1～3 節、休業式全日）。
+ * 始業式、休業式（使用者 2026-12-11 定案扣始業式第 1～3 節；2026-12-26：休業式只上半天）。
  * 來源優先序：行事曆標記（dayMarks／periodMarks 已有 opening／closing 類型）＞ input.ceremonies 設定 ＞ 學期設定（開學日、休業式日期）。
  * input.ceremonies = { opening?: false | { date?, periods?, actual?, actualAt? }, closing?: 同左 }；false＝不自動產生。
- * periods 沒寫＝預設（始業式第 1～3 節、休業式全日）；null 或 []＝全日。actual 同行事曆標記的單筆指定。
+ * periods 沒寫＝預設（始業式第 1～3 節、休業式上午第 1～4 節）；null 或 []＝全日。actual 同行事曆標記的單筆指定。
+ * 休業式當天下午另外固定加一筆「沒有課」（noClass）：不受停用、指定節次、單筆指定、類別勾選影響。上下午分界＝input.amLast。
  * @returns {{ dayMarks: object[], periodMarks: object[], list: object[] }}
  */
 export function resolveCeremonies(input, schedule, anomalies) {
@@ -118,7 +120,23 @@ export function resolveCeremonies(input, schedule, anomalies) {
     checkSchoolDay(type, date, name);
   };
   one('opening', '始業式', semester.startDate, DEFAULT_OPENING_PERIODS, '開學日');
-  one('closing', '休業式', semester.endDate, null, '休業式');
+  const half = halfDayPeriods(input.amLast);
+  one('closing', '休業式', semester.endDate, half.am, '休業式');
+  // 哪幾天是休業式：有「休業式」類別的標記就照標記，否則照自動列的日期（沒改過＝學期的休業式日期）
+  const marked = fromCalendar('closing');
+  const days = new Set();
+  for (const m of marked.length ? marked : [{ date: cfg.closing?.date ?? semester.endDate }]) {
+    const last = m.endDate ?? m.date;
+    if (!isValidDate(m.date ?? '') || !isValidDate(last ?? '')) continue;
+    const from = m.date > semester.startDate ? m.date : semester.startDate;
+    const to = last < semester.endDate ? last : semester.endDate;
+    if (from <= to) for (const d of eachDay(from, to)) days.add(d);
+  }
+  const pm = half.pm.map(periodKey);
+  for (const date of [...days].sort()) {
+    out.periodMarks.push({ date, periods: pm, kind: 'closing', label: CLOSING_PM_LABEL, source: CLOSING_PM_SOURCE, noClass: true });
+    out.list.push({ type: 'closing', date, periods: pm, source: 'fixed', noClass: true });
+  }
   return out;
 }
 
@@ -128,6 +146,7 @@ const listFields = (m) => ({
   ...(m.manual ? { manual: true } : {}),
   ...(m.edited ? { edited: true } : {}),
   ...(m.auto ? { auto: true } : {}),
+  ...(m.noClass ? { noClass: true } : {}),
 });
 
 function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
@@ -136,7 +155,9 @@ function buildMarkIndex(input, semester, anomalies, MARK_TYPES) {
   const add = (date, m) => {
     if (m.actual === true) forced = true;
     if (!byDate.has(date)) byDate.set(date, []);
-    byDate.get(date).push(m);
+    // 「沒有課」排最前面：扣除清單把那幾節算在固定那一列上
+    if (m.noClass) byDate.get(date).unshift(m);
+    else byDate.get(date).push(m);
   };
   for (const m of input.dayMarks ?? []) {
     if (m.type === 'makeup') continue;
@@ -538,7 +559,8 @@ function computeStudent(student, rawAbsences, ctx) {
   // 曠課累計（曠課＋缺：使用者 2026-12-11「缺就是曠」；第 0～7 節、全部科目含沒對到科目的節次，去重後、學期內。
   // 第 8、9 節輔導課不算（使用者 2026-12-15 定案）
   const absentTotal = mapped.filter((r) => ABSENT_TALLY_TYPES.includes(r.type) && !ABSENT_TALLY_EXCLUDED_PERIODS.includes(String(r.period))
-    && !['duplicate', 'invalid', 'outside_semester', 'superseded', 'not_enrolled'].includes(r.status)).length;
+    && !['duplicate', 'invalid', 'outside_semester', 'superseded', 'not_enrolled'].includes(r.status)
+    && !r.deductions.some((d) => d.noClass)).length;
 
   // 「缺」：自返校日起超過一個月仍未請假才轉曠課，其餘標暫定／待補假（分子一樣照算）
   resolveMissing(mapped, {

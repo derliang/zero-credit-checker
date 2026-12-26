@@ -98,11 +98,11 @@ test('始業式、休業式：可切開關、改日期節次、停用；第二�
   assert.equal(math(run({ opening: { periods: [] } })).narrow, 22, '整天');
   assert.equal(math(run({ opening: { date: '2026-09-14' } })).narrow, 22);
   assert.equal(math(run({ opening: { date: '2026-09-14' } })).broad, 24);
-  // 休業式 10/30（五）第 6 節雙週音樂：改成只扣第 5 節後，那節音樂回來
-  assert.equal(subjectOf(run({}), '音樂').totals.narrow, 3);
-  assert.equal(subjectOf(run({}), '音樂').totals.broad, 4);
-  assert.equal(subjectOf(run({ closing: { periods: [5] } }), '音樂').totals.narrow, 4);
-  assert.equal(subjectOf(run({ closing: { actual: false } }), '音樂').totals.narrow, 4);
+  // 休業式 10/30（五）第 6 節雙週音樂在下午：固定沒有課，指定節次或指定不扣都不會讓它回來
+  for (const ceremonies of [{}, { closing: { periods: [5] } }, { closing: { actual: false } }, { closing: false }]) {
+    const m = subjectOf(run(ceremonies), '音樂').totals;
+    assert.deepEqual([m.narrow, m.broad, m.loose], [3, 3, 4], JSON.stringify(ceremonies));
+  }
 });
 
 test('週末補課：有任何一筆要扣時才把補課節數加回，兩套算法一致', () => {
@@ -336,7 +336,7 @@ test('班級已刪除時，單班項目無法復原並說明', () => {
 test('始業式、休業式兩列：修改只存和預設不同的；行事曆已有時不列', () => {
   const d = withCal();
   const [open, close] = ceremonyEntries(d);
-  assert.deepEqual([open.date, open.periods, close.date, close.periods, open.actual], ['2026-09-07', [1, 2, 3], '2026-10-30', null, null]);
+  assert.deepEqual([open.date, open.periods, close.date, close.periods, open.actual], ['2026-09-07', [1, 2, 3], '2026-10-30', [1, 2, 3, 4], null]);
   assert.equal(saveEntry(d, open.ref, form(open)), null);
   assert.deepEqual(d.settings.ceremonies, {});
   assert.equal(saveEntry(d, open.ref, form(open, { periods: [1] })), null);

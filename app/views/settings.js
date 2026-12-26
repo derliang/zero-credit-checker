@@ -7,7 +7,7 @@ import { pinnedCount } from './deductions.js';
 import { creditStats, weeklyText, versionNo, SEMESTER_CREDITS } from '../credits.js';
 import { creditBadge, creditInput, creditedBox, sortedRows } from './creditstats.js';
 
-const DESC = { holiday: '國定假日、補假、放假', typhoon: '颱風、地震等停課（可只停上午或下午）', exam: '期中考、期末考（可逐節標：考完照常上課的節次不勾）', mock: '學測模擬考等', activity: '校慶、運動會等學生活動（可逐節標）', opening: '開學日第1～3節（行事曆有「始業式」時依行事曆）', closing: '休業式當天全日' };
+const DESC = { holiday: '國定假日、補假、放假', typhoon: '颱風、地震等停課（可只停上午或下午）', exam: '期中考、期末考（可逐節標：考完照常上課的節次不勾）', mock: '學測模擬考等', activity: '校慶、運動會等學生活動（可逐節標）', opening: '開學日第1～3節（行事曆有「始業式」時依行事曆）', closing: '休業式當天上午（下午放學沒有課，固定不計，不受勾選影響）' };
 export const SETTINGS_TABS = [['rules', '扣除節次'], ['credits', '週數與學分'], ['report', '警示與報告'], ['backup', '備份與還原']];
 
 /** 扣除節次上方的說明：照實際勾選寫，改了勾選跟著變 */
@@ -21,6 +21,7 @@ function rulesTab(app) {
   const official = officialOf(app.data);
   const mark = (m) => (m === official ? '（正式）' : '');
   const weeksText = s.weekRule === 'count' ? '指定的週數' : '學期涵蓋週數（開學週、休業式週不滿一週也算整週）';
+  const custom = Object.keys(types).some((k) => !(k in MARK_TYPES));   // 沒有自訂類別就不顯示「操作」欄
   return html`<section class="card">
       <h2>正式判定依哪一種算法</h2>
       <p class="small">總覽、各頁、預警單、證據報告與缺課二分之一提示都依這一項。下面寫的扣除內容是目前的勾選，改勾選會跟著變。</p>
@@ -28,11 +29,11 @@ function rulesTab(app) {
     </section>
     <section class="card">
     <div class="card-head"><h2>總節數要扣除的節次</h2><button class="btn sm" data-action="settings-reset">${app.ui.armed === 'settings-reset' ? '再按一次還原預設' : '扣除規則還原預設'}</button></div>
-    <p class="small">總節數 ＝ 學分 × ${weeksText} − 勾選的扣除節數。</p>
-    <div class="scroll"><table class="t stack"><thead><tr><th>扣除類別</th>${MODES.map((m) => html`<th>${modeLabel(m)}${mark(m)}</th>`)}<th>操作</th></tr></thead>
+    <p class="small">總節數 ＝ 學分 × ${weeksText} − 勾選的扣除節數。休業式當天下午放學、沒有課，「${modeLabel('broad')}」「${modeLabel('narrow')}」固定扣除。</p>
+    <div class="scroll"><table class="t stack"><thead><tr><th>扣除類別</th>${MODES.map((m) => html`<th>${modeLabel(m)}${mark(m)}</th>`)}${custom ? html`<th>操作</th>` : ''}</tr></thead>
       <tbody>${Object.entries(types).map(([k, l]) => html`<tr><td class="td-head td-full l"><div class="strong">${l}</div><div class="small muted">${DESC[k] ?? '自訂類別'}</div></td>
         ${MODES.map((m) => html`<td data-label="${modeLabel(m)}"><label class="check" style="justify-content:center;min-width:44px;min-height:44px"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}扣除" data-action="rule" data-mode="${m}" data-type="${k}" ${s.modeRules[m].includes(k) ? 'checked' : ''}></label></td>`)}
-        <td class="td-end">${k in MARK_TYPES ? '' : html`<button class="btn sm row-del ${app.ui.armed === `marktype-del:${k}` ? 'confirm' : ''}" data-action="marktype-del" data-type="${k}">${app.ui.armed === `marktype-del:${k}` ? '確定刪除？' : '刪除'}</button>`}</td></tr>`)}</tbody></table></div>
+        ${custom ? html`<td class="td-end">${k in MARK_TYPES ? html`<span class="small muted">內建</span>` : html`<button class="btn sm row-del ${app.ui.armed === `marktype-del:${k}` ? 'confirm' : ''}" data-action="marktype-del" data-type="${k}">${app.ui.armed === `marktype-del:${k}` ? '確定刪除？' : '刪除'}</button>`}</td>` : ''}</tr>`)}</tbody></table></div>
     ${pinnedCount(app.data) ? html`<p class="small"><a href="#/calendar">另有 ${pinnedCount(app.data)} 筆單筆指定 ›</a> <span class="muted">單筆指定的項目不跟著上面的勾選（「${modeLabel('broad')}」「${modeLabel('narrow')}」都照指定）。</span></p>` : ''}
     <div class="actions"><input type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學" style="width:220px"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
     <p class="small muted">新增的類別會出現在課表的標示工具裡。三種算法的扣除應逐層包含，才能保證 ${MODES.map(modeLabel).join(' ≤ ')}。</p>
@@ -89,7 +90,7 @@ function reportTab(app) {
       <h2>警示</h2>
       <label class="field">「預警」門檻<select data-action="near">${[[1, 4], [1, 5], [1, 6]].map(([n, d]) => html`<option value="${n}/${d}" ${s.near.numerator === n && s.near.denominator === d ? 'selected' : ''}>≥ ${n}/${d}</option>`)}</select></label>
       <p class="small muted">缺課（曠課＋事假＋缺）達總節數 1/5 為「提醒」、達上面的門檻（預設 1/4）為「預警」、達 1/3 為零分。</p>
-      <label class="field">停課半天的「上午」到第幾節<select data-action="am-last">${[1, 2, 3, 4, 5, 6].map((n) => html`<option value="${n}" ${s.amLast === n ? 'selected' : ''}>第 1～${n} 節（下午＝第 ${n + 1}～7 節）</option>`)}</select></label>
+      <label class="field">停課半天與休業式的「上午」到第幾節<select data-action="am-last">${[1, 2, 3, 4, 5, 6].map((n) => html`<option value="${n}" ${s.amLast === n ? 'selected' : ''}>第 1～${n} 節（下午＝第 ${n + 1}～7 節）</option>`)}</select></label>
       <label class="field">曠課累計提示（節）<input type="number" min="1" value="${s.absentAlert}" data-action="set-num" data-key="absentAlert" style="width:100px"></label>
       <p class="small muted">計入的節次：第 1～7 節（第 0 節、輔導課、課後營隊不計）。</p>
     </section>

@@ -237,16 +237,17 @@ function nav(route, flow) {
       ${scopeButton(app.data, app.ui.scopePop)}
       <span class="spacer"></span>
       <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}${app.ui.folderPop && app.mode === 'folder' ? folderPopover(app, lastSavedAt()) : ''}</span>
+      ${app.mode === 'demo' ? html`<button class="btn sm leave-demo" data-action="goto-setup">${icon('exit', 16)} 離開範例，回開始頁</button>` : ''}
+      <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">${icon('chart', 16)} 缺曠儀表板</a>
+      <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? 'on' : ''}" aria-current="${route === 'settings' ? 'page' : 'false'}">${icon('gear', 16)} 計算設定</a>
       ${themeSwitch(app.theme)}
-      <a href="#/dashboard" class="btn sm top-dash ${here ? 'on' : 'ghost'}" aria-current="${here ? 'page' : 'false'}">缺曠儀表板</a>
-      <a href="#/settings" class="btn sm top-settings ${route === 'settings' ? '' : 'ghost'}" aria-current="${route === 'settings' ? 'page' : 'false'}">計算設定</a>
     </div>
     ${flowNav(flow, cur)}
-    <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">儀表板</a></div>
+    <div class="flow-row">${flowMobileButton(flow, cur, app.ui.stepMenu, here)}<a href="#/dashboard" class="btn sm flow-dash ${here ? 'on' : ''}" aria-current="${here ? 'page' : 'false'}">${icon('chart', 16)} 儀表板</a></div>
     <div class="data-dates small muted"><span class="strong">資料更新</span>　${dataDatesText(dataDates(app.data), (d) => fmtDate(d, false))}</div>
   </header>
   ${app.data.settings.mockNotice ? html`<div class="note info no-print" role="status" style="border-radius:0;text-align:center">● 模擬考已改為預設「列為上課」（原本不列上課），這份資料的總節數與判定會跟著變。要改回，到<a href="#/settings">計算設定</a>勾回「模擬考」。<button class="btn sm" data-action="mock-notice-ok" style="margin-left:8px">知道了</button></div>` : ''}
-  ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。<button class="btn sm" data-action="goto-setup" style="margin-left:8px">開始正式使用</button></div>` : ''}`;
+  ${app.mode === 'demo' ? html`<div class="note warn no-print" style="border-radius:0;text-align:center">! 這是虛構的範例資料，修改不會存檔。要用自己的資料，按上方「離開範例，回開始頁」。</div>` : ''}`;
 }
 
 /** 目前班級：全頁最醒目的控制項，標籤寫清楚是「目前班級」還是檢核「範圍」 */
@@ -267,7 +268,7 @@ function render() {
   const r = parseRoute();
   if (!app.data || r.name === 'setup') {
     const f = captureFocus();
-    root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() }));
+    root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() })) + String(appFoot());
     restoreFocus(f);
     document.title = '0 學分檢核小幫手'; return;
   }
@@ -358,7 +359,7 @@ function render() {
   const focus = captureFocus();
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
-  root.innerHTML = String(nav(r.name, flow)) + String(body)
+  root.innerHTML = String(nav(r.name, flow)) + String(body) + String(appFoot())
     + (cur === r.name ? String(prevNextBar(flow, cur)) : '')
     + String(reportPickView(app)) + String(importDialog(app)) + String(scopePicker(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, app.data.classes.length ? scopeShort(app.data) : '', app.theme, app.mode === 'folder')) : '');
@@ -370,6 +371,9 @@ function render() {
   const page = ({ overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', dashboard: '缺曠儀表板', settings: '計算設定與備份', classes: '班級與學生' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核小幫手`;
 }
+
+/** 每一頁固定位置的版號（含開始頁） */
+function appFoot() { return html`<footer class="app-foot small muted no-print">0 學分檢核小幫手　版本 ${ENGINE_VERSION}</footer>`; }
 
 /** 週課表補登的學生清單：重畫後停在原捲動位置；換到清單外的學生（↑↓）時捲到看得到 */
 function keepRollList(top) {

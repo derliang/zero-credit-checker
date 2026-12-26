@@ -133,6 +133,7 @@ export function classSelect(data, { label = '班級', allowCross = false, cross 
   const isCross = allowCross && cross;
   const opt = (c) => html`<option value="${c.id}" ${!isCross && c.id === data.currentClassId ? 'selected' : ''}>${c.name}${c.scope === 'students' ? `（挑 ${trackedStudents(c).length} 位）` : c.scope === 'class' ? '（整班）' : ''}</option>`;
   return html`<select id="class-switch" class="class-pick" data-action="class-switch" aria-label="${label}" title="${label}">
+    ${!isCross && !data.classes.some((c) => c.id === data.currentClassId) ? html`<option value="" disabled selected>選一班</option>` : ''}
     ${allowCross && (trackedClasses(data).length > 1 || cross) ? html`<option value="__all__" ${isCross ? 'selected' : ''}>所有統計對象（跨班）</option>` : ''}
     ${on.length ? html`<optgroup label="統計中">${on.map(opt)}</optgroup>` : ''}
     ${off.length ? html`<optgroup label="不統計">${off.map(opt)}</optgroup>` : ''}

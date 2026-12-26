@@ -1317,7 +1317,7 @@ function closeScope() {
 /** 關閉匯入預覽對話框＝放棄（不改動資料） */
 function closeImport() {
   const next = app.ui.imp?.next;
-  app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.impIcsAccept = []; app.ui.impIcsDrop = [];
+  app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impTtFrom = ''; app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.impIcsAccept = []; app.ui.impIcsDrop = [];
   if (next) toast(`已取消；${KIND_NAME[next.kind]}也沒有匯入${finishImportBatch()}`);
   else finishImportBatch();   // 前一種已套用、這一種取消：照樣列出新增的
   render();
@@ -1485,6 +1485,8 @@ root.addEventListener('change', async (e) => {
         render(); break;
       }
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
+      // 日期還在輸入中就重畫會打斷（同 ics-sem）：離開欄位後才更新預覽
+      case 'tt-from': t.addEventListener('blur', () => setTimeout(() => { if (syncTtFrom()) render(); }, 250), { once: true }); break;
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; reprepareAttendance(); render(); break; }
       case 'att-name': { app.ui.impAttNames = { ...app.ui.impAttNames, [d.key]: t.value }; break; }
@@ -1597,7 +1599,7 @@ async function readImport(kind, files, next = null) {
     else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttKeepNames = false; }
     else mine[kind] = read[0];
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
-    if (kind === 'tt') { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; if (!read[0].classes.length) mine.error = '這個檔案裡找不到高中部的課表。'; }
+    if (kind === 'tt') { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; if (!read[0].classes.length) mine.error = '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
     console.error(err);
     app.ui.imp = { error: `無法預覽：${err.message}`, next };
@@ -1677,14 +1679,32 @@ function applyIcs() {
   render();
 }
 
+/** 生效日要落在學期內（學期還沒設定時只擋明顯打錯的年份），否則當作沒填 */
+function validFrom(from) {
+  if (!from) return '';
+  const sem = semesterOrNull();
+  return (sem ? from >= sem.startDate && from <= sem.endDate : from >= '2000-01-01') ? from : '';
+}
+
+/** 預覽裡填的生效日。換了日期，取代／保留要重新選。有改變回傳 true */
+function syncTtFrom() {
+  const el = document.getElementById('tt-from');
+  if (!app.ui.imp?.tt || !el || el.value === (app.ui.impTtFrom ?? '')) return false;
+  app.ui.impTtFrom = el.value;
+  app.ui.impTtReplace = '';
+  return true;
+}
+
 function applyTimetable() {
+  // 填完日期直接按套用：先照新日期重畫預覽，讓使用者看過結果
+  if (syncTtFrom()) { render(); return; }
   const tt = app.ui.imp.tt;
   const chosen = app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt);
   const labelOf = (v) => v.label || (v.startsFromRemark ? `${fmtDate(v.startDate, false)} 起課表` : '課表');
   let out;
-  change((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf, replaceSameDate: app.ui.impTtReplace === 'replace' }); }, { rerender: false });
-  app.ui.imp = {};
-  toast(`已存入全校課表 ${out.stored} 班${out.added ? `，新增統計班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}`);
+  change((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf, replaceSameDate: app.ui.impTtReplace === 'replace', from: validFrom(app.ui.impTtFrom) }); }, { rerender: false });
+  app.ui.imp = {}; app.ui.impTtFrom = '';
+  toast(`課表已匯入：讀到 ${out.stored} 班、新增 ${out.versions} 個版本${out.unchanged ? `（${out.unchanged} 班內容相同，沒有新增）` : ''}${out.added ? `，新增統計班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}`);
   render();
 }
 

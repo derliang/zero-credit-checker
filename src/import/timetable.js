@@ -128,7 +128,7 @@ function buildVocab(tables) {
     for (const row of grid) {
       for (const cell of row) {
         if (!cell) continue;
-        const toks = cleanTokens(cell.paragraphs);
+        const toks = cleanTokens(cell.kept ?? cell.paragraphs);
         if (toks.length >= 2 && !SEPARATOR_RE.test(toks[0])) {
           subjects.add(toks[0]);
           if (!SEPARATOR_RE.test(toks[1])) teachers.add(toks[1]);
@@ -139,8 +139,33 @@ function buildVocab(tables) {
   return { subjects, teachers };
 }
 
+/** 班名（高二甲班、初二乙班…）。班級課表的格子是「科目／教師」，教師個人課表的格子是「科目／班級」 */
+const CLASS_TOKEN_RE = /^[高初國][一二三][^\s/／()（）]{1,2}班?$/;
+
 /**
- * 解析課表 docx。
+ * 是不是教師個人課表：有課的格子裡，一半以上寫的是班級而不是老師。
+ * 教師個人課表的標題常寫導師班（「…課程表 高三甲班 導師：○○○(18)」），照讀會變成那一班的課表，而且整份是錯的。
+ */
+function isTeacherTable(grid, homeroom) {
+  const seen = new Set();
+  let filled = 0;
+  let classes = 0;
+  for (const row of grid) {
+    for (const cell of row) {
+      if (!cell || seen.has(cell)) continue;
+      seen.add(cell);
+      const toks = cleanTokens(cell.kept ?? cell.paragraphs);
+      if (toks.length < 2 || toks.some((t) => /\d{1,2}:\d{2}/.test(t))) continue;
+      filled++;
+      if (toks.slice(1).some((t) => CLASS_TOKEN_RE.test(t.replace(/\s/g, '')))) classes++;
+    }
+  }
+  const hours = /\(\d+(\.\d+)?\)$/.test(homeroom ?? '');   // 教師課表的「導師」欄後面帶節數
+  return classes >= (hours ? 1 : 2) && classes * 2 >= filled;
+}
+
+/**
+ * 解析課表 docx（或文字型 PDF）。
  * @param {ArrayBuffer|Uint8Array} data
  * @param {object} [options]
  * @param {{startDate:string,endDate:string}} [options.semester] 學期起訖，用來補版本起訖
@@ -181,13 +206,18 @@ export function parseTimetableBlocks(blocks, options = {}) {
   }
 
   const grids = found.map((f) => tableGrid(f.table));
-  const vocab = buildVocab(grids);
+  const teacherTables = new Set(grids.map((g, i) => (isTeacherTable(g, TITLE_RE.exec(found[i].title ?? '')?.[4]) ? i : -1)));
+  const vocab = buildVocab(grids.filter((_, i) => !teacherTables.has(i)));
   const classes = [];
   let academicYear = null;
   let term = null;
 
   found.forEach((f, idx) => {
     const grid = grids[idx];
+    if (teacherTables.has(idx)) {
+      skipped.push({ tableIndex: idx + 1, teacher: true, reason: '教師個人課表（格子寫的是班級，不是任課老師），不是班級課表' });
+      return;
+    }
     const tm = f.title ? TITLE_RE.exec(f.title) : null;
     const className = tm ? tm[3] : (f.title?.match(/(\S+班)/)?.[1] ?? null);
     if (!className) {
@@ -211,6 +241,19 @@ export function parseTimetableBlocks(blocks, options = {}) {
   });
 
   if (!found.length) warn(warnings, 'error', 'timetable_no_table', '檔案中找不到任何表格');
+  const teachers = skipped.filter((s) => s.teacher);
+  if (teachers.length) warn(warnings, 'warning', 'timetable_teacher_table', `${teachers.length} 張表是教師個人課表（格子寫的是班級，不是任課老師），沒有匯入（第 ${teachers.slice(0, 8).map((s) => s.tableIndex).join('、')}${teachers.length > 8 ? '…' : ''} 張表）`);
+  if (blocks.fromPdf) {
+    if (blocks.tagged) warn(warnings, 'info', 'pdf_source', '這份課表由 PDF 讀出');
+    else warn(warnings, 'warning', 'pdf_untagged', '這份 PDF 沒有段落標記，格子裡換行的長科目名可能被拆成「科目＋教師」，套用前請核對，或改匯入 Word 檔');
+  }
+  // 同一班在一個檔案裡有兩張不一樣的表：不猜用哪一張
+  for (const c of classes) {
+    const same = classes.filter((x) => x.classKey === c.classKey && x.version.id === c.version.id);
+    if (same.length > 1 && new Set(same.map((x) => JSON.stringify(x.version.cells))).size > 1) {
+      warn(c.warnings, 'error', 'timetable_duplicate_class', `${c.className}：這個檔案裡有 ${same.length} 張內容不同的課表（第 ${same.map((x) => x.source.tableIndex).join('、')} 張表），請確認要用哪一張`);
+    }
+  }
   for (const c of classes) warnings.push(...c.warnings.map((w) => ({ ...w, className: c.className })));
 
   return {
@@ -266,7 +309,15 @@ function parseClassTable(grid, ctx) {
         first = cell;
         pl = parsePeriodLabel(cell.paragraphs[0] ?? cell.text);
       }
-      if (!pl) continue;
+      if (!pl) {
+        // 有課、卻看不出第幾節的列不可以默默略過（午餐、打掃等列除外）
+        const busy = [...new Set(row.filter((cell, c) => cell && dayCols.has(c)))].filter((cell) => cleanTokens(cell.paragraphs).length);
+        const whole = toHalfWidth([...new Set(row.filter(Boolean))].map((c) => c.text).join('')).replace(/\s/g, '');
+        if (busy.length && !/午餐|午休|午膳|用餐|打掃|整潔|清掃|休息|朝會|升旗|放學/.test(whole)) {
+          warn(warnings, 'error', 'timetable_row_unread', `${ctx.className}：第 ${ctx.tableIndex} 張表第 ${r + 1} 列有內容（「${busy.slice(0, 2).map((c) => cleanTokens(c.paragraphs).join('/')).join('」「')}」），但看不出是第幾節，這一列沒有讀入`);
+        }
+        continue;
+      }
       const times = parseTimes(first.text);
       if (times) periodTimes[pl.period] = times;
       // 同一天可能有多個儲存格（例如課後輔導分兩組）
@@ -280,8 +331,14 @@ function parseClassTable(grid, ctx) {
         perDay.get(wd).push(cell);
       });
       for (const [wd, list] of perDay) {
-        const all = list.map((cell) => ({ cell, tokens: cleanTokens(cell.paragraphs) }));
+        const all = list.map((cell) => ({ cell, tokens: cleanTokens(cell.kept ?? cell.paragraphs) }));
         const parsed = all.filter((x) => x.tokens.length);
+        for (const cell of list) {
+          if (!cell.struck) continue;
+          const n = { weekday: wd, period: pl.period, raw: cell.struck, interpretation: 'struck', severity: /^[1-7]$/.test(pl.period) ? 'warning' : 'info', message: `有刪除線的文字「${cell.struck}」當作已刪掉、沒有讀，請確認` };
+          cellNotes.push(n);
+          if (n.severity !== 'info') reviewCells++;
+        }
         if (!parsed.length) continue;
         cellCount++;
         const raw = parsed.map((x) => x.tokens.join('/')).join(' | ');
@@ -335,6 +392,11 @@ function parseClassTable(grid, ctx) {
           }
         }
         if (!cells[wd]) cells[wd] = {};
+        const had = cells[wd][pl.period];
+        if (had !== undefined && JSON.stringify(had) !== JSON.stringify(value) && /^[1-7]$/.test(pl.period)) {
+          warn(warnings, 'error', 'timetable_period_twice', `${ctx.className}：第 ${ctx.tableIndex} 張表有兩列都是第${pl.period}節，週${'一二三四五六日'[wd - 1]}內容不同（「${raw}」那一列沒有採用），請確認節次欄`);
+          continue;
+        }
         cells[wd][pl.period] = value;
         if (note) {
           const counted = /^[1-7]$/.test(pl.period);

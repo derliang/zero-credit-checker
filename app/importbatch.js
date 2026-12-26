@@ -1,6 +1,8 @@
 // 一次匯入多個檔案（調課單、缺曠 .xls）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { importers } from '../src/index.js';
+import { readXls } from '../src/attendance/xls.js';
+import { findHeader } from '../src/attendance/import.js';
 import { importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf, nameKey, fixedName, rememberName } from './attendance.js';
 import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, setTracked } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
@@ -8,7 +10,7 @@ import { verdictView, officialResult } from './ui.js';
 
 /** 可以一次選多個檔的種類；課表、行事曆、備份檔一次只能一個 */
 export const MULTI_KINDS = new Set(['mv', 'att']);
-export const KIND_NAME = { tt: '課表', mv: '調課單', att: '缺曠檔', ics: '行事曆', backup: '備份檔' };
+export const KIND_NAME = { tt: '課表', mv: '調課單', att: '缺曠檔', ics: '行事曆', backup: '備份檔', roster: '名單' };
 
 // ---------------------------------------------------------------- 缺曠
 
@@ -113,6 +115,44 @@ export function addRoster(data, groups, keys, names = {}) {
     added += rows.length;
   }
   return added;
+}
+
+/**
+ * 名單檔裡還不在名單上的學生，依班級分組（格式和 rosterCandidates 相同，用 addRoster 加入）。不改動 data。
+ * 檔案沒寫班名的學生加到目前的班級；沒有目前班級就列在 skipped。
+ * skipped 的原因：same_no 學號已在名單上、same_name 同班有同名、same_seat 沒有學號且同座號、no_class 沒寫班名
+ * @param {{ classes: Array<{ name, classKey, students }> }} roster parseRosterFile 的結果
+ */
+export function rosterFileCandidates(data, roster, currentId = data.currentClassId) {
+  const groups = new Map();
+  const skipped = [];
+  const nos = new Set(data.classes.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo)).filter(Boolean)));
+  const official = data.school?.classes ?? {};
+  for (const g of roster.classes) {
+    const cls = g.classKey ? data.classes.find((c) => c.classKey === g.classKey) : data.classes.find((c) => c.id === currentId);
+    const key = cls?.classKey ?? g.classKey;
+    const name = cls?.name ?? official[g.classKey]?.className ?? g.name;
+    const mates = cls?.students ?? [];
+    for (const s of g.students) {
+      const no = noOf(s.studentNo);
+      const reason = !key ? 'no_class'
+        : no && nos.has(no) ? 'same_no'
+          : mates.some((m) => plain(m.name) === plain(s.name)) ? 'same_name'
+            : !no && s.seat && mates.some((m) => Number(m.seat) === s.seat) ? 'same_seat' : null;
+      if (reason) { skipped.push({ className: name ?? '', seat: s.seat, name: s.name, reason }); continue; }
+      if (no) nos.add(no);
+      if (!groups.has(key)) groups.set(key, { key, name, classId: cls?.id ?? null, scope: cls?.scope ?? 'class', unnamed: !g.classKey, students: [] });
+      groups.get(key).students.push({ studentNo: s.studentNo, seat: s.seat, name: s.name, fileName: s.name, nameKey: '' });
+    }
+  }
+  for (const g of groups.values()) g.students.sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999) || String(x.studentNo).localeCompare(String(y.studentNo)));
+  return { groups: [...groups.values()], skipped };
+}
+
+/** 名單預覽預設勾哪些班：已經在統計的班；都沒有而且只有一班，就勾那一班 */
+export function defaultRosterChoice(data, groups) {
+  const tracked = groups.filter((g) => data.classes.some((c) => (c.id === g.classId || c.classKey === g.key) && c.scope !== 'none')).map((g) => g.key);
+  return tracked.length ? tracked : groups.length === 1 ? [groups[0].key] : [];
 }
 
 /**
@@ -264,15 +304,41 @@ export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], 
 // ---------------------------------------------------------------- 拖放
 
 const extOf = (name) => (/\.([^.\\/]+)$/.exec(String(name ?? ''))?.[1] ?? '').toLowerCase();
-/** 副檔名 → 種類。選錯的格式（.xlsx、.doc）也對到種類，讓檔案檢查給出「該怎麼改」的訊息 */
-const BY_EXT = { xls: 'att', xlsx: 'att', ics: 'ics', json: 'backup', doc: 'mv' };
+/** 副檔名 → 種類。選錯的格式（.doc）也對到種類，讓檔案檢查給出「該怎麼改」的訊息 */
+const BY_EXT = { ics: 'ics', json: 'backup', doc: 'mv' };
 
-/** 拖進來的檔案是哪一種；Word 檔看內容分辨課表與調課單。看不出來回傳 null */
-export async function kindOfFile(file) {
-  const ext = extOf(file.name);
-  if (ext !== 'docx' && ext !== 'docm') return BY_EXT[ext] ?? null;
-  try { return importers.docxKindOf(await importers.readDocx(await file.arrayBuffer())); } catch { return null; }
+/** 名單檔讀得出學生嗎 */
+async function isRoster(bytes) {
+  try { return (await importers.parseRosterFile(bytes)).classes.length > 0; } catch { return false; }
 }
+/** .xls 是不是缺曠檔（有日期、節次欄的標題列） */
+function isAttendance(bytes) {
+  try { return readXls(bytes).sheets.some((s) => findHeader(s.rows)); } catch { return false; }
+}
+
+/**
+ * 這個檔案是哪一種。Excel 看內容分辨缺曠檔與名單；Word、PDF 看內容分辨課表、調課單、名單。
+ * @returns {Promise<{ kind: string|null, reason?: string }>} 看不出來時 kind＝null，reason 是原因
+ */
+export async function classifyFile(file) {
+  const ext = extOf(file.name);
+  if (BY_EXT[ext]) return { kind: BY_EXT[ext] };
+  if (!['xls', 'xlsx', 'docx', 'docm', 'pdf', 'csv', 'tsv', 'txt'].includes(ext)) return { kind: null, reason: '不支援的檔案類型' };
+  let bytes;
+  try { bytes = new Uint8Array(await file.arrayBuffer()); } catch { return { kind: null, reason: '讀不到檔案' }; }
+  // 讀不出來的 Excel 檔當缺曠檔：讓檔案檢查說明只支援 .xls
+  if (ext === 'xls') return { kind: isAttendance(bytes) ? 'att' : await isRoster(bytes) ? 'roster' : 'att' };
+  if (ext === 'xlsx') return { kind: await isRoster(bytes) ? 'roster' : 'att' };
+  if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return await isRoster(bytes) ? { kind: 'roster' } : { kind: null, reason: '裡面沒有認得出的名單欄位' };
+  let blocks;
+  try { blocks = await importers.readDocx(bytes); } catch (err) { return { kind: null, reason: err.message }; }
+  const kind = importers.docxKindOf(blocks);
+  if (kind) return { kind, blocks };   // 整個資料夾匯入接著用 blocks，大檔不讀第二次
+  return await isRoster(bytes) ? { kind: 'roster' } : { kind: null, reason: '看不出是課表、調課單還是名單' };
+}
+
+/** 拖進來的檔案是哪一種。看不出來回傳 null */
+export const kindOfFile = async (file) => (await classifyFile(file)).kind;
 
 /**
  * 一次拖進來的檔案能不能匯入。

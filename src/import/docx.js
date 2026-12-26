@@ -1,5 +1,6 @@
 // docx → 依序排列的段落與表格（含格線位置、合併儲存格、斜線框線）。
 import { openZip } from './zip.js';
+import { isPdf, readPdf } from './pdf.js';
 import { parseXml, kids, kid, walk } from './xml.js';
 
 /**
@@ -8,11 +9,26 @@ import { parseXml, kids, kid, walk } from './xml.js';
  */
 const isFallback = (el) => el.name === 'mc:Fallback';
 
-/** 段落文字（含 Tab、換行） */
-export function paragraphText(p) {
+/** 這段文字有沒有劃刪除線 */
+function isStruck(run) {
+  const rPr = kid(run, 'w:rPr');
+  return ['w:strike', 'w:dstrike'].some((n) => { const x = kid(rPr, n); return x && !['0', 'false', 'none', 'off'].includes(x.attrs['w:val']); });
+}
+
+/** 段落裡劃了刪除線的 w:t 元素 */
+function struckTexts(p) {
+  const out = new Set();
+  for (const r of walk(p, isFallback)) if (r.name === 'w:r' && isStruck(r)) for (const t of walk(r)) if (t.name === 'w:t') out.add(t);
+  return out;
+}
+
+const textOf = (t) => t.children.map((c) => c.text ?? '').join('');
+
+/** 段落文字（含 Tab、換行）；skip＝不要的 w:t 元素 */
+export function paragraphText(p, skip = null) {
   let s = '';
   for (const el of walk(p, isFallback)) {
-    if (el.name === 'w:t') s += el.children.map((c) => c.text ?? '').join('');
+    if (el.name === 'w:t') { if (!skip?.has(el)) s += textOf(el); }
     else if (el.name === 'w:tab') s += '\t';
     else if (el.name === 'w:br' || el.name === 'w:cr') s += '\n';
   }
@@ -42,10 +58,15 @@ function parseTable(tbl) {
       const span = Number(kid(tcPr, 'w:gridSpan')?.attrs['w:val'] ?? 1) || 1;
       const vm = kid(tcPr, 'w:vMerge');
       const vMerge = vm ? (vm.attrs['w:val'] === 'restart' ? 'restart' : 'continue') : null;
-      const paragraphs = paragraphsOf(tc).map(paragraphText);
+      const found = paragraphsOf(tc);
+      const paragraphs = found.map((x) => paragraphText(x));
+      // 刪除線：原文照留，另外記下哪些字被劃掉（kept＝拿掉刪除線後的段落），由解析器提醒使用者
+      const strikes = found.map(struckTexts);
+      const struck = strikes.flatMap((set) => [...set].map(textOf)).filter((t) => t.trim());
       cells.push({
         gridStart: col, span, vMerge, diagonal: hasDiagonal(tcPr),
         paragraphs, text: paragraphs.join('\n'),
+        ...(struck.length ? { struck: struck.join(''), kept: found.map((x, i) => paragraphText(x, strikes[i])) } : {}),
       });
       col += span;
     }
@@ -97,8 +118,10 @@ export function parseDocumentXml(xml) {
   return blocks;
 }
 
-/** docx 檔（ArrayBuffer/Uint8Array）→ blocks */
+/** docx 或文字型 PDF（ArrayBuffer/Uint8Array）→ blocks */
 export async function readDocx(data) {
+  const head = data instanceof ArrayBuffer ? new Uint8Array(data, 0, Math.min(4, data.byteLength)) : data;
+  if (isPdf(head)) return readPdf(data);
   const zip = openZip(data);
   const xml = await zip.readText('word/document.xml');
   if (xml == null) throw new Error('不是 Word docx 檔（缺少 word/document.xml）。舊版 .doc 請先另存為 .docx');

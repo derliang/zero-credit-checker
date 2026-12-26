@@ -1,0 +1,225 @@
+// 學生名單檔匯入：.xlsx、.xls、.csv／.tsv／.txt、Word 或文字型 PDF 裡的表格。
+// 支援兩種版面：
+//   一、一般清單：標題列有「姓名」和「學號」或「座號」（可另有「班級」欄）
+//   二、各班並排：標題列寫班名（放在學號欄上方），右邊依序是座號、姓名，一張工作表放多個班
+// 讀不準的列不猜：列出工作表、第幾列和原因。帳號、信箱等其他欄位不讀。
+import { openZip } from './zip.js';
+import { readXlsx } from './xlsx.js';
+import { readDocx, tableGrid } from './docx.js';
+import { readXls } from '../attendance/xls.js';
+import { isCfb } from '../attendance/cfb.js';
+import { classKey, toHalfWidth } from './common.js';
+
+const flat = (v) => toHalfWidth(String(v ?? '')).replace(/\s+/g, '');
+const tidy = (v) => String(v ?? '').replace(/[\s\u3000]+/g, ' ').trim();
+/** 「高一甲」「高一甲班」「高三12」。只認高中部與國中部的寫法，其他不猜 */
+const CLASS_RE = /^[高初國][一二三][^\s/／()（）:：,，、]{1,2}班?$/;
+const JUNIOR_RE = /^[初國]/;
+const ID_RE = /^[A-Za-z]?\d{4,10}$/;
+const SEAT_RE = /^\d{1,2}$/;
+const HEAD = { className: /^(班級|班級名稱|班別)$/, seat: /^(座號|號碼|座位號碼)$/, studentNo: /^(學號|學生學號|學生證號)$/, name: /^(姓名|學生姓名|中文姓名)$/ };
+const HEADER_ROWS = 10;
+const nameLike = (v) => !!v && !/[0-9@]/.test(flat(v)) && flat(v).length <= 30;
+
+/** 一般清單的標題列：找到「姓名」＋（學號或座號） */
+function listHeader(rows) {
+  for (let r = 0; r < Math.min(rows.length, HEADER_ROWS); r++) {
+    const cols = {};
+    (rows[r] ?? []).forEach((v, c) => {
+      const t = flat(v);
+      for (const [field, re] of Object.entries(HEAD)) if (cols[field] == null && re.test(t)) cols[field] = c;
+    });
+    if (cols.name != null && (cols.studentNo != null || cols.seat != null)) return { row: r, cols };
+  }
+  return null;
+}
+
+/** 各班並排的標題列：班名那一欄底下是學號 */
+function blockHeader(rows) {
+  for (let r = 0; r < Math.min(rows.length, HEADER_ROWS); r++) {
+    const at = [];
+    (rows[r] ?? []).forEach((v, c) => { if (CLASS_RE.test(flat(v))) at.push({ c, name: flat(v) }); });
+    const below = (c) => rows.slice(r + 1, r + 8).filter((x) => ID_RE.test(flat(x?.[c]))).length;
+    if (at.some((b) => below(b.c) >= 1)) return { row: r, blocks: at };
+  }
+  return null;
+}
+
+/** 這一塊裡，座號和姓名在哪一欄（看內容，標題格常常是空的） */
+function blockColumns(rows, from, start, end) {
+  const data = rows.slice(from);
+  const share = (c, test) => {
+    const values = data.map((x) => flat(x?.[c])).filter(Boolean);
+    return values.length ? values.filter(test).length / values.length : 0;
+  };
+  let seat = null;
+  let name = null;
+  for (let c = start + 1; c < end; c++) {
+    if (seat == null && share(c, (v) => SEAT_RE.test(v)) >= 0.6) seat = c;
+    else if (name == null && share(c, (v) => nameLike(v) && v.length >= 2) >= 0.6) name = c;
+  }
+  return { studentNo: start, seat, name };
+}
+
+/** 一列 → 一位學生；讀不準回傳 { reason } */
+function readStudent(row, cols) {
+  const studentNo = cols.studentNo != null ? flat(row[cols.studentNo]) : '';
+  const seatText = cols.seat != null ? flat(row[cols.seat]).replace(/號$/, '') : '';
+  const name = cols.name != null ? tidy(row[cols.name]) : '';
+  if (!studentNo && !seatText && !name) return null;
+  if (/^(合計|總計|小計|人數|共計|備註|導師)/.test(flat(name || studentNo))) return null;
+  if (!name) return { reason: studentNo ? `學號 ${studentNo} 沒有姓名` : `只有座號 ${seatText}，沒有學號和姓名（可能是空號）` };
+  if (!nameLike(name)) return { reason: `姓名欄的內容「${name}」不像姓名` };
+  if (studentNo && !ID_RE.test(studentNo)) return { reason: `學號「${studentNo}」看不懂` };
+  if (seatText && !SEAT_RE.test(seatText)) return { reason: `座號「${seatText}」看不懂` };
+  if (!studentNo && !seatText) return { reason: `「${name}」沒有學號也沒有座號` };
+  return { student: { studentNo, seat: seatText ? Number(seatText) || null : null, name } };
+}
+
+/**
+ * 各工作表的儲存格 → 名單。
+ * @param {Array<{ name: string, rows: any[][], struck?: Set<string>, hiddenRows?: number[], hidden?: boolean }>} sheets
+ * @returns {{ classes: Array<{ name: string|null, classKey: string|null, sheet: string, students: Array<{ studentNo, seat, name }> }>,
+ *             problems: Array<{ where: string, reason: string }>, notes: string[] }}
+ */
+export function rosterFromSheets(sheets) {
+  const classes = new Map();
+  const problems = [];
+  const notes = [];
+  const seenNo = new Map();
+  let junior = 0;
+  const classOf = (name, sheet) => {
+    const key = name ? classKey(name) : null;
+    const id = key ?? `?${sheet}`;
+    if (!classes.has(id)) classes.set(id, { name: name || null, classKey: key, sheet, students: [] });
+    return classes.get(id);
+  };
+
+  for (const sh of sheets) {
+    const rows = sh.rows ?? [];
+    if (!rows.some((r) => r?.some((v) => flat(v)))) continue;
+    const label = `「${sh.name}」`;
+    if (sh.hidden) { notes.push(`${label}是隱藏的工作表，沒有讀`); continue; }
+    const list = listHeader(rows);
+    const block = list ? null : blockHeader(rows);
+    if (!list && !block) {
+      const top = rows.slice(0, HEADER_ROWS).flatMap((r) => r ?? []).map(flat);
+      notes.push(top.some((v) => /異動/.test(v)) ? `${label}是異動紀錄，沒有讀；請對照後確認名單（轉出、轉入的學生）`
+        : `${label}看不出名單欄位（需要「姓名」和「學號」或「座號」的標題列，或班名在學號欄上方），沒有讀`);
+      continue;
+    }
+    const hidden = new Set(sh.hiddenRows ?? []);
+    const struck = (r, cols) => Object.values(cols).some((c) => c != null && sh.struck?.has(`${r},${c}`));
+
+    const take = (r, cols, group, column = '') => {
+      const row = rows[r] ?? [];
+      const got = readStudent(row, cols);
+      if (!got) return;
+      const where = `${label}第 ${r + 1} 列${column}`;
+      if (hidden.has(r)) { problems.push({ where, reason: `隱藏的列（${got.student?.name ?? '內容不全'}），沒有讀` }); return; }
+      if (struck(r, cols)) { problems.push({ where, reason: `有刪除線（${got.student?.name ?? '內容不全'}），當作已作廢、沒有讀` }); return; }
+      if (got.reason) { problems.push({ where, reason: got.reason }); return; }
+      const st = got.student;
+      if (st.studentNo && seenNo.has(st.studentNo)) { problems.push({ where, reason: `學號 ${st.studentNo} 和${seenNo.get(st.studentNo)}重複，沒有再讀一次` }); return; }
+      if (st.studentNo) seenNo.set(st.studentNo, where);
+      group().students.push(st);
+    };
+
+    if (block) {
+      block.blocks.forEach((b, i) => {
+        const end = block.blocks[i + 1]?.c ?? b.c + 6;
+        const cols = blockColumns(rows, block.row + 1, b.c, end);
+        if (cols.name == null) {
+          if (rows.slice(block.row + 1).some((r) => flat(r?.[b.c]))) problems.push({ where: `${label}${b.name}`, reason: '找不到姓名欄，整班沒有讀' });
+          return;
+        }
+        if (JUNIOR_RE.test(b.name)) { junior++; return; }
+        for (let r = block.row + 1; r < rows.length; r++) take(r, cols, () => classOf(b.name, sh.name), `（${b.name}）`);
+      });
+      continue;
+    }
+
+    // 一般清單：班名依序看「班級」欄、標題列以上的班名、工作表名稱
+    const above = rows.slice(0, list.row).flatMap((r) => r ?? []).map((v) => /[高初國][一二三][^\s/／()（）:：,，、]{1,2}班/.exec(flat(v))?.[0]).find(Boolean);
+    const fallback = above ?? (CLASS_RE.test(flat(sh.name)) ? flat(sh.name) : null);
+    let current = fallback;
+    for (let r = list.row + 1; r < rows.length; r++) {
+      const cell = list.cols.className != null ? flat(rows[r]?.[list.cols.className]) : '';
+      if (list.cols.className != null) {
+        if (cell && !CLASS_RE.test(cell)) {
+          if (readStudent(rows[r] ?? [], list.cols)) problems.push({ where: `${label}第 ${r + 1} 列`, reason: `班級「${cell}」認不出是哪一班` });
+          continue;
+        }
+        current = cell || current;   // 合併儲存格只有第一列有班名
+      }
+      if (current && JUNIOR_RE.test(current)) { if (readStudent(rows[r] ?? [], list.cols)) junior++; continue; }
+      take(r, list.cols, () => classOf(current, sh.name));
+    }
+  }
+  if (junior) notes.push('國中部的班級沒有匯入（本工具只算高中部）');
+  return { classes: [...classes.values()].filter((c) => c.students.length), problems, notes };
+}
+
+/** 逗號或定位字元分隔；支援引號。文字不是 UTF-8 就當 Big5（學校系統常見） */
+export function parseDelimited(bytes) {
+  let text;
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { text = new TextDecoder('big5').decode(bytes); }
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) text = new TextDecoder('utf-16le').decode(bytes);
+  text = text.replace(/^\ufeff/, '');
+  const sep = text.split(/\r?\n/, 5).join('\n').includes('\t') ? '\t' : ',';
+  const rows = [[]];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && !cell) quoted = true;
+    else if (ch === sep) { rows.at(-1).push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i++;
+      rows.at(-1).push(cell); cell = ''; rows.push([]);
+    } else cell += ch;
+  }
+  rows.at(-1).push(cell);
+  return rows;
+}
+
+/** Word／PDF 的每一張表當成一張工作表；表格前最近一段寫了班名就拿來當表名 */
+function sheetsFromBlocks(blocks) {
+  const sheets = [];
+  let title = null;
+  for (const b of blocks) {
+    if (b.type !== 'table') { title = /[高初國][一二三][^\s/／()（）:：,，、]{1,2}班/.exec(flat(b.text))?.[0] ?? title; continue; }
+    const grid = tableGrid(b);
+    const struck = new Set();
+    const rows = grid.map((row, r) => Array.from(row, (cell, c) => {
+      if (!cell) return '';
+      if (cell.struck) struck.add(`${r},${c}`);
+      return cell.mergedFromAbove ? '' : cell.text;
+    }));
+    sheets.push({ name: title ?? `第 ${sheets.length + 1} 張表`, rows, struck });
+  }
+  return sheets;
+}
+
+/**
+ * 讀名單檔。依內容分辨格式，不看副檔名。
+ * @returns {Promise<{ kind: 'roster', classes, problems, notes }>}
+ */
+export async function parseRosterFile(data) {
+  const b = data instanceof Uint8Array ? data : new Uint8Array(data);
+  let sheets;
+  if (isCfb(b)) sheets = readXls(b).sheets;
+  else if (b[0] === 0x50 && b[1] === 0x4b) sheets = openZip(b).names.includes('xl/workbook.xml') ? (await readXlsx(b)).sheets : sheetsFromBlocks(await readDocx(b));
+  else if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) sheets = sheetsFromBlocks(await readDocx(b));
+  else {
+    const rows = parseDelimited(b);
+    if (rows.some((r) => r.some((v) => v.includes('\u0000')))) throw new Error('看不懂這個檔案的格式。名單請用 .xlsx、.xls、.csv、.docx 或文字型 PDF');
+    sheets = [{ name: '名單', rows }];
+  }
+  return { kind: 'roster', ...rosterFromSheets(sheets) };
+}

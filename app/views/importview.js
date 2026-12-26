@@ -8,7 +8,7 @@ import { defaultTimetableChoice, planTimetableImport, calendarImportChanges } fr
 import { versionNo } from '../credits.js';
 import { attPreview, failedFiles } from './attendance.js';
 import { carryBlock } from './deductions.js';
-import { KIND_NAME } from '../importbatch.js';
+import { KIND_NAME, rosterFileCandidates, defaultRosterChoice } from '../importbatch.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const DEC = { holiday: '放假', typhoon: '天災停課', exam: '考試', mock: '模擬考', activity: '活動停課', makeup: '補課', ignore: '略過', semesterStart: '開學日', semesterEnd: '休業式', opening: '始業式' };
@@ -21,6 +21,9 @@ export function importDialog(app) {
   else if (p.mv) d = mvPreview(app, p.mv);
   else if (p.ics) d = icsPreview(app, p.ics);
   else if (p.att) d = attPreview(app, p.att);
+  else if (p.roster) d = rosterFilePreview(app, p.roster);
+  else if (p.folder) d = folderPreview(app, p.folder);
+  else if (p.busy) d = { title: '讀取中', sub: '', pills: '', body: html`<div class="note info" role="status">● ${p.busy}</div>`, note: '沒有改動任何資料。', apply: '' };
   else if (p.backup) d = backupPreview(app, p.backup);
   else if (p.changes) d = changesView(p.changes, modeLabel(officialOf(app.data)));
   else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: p.failed?.length > 1 ? failedFiles(p.failed) : html`<div class="note danger">✕ ${p.error}</div>`, note: '沒有改動任何資料。', apply: '' };
@@ -32,10 +35,65 @@ export function importDialog(app) {
         ${d.sub ? html`<span class="small muted">${d.sub}</span>` : ''}
         ${d.pills ? html`<div class="actions">${d.pills}</div>` : ''}
       </header>
-      <div class="body">${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。按「取消」兩種都不匯入。</div>` : ''}${d.body}</div>
-      <footer><span class="small muted">${d.note}</span><button class="btn" data-action="import-clear">${d.close ?? (d.apply ? '取消' : '關閉')}</button>${p.next ? html`<button class="btn" data-action="import-next">略過調課單，看${KIND_NAME[p.next.kind]}</button>` : ''}${d.apply}</footer>
+      <div class="body">${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。${p.next.next ? `之後還有：${laterKinds(p.next.next)}。按「取消」後面的都不匯入。` : '按「取消」兩種都不匯入。'}</div>` : ''}${d.body}</div>
+      <footer><span class="small muted">${d.note}</span><button class="btn" data-action="import-clear">${d.close ?? (d.apply ? '取消' : '關閉')}</button>${p.next ? html`<button class="btn" data-action="import-next">略過${KIND_NAME[p.kind] ?? '調課單'}，看${KIND_NAME[p.next.kind]}</button>` : ''}${d.apply}</footer>
     </section>
   </div>`;
+}
+
+const WHY = { same_no: '學號已在名單上', same_name: '同班已有同名', same_seat: '同班同座號、又沒有學號可比對', no_class: '檔案沒寫班名，先在「班級與學生」新增班級再匯入' };
+
+/** 名單檔預覽：逐班勾選要加入的學生；讀不準的列與重複的人都列出來 */
+function rosterFilePreview(app, roster) {
+  const { groups, skipped } = rosterFileCandidates(app.data, roster);
+  const chosen = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, groups));
+  const picked = groups.filter((g) => chosen.has(g.key));
+  const n = picked.reduce((a, g) => a + g.students.length, 0);
+  return {
+    title: '匯入學生名單：先確認再套用',
+    sub: roster.fileName ?? '',
+    pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${roster.problems.length ? html`<span class="pill warn">! 讀不準 ${roster.problems.length} 列</span>` : ''}`,
+    body: html`
+      <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會新增為「整班」統計。</p>
+      ${roster.notes.map((t) => html`<div class="note warn">! ${t}</div>`)}
+      ${roster.problems.length ? html`<h3>讀不準、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
+        <tbody>${roster.problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}
+      ${groups.length ? html`<div class="toolbar"><button class="btn sm" data-action="roster-all" data-value="1" ${picked.length === groups.length ? 'disabled' : ''}>全選</button><button class="btn sm" data-action="roster-all" data-value="" ${picked.length ? '' : 'disabled'}>全部不選</button><span class="small muted">已勾 ${picked.length}／${groups.length} 班</span></div>` : html`<div class="note info">● 沒有可以加入的學生。</div>`}
+      ${groups.map((g) => html`<div>
+        <label class="check"><input type="checkbox" data-action="roster-choose" data-key="${g.key}" ${chosen.has(g.key) ? 'checked' : ''}> <span class="strong">${g.name}</span> <span class="small muted">加入 ${g.students.length} 人${g.classId ? '' : '（新增班級）'}${g.unnamed ? '（檔案沒寫班名，加到目前的班級）' : ''}</span></label>
+        <details><summary class="small" style="min-height:40px;cursor:pointer">看 ${g.name} 的 ${g.students.length} 位</summary>
+          <div class="scroll"><table class="t"><thead><tr><th class="num">座號</th><th>學號</th><th>姓名</th></tr></thead>
+          <tbody>${g.students.map((s) => html`<tr><td class="num">${s.seat ?? ''}</td><td>${s.studentNo}</td><td>${s.name}</td></tr>`)}</tbody></table></div></details></div>`)}
+      ${skipped.length ? html`<details><summary class="strong" style="min-height:40px;cursor:pointer">重複或無法加入、略過的學生（${skipped.length}）</summary>
+        <div class="scroll"><table class="t"><thead><tr><th>班級</th><th class="num">座號</th><th>姓名</th><th>原因</th></tr></thead>
+        <tbody>${skipped.map((s) => html`<tr><td>${s.className}</td><td class="num">${s.seat ?? ''}</td><td>${s.name}</td><td class="small">${WHY[s.reason] ?? s.reason}</td></tr>`)}</tbody></table></div></details>` : ''}`,
+    note: '按套用前不會改動任何資料。已在名單上的學生不會重複加入，也不會被改掉或刪除。',
+    apply: html`<button class="btn primary" data-action="roster-apply" ${n ? '' : 'disabled'}>加入 ${n} 位學生</button>`,
+  };
+}
+
+const laterKinds = (next) => { const names = []; for (let n = next; n; n = n.next) names.push(KIND_NAME[n.kind]); return names.join('、'); };
+
+/** 整個資料夾：列出每個檔案判定的種類，勾選的才依序開預覽 */
+function folderPreview(app, folder) {
+  const usable = folder.items.filter((i) => i.kind);
+  const unknown = folder.items.filter((i) => !i.kind);
+  const chosen = new Set(app.ui.impFolder ?? []);
+  return {
+    title: '匯入整個資料夾：先確認要匯入哪些檔',
+    sub: folder.name,
+    pills: html`<span class="pill ok">✓ 認得 ${usable.length} 個</span>${unknown.length ? html`<span class="pill warn">! 不匯入 ${unknown.length} 個</span>` : ''}`,
+    body: html`
+      <p class="small muted">勾選的檔案會依「課表 → 行事曆 → 名單 → 調課單 → 缺曠檔」的順序，一個一個開預覽；每一步按套用才寫入。檔案只在這台電腦讀取，不會傳到任何地方。</p>
+      ${usable.length ? html`<div class="toolbar"><button class="btn sm" data-action="folder-all" data-value="1" ${chosen.size === usable.length ? 'disabled' : ''}>全選</button><button class="btn sm" data-action="folder-all" data-value="" ${chosen.size ? '' : 'disabled'}>全部不選</button><span class="small muted">已勾 ${chosen.size}／${usable.length} 個</span></div>
+        <div class="scroll"><table class="t"><thead><tr><th>匯入</th><th>檔案</th><th>種類</th><th>內容</th></tr></thead>
+        <tbody>${usable.map((i) => html`<tr><td><input type="checkbox" data-action="folder-choose" data-key="${i.id}" ${chosen.has(i.id) ? 'checked' : ''} aria-label="匯入 ${i.path}"></td><td>${i.path}</td><td class="nw">${KIND_NAME[i.kind]}</td><td class="small">${i.detail ?? ''}</td></tr>`)}</tbody></table></div>`
+    : html`<div class="note warn">! 這個資料夾裡沒有認得出的檔案。</div>`}
+      ${unknown.length ? html`<h3>不匯入的檔案</h3><div class="scroll"><table class="t"><thead><tr><th>檔案</th><th>原因</th></tr></thead>
+        <tbody>${unknown.map((i) => html`<tr class="row-warn"><td>${i.path}</td><td class="small">${i.reason}</td></tr>`)}</tbody></table></div>` : ''}`,
+    note: '按下面的按鈕只會開預覽，不會改動資料。',
+    apply: html`<button class="btn primary" data-action="folder-start" ${chosen.size ? '' : 'disabled'}>依序預覽 ${chosen.size} 個檔</button>`,
+  };
 }
 
 /** 匯入（調課單、缺曠檔）套用後：新變成「接近」或「已達」的學生 */
@@ -67,6 +125,9 @@ function icsPreview(app, cal) {
   const auto = cal.items.filter((i) => i.accepted);
   const n = auto.length + accepted.size;
   const fromFile = sem && cal.semesterSource !== 'existing';
+  const ignored = (cal.items ?? []).filter((i) => i.decision === 'ignore');
+  const outside = (cal.stats.events ?? 0) - (cal.stats.inSemester ?? 0);
+  const picked = review.filter((i) => accepted.has(srcOf(i))).length;
   const { removed, held } = sem ? calendarImportChanges(app.data, cal, { acceptedSources: [...accepted] }) : { removed: [], held: [] };   // 沒有學期不能套用
   // 超過 8 筆先列前 8 筆，可展開看全部（展開狀態記在 ui，勾選重繪後不會收回）
   const names = (list, key) => {
@@ -94,12 +155,17 @@ function icsPreview(app, cal) {
       ${warnList(sem ? cal.warnings : cal.warnings.filter((w) => w.code !== 'calendar_no_semester'))}
       ${review.length ? html`<h3>待確認（勾選要採用的項目）</h3>
         <p class="small muted">目前採用中的項目已先勾好；取消勾選就不再扣除。</p>
+        <div class="toolbar"><button class="btn sm" data-action="ics-all" data-value="1" ${picked === review.length ? 'disabled' : ''}>全選</button><button class="btn sm" data-action="ics-all" data-value="" ${picked ? '' : 'disabled'}>全部不選</button><span class="small muted">已勾 ${picked}／${review.length} 筆</span></div>
         <div class="scroll"><table class="t"><thead><tr><th>採用</th><th>日期</th><th>判讀</th><th>名稱</th><th>理由</th><th>適用</th><th>節次</th></tr></thead>
         <tbody>${review.map((i) => { const src = srcOf(i); return html`<tr class="row-warn"><td><input type="checkbox" data-action="ics-accept" data-src="${src}" ${accepted.has(src) ? 'checked' : ''} aria-label="採用 ${i.event.summary}"></td>
           <td class="nw">${fmtDate(i.startDate)}</td><td class="nw">${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`; })}</tbody></table></div>` : ''}
       <details ${review.length ? '' : 'open'}><summary class="strong" style="min-height:40px;cursor:pointer">自動採用的項目（${auto.length}）</summary>
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>判讀</th><th>名稱</th><th>適用</th><th>節次</th></tr></thead>
-        <tbody>${auto.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>`,
+        <tbody>${auto.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>
+      ${ignored.length ? html`<details><summary class="strong" style="min-height:40px;cursor:pointer">略過的項目（${ignored.length}）：不扣任何節數</summary>
+        <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>名稱</th><th>略過理由</th></tr></thead>
+        <tbody>${ignored.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td></tr>`)}</tbody></table></div></details>` : ''}
+      ${outside > 0 ? html`<p class="small muted">另有 ${outside} 個事件不在學期起訖內，沒有列出。</p>` : ''}`,
     note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單按「採用」。重新匯入時，手動新增、改過、在清單按「採用」、刪掉的都維持原樣；這裡勾選過的會先幫你勾好。',
     apply: html`<button class="btn primary" data-action="ics-apply" ${sem ? '' : 'disabled'}>套用 ${n} 個標記${removed.length ? `、移除 ${removed.length} 筆` : ''}</button>`,
   };
@@ -192,9 +258,9 @@ function mvPreview(app, mv) {
   return {
     title: '匯入調課單：先確認再套用',
     sub: `${mv.fileName ?? ''}・${mv.rows.length} 筆${rows.length !== mv.rows.length ? `（列出統計對象的班 ${rows.length} 筆）` : ''}`,
-    pills: html`<span class="pill ok">✓ 可套用 ${okN}</span>${misN ? html`<span class="pill warn">! 簡稱不符 ${misN}</span>` : ''}${badN ? html`<span class="pill danger">✕ 無法套用 ${badN}</span>` : ''}${deletedN ? html`<span class="pill info">● 先前刪除過 ${deletedN}</span>` : ''}${haveN ? html`<span class="pill info">● 已匯入過 ${haveN}</span>` : ''}`,
+    pills: html`<span class="pill ok">✓ 可套用 ${okN}</span>${misN ? html`<span class="pill warn">! ${live.some((r) => r.struck) ? '要確認' : '簡稱不符'} ${misN}</span>` : ''}${badN ? html`<span class="pill danger">✕ 無法套用 ${badN}</span>` : ''}${deletedN ? html`<span class="pill info">● 先前刪除過 ${deletedN}</span>` : ''}${haveN ? html`<span class="pill info">● 已匯入過 ${haveN}</span>` : ''}`,
     body: html`
-      <p class="small muted">依日期＋節次對照全校課表。簡稱不符的可勾「依日期節次套用」；沒勾的存成「待確認」，之後在「調課單」確認。</p>
+      <p class="small muted">依日期＋節次對照全校課表。簡稱不符（或原始檔有刪除線）的可勾「依日期節次套用」；沒勾的存成「待確認」，之後在「調課單」確認。</p>
       ${deletedN ? html`<p class="small muted">標「先前刪除過」的列是你之前按「刪除」的，預設不加回；要加回請勾「仍要加回」。</p>` : ''}
       ${failedFiles(mv.failed)}
       ${mv.unmatched.length ? html`<div class="note warn">✕ ${mv.unmatched.length} 張調課單對不到課表，裡面的調課不會套用：<ul>${mv.unmatched.map((u) => html`<li>${mv.many ? `${u.fileName}：` : ''}第 ${u.tableIndex} 張表：${u.reason ?? `班級欄「${u.text ?? '讀不到'}」・${u.count} 筆`}</li>`)}</ul>請確認課表已匯入、班名開頭和課表一致。</div>` : ''}
@@ -205,7 +271,7 @@ function mvPreview(app, mv) {
       ${otherN ? html`<label class="check small"><input type="checkbox" data-action="ui-check" data-key="mvShowOthers" ${app.ui.mvShowOthers ? 'checked' : ''}> 顯示其他班（${otherN} 筆，沒有統計對象；一樣會存進全校調課）</label>` : ''}
       <div class="scroll"><table class="t" style="min-width:760px"><thead><tr>${mv.many ? html`<th>檔案</th>` : ''}<th>班級</th><th>單據科目</th><th>原訂</th><th>改訂</th><th>課表上這節</th><th>檢核</th><th>確認</th></tr></thead>
         <tbody>${rows.map((r) => { const [c, t] = st(r); return html`<tr class="${c === 'danger' ? 'row-danger' : c === 'warn' ? 'row-warn' : ''}">
-          ${mv.many ? html`<td class="small">${r.fileName}</td>` : ''}<td>${r.className}</td><td class="strong">${r.subject ?? ''}</td><td>${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td>${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
+          ${mv.many ? html`<td class="small">${r.fileName}</td>` : ''}<td class="nw">${r.className}</td><td class="strong">${r.subject ?? ''}</td><td class="nw">${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td class="nw">${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
           <td>${r.timetableSubject ?? '—'}</td><td class="small">${t}${r.targetWarning ? html`<div>${r.targetWarning}</div>` : ''}</td>
           <td>${r.deleted ? html`<label class="check small"><input type="checkbox" data-action="mv-restore" data-id="${r.key}" ${restored.has(r.key) ? 'checked' : ''}> 仍要加回</label>` : ''}${r.status === 'mismatch' && !off(r) && !acked(r) ? html`<label class="check small"><input type="checkbox" data-action="mv-confirm" data-id="${r.key}" ${confirmed.has(r.key) ? 'checked' : ''}> 依日期節次套用</label>` : ''}</td></tr>`; })}</tbody></table></div>`,
     note: '按套用前不會改動任何資料。無法套用的不會套用，請檢查課表版本。',

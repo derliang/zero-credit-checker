@@ -21,7 +21,14 @@ export function periodMarksOn(cls, date, period) {
 
 export function timetableView(app, cls, result) {
   const desc = '課表與調課全校共用一份。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、活動停課。';
-  const anySchool = Object.values(app.data.school?.classes ?? {}).some((x) => x.timetableVersions?.length);
+  const schoolN = Object.values(app.data.school?.classes ?? {}).filter((x) => x.timetableVersions?.length).length;
+  const anySchool = schoolN > 0;
+  // 課表已匯入但還沒選任何班：不能再顯示「匯入」空白頁，看起來像沒匯進去
+  if (!cls && anySchool) {
+    return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx'))}
+      <div class="card empty-state">要看某一班的課表，從上方「目前班級」選單挑；要統計哪些班，到第 1 步勾選。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步挑統計的班</a></div></div>
+    </div>`;
+  }
   if (!cls || (!cls.timetableVersions.length && !anySchool)) {
     return html`<div class="page">${stepHead('timetable', '建立課表', '有了課表，系統才知道每一科一週上幾節、哪天上哪一節。')}
       ${choiceCards(
@@ -33,7 +40,7 @@ export function timetableView(app, cls, result) {
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版本）`]];
   return html`<div class="page">
-    ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '重新匯入課表檔…' : '匯入課表檔…', '.docx'))}
+    ${stepHead('timetable', '課表', html`${cls.name}${cls.scope === 'none' ? '（不統計，只看課表）' : ''}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'))}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
@@ -213,7 +220,7 @@ function versions(app, cls) {
         <div class="ph"></div>${[1, 2, 3, 4, 5].map((wd) => html`<div class="ph" style="align-items:center">${wdName(wd)}</div>`)}
         ${PERIODS.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong m-long">${periodLabel(p)}</span><span class="strong m-short">${p}</span></div>
           ${[1, 2, 3, 4, 5].map((wd) => html`<button class="cell ${counted(p) ? '' : 'nc'} ${sel === `${wd}#${p}` ? 'sel' : ''}" data-action="ui" data-key="ttVCell" data-value="${wd}#${p}">${show(cellOf(wd, p))}</button>`)}`)}
-      </div></div>` : html`<div class="empty-state">這班還沒有課表。${fileButton('tt', '匯入課表檔…', '.docx', true)}<button class="btn" data-action="ver-add">手動建立空白課表</button></div>`}
+      </div></div>` : html`<div class="empty-state">這班還沒有課表。${fileButton('tt', Object.values(app.data.school?.classes ?? {}).some((x) => x.timetableVersions?.length) ? '新增班級課表…' : '匯入課表檔…', '.docx', true)}<button class="btn" data-action="ver-add">手動建立空白課表</button></div>`}
     </section>
     <aside class="card side">
       ${sel && v ? html`<h2>${wdName(swd)} ${periodLabel(sp)}</h2>

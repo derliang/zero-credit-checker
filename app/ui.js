@@ -172,7 +172,7 @@ export function freshUi() {
   return {
     mode: 'combined', variant: 'noExclusion', overviewView: 'matrix', onlyAlerts: false, showAnomalies: false,
     ttTab: 'actual', ttDate: '', ttTool: '', ttLabel: '', ttSel: '', ttVersion: '', ttVCell: '',
-    absDate: '', selAbs: '', imp: {},
+    absDate: '', selAbs: '', imp: {}, impTtFrom: '',
     pick: null, pickMode: 'full', pickWord: true, pickExcel: true,
   };
 }

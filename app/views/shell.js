@@ -61,7 +61,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system', folder = f
 
 /** 步驟頁首：「第 N 步，共 6 步」→ h1 → 一句說明；右邊放頁首按鈕 */
 /** 有檔案可匯入的步驟都能一次選整個資料夾 */
-const FOLDER_STEPS = new Set(['classes', 'timetable', 'moves', 'calendar', 'leave']);
+const FOLDER_STEPS = new Set(['timetable', 'moves', 'calendar', 'leave']);
 const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label>`;
 
 export function stepHead(key, title, desc, actions = '') {
@@ -139,6 +139,7 @@ export function classSelect(data, { label = '班級', allowCross = false, cross 
   const isCross = allowCross && cross;
   const opt = (c) => html`<option value="${c.id}" ${!isCross && c.id === data.currentClassId ? 'selected' : ''}>${c.name}${c.scope === 'students' ? `（挑 ${trackedStudents(c).length} 位）` : c.scope === 'class' ? '（整班）' : ''}</option>`;
   return html`<select id="class-switch" class="class-pick" data-action="class-switch" aria-label="${label}" title="${label}">
+    ${!isCross && !data.classes.some((c) => c.id === data.currentClassId) ? html`<option value="" disabled selected>選一班</option>` : ''}
     ${allowCross && (trackedClasses(data).length > 1 || cross) ? html`<option value="__all__" ${isCross ? 'selected' : ''}>所有統計對象（跨班）</option>` : ''}
     ${on.length ? html`<optgroup label="統計中">${on.map(opt)}</optgroup>` : ''}
     ${off.length ? html`<optgroup label="不統計">${off.map(opt)}</optgroup>` : ''}

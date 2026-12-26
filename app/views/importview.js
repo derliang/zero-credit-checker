@@ -4,7 +4,8 @@ import { html, fmtDate, periodLabel, readableDates, modeLabel, officialOf } from
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { SCOPES, normalizeData } from '../model.js';
 import { attendanceCoverage } from '../dashboard.js';
-import { defaultTimetableChoice, sameDateVersions, calendarImportChanges } from '../school.js';
+import { defaultTimetableChoice, planTimetableImport, calendarImportChanges } from '../school.js';
+import { versionNo } from '../credits.js';
 import { attPreview, failedFiles } from './attendance.js';
 import { carryBlock } from './deductions.js';
 import { KIND_NAME, rosterFileCandidates, defaultRosterChoice } from '../importbatch.js';
@@ -177,36 +178,61 @@ function ttPreview(app, tt) {
   const warnN = tt.classes.filter((c) => c.warnings?.some((w) => w.severity !== 'info')).length;
   const bad = (tt.skipped ?? []).filter((s) => s.reason !== '非高中部班級');
   const { startDate, endDate } = app.data.semester;
-  const same = sameDateVersions(app.data, tt, startDate && endDate ? { startDate, endDate } : null);
-  const sameKeys = new Set(same.map((s) => s.classKey));
+  const sem = startDate && endDate ? { startDate, endDate } : null;
+  const versionsOf = (ck) => app.data.school?.classes?.[ck]?.timetableVersions ?? [];
+  // 已經有課表的班：這次是「新增版本」，可以另外指定生效日
+  const adding = tt.classes.some((c) => versionsOf(c.classKey).length);
+  const from = app.ui.impTtFrom ?? '';
+  const badFrom = !!from && (sem ? from < sem.startDate || from > sem.endDate : from < '2000-01-01');
+  const plan = planTimetableImport(app.data, tt, sem, badFrom ? '' : from);
+  const same = plan.filter((p) => p.status === 'conflict');
+  const unchanged = plan.filter((p) => p.status === 'same').length;
+  const newVersions = plan.filter((p) => !p.duplicate).length;
   const choice = app.ui.impTtReplace;
   const option = (value, text) => html`<label class="check"><input type="radio" name="tt-replace" data-action="tt-replace" data-value="${value}" ${choice === value ? 'checked' : ''}> ${text}</label>`;
   const ask = same.length ? html`<div class="note warn tt-same" role="radiogroup" aria-label="同一生效日的舊版本"><span class="strong">! ${same.length} 班已經有同一生效日、內容不同的課表，要取代舊版本嗎？</span>
-      <div>${same.slice(0, 10).map((s) => `${s.className}${s.startDate ? `（${fmtDate(s.startDate, false)} 起）` : ''}`).join('、')}${same.length > 10 ? ` 等 ${same.length} 班` : ''}</div>
+      <div>${same.slice(0, 10).map((p) => `${p.tc.className}${p.at ? `（${fmtDate(p.at, false)} 起）` : ''}`).join('、')}${same.length > 10 ? ` 等 ${same.length} 班` : ''}</div>
+      ${from ? '' : html`<div class="small">要保留舊版本、另外新增一版：在上面填這次課表的生效日。</div>`}
       ${option('replace', '取代舊版本（舊版本刪除，在網站上手動改過的格子也一起換掉）')}
       ${option('keep', '兩份都保留（日期重疊，相關班級會暫停判定，要到課表頁刪掉一份）')}</div>` : '';
+  const fromField = adding ? html`<div class="toolbar"><label class="check">這次課表的生效日（選填）<input type="date" id="tt-from" value="${from}" data-action="tt-from" ${sem ? html`min="${sem.startDate}" max="${sem.endDate}"` : ''}></label></div>
+      <p class="small muted">給「檔案沒寫生效日」「內容和現有版本相同」或「和舊版本同一天」的班用：填了就從這天起各新增一版。檔案備註寫了新日期、內容有改的班照備註。</p>
+      ${badFrom ? html`<div class="note warn">! 生效日 ${from} 不在學期內，沒有採用。</div>` : ''}
+      ${unchanged ? html`<div class="note info">● ${unchanged} 班的內容和現有版本相同，不會新增版本。要記成新的一版，請填上面的生效日。</div>` : ''}` : '';
+  const effective = (p) => (p.usedFrom ? `${fmtDate(p.startDate)} 起` : p.tc.version.startsFromRemark ? `${fmtDate(p.tc.version.startDate)} 起` : '整學期');
+  const versionLine = (p) => {
+    if (p.status === 'conflict') return html`<div>! 同一生效日已有舊版本</div>`;
+    const stored = versionsOf(p.tc.classKey);
+    if (!stored.length) return '';
+    if (p.status === 'same') {
+      const no = p.like?.id ? versionNo(stored, p.like.id) : 0;
+      return html`<div class="muted">● 內容和${no ? `版本 ${no} ` : '前一份'}相同，不新增</div>`;
+    }
+    return html`<div class="muted">新增一個版本${p.at ? `（${fmtDate(p.at, false)} 起）` : ''}</div>`;
+  };
   return {
-    title: '匯入全校課表：先確認再套用',
+    title: adding ? '新增班級課表：先確認再套用' : '匯入課表：先確認再套用',
     sub: `${tt.fileName ?? ''}${tt.academicYear ? `・${tt.academicYear} 學年度第 ${tt.term ?? ''} 學期` : ''}`,
-    pills: html`<span class="pill ok">✓ 可建立 ${tt.classes.length} 班</span>${warnN ? html`<span class="pill warn">! ${warnN} 班有提醒</span>` : ''}${bad.length ? html`<span class="pill danger">✕ ${bad.length} 張表無法讀取</span>` : ''}`,
+    pills: html`<span class="pill ok">✓ 讀到 ${tt.classes.length} 班</span>${warnN ? html`<span class="pill warn">! ${warnN} 班有提醒</span>` : ''}${bad.length ? html`<span class="pill danger">✕ ${bad.length} 張表無法讀取</span>` : ''}`,
     body: html`
-      <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。勾「統計整班」＝整班統計；只挑幾位學生請到「班級與學生」。</p>
+      <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。已經有課表的班是新增一個版本，舊版本和檔案裡沒有的班不動。勾「統計整班」＝整班統計；只挑幾位學生請到「班級與學生」。</p>
       ${warnList(tt.warnings.filter((w) => !w.className))}
+      ${fromField}
       ${ask}
       <div class="scroll"><table class="t"><thead><tr><th>班級</th><th>導師</th><th>生效</th><th>統計整班</th><th>檢查</th></tr></thead>
-        <tbody>${tt.classes.map((c) => { const exist = app.data.classes.find((x) => x.classKey === c.classKey); const had = app.data.school?.classes?.[c.classKey]?.timetableVersions?.length;
+        <tbody>${plan.map((p) => { const c = p.tc; const exist = app.data.classes.find((x) => x.classKey === c.classKey);
           const ws = (c.warnings ?? []).filter((w) => w.severity !== 'info');
           const cls = ws.some((w) => w.severity === 'error') ? 'row-danger' : ws.length ? 'row-warn' : '';
           return html`<tr class="${cls}">
           <td class="strong nw">${c.className}</td><td class="nw">${c.homeroomTeacher ?? ''}</td>
-          <td class="nw">${c.version.startsFromRemark ? `${fmtDate(c.version.startDate)} 起` : '整學期'}</td>
+          <td class="nw">${effective(p)}</td>
           <td><label class="check"><input type="checkbox" data-action="tt-choose" data-key="${c.classKey}" ${chosen.has(c.classKey) ? 'checked' : ''} aria-label="${c.className} 整班統計"> <span class="small muted">${exist?.scope === 'students' ? `已挑 ${exist.trackedStudentIds?.length ?? 0} 人` : exist ? `目前${SCOPES[exist.scope] ?? ''}` : ''}</span></label></td>
-          <td class="small">${sameKeys.has(c.classKey) ? html`<div>! 同一生效日已有舊版本</div>` : had ? html`<div class="muted">加入全校課表既有版本</div>` : ''}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
+          <td class="small">${versionLine(p)}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="muted">—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>`,
     note: same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。'
       : !chosen.size && !app.data.classes.some((c) => (c.scope ?? 'class') !== 'none') ? '還沒選要統計的班，套用後要到「班級與學生」設定。按套用前不會改動任何資料。'
       : '按套用前不會改動任何資料。',
-    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && (!same.length || choice) ? '' : 'disabled'}>套用：建立 ${tt.classes.length} 班課表${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>`,
+    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && (!same.length || choice) ? '' : 'disabled'}>${adding ? (newVersions ? `套用：${newVersions} 班新增課表版本` : '套用：沒有新版本') : `套用：建立 ${tt.classes.length} 班課表`}${chosen.size ? `（統計 ${chosen.size} 班）` : ''}</button>`,
   };
 }
 

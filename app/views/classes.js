@@ -163,18 +163,19 @@ function pickList(app, rec, q) {
 
 export function classesView(app) {
   if (!app.data.classes.length && !Object.keys(app.data.school?.classes ?? {}).length) {
-    return html`<div class="page">${stepHead('classes', '先決定要統計誰', '匯入學校的全校課表，再選要統計的班級；也可以先手動新增班級。')}
+    return html`<div class="page">${stepHead('classes', '先決定要統計誰', '新增要統計的班級並放入名單；課表在第 2 步匯入。')}
       ${choiceCards(
-        { title: '匯入全校課表', desc: '建立全校每天的正式課表，再勾選要統計的班級。第 2 步課表同時完成。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
-        { title: '手動新增班級', desc: '課表之後再匯入或逐格填寫。', body: html`<label class="field">班級名稱<input type="text" id="new-class" placeholder="例如：高一甲班"></label>`, action: html`<button class="btn" data-action="class-add">新增</button>` },
+        { title: '新增班級', desc: '輸入班名，再貼上學生名單。班名和課表檔一致時，第 2 步匯入後會自動對上。', body: html`<label class="field">班級名稱<input type="text" id="new-class" placeholder="例如：高一甲班"></label>`, action: html`<button class="btn primary" data-action="class-add">新增</button>` },
+        { title: '從課表挑班級', desc: '先到第 2 步匯入課表：匯入時可直接勾選要統計的班，全校班級也會列回這一頁。', action: html`<a class="btn" href="#/timetable">到第 2 步匯入課表</a>` },
       )}
       <p class="no-print">${fileButton('roster', '匯入名單檔…', ROSTER_FILES)} <span class="small muted">手上只有學生名冊時，從名冊建立班級與名單。</span></p>
     </div>`;
   }
   const cls = app.data.classes.find((c) => c.id === app.data.currentClassId);
+  const hasSchool = Object.keys(app.data.school?.classes ?? {}).length > 0;
   return html`<div class="page">
-    ${stepHead('classes', '統計對象設定', '全校課表的每一班都列在這裡。每班選「不統計」「整班」或「挑學生」；挑學生時名單可以只放被挑的幾位。課表、調課、行事曆全校共用一份；每班有自己的名單、請假紀錄與學分設定。',
-      html`<button class="btn" data-action="roster-open" data-id="${cls?.id ?? ''}" ${cls ? '' : 'disabled'}>貼上學生名單…</button>${fileButton('roster', '匯入名單檔…', ROSTER_FILES, true)}${fileButton('tt', '匯入全校課表…', '.docx')}`)}
+    ${stepHead('classes', '統計對象設定', `${hasSchool ? '全校課表的每一班都列在這裡。' : '全校班級要到第 2 步匯入課表後才會列出。'}每班選「不統計」「整班」或「挑學生」；挑學生時名單可以只放被挑的幾位。課表、調課、行事曆全校共用一份；每班有自己的名單、請假紀錄與學分設定。`,
+      html`<button class="btn" data-action="roster-open" data-id="${cls?.id ?? ''}" ${cls ? '' : 'disabled'}>貼上學生名單…</button>${fileButton('roster', '匯入名單檔…', ROSTER_FILES, true)}`)}
     ${(app.data.school?.notes ?? []).map((n) => html`<div class="note warn">! ${n}</div>`)}
     ${scopeSection(app)}
     ${cls ? rosterCard(app, cls) : ''}

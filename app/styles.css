@@ -826,9 +826,42 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .mv-day input { width: 72px; }
 .move-filter { align-items: flex-end; padding: 12px; background: var(--surface-sunk); border-radius: var(--radius-md); }
 
-.setup-folders { display: flex; flex-direction: column; gap: 24px; }
-.setup-folders .btn { align-self: flex-start; }
-.setup-resume { border-color: var(--accent); border-width: 2px; }
+/* 開始頁（DESIGN.md §5〈開始頁〉） */
+.page.start { max-width: 1000px; }
+.start-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; }
+.start-col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.start .card > .btn, .start-body > .btn { align-self: flex-start; }
+.start p { margin: 0; }
+.start .sub, .start .card > div > p { margin-top: 4px; }
+.start .card.start-primary { border: 2px solid var(--accent); }
+.start .card.resume-banner { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.start-guide > summary { cursor: pointer; font-weight: 700; font-size: 18px; line-height: 26px; min-height: 44px; display: flex; align-items: center; gap: 8px; }
+.start-guide > summary::before { content: "▸"; }
+.start-guide[open] > summary::before { content: "▾"; }
+.start-steps { list-style: none; margin: 0; padding: 0; }
+.start-steps > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 0 12px; position: relative; padding-bottom: 24px; }
+.start-steps > li:last-child { padding-bottom: 0; }
+.start-steps > li:not(:last-child)::before { content: ""; position: absolute; left: 13px; top: 32px; bottom: 4px; width: 2px; background: var(--line); }
+.start-no { width: 28px; height: 28px; border-radius: 999px; border: 2px solid var(--line-strong); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.start-steps > li.now > .start-no { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.start-body { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; min-width: 0; }
+.start-body > .full { align-self: stretch; }
+.files code { white-space: nowrap; }
+.flow-mini { display: flex; flex-wrap: wrap; gap: 12px 24px; }
+.flow-mini > div { display: flex; flex-direction: column; gap: 6px; }
+.flow-mini ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.flow-mini li { border: 1px solid var(--line-strong); border-radius: var(--radius-sm); padding: 4px 10px; font-size: 13px; line-height: 20px; }
+.btn.start-jump { display: none; padding: 0; color: var(--accent-text); font-weight: 700; }
+@media screen and (max-width: 899px) {
+  .start-grid { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .start-col { gap: 16px; }
+  .btn.start-jump { display: inline-flex; }
+}
+@media screen and (max-width: 719px) {
+  .start .card > .btn, .start-body > .btn, .start .card > label.btn { align-self: stretch; justify-content: center; }
+  .start .card.resume-banner { flex-direction: column; align-items: stretch; }
+  table.files.stack > tbody > tr { flex-direction: column; align-items: stretch; gap: 4px; }
+}
 
 .rule-summary { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
 

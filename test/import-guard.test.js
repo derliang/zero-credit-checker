@@ -14,7 +14,8 @@ const chk = (kind, name, head, size = 1000) => checkImportFile(kind, { name, siz
 
 test('課表／調課單：舊版 .doc 提示另存 .docx；非 Word 檔說明要選什麼', () => {
   assert.match(chk('tt', '課表.doc', OLE), /另存新檔.*\.docx/);
-  assert.match(chk('mv', '調課單.pdf', text('%PDF-1.7')), /不是 Word 文件/);
+  assert.equal(chk('mv', '調課單.pdf', text('%PDF-1.7')), null, '文字型 PDF 可匯入');
+  assert.match(chk('mv', '調課單.txt', text('hello')), /不是 Word 文件/);
   assert.equal(chk('tt', '課表.docx', ZIP), null);
 });
 

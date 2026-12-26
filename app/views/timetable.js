@@ -32,7 +32,7 @@ export function timetableView(app, cls, result) {
   if (!cls || (!cls.timetableVersions.length && !anySchool)) {
     return html`<div class="page">${stepHead('timetable', '建立課表', '有了課表，系統才知道每一科一週上幾節、哪天上哪一節。')}
       ${choiceCards(
-        { title: '匯入全校課表', desc: 'Word 課表（.docx），一班一張表。整份讀入，建立全校每天的正式課表，再勾選要統計的班級。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
+        { title: '匯入全校課表', desc: '課表的 Word 檔（.docx）或文字型 PDF，一班一張表。整份讀入，建立全校每天的正式課表，再勾選要統計的班級。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
         { title: '手動建立空白課表', desc: cls ? `為「${cls.name}」建立一份空白課表，再逐格填科目與教師。` : '先到第 1 步新增班級，再回來手動建立課表。', action: cls ? html`<button class="btn" data-action="ver-add">建立空白課表</button>` : html`<a class="btn" href="#/classes">到第 1 步新增班級</a>` },
       )}
     </div>`;

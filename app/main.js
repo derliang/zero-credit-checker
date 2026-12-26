@@ -22,7 +22,7 @@ import { saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntr
 import { movesView, pickedDate, weekdayNote } from './views/moves.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
-import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
+import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, sameCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
 import { flowNav, flowMobileButton, stepMenu, prevNextBar, stepHead, scopeButton, classSelect, themeSwitch } from './views/shell.js';
 import { scopePicker } from './views/scopepicker.js';
 import { rangeClasses, rangeName } from './views/rangecard.js';
@@ -1012,7 +1012,7 @@ function refreshLeavePreview() {
 }
 
 // ---------- 週課表補登（app/roll.js、app/views/roll.js） ----------
-const rollBrushCode = () => (app.ui.rollBrush === 'reset' ? RESET : app.ui.rollBrush ?? '曠');
+const rollBrushCode = () => app.ui.rollBrush ?? '曠';
 /** 補登用的目前班級資料：計算結果、這一週的課表、底稿與補登 */
 function rollCtx() {
   const c = cls();
@@ -1077,13 +1077,13 @@ function rollBulk(kind, v, el) {
   if (rollMenuTool() && el) { rollOpenMenu(cells, el); return; }
   rollApplyCells(cells, app.ui.rollBrush ?? '曠');
 }
-/** 一批格子套用一個類別（code：假別字、到、reset）。全部都已經是這個類別才當成「擦掉」 */
+/** 一批格子套用一個假別。全部都已經是這個假別才當成「擦掉」 */
 function rollApplyCells(cells, code) {
   const ctx = rollCtx();
   if (!ctx || !cells.length) return;
-  const brush = code === 'reset' ? RESET : code;
+  const brush = code;
   const keyOf = (x) => cellKey(x.studentId, x.date, x.period);
-  const allSame = brush !== PRESENT && brush !== RESET && cells.every((x) => effectiveCode(ctx.overlay, ctx.base, keyOf(x)) === brush);
+  const allSame = cells.every((x) => sameCode(effectiveCode(ctx.overlay, ctx.base, keyOf(x)), brush));
   rollCommit(planBrush(cells, brush, ctx.overlay, ctx.base, allSame ? 'erase' : 'paint'));
 }
 const rollMenuTool = () => app.ui.rollTool !== 'brush' && app.ui.rollMode !== 'period';
@@ -1201,7 +1201,7 @@ document.addEventListener('click', (e) => {
   app.ui.rollMenu = null; render();
 });
 
-// 補登頁的鍵盤：↑↓ 換學生、←→ 換週、1～9 選筆刷、Ctrl+Z 復原；座號欄 Enter 套用
+// 補登頁的鍵盤：↑↓ 換學生、←→ 換週、1～8 選筆刷、Ctrl+Z 復原；座號欄 Enter 套用
 document.addEventListener('keydown', (e) => {
   if (parseRoute().name !== 'roll' || e.altKey) return;
   const t = e.target;
@@ -1212,7 +1212,7 @@ document.addEventListener('keydown', (e) => {
     e.preventDefault(); rollUndo(); return;
   }
   if (typing || e.ctrlKey || e.metaKey || modalDialog()) return;
-  const brushes = [...BRUSHES.map((b) => b.code), PRESENT, 'reset'];
+  const brushes = BRUSHES.map((b) => b.code);
   if (/^[1-9]$/.test(e.key) && brushes[Number(e.key) - 1]) {
     const code = brushes[Number(e.key) - 1];
     if (rollMenuTool()) {

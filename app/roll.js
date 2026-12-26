@@ -9,18 +9,24 @@
 import { buildAttendance, classifyCode, normalizeRules } from '../src/attendance/index.js';
 import { periodKey } from '../src/schedule.js';
 
-/** 筆刷：代碼 → 假別。順序＝畫面順序（鍵盤 1～7 選取）。計入 1/3 的是 曠、事、缺（見 src/attendance/engine.js） */
+/**
+ * 筆刷：代碼 → 假別。順序＝畫面順序（鍵盤 1～8 選取）。計入 1/3 的是 曠、事、缺（見 src/attendance/engine.js）。
+ * 沒有「出席」「還原底稿」鈕：同一假別再按一次就取消（planBrush 的 erase）。早退不能再新增，既有的早退補登照常顯示。
+ */
 export const BRUSHES = Object.freeze([
   { code: '曠', type: 'absent', label: '曠課', counted: true },
   { code: '事', type: 'personal', label: '事假', counted: true },
   { code: '病', type: 'sick', label: '病假', counted: false },
   { code: '公', type: 'official', label: '公假', counted: false },
   { code: '遲', type: 'late', label: '遲到', counted: false },
-  { code: '早', type: 'early', label: '早退', counted: false },
   { code: '理', type: 'menstrual', label: '生理假', counted: false },
+  { code: '喪', type: 'bereavement', label: '喜喪假', counted: false },
+  { code: '調', type: 'wellbeing', label: '身心調適假', counted: false },
 ]);
 export const PRESENT = '到';
 export const RESET = '';
+/** 這一格的假別和筆刷算同一種嗎：底稿的「缺」沒有自己的鈕，視同「曠」（按曠就能取消） */
+export const sameCode = (now, brush) => now === brush || (brush === '曠' && now === '缺');
 
 /** 底稿可能出現、但不在筆刷裡的代碼 */
 const CODE_TYPE = Object.freeze({
@@ -110,7 +116,7 @@ export function planBrush(cells, brush, overlay, base, mode = 'paint') {
     else code = brush;
     if (code == null) continue;
     if (code === RESET && !hasOverlay) continue;
-    if (code !== RESET && code === now) continue;
+    if (code !== RESET && sameCode(now, code)) continue;
     if (code === PRESENT && !now) continue;   // 本來就沒有缺曠記錄，不必標出席
     out.push({ studentId: c.studentId, date: c.date, period: c.period, code });
   }
@@ -119,7 +125,7 @@ export function planBrush(cells, brush, overlay, base, mode = 'paint') {
 
 /** 起手那一格已經是這支筆刷 → 這一筆拖曳是「擦掉」 */
 export function strokeMode(firstKey, brush, overlay, base) {
-  return brush !== PRESENT && brush !== RESET && effectiveCode(overlay, base, firstKey) === brush ? 'erase' : 'paint';
+  return brush !== PRESENT && brush !== RESET && sameCode(effectiveCode(overlay, base, firstKey), brush) ? 'erase' : 'paint';
 }
 
 /** 事件清單 → 新增到存檔的事件（補上編號、批次、原因、時間） */

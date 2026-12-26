@@ -24,6 +24,24 @@ function scheduleVersions(list, semester) {
 }
 
 /**
+ * 「新增版本（複製目前這版）」：把原版的期間切成兩段，原版到切點前一天、新版從切點起到原版的結束日。
+ * 內容是複製的，切開當下判定結果不變，兩版也不重疊。切點＝今天（落在原版期間內時），否則是原版最後一天。
+ * 原版只有一天或日期不全時切不開，新版沿用原版最後一天，要使用者自己改日期。
+ * @returns {{ versions: object[], split: boolean, from: string, baseEnd: string }}
+ */
+export function copyVersion(list, base, { id, today, addDays, semester = null }) {
+  const split = !!(base.startDate && base.endDate && base.startDate < base.endDate);
+  const from = !split ? base.endDate || semester?.startDate || ''
+    : today > base.startDate && today <= base.endDate ? today : base.endDate;
+  const baseEnd = split ? addDays(from, -1) : base.endDate;
+  const copy = { ...structuredClone(base), id, label: `${base.label}（新版本）`, startDate: from, endDate: base.endDate || semester?.endDate || '' };
+  delete copy.published;   // 手動複製的不是學校發布的課表
+  delete copy.source;
+  const versions = list.map((v) => (v.id === base.id && split ? { ...v, endDate: baseEnd } : v));
+  return { versions: [...versions, copy], split, from, baseEnd };
+}
+
+/**
  * 檔名括號裡的日期：(1005) 是月日，年份依這份課表的學年度＋學期推（推不出用學期起日）；(1151005) 含民國年。
  * @returns {string|null}
  */

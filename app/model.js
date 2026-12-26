@@ -15,7 +15,7 @@ import { overlayOf, rollAbsences, cellKey } from './roll.js';
 //    （始業式、休業式的停用與調整），全校行事曆多 trash（刪掉可復原）。舊存檔沒有這些欄位，計算結果不變，不需遷移。
 // 5：模擬考預設改為列為上課（2026-12-26），舊存檔的「實際上課扣模擬考」改掉一次並提示
 // 6：分母規則定案（2026-12-26）。「到校都算」只扣假日、天災停課、考試節次，且改為正式判定預設；舊存檔換一次並提示。
-export const DATA_VERSION = 6;
+export const DATA_VERSION = 7;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '挑學生', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -111,6 +111,8 @@ export function migrateSettings(settings, fromVersion) {
     if (s.officialMode !== 'loose') s.officialMode = DEFAULT_OFFICIAL_MODE;
     s.denomNotice = true;
   }
+  // 第 7 版：休業式只上半天（使用者 2026-12-26），下午不再計入。扣除設定不用改，結果會變，畫面提示一次
+  if (fromVersion < 7 && (s.modeRules || s.officialMode)) s.closingNotice = true;
   return s;
 }
 
@@ -396,6 +398,8 @@ function buildInput(data, clsOrView) {
   }
   // 沒動過就不帶：引擎照開學日、休業式日期自動扣，舊資料的輸入（與報告指紋）也不變
   if (Object.keys(s.ceremonies ?? {}).length) input.ceremonies = s.ceremonies;
+  // 上下午分界（休業式下午沒有課）：改過才帶
+  if (s.amLast !== DEFAULT_AM_LAST) input.amLast = s.amLast;
   // 預設值不帶，同上：沒改過正式算法的資料，報告指紋不變
   if (officialModeOf(s.officialMode) !== DEFAULT_OFFICIAL_MODE) input.officialMode = officialModeOf(s.officialMode);
   return { input, att };

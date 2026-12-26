@@ -5,6 +5,8 @@ import { periodKey } from './schedule.js';
 
 /** 這個扣除原因在這個模式扣不扣。d＝session.deductions 的一項（或任何有 type、actual 的標記） */
 export function isDeducted(d, mode, modeRules) {
+  // 沒有課的節次（休業式下午）：不看類別勾選與單筆指定；「照學分算」照舊不扣
+  if (d.noClass) return mode !== 'loose';
   if (mode !== 'loose' && typeof d.actual === 'boolean') return d.actual;
   return modeRules[mode].includes(d.type);
 }
@@ -15,6 +17,8 @@ function sameEntry(entry, session, d) {
   if (session.date < entry.date || session.date > (entry.endDate ?? entry.date)) return false;
   const periods = entry.periods?.length ? entry.periods.map(periodKey) : null;
   if (periods && !periods.includes(session.period)) return false;
+  // 固定沒有課的那一列只認自己那一種扣除原因
+  if (entry.noClass || d.noClass) return !!entry.noClass && !!d.noClass;
   // 自動產生的始業式、休業式：名稱與來源由引擎決定，只認「自動」
   if (entry.auto) return !!d.auto;
   return !d.auto && d.scope === (periods ? 'period' : 'day') && (!entry.source || d.source === entry.source) && (!entry.label || d.label === entry.label);

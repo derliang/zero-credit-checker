@@ -237,14 +237,25 @@ export function recompute(input) {
   }
   const all = [...(input.dayMarks ?? []), ...(input.periodMarks ?? [])];
   const cer = input.ceremonies ?? {};
-  // 行事曆沒有始業式／休業式時自動產生；節次沒寫＝預設（第 1～3 節／全日），空的＝全日
-  for (const [type, fallback, preset] of [['opening', sem.startDate, [1, 2, 3]], ['closing', sem.endDate, null]]) {
+  // 上午到第幾節（停課半天與休業式共用的分界）
+  const amLast = Number.isInteger(input.amLast) && input.amLast >= 1 && input.amLast <= 6 ? input.amLast : 4;
+  const morning = Array.from({ length: amLast }, (_, i) => i + 1);
+  // 行事曆沒有始業式／休業式時自動產生；節次沒寫＝預設（第 1～3 節／上午），空的＝全日
+  for (const [type, fallback, preset] of [['opening', sem.startDate, [1, 2, 3]], ['closing', sem.endDate, morning]]) {
     const c = cer[type];
     if (c === false || all.some((m) => (m.type ?? m.kind) === type)) continue;
     const d = c?.date ?? fallback;
     const list = c?.periods === undefined ? preset : c.periods;
     if (okDate(d) && dayNo(d) >= s0 && dayNo(d) <= s1) mark(d, type, list?.length ? new Set(list.map(pk)) : null, c?.actual);
   }
+  // 休業式只上半天：那天下午沒有課。有「休業式」標記看標記的日子，否則看自動列的日期（停用時看學期的休業式日期）
+  const closingDays = new Set();
+  const closingMarks = all.filter((m) => (m.type ?? m.kind) === 'closing');
+  for (const m of closingMarks.length ? closingMarks : [{ date: cer.closing?.date ?? sem.endDate }]) {
+    if (!okDate(m.date) || (m.endDate && !okDate(m.endDate))) continue;
+    for (let n = Math.max(s0, dayNo(m.date)); n <= Math.min(s1, dayNo(m.endDate ?? m.date)); n++) closingDays.add(isoOf(n));
+  }
+  const noClassAt = (iso, p) => closingDays.has(iso) && Number(p) > amLast && Number(p) <= 7;
   const marksOn = (iso, p) => (marks.get(iso) ?? []).filter((m) => m.periods === null || m.periods.has(p));
   const takesOff = (m, mode) => (mode !== 'loose' && m.pin !== null ? m.pin : rules[mode].includes(m.type));
 
@@ -255,7 +266,7 @@ export function recompute(input) {
       if (!counted.has(p) || !credited(subject, settings)) continue;
       const here = marksOn(iso, p);
       const inMode = {};
-      for (const mode of MODES) inMode[mode] = !here.some((m) => takesOff(m, mode));
+      for (const mode of MODES) inMode[mode] = !here.some((m) => takesOff(m, mode)) && !(mode !== 'loose' && noClassAt(iso, p));
       if (!sessions.has(subject)) sessions.set(subject, new Map());
       inMode.makeup = makeupAt.has(`${iso}|${p}`);
       sessions.get(subject).set(`${iso}|${p}`, inMode);

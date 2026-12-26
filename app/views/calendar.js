@@ -52,7 +52,7 @@ function onlineCalendar(app) {
 export function calendarView(app, cls) {
   const sem = app.data.semester;
   const ok = !!(sem.startDate && sem.endDate && sem.startDate <= sem.endDate);
-  const desc = '系統要知道開學日到休業式，以及哪些天放假、考試，才能算出各科的總節數。標記用在三種算法的扣除（可在計算設定調整）。';
+  const desc = '系統要知道開學日到休業式，以及哪些天放假、考試，才能算出各科的總節數。標記用在三種算法的扣除（可在計算設定調整）。休業式只上半天，當天下午固定沒有課、不計入。';
   if (!ok && !listEntries(app.data).length && !app.ui.calForm) {
     return html`<div class="page">${stepHead('calendar', '設定學期與行事曆', desc)}
       ${choiceCards(

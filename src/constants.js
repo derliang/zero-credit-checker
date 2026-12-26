@@ -65,7 +65,7 @@ export const MARK_TYPES = Object.freeze({
   closing: '休業式',
 });
 
-/** 始業式預設扣除的節次（第 1～3 節）。休業式扣全日。 */
+/** 始業式預設扣除的節次（第 1～3 節）。休業式只上半天：扣除類別管上午，下午固定沒有課（見下）。 */
 export const DEFAULT_OPENING_PERIODS = Object.freeze([1, 2, 3]);
 
 /** 計算模式（程式代號沿用 narrow／broad／loose，以免舊存檔失效） */
@@ -92,7 +92,8 @@ export function deductionText(modeRules, markTypes, mode) {
  * loose（照學分算）＝學分 × 學期涵蓋週數（零星週算整週），不扣任何日子。
  * broad（到校都算，正式判定預設）＝loose − 假日、天災停課、考試節次。始業式、休業式留在分母；
  *   考試逐節標記時只扣考試的節次，考完當天照常上課的節次照算。
- * narrow（只算授課）＝loose − 假日、天災停課、始業式第 1～3 節、休業式全日、考試、學校活動。
+ * narrow（只算授課）＝loose − 假日、天災停課、始業式第 1～3 節、休業式上午、考試、學校活動。
+ * 休業式當天下午（預設第 5～7 節）放學、沒有課（使用者 2026-12-26）：是事實不是扣除類別，narrow、broad 一律不算。
  * 模擬考兩種都不扣（按節實施，歸到課表科目）。預設下 narrow ≤ broad ≤ loose。
  */
 export const DEFAULT_MODE_RULES = Object.freeze({
@@ -130,3 +131,7 @@ export const ELECTIVE_NOTE = '請人工對照修課名單';
 
 /** 曠課累計提示門檻 */
 export const ABSENT_ALERT_THRESHOLD = 42;
+
+/** 休業式下午那一筆固定扣除的名稱與來源（畫面、報表用） */
+export const CLOSING_PM_LABEL = '休業式下午放學（沒有課）';
+export const CLOSING_PM_SOURCE = '固定規則：休業式只上半天';

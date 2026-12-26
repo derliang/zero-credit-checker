@@ -270,8 +270,10 @@ test('節數算法名稱與始業式／休業式：報表用新名稱，休業�
   assert.deepEqual(result.subjects.find((s) => s.subject === '數學').deductedByType.narrow, { holiday: 2, typhoon: 2, exam: 5, activity: 2, closing: 2 });
   const row = model.calendar.find((c) => c.type === '休業式');
   assert.ok(row, '行事曆依據缺休業式');
-  assert.equal(row.scope, '整天');
+  assert.equal(row.scope, '第1、2、3、4節');
   assert.equal(row.source, '學期設定：休業式');
+  const pm = model.calendar.find((c) => c.label === '休業式下午放學（沒有課）');
+  assert.deepEqual([pm?.type, pm?.scope, pm?.source, pm?.effect], ['休業式', '第5、6、7節', '固定規則：休業式只上半天', '扣除']);
   assert.match(model.weekRuleText, /零星週也算整週/);
   const doc = dec.decode(readZip(exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions }).docx.bytes).get('word/document.xml'));
   assert.ok(doc.includes('只算授課'));

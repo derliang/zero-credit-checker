@@ -5,7 +5,7 @@
 // 始業式與休業式是清單上的「自動」兩列（設定存在 data.settings.ceremonies）。
 import { classKeyOf, marksOf, normGrade, uid } from './model.js';
 import { eachDay, isValidDate, toDayNumber, weekdayOf } from '../src/date.js';
-import { DEFAULT_OPENING_PERIODS, officialModeOf } from '../src/constants.js';
+import { CLOSING_PM_LABEL, DEFAULT_OPENING_PERIODS, halfDayPeriods, officialModeOf } from '../src/constants.js';
 import { taiwanDate } from '../src/report/model.js';
 
 export const markKey = (m) => `${m.source}|${m.date}`;
@@ -28,7 +28,7 @@ export const ruleModeOf = (data) => { const m = officialModeOf(data.settings.off
 /** 這個類別在「計算設定」那一欄有沒有勾 */
 export const categoryDeducts = (data, type) => data.settings.modeRules[ruleModeOf(data)].includes(type);
 /** 清單上的這一筆扣不扣 */
-export const deductsActual = (data, e) => (hasPin(e) ? e.actual : categoryDeducts(data, e.type));
+export const deductsActual = (data, e) => (e.noClass ? true : hasPin(e) ? e.actual : categoryDeducts(data, e.type));
 /** 會讓「只算授課」或「到校都算」和類別勾選不同的才標「單筆指定」 */
 export const isPinned = (data, e) => hasPin(e) && ['narrow', 'broad'].some((m) => e.actual !== data.settings.modeRules[m].includes(e.type));
 /** 切開關的結果：和類別一樣就回到跟類別（null、undefined 也是） */
@@ -41,10 +41,10 @@ const withPin = (m, pin) => {
 // ---------- 始業式、休業式（清單上的「自動」列） ----------
 export const CEREMONY_NAMES = Object.freeze({ opening: '始業式', closing: '休業式' });
 const ceremonyDate = (data, which) => (which === 'opening' ? data.semester.startDate : data.semester.endDate);
-const ceremonyPeriods = (which) => (which === 'opening' ? [...DEFAULT_OPENING_PERIODS] : null);
+const ceremonyPeriods = (data, which) => (which === 'opening' ? [...DEFAULT_OPENING_PERIODS] : halfDayPeriods(data.settings.amLast).am);
 
 function ceremonyEntry(data, which, cfg) {
-  const raw = cfg?.periods === undefined ? ceremonyPeriods(which) : cfg.periods;
+  const raw = cfg?.periods === undefined ? ceremonyPeriods(data, which) : cfg.periods;
   return {
     ref: { store: 'ceremony', which }, date: cfg?.date ?? ceremonyDate(data, which), endDate: null,
     periods: raw?.length ? raw.map(Number) : null, type: which, label: CEREMONY_NAMES[which], followWeekday: null,
@@ -79,13 +79,40 @@ export function ceremonyEntries(data, cls = null) {
     .map((w) => ceremonyEntry(data, w, data.settings.ceremonies?.[w]));
 }
 
+/**
+ * 休業式下午的固定列（沒有課，不能改、不能停用）。日子的取法和引擎相同：
+ * 有「休業式」標記看標記，否則看自動列的日期（停用時看學期的休業式日期）。
+ */
+export function closingAfternoonEntries(data, cls = null) {
+  const { startDate, endDate } = data.semester ?? {};
+  if (!startDate || !endDate) return [];
+  const cal = data.school?.calendar ?? {};
+  const all = (m) => !m.grades?.length && !m.classes?.length;
+  const marks = cls ? marksOf(data, cls) : { dayMarks: (cal.dayMarks ?? []).filter(all), periodMarks: (cal.periodMarks ?? []).filter(all) };
+  const marked = [...marks.dayMarks, ...marks.periodMarks].filter((m) => typeOf(m) === 'closing');
+  const cfg = data.settings.ceremonies?.closing;
+  const days = new Set();
+  for (const m of marked.length ? marked : [{ date: cfg?.date ?? endDate }]) {
+    const last = m.endDate ?? m.date;
+    if (!isValidDate(m.date ?? '') || !isValidDate(last ?? '')) continue;
+    const from = m.date > startDate ? m.date : startDate;
+    const to = last < endDate ? last : endDate;
+    if (from <= to) for (const d of eachDay(from, to)) days.add(d);
+  }
+  const periods = halfDayPeriods(data.settings.amLast).pm;
+  return [...days].sort().map((date) => ({
+    ref: { store: 'fixed', which: `closing-${date}` }, date, endDate: null, periods: [...periods], type: 'closing', label: CLOSING_PM_LABEL,
+    followWeekday: null, grades: null, classes: null, source: 'fixed', auto: false, manual: false, edited: false, reason: '', pending: false,
+    actual: null, actualAt: null, noClass: true,
+  }));
+}
+
 /** 修改自動列的日期、節次。和預設一樣的不存。回傳錯誤訊息；null＝已存 */
 function saveCeremony(data, which, v, pin) {
   if (!isValidDate(v.date ?? '')) return '請填日期';
   if (v.date < data.semester.startDate || v.date > data.semester.endDate) return `${CEREMONY_NAMES[which]}日期要在學期內`;
   const periods = (v.periods ?? []).map(Number).sort((a, b) => a - b);
-  const preset = ceremonyPeriods(which);
-  const same = preset ? periods.join() === preset.join() : !periods.length;
+  const same = periods.join() === ceremonyPeriods(data, which).join();
   setCeremony(data, which, { ...(v.date !== ceremonyDate(data, which) ? { date: v.date } : {}), ...(same ? {} : { periods }), ...pin });
   return null;
 }
@@ -151,7 +178,7 @@ export function entriesForClass(data, cls) {
     if (e.grades) return grade != null && e.grades.includes(grade);
     return true;
   };
-  return [...listEntries(data).filter(mine), ...ceremonyEntries(data, real)].sort(byDate);
+  return [...listEntries(data).filter(mine), ...ceremonyEntries(data, real), ...closingAfternoonEntries(data, real)].sort(byDate);
 }
 
 /** 班名 → 年級 1～3（先看全校課表，沒有就看班名） */

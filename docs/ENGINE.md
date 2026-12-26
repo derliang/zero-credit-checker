@@ -15,8 +15,8 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | 模式（代碼） | 總節數 |
 |---|---|
 | 照學分算（loose） | 學分 × 學期涵蓋週數（零星週算整週），不扣任何日子 |
-| 到校都算（broad，正式判定預設） | 學分×週數 − 該科落在假期、颱風假、考試節次的節數 |
-| 只算授課（narrow） | 學分×週數 − 假期、颱風假、考試、學校活動、始業式第 1～3 節、休業式全日（模擬考預設不扣） |
+| 到校都算（broad，正式判定預設） | 學分×週數 − 該科落在假期、颱風假、考試節次、休業式下午的節數 |
+| 只算授課（narrow） | 學分×週數 − 假期、颱風假、考試、學校活動、始業式第 1～3 節、休業式（上午第 1～4 節＋下午固定沒有課）（模擬考預設不扣） |
 
 - 扣除依實際課表（含調課）逐節判斷；一節同時符合多個扣除類別只扣一次。
 - 週末補課（2026-12-15 使用者定案）：週六、週日上課的節次（行事曆補課日、或調課移到週末），只要該模式有扣除項目（只算授課、到校都算），就把這些節次**加回總節數**：總節數＝學分×週數 − 扣除 ＋ 週末補課。照學分算不扣也不加。調課連鎖時看最早的原訂日期：原本就在週末的課被調走再調回來，仍算週末補課。結果附 `added`（各模式加回節數）與 `makeupCount`。
@@ -30,11 +30,20 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 
 ### 始業式、休業式（`input.ceremonies`）
 
-- 預設由學期設定自動產生：始業式＝`semester.startDate` 第 1～3 節（`DEFAULT_OPENING_PERIODS`），休業式＝`semester.endDate` 全日。類別代碼 `opening`、`closing`，預設只有「只算授課」扣除（2026-12-26 起「到校都算」不扣）。
+- 預設由學期設定自動產生：始業式＝`semester.startDate` 第 1～3 節（`DEFAULT_OPENING_PERIODS`），休業式＝`semester.endDate` 上午第 1～`amLast` 節（預設 4）。類別代碼 `opening`、`closing`，預設只有「只算授課」扣除（2026-12-26 起「到校都算」不扣）。
 - 行事曆（`dayMarks`／`periodMarks`）已有 `opening`／`closing` 類型的標記時，以行事曆為準，不再自動產生（行事曆匯入會把「始業式」事件判讀成 `opening`）。
-- `input.ceremonies = { opening?: false | { date?, periods?, actual?, actualAt? }, closing?: 同左 }`：`false` 關閉，或指定日期、節次、單筆指定。`periods` 沒寫＝預設（始業式第 1～3 節、休業式全日）；`null` 或 `[]`＝全日。
+- `input.ceremonies = { opening?: false | { date?, periods?, actual?, actualAt? }, closing?: 同左 }`：`false` 關閉，或指定日期、節次、單筆指定。`periods` 沒寫＝預設（始業式第 1～3 節、休業式上午）；`null` 或 `[]`＝全日。
 - 該日不是週一～週五 → 不扣，列 `ceremony_not_school_day`；日期不在學期內 → `ceremony_invalid_date`。
-- 實際採用的始業式、休業式列在 `meta.ceremonies`：`[{ type, date, periods|null, source: 'semester'|'settings'|'calendar', actual? }]`。
+- 實際採用的始業式、休業式列在 `meta.ceremonies`：`[{ type, date, periods|null, source: 'semester'|'settings'|'calendar'|'fixed', actual?, noClass? }]`。
+
+#### 休業式只上半天（使用者 2026-12-26）
+
+休業式當天下午（第 `amLast`＋1～7 節，`input.amLast` 預設 4）放學沒有課。這是事實，不是扣除設定：
+
+- 「到校都算」「只算授課」的總節數與分子都不含這幾節；「照學分算」不受影響。不看類別勾選，也不吃單筆指定 `actual`。
+- 休業式是哪一天：行事曆或手動有適用的 `closing` 標記時用那些日期（學期內）；沒有時用 `ceremonies.closing.date`，再沒有用 `semester.endDate`。`ceremonies.closing: false` 只停用「扣上午」，下午仍然沒有課。
+- 實作：引擎在那天下午加一筆 `noClass: true` 的 `closing` 扣除（`meta.ceremonies` 的 `source: 'fixed'`）；這幾節的缺席不進曠課累計，也不影響「缺」的返校日。它不會讓「週末補課加回」啟動（加回仍看類別勾選與單筆指定）。
+- 第二套算法（`src/crosscheck.js`）獨立判斷同一件事。
 
 ### 扣除清單：單筆指定（使用者 2026-12-23，`src/deduction.js`）
 

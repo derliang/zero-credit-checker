@@ -2,7 +2,7 @@
 // 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
 
 import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
-import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE } from '../constants.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE, CLOSING_PM_LABEL, CLOSING_PM_SOURCE } from '../constants.js';
 import { enrollmentText } from '../enrollment.js';
 import { missingNote } from '../pending-leave.js';
 
@@ -347,6 +347,7 @@ export function buildSubjectReport(result, opts) {
   const withReason = subj.sessions.filter((x) => x.deductions.length);
   const modeRule = meta.modeRules[mode] ?? [];
   const effectOf = (type, m, from, to, periods) => {
+    if (m.noClass) return { pinned: false, effect: mode === 'loose' ? '不扣除' : '扣除' };   // 固定沒有課
     // 單筆指定影響「只算授課」「到校都算」
     const pinned = mode !== 'loose' && typeof m.actual === 'boolean' && m.actual !== modeRule.includes(type);
     const on = isDeducted({ type, actual: m.actual }, mode, meta.modeRules);
@@ -383,9 +384,9 @@ export function buildSubjectReport(result, opts) {
     for (const c of meta.ceremonies ?? []) {
       if (c.source === 'calendar' || !touched.has(c.date)) continue;
       calendar.push({
-        dateText: fd(c.date), type: typeLabel(c.type), label: c.type === 'opening' ? '始業式' : '休業式',
+        dateText: fd(c.date), type: typeLabel(c.type), label: c.noClass ? CLOSING_PM_LABEL : c.type === 'opening' ? '始業式' : '休業式',
         scope: c.periods ? `第${c.periods.join('、')}節` : '整天',
-        source: c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '', ...effectOf(c.type, c, c.date, c.date, c.periods),
+        source: c.source === 'fixed' ? CLOSING_PM_SOURCE : c.source === 'semester' ? (c.type === 'opening' ? '學期設定：開學日' : '學期設定：休業式') : '計算設定', confidence: '', ...effectOf(c.type, c, c.date, c.date, c.periods),
       });
     }
   }

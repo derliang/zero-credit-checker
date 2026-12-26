@@ -33,7 +33,7 @@ test('備註生效日不同的課表一版一版加上去：三版、四版都�
   ]);
 });
 
-test('新一份課表裡這班沒改（內容、備註日期都一樣）：不新增並說明；填生效日就新增第三版、第四版', () => {
+test('同一份課表再匯一次：不新增並說明已經匯入過；改生效日就另記一版', () => {
   const d = data();
   imp(d, tt(['甲', '數學']));
   imp(d, tt(['甲', '國文', '2026-10-05']));
@@ -42,8 +42,9 @@ test('新一份課表裡這班沒改（內容、備註日期都一樣）：不�
   assert.deepEqual([imp(d, again).unchanged, versions(d).length], [1, 2]);
   const view = String(importDialog({ data: d, ui: { ...freshUi(), imp: { tt: again } } }));
   assert.match(view, /新增班級課表/);
-  assert.match(view, /1 班的內容和現有版本相同，不會新增版本/);
-  assert.match(view, /內容和版本 2 相同，不新增/);
+  assert.match(view, /1 班已經匯入過，不會重複新增/);
+  assert.match(view, /已經匯入過（版本 2），不重複新增/);
+  assert.match(view, /id="tt-from" value="2026-10-05"/);
   assert.match(view, /套用：沒有新版本/);
   const dated = String(importDialog({ data: d, ui: { ...freshUi(), imp: { tt: again }, impTtFrom: '2026-11-02' } }));
   assert.match(dated, /套用：1 班新增課表版本/);
@@ -59,7 +60,7 @@ test('新一份課表裡這班沒改（內容、備註日期都一樣）：不�
 test('沒寫生效日、內容不同的課表：填生效日就新增一版，不動舊版本', () => {
   const d = data();
   imp(d, tt(['甲', '數學']));
-  assert.deepEqual(planTimetableImport(d, tt(['甲', '國文']), SEM).map((p) => p.status), ['conflict']);
+  assert.deepEqual(planTimetableImport(d, tt(['甲', '國文']), SEM).map((p) => p.status), ['needdate']);
   assert.deepEqual(planTimetableImport(d, tt(['甲', '國文']), SEM, '2026-10-05').map((p) => p.status), ['new']);
   imp(d, tt(['甲', '國文']), { from: '2026-10-05' });
   imp(d, tt(['甲', '物理']), { from: '2026-11-02' });

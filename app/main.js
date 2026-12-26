@@ -5,7 +5,7 @@ import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
 import { folderPopover, folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { emptyData, normalizeData, newClass, applyLeaveRecords, attendanceState, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, SCOPES, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature } from './model.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, ensureClassRecord, setScope, setTracked, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester } from './school.js';
 import { demoData } from './demo.js';
 import { html, icon, fmtDate, todayIso, verdictView, officialOf, reportModeOf, freshUi, resetUi, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarget } from './ui.js';
 import { overviewView, isClassHold } from './views/overview.js';
@@ -1554,7 +1554,13 @@ root.addEventListener('change', async (e) => {
         app.ui.impRoster = [...s]; render(); break;
       }
       // 日期還在輸入中就重畫會打斷（同 ics-sem）：離開欄位後才更新預覽
-      case 'tt-from': t.addEventListener('blur', () => setTimeout(() => { if (syncTtFrom()) render(); }, 250), { once: true }); break;
+      case 'tt-from': {
+        // 沒有日期的檔：套用鈕原本停用，填了日期就要按得下去（按了先更新預覽，不會直接套用）
+        const btn = root.querySelector('[data-action="tt-apply"]');
+        if (btn?.disabled && validFrom(t.value)) { btn.disabled = false; btn.textContent = '更新預覽'; }
+        t.addEventListener('blur', () => setTimeout(() => { if (syncTtFrom()) render(); }, 250), { once: true });
+        break;
+      }
       case 'tt-choose': { const tt = app.ui.imp.tt; const s = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt)); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impTtClasses = [...s]; render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; reprepareAttendance(); render(); break; }
       case 'att-name': { app.ui.impAttNames = { ...app.ui.impAttNames, [d.key]: t.value }; break; }
@@ -1808,7 +1814,8 @@ function validFrom(from) {
 /** 預覽裡填的生效日。換了日期，取代／保留要重新選。有改變回傳 true */
 function syncTtFrom() {
   const el = document.getElementById('tt-from');
-  if (!app.ui.imp?.tt || !el || el.value === (app.ui.impTtFrom ?? '')) return false;
+  // 欄位預填這份課表的發布日：沒動過不算改
+  if (!app.ui.imp?.tt || !el || el.value === (app.ui.impTtFrom || timetablePublishDate(app.ui.imp.tt, semesterOrNull()) || '')) return false;
   app.ui.impTtFrom = el.value;
   app.ui.impTtReplace = '';
   return true;
@@ -1823,7 +1830,7 @@ function applyTimetable() {
   let out;
   change((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf, replaceSameDate: app.ui.impTtReplace === 'replace', from: validFrom(app.ui.impTtFrom) }); }, { rerender: false });
   app.ui.imp = {}; app.ui.impTtFrom = '';
-  toast(`課表已匯入：讀到 ${out.stored} 班、新增 ${out.versions} 個版本${out.unchanged ? `（${out.unchanged} 班內容相同，沒有新增）` : ''}${out.added ? `，新增檢核班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}`);
+  toast(`課表已匯入：讀到 ${out.stored} 班、新增 ${out.versions} 個版本${out.unchanged ? `（${out.unchanged} 班已經匯入過，沒有重複新增）` : ''}${out.added ? `，新增檢核班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}${out.moved ? `；${out.moved} 班原有版本的日期改到較晚` : ''}`);
   continueImport(next);
 }
 function applyRoster() {

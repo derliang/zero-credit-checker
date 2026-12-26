@@ -6,7 +6,7 @@ import { isEnrolled } from '../../src/enrollment.js';
 import { html, raw, esc, fmtDate, periodLabel, readableDates, icon, modeLabel, officialOf, officialResult } from '../ui.js';
 import { allMarkTypes, canCompute, compute, engineInput } from '../model.js';
 import {
-  listEntries, ceremonyEntries, entriesForClass, listTrash, appliesToGrade, byDate, checkValues, saveEntry,
+  listEntries, ceremonyEntries, closingAfternoonEntries, entriesForClass, listTrash, appliesToGrade, byDate, checkValues, saveEntry,
   deductsActual, isPinned, categoryDeducts, ruleModeOf, planActualCarry, CEREMONY_NAMES, pickKey,
 } from '../calendar-list.js';
 
@@ -23,16 +23,18 @@ function periodText(periods) {
   return run ? `第 ${periods[0]}～${periods.at(-1)} 節` : `第 ${periods.join('、')} 節`;
 }
 function sourceText(e) {
+  if (e.noClass) return '固定';
   if (e.auto) return e.type === 'opening' ? '自動：開學日' : '自動：休業式日期';
   if (e.source.startsWith('manual:')) return '手動';
   if (e.source.startsWith('ics:')) return e.edited ? '行事曆（已修改／採用）' : '行事曆';
   return e.source;
 }
-const switchable = (e) => !e.pending && e.type !== 'makeup';
+const switchable = (e) => !e.pending && e.type !== 'makeup' && !e.noClass;
 const realClass = (app, cls) => app.data.classes.find((c) => c.id === cls?.id) ?? null;
 
 /** 這天算不算上課：兩邊都寫白話（DESIGN.md §4〈元件標準〉） */
 function switchButton(data, e) {
+  if (e.noClass) return html`<span class="small muted">沒有課，固定不列</span>`;
   if (!switchable(e)) return html`<span class="muted">—</span>`;
   const off = deductsActual(data, e);
   const btn = (v, label, on) => html`<button type="button" data-action="ded-set" data-v="${v}" aria-pressed="${on}" ${refAttrs(e.ref)}>${label}</button>`;
@@ -42,6 +44,7 @@ const pinnedNote = (data, e) => (switchable(e) && isPinned(data, e)
   ? html`<div><span class="tag own">單筆指定</span> <button type="button" class="link no-print" data-action="ded-follow" ${refAttrs(e.ref)}>改回跟類別</button></div>` : '');
 
 function actions(e) {
+  if (e.noClass) return '';
   return html`<div class="actions">
     ${e.pending ? html`<button class="btn sm" data-action="cal-adopt" ${refAttrs(e.ref)}>採用</button>` : ''}
     <button class="btn sm" data-action="cal-edit" ${refAttrs(e.ref)}>${icon('edit', 16)}修改</button>
@@ -148,7 +151,7 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
 // ---------- 第 3 步：全校清單 ----------
 
 /** 清單上的全部項目（含自動的始業式、休業式） */
-export const schoolEntries = (data) => [...listEntries(data), ...ceremonyEntries(data)].sort(byDate);
+export const schoolEntries = (data) => [...listEntries(data), ...ceremonyEntries(data), ...closingAfternoonEntries(data)].sort(byDate);
 
 /** 清單上可以切扣不扣的項目（檢核結果、計算設定的筆數用） */
 export const countedEntries = (data) => schoolEntries(data).filter(switchable);
@@ -171,7 +174,7 @@ export function schoolDeductions(app, cls) {
   const mine = new Set(real ? entriesForClass(data, real).map((e) => refKey(e.ref)) : []);
   const perSubject = (e) => result.subjects.map((s) => [s.subject, entryImpact(s, e, data.settings.modeRules, ruleModeOf(data)).deducted.length]).filter(([, n]) => n);
   const classCell = (e) => {
-    if (!switchable(e) || !ok) return html`<span class="muted">—</span>`;
+    if ((!switchable(e) && !e.noClass) || !ok) return html`<span class="muted">—</span>`;
     if (!mine.has(refKey(e.ref))) return html`<span class="muted">不適用</span>`;
     const by = perSubject(e);
     if (!by.length) return '0 節';

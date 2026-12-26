@@ -37,7 +37,11 @@ test('總節數：無假日時三模式相同；第0節、課後輔導、無學�
   const r = computeClass(baseInput());
   const got = Object.fromEntries(r.subjects.map((s) => [s.subject, s.totals.loose]));
   assert.deepEqual(got, { 數學: 24, 英文: 16, 國文: 8, 物理: 8, 美術: 4, 音樂: 4 });
-  for (const s of r.subjects) assert.equal(s.totals.narrow, s.totals.loose);
+  // 10/30 是休業式（學期結束日），下午第6節的音樂固定沒有課：只算授課、到校都算各少 1 節（2026-12-26 裁決）
+  for (const s of r.subjects) {
+    const off = s.subject === '音樂' ? 1 : 0;
+    assert.deepEqual([s.totals.narrow, s.totals.broad], [s.totals.loose - off, s.totals.loose - off], s.subject);
+  }
   assert.deepEqual(r.nonCreditSubjects, ['國文彈性', '社團', '自主學習']);
   assert.ok(!r.subjects.some((s) => s.subject === '晨讀')); // 第0節
   assert.equal(r.anomalies.length, 0);

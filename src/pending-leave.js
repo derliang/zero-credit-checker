@@ -52,7 +52,7 @@ export function resolveMissing(records, { others = [], coverage = [], semesterEn
     if (!cache.has(d)) {
       const day = schedule.days.get(d);
       cache.set(d, day && enrolled(d)
-        ? [...day.keys()].filter((p) => countedPeriods.has(p) && !marksAt(d, p).some((m) => CLOSED_TYPES.has(m.type)))
+        ? [...day.keys()].filter((p) => countedPeriods.has(p) && !marksAt(d, p).some((m) => m.noClass || CLOSED_TYPES.has(m.type)))
         : []);
     }
     return cache.get(d);

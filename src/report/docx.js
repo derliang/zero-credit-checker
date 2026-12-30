@@ -2,7 +2,7 @@
 
 import { buildDocx, para, table, run } from './docx-writer.js';
 import { MODE_LABELS } from '../constants.js';
-import { GAP_HEAD, gapCell, periodsText } from '../wording.js';
+import { GAP_HEAD, gapCell, periodsText, shiftedText } from '../wording.js';
 import { INK, MUTE, LINE, HEAD, ZEBRA, STATUS, SZ } from './palette.js';
 import { COUNTED_LEAVE_TEXT, TRIAL_TEXT, confidenceText } from './model.js';
 
@@ -158,6 +158,7 @@ export function renderDocx(model) {
         lines.push(para([{ text: `${d.shortDate} 第${d.period}節　${d.reasons}`, color: C.amber, sz: 16 }, { text: '　（不上課）', color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
       }
       for (const t of w.movedNotes) lines.push(para([{ text: t, color: C.amber, sz: 16 }], { after: 0, before: 0, line: 250 }));
+      if (w.shifted?.[mode]) lines.push(para([{ text: shiftedText(w.shifted[mode]), color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
       if (w.notEnrolled[mode]) lines.push(para([{ text: `轉入前／休學期間 ${w.notEnrolled[mode]} 節不算`, color: C.mute, sz: 16 }], { after: 0, before: 0, line: 250 }));
       if (lines.length) {
         wrows.push([td('', { fill }), { paras: lines, span: widths.length - 1, fill }]);

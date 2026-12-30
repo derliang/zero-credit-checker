@@ -33,7 +33,7 @@ import { calendarLinks } from './gcal.js';
 import { canStartInDownloads, pickFromDownloads } from './pickfile.js';
 import { expandArchives, isArchiveName } from '../src/import/archive.js';
 import { scanFolder, defaultFolderChoice, folderQueue, filesFromEntries } from './folderimport.js';
-import { pendKey, pendSource, ackPending, deletePending, restorePending, dismissMoveNotice } from './pending.js';
+import { pendKey, pendSource, ackPending, deletePending, restorePending, dismissMoveNotice, confirmReadIssues } from './pending.js';
 import { settingsView, SETTINGS_TABS } from './views/settings.js';
 import { resetPlan, applyReset } from './settings-reset.js';
 import { classesView, parseRoster, fillSeats, skipExisting, rosterIssues } from './views/classes.js';
@@ -1604,6 +1604,12 @@ root.addEventListener('click', async (e) => {
         change((data) => dismissMoveNotice(data, notice)); toast('已確認無誤、收起提示；可在檢核結果下方取回'); break;
       }
       case 'pend-restore': change((data) => { restorePending(data, d.id); }); toast('已取回'); break;
+      case 'tt-issues-ok': {
+        let n = 0;
+        change((data) => { n = confirmReadIssues(data, d.ck, d.id ?? ''); });
+        if (n) toast('已確認無誤，不改任何課表格子；可在待處理頁下方取回');
+        break;
+      }
       case 'pend-edit': {
         const a = pendAt(d.key);
         const src = a && pendSource(app.data, a);

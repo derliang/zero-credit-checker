@@ -19,6 +19,19 @@ const sameCells = (a, b) => JSON.stringify(a.cells ?? {}) === JSON.stringify(b.c
 const endNoted = (v) => (v.endsAtSemesterEnd === false ? v.endDate ?? '' : '');
 const sameVersion = (a, b) => sameCells(a, b) && endNoted(a) === endNoted(b);
 
+/** 這次匯入的檔裡，同一班、格子相同的表沒讀對的地方（併在一起，不重複） */
+function readIssuesOf(tt, tc) {
+  const all = tt.classes.filter((c) => c.classKey === tc.classKey && sameVersion(c.version, tc.version)).flatMap((c) => c.version.readIssues ?? []);
+  return [...new Map(all.map((i) => [JSON.stringify(i), i])).values()];
+}
+
+/** 重新匯入：版本的讀取問題換成這次讀到的；和原本不同時，之前按過的「確認無誤」不算數 */
+function setReadIssues(v, issues) {
+  if (JSON.stringify(v.readIssues ?? []) === JSON.stringify(issues)) return;
+  delete v.readIssuesOk;
+  if (issues.length) v.readIssues = issues; else delete v.readIssues;
+}
+
 /**
  * 只排起訖日期，不合併、不刪掉任何版本：使用者另外指定生效日的版本，內容可能和前一版完全相同。
  * assembleVersions 會併掉內容相同的相鄰版本，所以暫時在 cells 裡放各版的序號，讓每一版都不一樣。
@@ -197,20 +210,25 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
       if (!(v.endsAtSemesterEnd === false && v.endDate >= m.to)) { v.endDate = ''; delete v.endsAtSemesterEnd; }
       if (v.label === tc.className || /（\d\d\/\d\d起）$/.test(v.label ?? '')) v.label = datedLabel(tc.className, m.to);
     }
+    const issues = readIssuesOf(tt, tc);
     if (p.status === 'needdate') needDate++;
-    else if (p.duplicate) unchanged++;
-    else {
+    else if (p.duplicate) {
+      unchanged++;
+      const like = list.find((x) => x.id === p.like.id);
+      if (like) setReadIssues(like, issues);
+    } else {
       versionsAdded++;
       // 改用發布日的版本，檔案備註的起訖不沿用
       const v = p.usedFrom
         ? { id: uid('v'), label: datedLabel(tc.className, p.startDate), cells: tc.version.cells, source: tt.fileName }
         : { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
-      list.push({ ...v, startDate: p.startDate, ...(issued ? { published: issued } : {}) });
+      delete v.readIssues;
+      list.push({ ...v, ...(issues.length ? { readIssues: issues } : {}), startDate: p.startDate, ...(issued ? { published: issued } : {}) });
     }
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}) }));
+    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {

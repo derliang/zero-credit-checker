@@ -55,7 +55,8 @@ export function p(text) {
 }
 
 /**
- * 儲存格：text 可為字串（以 | 分段落）或 { text, span, vMerge:'restart'|'continue', diagonal:true, struck:'有刪除線的字' }
+ * 儲存格：text 可為字串（以 | 分段落）或 { text, span, vMerge:'restart'|'continue', diagonal:true, struck:'有刪除線的字',
+ * nested:[[格,…],…]（儲存格裡再放一個表格） }
  */
 export function tc(c) {
   const o = typeof c === 'string' ? { text: c } : c;
@@ -66,12 +67,18 @@ export function tc(c) {
   if (o.diagonal) pr.push('<w:tcBorders><w:tr2bl w:val="single" w:sz="4"/></w:tcBorders>');
   else pr.push('<w:tcBorders><w:tr2bl w:val="nil"/></w:tcBorders>');
   const gone = o.struck ? `<w:p><w:r><w:rPr><w:strike/></w:rPr><w:t>${esc(o.struck)}</w:t></w:r></w:p>` : '';
-  const paras = String(o.text ?? '').split('|').map(p).join('') + gone;
+  const paras = String(o.text ?? '').split('|').map(p).join('') + gone + (o.nested ? `${tbl(o.nested)}<w:p/>` : '');
   return `<w:tc><w:tcPr>${pr.join('')}</w:tcPr>${paras}</w:tc>`;
 }
 
+/** 列：儲存格陣列，或 { cells, before, after }（w:gridBefore／w:gridAfter） */
 export function tbl(rows) {
-  return `<w:tbl><w:tblPr/>${rows.map((r) => `<w:tr>${r.map(tc).join('')}</w:tr>`).join('')}</w:tbl>`;
+  const tr = (r) => {
+    const { cells, before, after } = Array.isArray(r) ? { cells: r } : r;
+    const pr = `${before ? `<w:gridBefore w:val="${before}"/>` : ''}${after ? `<w:gridAfter w:val="${after}"/>` : ''}`;
+    return `<w:tr>${pr ? `<w:trPr>${pr}</w:trPr>` : ''}${cells.map(tc).join('')}</w:tr>`;
+  };
+  return `<w:tbl><w:tblPr/>${rows.map(tr).join('')}</w:tbl>`;
 }
 
 export function docx(bodyXml, opts) {

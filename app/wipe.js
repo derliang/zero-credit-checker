@@ -62,6 +62,7 @@ export function wipe(data, kind, { includeManual = false } = {}) {
     dropSources();
   } else if (kind === 'timetable') {
     for (const s of schoolClasses(data)) s.timetableVersions = [];
+    dropLog((x) => x.kind === 'tt-issues');
     dropSources();
   } else if (kind === 'attendance') {
     data.attendance = { ...data.attendance, imports: [] };

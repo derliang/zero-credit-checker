@@ -61,20 +61,21 @@ import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
 import { rememberName, rememberNameEdit, confirmSameName } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
-import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, printSchoolSummary } from './report.js';
+import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { formatShortDate } from '../src/report/model.js';
 import { pmText } from '../src/wording.js';
 import { reportPickView, customSections, pickedSections, pickedSubjects } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
-import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart, createZip, renderTodoXlsx } from '../src/report/index.js';
+import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart, createZip, renderTodoXlsx, renderTodoDocx } from '../src/report/index.js';
+import { itemKeys } from '../src/report/items.js';
 import { daySlots } from '../src/index.js';
 import { creditsInput, setCreditKeywords, setSemesterCredits, parseKeywords } from './credits.js';
 import { cleanSchoolNote } from '../src/report/warning.js';
 import { pickState, pickCountText } from './pickall.js';
 import { downloadDialog } from './views/downloaddlg.js';
-import { downloadPrefs, savePrefs, dialogRoster, overKeys, onlyStudent, subjectStats, planDownload, planSummary, buildDownload, zipNameOf, studentKey } from './download.js';
+import { REPORT_KINDS, FORMATS, mergedPrint, downloadPrefs, savePrefs, dialogRoster, overKeys, onlyStudent, subjectStats, planDownload, planSummary, buildDownload, zipNameOf, studentKey } from './download.js';
 
 const root = document.getElementById('app');
 const app = {
@@ -1265,8 +1266,8 @@ function downloadSchoolSummary(kind) {
 }
 
 // ---------- 自訂下載（清單第 22 項，設計稿「下載報表」） ----------
-const REPORT_ORDER = ['slip', 'evidence', 'summary'];
-const FORMAT_ORDER = ['docx', 'xlsx'];
+const REPORT_ORDER = REPORT_KINDS.map(([k]) => k);
+const FORMAT_ORDER = FORMATS.map(([k]) => k);
 /** 視窗的範圍：全校（或年級）、這一班、這位學生（只列這位學生的班） */
 function dlParts(dl) {
   const classes = dl.scope === 'school' ? rangeClasses(app.data, app.ui.range) : [app.data.classes.find((x) => x.id === dl.cls) ?? cls()].filter(Boolean);
@@ -1294,10 +1295,12 @@ function dlModel() {
   const prefs = { ...dl.prefs, reports: trial ? dl.prefs.reports.filter((k) => k !== 'evidence') : dl.prefs.reports };
   const scopeName = dlScopeName(dl, roster);
   const day = todayIso().replace(/-/g, '');
-  const plan = planDownload(roster, dl.selected, prefs, { mode, scopeName, day, trial });
+  const classes = roster.filter((g) => !g.result.blocked && hasAbsenceData(app.data, [g.cls]));   // 班級總表
+  const todoName = dl.scope === 'school' ? scopeName : roster[0]?.cls.name ?? '';
+  const plan = planDownload(roster, dl.selected, prefs, { mode, scopeName, day, trial, term: app.data.semester?.label ?? '', classes, todoName });
   const st = dl.scope === 'student' ? roster.flatMap((g) => g.students).find((x) => x.key === dl.student) : null;
   const title = st ? `下載報表・${roster[0]?.cls.name ?? ''} ${st.st.student.seat ?? ''} 號 ${st.st.student.name ?? ''}` : dl.scope === 'school' ? `下載報表・${rangeName(app.data, app.ui)}` : `下載報表・${roster[0]?.cls.name ?? ''}`;
-  return { roster, stats, plan, prefs, summary: planSummary(plan, prefs), title, trial, mode, variant, scopeName, day };
+  return { roster, stats, plan, prefs, summary: planSummary(plan, prefs), title, trial, mode, variant, scopeName, day, signOff: !!app.data.settings.schoolSummarySign };
 }
 function dlScopeName(dl, roster) {
   if (dl.scope === 'school') return rangeName(app.data, app.ui);
@@ -1377,22 +1380,40 @@ function dlPrefs(fn) {
 function dlDownload(t) {
   const m = dlModel();
   if (!m?.plan.files.length) return;
-  if (m.prefs.reports.some((k) => k !== 'slip') && (!confirmMoves(t) || !confirmOpen(t))) return;
-  const out = buildDownload(app.data, m.plan, { mode: m.mode, variant: m.variant, today: todayIso(), zipName: zipNameOf(app.data.semester.label ?? '', m.scopeName, m.day, m.trial) });
+  if (m.prefs.reports.some((k) => k !== 'slip' && k !== 'todo') && (!confirmMoves(t) || !confirmOpen(t))) return;
+  const scope = app.ui.dl.scope;
+  const zipName = zipNameOf(app.data.semester.label ?? '', m.scopeName, m.day, m.trial);
+  const school = (format) => {
+    const model = schoolSummaryModel(app.data, { rev: app.rev, variant: app.ui.variant, omit: m.plan.omit?.school });
+    return format === 'html' ? schoolPrintPage(app.data, model).html : schoolSummaryDocx(app.data, model).bytes;
+  };
+  const todo = (format) => {
+    const list = todoModel(scope === 'school', m.roster[0]?.cls);
+    if (!list) throw new Error('還不能計算，無法產生待處理清單');
+    return (format === 'docx' ? renderTodoDocx : renderTodoXlsx)({ ...list, omit: m.plan.omit?.todo });
+  };
+  const out = buildDownload(app.data, m.plan, { mode: m.mode, variant: m.variant, today: todayIso(), zipName, school, todo });
+  const jobs = [];
+  try { const merged = mergedPrint(out.prints, zipName); if (merged) jobs.push(merged); } catch (err) { out.failed.push({ name: 'PDF', message: err.message }); }
+  jobs.push(...out.prints.filter((p) => p.html));
   const prefs = app.ui.dl.prefs;
   app.ui.dl = null; dlCache = null;
   if (!readOnlyNow()) change((data) => savePrefs(data, prefs));   // 唯讀的舊學期照樣能下載，只是不記住選擇
   if (out.file) downloadFile(out.file);
   const failed = out.failed.length ? `；${out.failed.length} 份沒有產生：${out.failed.slice(0, 3).map((f) => `${f.name}（${f.message}）`).join('、')}${out.failed.length > 3 ? '…' : ''}` : '';
-  (out.failed.length || !out.made ? problem : toast)(out.made ? `已下載 ${out.made} 份${out.made > 1 ? '（一個 zip）' : ''}${failed}` : `沒有產生檔案${failed}`);
+  const printing = jobs.length ? '列印視窗開了，選「另存為 PDF」' : '';
+  const done = out.made ? `已下載 ${out.made} 份${out.made > 1 ? '（一個 zip）' : ''}${printing ? `；${printing}` : ''}` : printing || '沒有產生檔案';
+  (out.failed.length || (!out.made && !jobs.length) ? problem : toast)(`${done}${failed}`);
+  printPages(jobs);
 }
 
-/** 待處理清單（設計稿 P02）：和待處理頁同一份事項，列成 Excel */
-function downloadTodoList() {
-  const members = app.ui.cross ? rangeClasses(app.data, app.ui.range) : [cls()].filter(Boolean);
-  const view = app.ui.cross ? { id: '__all__', name: '', members } : classView(app.data, cls());
-  const result = app.ui.cross ? computeAll(app.data, app.rev, members) : compute(app.data, cls(), app.rev);
-  if (!result || result.error) { problem('還不能計算，無法產生待處理清單'); return; }
+/** 待處理清單的內容（和待處理頁同一份事項）。cross＝跨班（全校／年級範圍）；算不出來回 null */
+function todoModel(cross, one) {
+  const members = cross ? rangeClasses(app.data, app.ui.range) : [one].filter(Boolean);
+  if (!members.length) return null;
+  const view = cross ? { id: '__all__', name: '', members } : classView(app.data, one);
+  const result = cross ? computeAll(app.data, app.rev, members) : compute(app.data, one, app.rev);
+  if (!result || result.error) return null;
   const issues = issuesFor(app, view, result);
   const groupName = new Map(GROUPS);
   const nameOf = new Map(app.data.classes.map((k) => [k.id, k.name]));
@@ -1403,10 +1424,16 @@ function downloadTodoList() {
     return { className, group: groupName.get(x.group) ?? '', title: className && title.startsWith(`${className}：`) ? title.slice(className.length + 1) : title,
       detail: text(x.detail), lines: x.lines.map(text), state: issueState(x) };
   });
-  const scopeName = app.ui.cross ? rangeName(app.data, app.ui) : cls()?.name ?? '';
-  const bytes = renderTodoXlsx({ title: '零學分檢核待處理清單', scopeName, termLabel: app.data.semester.label ?? '', generatedAtText: todayIso(), rows });
-  downloadFile({ bytes, mime: MIME.xlsx, fileName: `待處理清單_${fileNamePart(scopeName)}_${todayIso().replace(/-/g, '')}.xlsx` });
-  toast(`已產生待處理清單（${rows.length} 件）`);
+  const scopeName = cross ? rangeName(app.data, app.ui) : one?.name ?? '';
+  return { title: '零學分檢核待處理清單', scopeName, termLabel: app.data.semester.label ?? '', generatedAtText: todayIso(), rows };
+}
+
+/** 待處理清單（設計稿 P02）：列成 Excel */
+function downloadTodoList() {
+  const list = todoModel(!!app.ui.cross, cls());
+  if (!list) { problem('還不能計算，無法產生待處理清單'); return; }
+  downloadFile({ bytes: renderTodoXlsx(list), mime: MIME.xlsx, fileName: `待處理清單_${fileNamePart(list.scopeName)}_${todayIso().replace(/-/g, '')}.xlsx` });
+  toast(`已產生待處理清單（${list.rows.length} 件）`);
 }
 
 function downloadSchoolBundle() {
@@ -2009,6 +2036,13 @@ root.addEventListener('click', async (e) => {
       case 'dl-moresubj': app.ui.dl.moreSubj = true; renderDl(); break;
       case 'dl-sall': dlPrefs((p, m) => { p.subjects = d.value ? m.stats.map((x) => x.subject) : []; }); break;
       case 'dl-go': dlDownload(t); break;
+      case 'dl-itembox': {
+        e.preventDefault();   // 開合自己記，重畫後才照舊
+        const open = new Set(app.ui.dl.openItems ?? [REPORT_ORDER.find((k) => dlModel().prefs.reports.includes(k))]);
+        if (open.has(d.kind)) open.delete(d.kind); else open.add(d.kind);
+        app.ui.dl.openItems = [...open]; renderDl(); break;
+      }
+      case 'dl-items': dlPrefs((p) => { p.omit = { ...p.omit, [d.kind]: d.value ? [] : itemKeys(d.kind) }; }); break;
 
       // 缺課明細表：選擇項目面板
       case 'pick-open': app.ui.pick = { scope: d.scope, student: d.student ?? '', subject: d.subject ?? '' };
@@ -2641,6 +2675,12 @@ async function applyChange(t) {
         p.subjects = mine.length ? mine : m.stats.filter((x) => x.over).map((x) => x.subject);
       }); break;
       case 'dl-split': dlPrefs((p) => { p.split = t.value; }); break;
+      case 'dl-byclass': dlPrefs((p) => { p.byClass = t.value === '1'; }); break;
+      case 'dl-item': dlPrefs((p) => {
+        const off = new Set(p.omit?.[d.kind]);
+        if (t.checked) off.delete(d.key); else off.add(d.key);
+        p.omit = { ...p.omit, [d.kind]: [...off] };
+      }); break;
       case 'pick-format': app.ui[d.key] = t.checked; render(); break;
       case 'ack-pick': { const s = new Set(app.ui.ackPick ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.ackPick = [...s]; render(); break; }
       case 'pick-subj': if (app.ui.pick) { const off = new Set(app.ui.pick.off ?? []); if (t.checked) off.delete(d.key); else off.add(d.key); app.ui.pick.off = [...off]; render(); } break;

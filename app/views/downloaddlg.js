@@ -1,12 +1,41 @@
 // 自訂下載視窗（清單第 22 項，設計稿「下載報表」2026-12-28 核准）。
-// 四區：報表（可複選，含格式）、學生、科目、檔案怎麼分；底下先說清楚會產生幾份再下載。
+// 五區：報表（可複選，含格式）、學生、科目、條項（逐份收合，#260）、檔案怎麼分；底下先說清楚會產生幾份再下載。
 // 每個勾選清單都有一顆「全選」（全部勾了變「全不選」，全站原則 2026-12-28）；學生另有「只選已超標」。
 // 只畫畫面：名單與規劃由 main.js 用 app/download.js 算好傳進來。
 import { html, raw } from '../ui.js';
 import { pickAll, pickToggle } from '../pickall.js';
-import { REPORT_KINDS, FORMATS, SPLITS } from '../download.js';
+import { REPORT_KINDS, FORMATS, SPLITS, byClassOf } from '../download.js';
+import { ITEMS, itemKeys } from '../../src/report/items.js';
 
 const PILL = { reached: ['danger', '✕ 已達'], near: ['warn', '! 預警'], remind: ['info', '提醒'], pending: ['warn', '! 待驗算'] };
+
+/** 各種資料固定印出、不能取消的部分（條項區每一份底下寫明） */
+const FIXED = {
+  slip: '抬頭（班級、座號、姓名、導師、日期）、參考試算標示；科目、日期欄',
+  evidence: '抬頭、參考試算標示、產生時間與資料指紋；週次欄。其他附表跟著所屬段落整段勾選',
+  summary: '抬頭、參考試算標示；科目欄；「尚未能判定」清單',
+  class: '抬頭；座號、姓名、科目欄；「尚未能判定」清單；「本表含全班資料，不可提供給家長」',
+  school: '抬頭、個資警語、參考試算標示、資料狀態提醒框；班級、座號、姓名、科目欄',
+  todo: '抬頭；事項欄。沒有 Word 版（Excel、PDF）',
+};
+
+/** 一份資料的條項：收合時看得到少了幾項。locked＝這次不能勾的（項目代碼 → 原因） */
+function itemBox(kind, label, omit, open, locked) {
+  const off = new Set(omit ?? []);
+  const keys = itemKeys(kind).filter((k) => !locked[k]);
+  const cut = keys.filter((k) => off.has(k)).length;
+  const it = ITEMS[kind];
+  const chip = (key, text) => html`<label class="dl-chk${locked[key] ? ' off' : ''}" ${locked[key] ? html`title="${locked[key]}"` : ''}><input type="checkbox" data-action="dl-item" data-kind="${kind}" data-key="${key}" ${locked[key] ? 'disabled' : off.has(key) ? '' : 'checked'}> ${text}</label>`;
+  const group = (name, chips) => html`<div role="group" aria-label="${label}${name}"><div class="small muted">${name}</div><div class="dl-line">${chips}</div></div>`;
+  return html`<details class="dl-items" ${open ? 'open' : ''}><summary data-action="dl-itembox" data-kind="${kind}"><b>${label}</b><span class="dl-sp"></span><span class="pill${cut ? ' warn' : ''}">${cut ? `少了 ${cut} 項` : `全部 ${keys.length} 項`}</span></summary>
+    <div class="dl-items-body">
+      ${it.sections.length ? group('段落', it.sections.map((x) => chip(x.key, x.label))) : ''}
+      ${it.tables.map((t) => group(it.sections.length ? `${t.label}欄位` : t.label, t.items.map((c) => chip(`${t.key}.${c.key}`, c.label))))}
+      <div class="dl-line">${pickToggle('dl-items', keys.length - cut, keys.length, { unit: '項', what: `${label}的條項`, data: { kind } })}</div>
+      ${Object.values(locked).map((why) => html`<p class="small muted">${why}</p>`)}
+      <p class="small muted">固定：${FIXED[kind]}</p>
+    </div></details>`;
+}
 
 /** 搜尋：姓名、學號或座號（座號可寫「3」或「3 號」） */
 export function matchStudent(st, q) {
@@ -58,7 +87,7 @@ const groupText = (g, sel) => {
 
 /**
  * @param {object} dl app.ui.dl
- * @param {{ roster, stats, plan, summary, title, trial }} m
+ * @param {{ roster, stats, plan, prefs, summary, title, trial, signOff }} m signOff＝設定頁有沒有開全校總表的簽核欄
  */
 export function downloadDialog(dl, m) {
   if (!dl || !m) return '';
@@ -67,6 +96,10 @@ export function downloadDialog(dl, m) {
   const pick = prefs.subjectMode === 'pick';
   const subj = shownSubjects(m.stats, dl, m.roster, sel);
   const on = (list, k) => (list.includes(k) ? 'checked' : '');
+  const shownKinds = REPORT_KINDS.filter(([k]) => (m.prefs ?? prefs).reports.includes(k));
+  const openItems = new Set(dl.openItems ?? (shownKinds.length ? [shownKinds[0][0]] : []));
+  const lockedOf = (k) => (k === 'school' && !m.signOff ? { sign: '簽核欄要先在設定頁開啟「全校總表印簽核欄」' } : {});
+  const radio = (name, value, text, checked) => html`<label class="dl-chk"><input type="radio" name="${name}" data-action="${name}" value="${value}" ${checked ? 'checked' : ''}> ${text}</label>`;
   const student = (s) => {
     const p = PILL[s.level];
     return html`<label class="dl-row"><input type="checkbox" data-action="dl-st" data-key="${s.key}" ${sel.has(s.key) ? 'checked' : ''}><span>${s.st.student.seat ?? ''} 號 ${s.st.student.name ?? ''}</span><span class="dl-sp"></span><span class="small muted">${s.over.join('、')}</span>${p ? html`<span class="pill ${p[0]}">${p[1]}</span>` : ''}</label>`;
@@ -107,8 +140,14 @@ export function downloadDialog(dl, m) {
         <div class="dl-list dl-2">${subj.shown.map((x) => html`<label class="dl-row${x.over ? '' : ' quiet'}"><input type="checkbox" data-action="dl-subj" data-subj="${x.subject}" ${on(prefs.subjects, x.subject)}><span>${x.subject}</span><span class="dl-sp"></span><span class="small muted">${x.over ? `${x.over} 位達提醒` : '無人達提醒'}</span></label>`)}
           ${subj.hidden ? html`<button type="button" class="link dl-more" data-action="dl-moresubj">＋ 其他 ${subj.hidden} 科</button>` : ''}</div>` : ''}
       </div></div>
-      <div class="dl-sec"><div class="dl-lab">4 檔案怎麼分</div><div class="dl-body">
-        <div class="dl-line" role="radiogroup" aria-label="檔案怎麼分">${SPLITS.map(([k, l]) => html`<label class="dl-chk"><input type="radio" name="dl-split" data-action="dl-split" value="${k}" ${prefs.split === k ? 'checked' : ''}> ${l}</label>`)}</div>
+      <div class="dl-sec"><div class="dl-lab">4 條項<small>預設全部輸出</small></div><div class="dl-body">
+        ${shownKinds.map(([k, l]) => itemBox(k, l, prefs.omit?.[k], openItems.has(k), lockedOf(k)))}
+        <p class="small muted">${shownKinds.length ? '抬頭、「參考試算」標示、個資與「不得給家長」的警語固定印出。' : '先在第 1 區勾報表。'}</p>
+      </div></div>
+      <div class="dl-sec"><div class="dl-lab">5 檔案怎麼分</div><div class="dl-body">
+        <div class="dl-line" role="radiogroup" aria-label="依班分開"><span class="small muted dl-key">班級</span>${radio('dl-byclass', '1', '依班分開（每班一個資料夾）', byClassOf(prefs))}${radio('dl-byclass', '0', '不分班', !byClassOf(prefs))}</div>
+        <div class="dl-line" role="radiogroup" aria-label="依學生分檔"><span class="small muted dl-key">學生</span>${SPLITS.map(([k, l]) => radio('dl-split', k, l, prefs.split === k))}</div>
+        <p class="small muted">班級總表本來就是一班一份；全校總表、待處理清單本來就一份，不受這一區影響。</p>
       </div></div>
     </div>
     <footer class="dl-foot"><div class="dl-sum" aria-live="polite"><b>${m.summary.line}</b>${m.summary.note ? html`<br><span class="small muted">${m.summary.note}</span>` : ''}</div>

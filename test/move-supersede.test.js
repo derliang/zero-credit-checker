@@ -25,9 +25,9 @@ test('先改走、又改別處、最後改回原案：以最後一張為準', ()
   assert.deepEqual(statuses(list), ['duplicate', 'superseded', 'live']);
 });
 
-test('沒有發單日或同一天發而內容不同：不猜', () => {
-  assert.deepEqual(statuses([mv('a', '2026-09-08'), mv('b', '2026-09-09', '2026-09-03')]), ['live', 'live']);
-  assert.deepEqual(statuses([mv('a', '2026-09-08', '2026-09-03'), mv('b', '2026-09-09', '2026-09-03')]), ['live', 'live']);
+test('沒有發單日或同一天發而內容不同：以後匯入的為準（使用者 2026-12-30）', () => {
+  assert.deepEqual(statuses([mv('a', '2026-09-08'), mv('b', '2026-09-09', '2026-09-03')]), ['superseded', 'live']);
+  assert.deepEqual(statuses([mv('a', '2026-09-08', '2026-09-03'), mv('b', '2026-09-09', '2026-09-03')]), ['superseded', 'live']);
 });
 
 test('後發單寫取消 → 先發的不再套用；畫面上手動取消的不影響別筆', () => {

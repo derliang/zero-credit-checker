@@ -29,7 +29,7 @@ test('匯入預覽：待確認項目有全選／全部不選與已勾筆數；�
   // 全站原則：兩項以上才有「全選」按鈕；只有一項時只寫已勾幾筆
   if (n >= 2) { assert.match(html, /data-action="ics-all" data-value="1"/); assert.match(html, new RegExp(`共 ${n} 筆`)); }
   else assert.match(html, new RegExp(`已勾 0／${n} 筆`));
-  assert.match(html, /略過的項目（\d+）：都算照常上課/);
+  assert.match(html, /略過的項目（\d+）：不列為不上課/);
   assert.match(html, /另有 1 個事件不在學期起訖內/);
   app.ui.impIcsAccept = c.reviewItems.map((i) => i.source);
   // 全部勾了：兩項以上時按鈕變「全不選」（data-value 空字串＝全部取消）

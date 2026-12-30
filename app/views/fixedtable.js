@@ -94,7 +94,7 @@ export function fixedTable(app) {
   return html`<section class="card sticky-list fx-card" id="fixed" aria-labelledby="fx-title">
     <div class="card-head"><h2 id="fx-title">固定行事表・${termName(term)}</h2>
       <span class="actions no-print"><button class="btn sm" data-action="fx-new">＋ 新增固定項目</button><button class="btn sm" data-action="fx-restore">還原預設項目</button></span></div>
-    <p class="small muted">每學期一定會有的行事。匯入行事曆時依名稱自動對上日期；對不上的標「缺日期」。手動填的日期優先，重新匯入不會蓋掉。扣節欄照目前的正式算法（${MODE_LABELS[officialOf(data)]}）顯示。</p>
+    <p class="small muted">每學期例行的行事，本學期沒有的可以刪掉。匯入行事曆時依名稱自動對上日期；對不上的標「缺日期」。手動填的日期優先，重新匯入不會蓋掉。扣節欄照目前的正式算法（${MODE_LABELS[officialOf(data)]}）顯示。</p>
     ${statusLine(app, rows, c)}
     <div class="seg fx-filter no-print" role="group" aria-label="篩選固定項目">${FILTERS.map(([v, label, k]) => html`<button type="button" data-action="fx-filter" data-v="${v}" aria-pressed="${f === v}">${label} ${n[k]}</button>`)}</div>
     ${shown.length ? html`<div class="scroll"><table class="t stack fx-table">

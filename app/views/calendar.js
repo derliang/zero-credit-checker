@@ -47,7 +47,7 @@ function onlineCalendar(app) {
       <li>匯入剛下載的檔案： ${fileButton('ics', PICK, ICS)}</li>
     </ol><p class="small muted">${pickHint()}</p>` : ''}
     ${g.secret ? html`<div class="note warn">! 這是秘密網址，知道網址的人都能看日曆內容，所以程式不把它記下來。</div>` : ''}
-    <p class="small muted">瀏覽器不允許本站直接讀別的網站，所以要下載後再匯入。下載不到代表日曆沒有公開。</p>
+    <p class="small muted">瀏覽器不允許本站直接讀別的網站，所以要下載後再匯入。下載不到時，請確認日曆網址、分享權限與網路連線。</p>
   </section>`;
 }
 

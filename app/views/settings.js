@@ -88,7 +88,8 @@ function officialCard(app) {
   const rules = modeRulesOf(app.data);   // 含判讀規則決定的（學校活動不扣）
   const official = officialOf(app.data);
   const types = allMarkTypes(app.data);
-  const SPAN = ['應出席節數較少、較嚴格', '應出席節數較多、較寬鬆'];
+  // 一類都沒勾時兩種算法沒有寬嚴之分可講
+  const SPAN = deductedLabels(rules, types, 'broad').length ? ['應出席節數較少、較嚴格', '應出席節數較多、較寬鬆'] : ['目前沒有勾選任何不上課類別', '固定不扣行事曆類別'];
   // 設計稿 P09：兩種算法並排卡片，扣除項目用 ✓／— 對照（照目前勾選，改勾選跟著變）
   return html`<section class="card">
       <h2>正式判定用哪一種算法 ${changed(app.data.settings, 'officialMode')}</h2>

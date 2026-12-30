@@ -2,7 +2,7 @@
 import { html } from '../ui.js';
 import { dashboardData, tally, searchStudents, GRADE_NAMES, gradeOfClass, compareClassName } from '../dashboard.js';
 import { trackedStudents, trackedClasses } from '../model.js';
-import { STATUS } from './student.js';
+import { excludedSummary, excludedDrawer } from './excluded.js';
 import { seatName } from './overview.js';
 import { rangeName } from './rangecard.js';
 import { homeroomTag } from '../homeroom.js';
@@ -35,20 +35,6 @@ function split(x) {
   const t = x.n - x.noData || 1;
   const w = (n) => `width:${(n / t) * 100}%`;
   return html`<div class="dash-split" aria-hidden="true"><i class="r" style="${w(x.reached)}"></i><i class="n" style="${w(x.near)}"></i><i class="s" style="${w(Math.max(0, x.n - x.noData - x.pending - x.reached - x.near))}"></i></div>`;
-}
-
-const reasonOf = (k) => ({ ...STATUS, deducted: '落在假日、考試等扣掉的節次', major: '重大變故事假（已選排除）' })[k] ?? k;
-/** 登記的節數和計入的節數為什麼不同：按原因分組，可展開看日期節次 */
-export function excludedNote(classes) {
-  const list = classes.flatMap((c) => c.students.flatMap((s) => (s.pending ? [] : (s.excluded ?? []).map((x) => ({ ...x, who: `${c.name} ${seatName(s.student)}` })))));
-  if (!list.length) return '';
-  const counted = tally(classes).sum;
-  const groups = new Map();
-  for (const x of list) { if (!groups.has(x.reason)) groups.set(x.reason, []); groups.get(x.reason).push(x); }
-  const md = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
-  return html`<details class="dash-excluded small"><summary>缺曠紀錄共 ${counted + list.length} 節：計入 ${counted} 節、不計入 ${list.length} 節　<span class="link">看不計入的原因</span></summary>
-    ${[...groups].map(([k, xs]) => html`<details><summary>${reasonOf(k)}：${xs.length} 節</summary><ul>${xs.sort((a, b) => a.date.localeCompare(b.date) || Number(a.period) - Number(b.period)).map((x) => html`<li>${x.who}・${md(x.date)} 第 ${x.period} 節${x.subject ? `・${x.subject}` : ''}</li>`)}</ul></details>`)}
-  </details>`;
 }
 
 function grades(classes) {
@@ -107,6 +93,7 @@ export function crossPanel(app, members, grade = null) {
       <label class="field-inline no-print"><span class="sr-only">找學生</span><input type="search" id="dash-q" data-action="dash-search" placeholder="找學生：姓名、學號或座號" value="${app.ui.dashQuery ?? ''}"></label></div>
     ${hits(app, list)}
     ${byGrade ? grades(list) : classes(app.data, list, offClasses(app.data, grade, new Set(list.map((c) => c.id))))}
-    ${excludedNote(list)}
-  </section>`;
+  </section>
+  ${excludedSummary(list)}
+  ${excludedDrawer(app, list)}`;
 }

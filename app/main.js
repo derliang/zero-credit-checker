@@ -945,7 +945,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.excl = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -2129,6 +2129,10 @@ root.addEventListener('click', async (e) => {
       case 'drawer-close': app.ui.drawer = null; render(); break;
       case 'peek': app.ui.peek = d.what; app.ui.drawer = null; render(); document.getElementById('pk-title')?.focus(); break;
       case 'peek-close': app.ui.peek = null; render(); break;
+      // 不計入明細（#261）：摘要卡開抽屜；抽屜裡換原因只重畫
+      case 'excl-open': app.ui.excl = { reason: d.reason, cls: '' }; app.ui.drawer = null; app.ui.peek = null; render(); document.getElementById('ex-title')?.focus(); break;
+      case 'excl-reason': app.ui.excl = { ...app.ui.excl, reason: d.reason }; render(); break;
+      case 'excl-close': app.ui.excl = null; render(); break;
       case 'goto-reasons': {   // 結論卡的數字格也用這個跳到名單
         const target = document.getElementById(d.v || 'reasons');
         target?.scrollIntoView({ block: 'start' });
@@ -2238,6 +2242,7 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.mvOpen) { app.ui.mvOpen = false; render(); }
   else if (app.ui.pick) { app.ui.pick = null; render(); }
   else if (app.ui.drawer) { app.ui.drawer = null; render(); }
+  else if (app.ui.excl) { app.ui.excl = null; render(); }
   else if (app.ui.peek) { app.ui.peek = null; render(); }
   else if (app.ui.stepMenu) { app.ui.stepMenu = false; render(); }
   else if (app.ui.helpSide) { app.ui.helpSide = ''; render(); }
@@ -2568,6 +2573,7 @@ async function applyChange(t) {
   const c = cls();
   try {
     switch (a) {
+      case 'excl-cls': app.ui.excl = { ...app.ui.excl, cls: t.value }; render(); break;
       case 'cal-rule': {   // 行事曆判讀規則逐條開關（預設全開，只存關掉的）。方塊只會送 change（click 對 input 直接略過）
         const on = t.checked;
         change((data) => {

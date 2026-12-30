@@ -1385,6 +1385,35 @@ a.ov-line::after { content: none; }
 .drawer > .row .btn.sm { min-height: 44px; }
 @media screen and (max-width: 719px) { .page.ov .page-head .actions { width: 100%; } .ov-matrix .scroll { max-width: 100%; } }
 .drawer > * { flex-shrink: 0; }
+
+/* 缺曠「不計入」：摘要卡與右側明細抽屜（2026-12-30 定案 1b） */
+.ex-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); }
+.ex-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2xs) var(--sp-md); }
+.ex-nums small { display: block; font-size: var(--fs-xs); line-height: var(--lh-xs); color: var(--muted); }
+.ex-nums b { font-size: var(--fs-lg); line-height: var(--lh-lg); }
+.ex-chips.dr-menu { margin-top: 0; }
+.ex-chips .cap.on { background: var(--select); border-color: var(--select); color: var(--on-select); font-weight: 700; }
+.drawer.ex-drawer { width: min(620px, 100%); overflow: hidden; padding: 0; gap: 0; }
+.ex-top { padding: var(--sp-md) var(--sp-lg); border-bottom: 1px solid var(--line); }
+.ex-filters { display: flex; flex-direction: column; gap: var(--sp-sm); padding: var(--sp-sm) var(--sp-lg); border-bottom: 1px solid var(--line); }
+.ex-filters label { display: flex; align-items: center; gap: var(--sp-sm); }
+.ex-filters select { flex: 1; min-width: 0; min-height: 44px; }
+.drawer > .ex-scroll { flex: 1 1 0; min-height: 0; overflow: auto; padding: 0 var(--sp-lg) var(--sp-lg); }
+.drawer h3.ex-cls { position: sticky; top: 0; display: flex; justify-content: space-between; gap: var(--sp-sm); padding: var(--sp-sm) 0 var(--sp-2xs); background: var(--surface); border-bottom: 1px solid var(--line-strong); }
+.ex-stu { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: var(--sp-sm); padding: var(--sp-sm) 0; border-bottom: 1px solid var(--line); }
+.ex-who { display: flex; flex-direction: column; }
+.ex-why { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--sp-sm); }
+@media screen and (max-width: 640px) {
+  .ex-stu, .ex-why { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .ex-who { flex-direction: row; gap: var(--sp-sm); }
+  .ex-why + .ex-why { margin-top: var(--sp-xs); }
+  .ex-chips .cap { min-height: 44px; }
+}
+/* 很矮的畫面（手機橫放）：篩選列固定會吃掉整頁，改成整個抽屜一起捲 */
+@media screen and (max-height: 560px) {
+  .drawer.ex-drawer { overflow: auto; }
+  .drawer > .ex-scroll { flex: none; overflow: visible; }
+}
 @media print { .drawer, .drawer-back { display: none !important; } }
 
 /* 學生頁摘要（清單 28）：兩欄條列；手機單欄 */
@@ -1439,8 +1468,6 @@ table.mx td .c.none { color: var(--muted); }
 .exam-banner { display: flex; flex-direction: column; gap: var(--sp-sm); }
 .exam-banner .actions { flex-wrap: wrap; align-items: center; }
 .enroll summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-.dash-excluded summary { cursor: pointer; min-height: 32px; }
-.dash-excluded details { padding-left: var(--sp-md); }
 .pend-help { flex-basis: 100%; }
 .field select.short { width: auto; align-self: flex-start; }
 .problem { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); flex-basis: 100%; }
@@ -1645,7 +1672,6 @@ table td.frz.absent-alert { background: var(--danger-soft); }
 /* 下載列（設計稿 P02）：按鈕攤開，不收下拉 */
 .dash-pills { display: flex; flex-wrap: wrap; gap: var(--sp-xs); }
 .dash-pick.dash-off { border-style: dashed; background: transparent; box-shadow: none; }
-.dash-excluded > summary .link { margin-left: var(--sp-xs); }
 div.manage { border-top: 1px solid var(--line); padding-top: var(--sp-md); display: flex; flex-direction: column; gap: var(--sp-sm); }
 div.manage h3 { margin: 0; color: var(--muted); }
 .field-inline input { min-height: 36px; width: min(280px, 60vw); padding: 0 var(--sp-sm); border: 1px solid var(--control-border); border-radius: var(--radius-md); font: inherit; }

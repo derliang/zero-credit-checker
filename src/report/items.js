@@ -4,7 +4,19 @@
 // 段落的代碼是一個字（'detail'）；欄位是「表.欄」（'detail.type'）。
 
 import { GAP_HEAD } from '../wording.js';
-import { REPORT_SECTIONS } from './model.js';
+
+/** 報表可選的區塊（基本資料、頁首頁尾與資料指紋一律保留） */
+export const REPORT_SECTIONS = Object.freeze([
+  { key: 'conclusion', label: '正式判定與結論算式' },
+  { key: 'crossing', label: '達標時間點' },
+  { key: 'weekly', label: '週次對照表（含每週缺席明細）' },
+  { key: 'totals', label: '全學期應出席節數明細（含行事曆依據）' },
+  { key: 'moves', label: '調課紀錄與課表版本' },
+  { key: 'disputes', label: '家長異議與處理結果' },
+  { key: 'anomalies', label: '需人工核對的事項' },
+  { key: 'regulations', label: '規定依據與資料版本' },
+  { key: 'signoff', label: '簽核欄' },
+]);
 
 const list = (pairs) => pairs.map(([key, label]) => ({ key, label }));
 const cols = (key, label, pairs) => ({ key, label, items: list(pairs) });

@@ -12,7 +12,7 @@ import { useSchoolClassOrder } from './dashboard.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, periodTimesOf } from './school.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -2820,7 +2820,7 @@ function removePeriod(marks, date, p) {
 async function parseImport(kind, file) {
   if (kind === 'ics') {
     const names = [...new Set([...app.data.classes.map((c) => c.name), ...Object.values(app.data.school.classes).map((c) => c.className)])];
-    const cal = importers.importCalendar(await file.text(), { classNames: names, fallbackSemester: semesterOrNull() });
+    const cal = importers.importCalendar(await file.text(), { classNames: names, fallbackSemester: semesterOrNull(), periodTimes: periodTimesOf(app.data) });
     cal.fileName = file.name;
     return cal;
   }

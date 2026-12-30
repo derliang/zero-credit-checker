@@ -3,6 +3,7 @@
 import { applyCalendarRules, calRulesOf, stripCalendarRules } from '../src/calendar-rules.js';
 import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
+import { DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
 import { classKey, termYearFor, nearestYearDate, ymd, toHalfWidth } from '../src/import/common.js';
 import { leftoverMoves } from '../src/schedule.js';
 import { newClass, ensureSchoolClass, trackedStudents, marksOf, normalizeData, uid as makeId, autoSupersededOf } from './model.js';
@@ -156,6 +157,9 @@ export function sameDateVersions(data, tt, semester = null, from = '') {
     .map((p) => ({ classKey: p.tc.classKey, className: p.tc.className, startDate: p.at, old: p.old }));
 }
 
+/** 匯入行事曆用的各節時間：預設值上蓋掉課表讀到的（只取數字節次）。沒匯過課表就是預設值 */
+export const periodTimesOf = (data) => ({ ...DEFAULT_PERIOD_TIMES, ...Object.fromEntries(Object.entries(data.school?.periodTimes ?? {}).filter(([p]) => /^\d+$/.test(p))) });
+
 /**
  * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「檢核」）；
  * 已有課表的班是「新增一個版本」，檔案裡沒有的班不動。
@@ -217,6 +221,9 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
       added++;
     } else if (c.scope === 'none') c.scope = 'class';
   }
+  // 課表讀到的各節上下課時間：之後匯入行事曆用它把事件時間換成節次
+  const times = Object.assign({}, ...tt.classes.map((c) => c.periodTimes ?? {}));
+  if (Object.keys(times).length) data.school.periodTimes = { ...data.school.periodTimes, ...times };
   data.school.sources = [...(data.school.sources ?? []), { kind: 'timetable', fileName: tt.fileName ?? '', importedAt: new Date().toISOString() }];
   if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
   return { added, stored: tt.classes.length, versions: versionsAdded, unchanged, ...(replaced ? { replaced } : {}), ...(movedClasses ? { moved: movedClasses } : {}), ...(needDate ? { needDate } : {}) };

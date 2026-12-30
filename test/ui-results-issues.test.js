@@ -6,7 +6,13 @@ import { compute, computeAll, classView, trackedClasses } from '../app/model.js'
 import { stepHead } from '../app/views/shell.js';
 import { overviewView } from '../app/views/overview.js';
 import { freshUi, html } from '../app/ui.js';
-import { emptyData } from '../app/model.js';
+import { emptyData, normalizeData } from '../app/model.js';
+import { applyTimetableImport, periodTimesOf } from '../app/school.js';
+import { periodsFromTime, DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
+import { parseTimetableDocx } from '../src/import/index.js';
+import { docx, p, timetableTable } from './helpers/docx-builder.js';
+import { fixedRows } from '../app/fixed.js';
+import { fixedTable } from '../app/views/fixedtable.js';
 import { wipeSummary } from '../app/wipe.js';
 import { schoolDeductions, entryBreakdown, refKey } from '../app/views/deductions.js';
 import { entriesForClass } from '../app/calendar-list.js';
@@ -88,4 +94,32 @@ test('#207 展開看扣掉與不計的節次；彈性課寫明關鍵字', () => 
   assert.match(out, /aria-expanded="true">收起節次 ▴/);
   assert.match(out, /<details class="ded-class" ><summary><b>高一甲班<\/b>　扣 \d+ 節・不計 \d+ 節<\/summary>[\s\S]*彈性學習（課名含「彈性」）/);
   assert.match(out, /改不計學分關鍵字/);
+});
+
+test('課表讀到的各節時間存進全校資料，匯入行事曆照它換節次', async () => {
+  const data = emptyData();
+  assert.deepEqual(periodTimesOf(data), { ...DEFAULT_PERIOD_TIMES });
+  assert.deepEqual(periodsFromTime('09:00', '09:15', periodTimesOf(data)), [2]);
+  const tt = await parseTimetableDocx(docx('<w:p/>'.repeat(0) + p('虛構高級中學 115學年度第1學期 高一甲班 課表') + timetableTable([['1', '數學|虛構師', '', '', '', '']])));
+  tt.classes[0].periodTimes = { 1: { start: '08:20', end: '09:10' }, 輔: { start: '16:00', end: '17:00' } };
+  applyTimetableImport(data, tt, []);
+  assert.deepEqual(periodTimesOf(data)[1], { start: '08:20', end: '09:10' });
+  assert.equal(periodTimesOf(data)['輔'], undefined);
+  assert.deepEqual(periodsFromTime('09:00', '09:15', periodTimesOf(data)), [1, 2]);
+  assert.deepEqual(normalizeData(JSON.parse(JSON.stringify(data))).school.periodTimes[1], { start: '08:20', end: '09:10' });
+});
+
+test('固定行事：只有會扣節的缺日期才寫「還缺」，不扣節的寫成提醒', () => {
+  const data = emptyData();
+  data.semester = { startDate: '2026-08-31', endDate: '2027-01-20' };
+  const app = { data, rev: 1, ui: freshUi() };
+  const rows = fixedRows(data);
+  const soft = rows.filter((r) => r.source === 'miss' && r.item.deduct === 'none');
+  const hard = rows.filter((r) => r.source === 'miss' && r.item.deduct !== 'none');
+  assert.ok(soft.length && hard.length, '空白資料裡兩種缺日期都要有');
+  assert.match(String(fixedTable(app)), new RegExp(`! 還缺 ${hard.length} 項日期[\\s\\S]*另有 ${soft.length} 項不扣節的固定行事沒有日期（只是提醒`));
+  data.settings.fixedItems = { removed: hard.map((r) => r.item.id) };
+  const out = String(fixedTable(app));
+  assert.doesNotMatch(out, /還缺 \d+ 項日期/);
+  assert.match(out, /✓ 會扣節的固定行事都對到了[\s\S]*只是提醒/);
 });

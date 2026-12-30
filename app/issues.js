@@ -5,7 +5,7 @@ import { noticeKey, isMoveProblem, subjectWord } from '../src/move-notices.js';
 import { sheetLabel } from '../src/schedule.js';
 import { LEAVE_TYPES } from '../src/index.js';
 import { MARK_TYPES, DEFAULT_COUNTED_PERIODS } from '../src/constants.js';
-import { movesOf, dismissedNotices, legacyActivityImpact } from './model.js';
+import { movesOf, dismissedNotices, legacyActivityImpact, unreadVersions, countedReadIssues } from './model.js';
 import { openItems, seatName } from './views/overview.js';
 import { fmtDate, periodLabel, readableDates } from './ui.js';
 import { fixTarget } from './views/fixlink.js';
@@ -171,7 +171,12 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
   for (const c of result.readiness ?? []) {
     // 缺課表、缺曠紀錄、調課單還沒確認匯入完：資料不足不算待處理（2026-12-29 第五批第 3 項，見 app/lack.js）
     if (c.ok || ['moves', 'errors', 'crosscheck', 'attendance', 'timetable', 'leave', 'moves_imported'].includes(c.code)) continue;
-    const item = make('ready', `ready|${c.code}`, { title: c.label, detail: c.message, check: c });
+    // 課表讀取錯誤（#269）：逐項列出沒讀對的地方，核對後按「確認無誤」解除
+    const unread = c.code === 'timetable_errors' ? unreadVersions(app.data, real).flatMap((v) => countedReadIssues(app.data, v).map((i) => i.message)) : null;
+    const item = make(unread ? 'other' : 'ready', `ready|${c.code}`, unread
+      ? { title: c.label, detail: '核對課表後按「確認無誤」（漏掉的格子可以到課表版本點格子補上），或改好原始檔後重新匯入、取代這一版', lines: unread, linesTitle: '沒有讀對的地方', check: c, href: `#/timetable?class=${encodeURIComponent(cls.id)}&tab=versions` }
+      : { title: c.label, detail: c.message, check: c });
+    if (unread) item.actions.push({ label: '確認無誤', action: 'tt-issues-ok', data: { ck: real.classKey }, primary: true });
     if (c.blocking) for (const st of students) for (const sr of st.subjects) if (!c.subjects?.length || c.subjects.includes(sr.subject)) touch(item, st, sr.subject);
   }
   const pend = students.filter((s) => s.pendingVerify);

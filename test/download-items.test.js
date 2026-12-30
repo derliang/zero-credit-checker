@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
 import { compute } from '../app/model.js';
 import { ITEMS, itemKeys, cleanOmit } from '../src/report/items.js';
-import { reportOptions } from '../app/report.js';
-import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSummary, renderSummaryDocx, renderSummaryXlsx, buildSubjectReport, renderDocx, renderXlsx } from '../src/report/index.js';
+import { reportOptions, schoolSummaryModel } from '../app/report.js';
+import { renderTodoXlsx } from '../src/report/todo-list.js';
+import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSummary, renderSummaryDocx, renderSummaryXlsx, buildSubjectReport, renderDocx, renderXlsx, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
 
 const data = demoData();
 const cls = data.classes[0];
@@ -167,4 +168,47 @@ test('缺課明細表：條項清單裡取消的段落和區塊勾選一樣', ()
   assert.equal(m.edition.label, '選擇版');
   assert.ok(!words(renderDocx(m)).includes('週次對照表'));
   assert.deepEqual(wrongFormulas(renderXlsx(m)).bad, []);
+});
+
+// ---------- 全校總表 ----------
+const school = (omit) => schoolSummaryModel({ ...data, settings: { ...data.settings, schoolSummarySign: true } }, { rev: 'items', now: new Date('2026-12-28T00:00:00.000Z'), omit });
+const tables = (m) => m.blocks.filter((b) => b.k === 'table');
+
+test('全校總表：取消段落整塊不印，導覽句跟著改；抬頭與個資警語照印', () => {
+  const m = school(['tiles', 'todo', 'near', 'remind', 'subjects', 'complete', 'sign']);
+  assert.deepEqual(tables(m).map((b) => b.name), ['grade', 'list-reached', 'class', 'basis']);
+  assert.ok(!m.blocks.some((b) => ['tiles', 'sign'].includes(b.k)));
+  const html = schoolHtmlDocument(m);
+  assert.ok(html.includes('本報表依序：✕ 已達 1/3 名單 → 班級分布 → 計算依據') && !html.includes('詳見最後的〈資料完整度〉') && html.includes('全校總表') && html.includes(m.footer));
+  assert.ok(!words(renderSchoolDocx(m)).includes('要先處理的'));
+  const none = school(itemKeys('school').filter((k) => !k.includes('.')));
+  assert.equal(tables(none).length, 0);
+  assert.ok(!none.blocks.some((b) => b.k === 'break' || b.style === 'toc') && none.blocks[0].k === 'header');
+  assert.ok(renderSchoolDocx(none).length > 1000);
+});
+
+test('全校總表：取消欄位後整欄拿掉，表寬不變、各列格數一致', () => {
+  const full = school();
+  const omit = itemKeys('school').filter((k) => k.includes('.'));
+  const m = school(omit);
+  for (const b of tables(m)) {
+    const before = tables(full).find((x) => x.name === b.name);
+    assert.equal(b.widths.reduce((a, w) => a + w, 0), before.widths.reduce((a, w) => a + w, 0), b.name);
+    for (const row of b.rows) assert.equal(row.cells.reduce((n, c) => n + (c.span ?? 1), 0), b.widths.length, b.name);
+    if (b.head) assert.equal(b.head.length, b.widths.length, b.name);
+  }
+  const html = schoolHtmlDocument(m);
+  assert.ok(!html.includes('達標日') && !html.includes('缺／應') && !html.includes('導師</th>') && !html.includes('科次合計'));
+  assert.ok(html.includes('姓名') && html.includes('科目'));
+  assert.ok(renderSchoolDocx(m).length > 1000);
+});
+
+// ---------- 待處理清單 ----------
+test('待處理清單：取消欄位後只剩勾選的欄，「事項」固定印出', () => {
+  const rows = [{ className: '甲班', group: '資料', title: '事項一', detail: '說明一', state: '未處理' }];
+  const base = { title: '待處理清單', scopeName: '全校', generatedAtText: '12/28', rows };
+  const cells = sheet(renderTodoXlsx({ ...base, omit: ['table.class', 'table.detail'] }));
+  assert.ok(['分類', '事項', '狀態', '事項一'].every((t) => cells.includes(t)) && !cells.includes('班級') && !cells.includes('說明一'));
+  const only = sheet(renderTodoXlsx({ ...base, rows: [], omit: itemKeys('todo') }));
+  assert.ok(only.includes('事項') && only.includes('沒有待處理的事') && !only.includes('分類'));
 });

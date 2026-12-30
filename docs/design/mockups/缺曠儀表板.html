@@ -162,7 +162,7 @@ tr.hit-r td{background:var(--danger-soft)}tr.hit-n td{background:var(--warn-soft
 <script>
 "use strict";
 var SUB={ '國文':{t:76,cr:4,s:[[1,1],[2,2],[4,1],[5,3]]}, '英文':{t:76,cr:4,s:[[1,2],[2,4],[3,1],[5,2]]}, '數學':{t:74,cr:4,s:[[1,3],[2,1],[3,2],[5,1]]}, '歷史':{t:37,cr:2,s:[[1,4],[4,2]]}, '物理':{t:36,cr:2,s:[[2,3],[4,3]]}, '化學':{t:37,cr:2,s:[[1,6],[5,5]]}, '體育':{t:38,cr:2,s:[[2,5],[5,7]]} };
-var MODE={narrow:['實際上課節數',0],broad:['應上課節數',2],loose:['表定上課節數',0]};
+var MODE={broad:['到校都算',2],loose:['照學分算',0]};
 var THROUGH='2026-12-11';
 var CLASSES=[
  {id:'1a',g:'高一',name:'高一甲班',att:true,gap:['2026-10-12','2026-10-16'],stu:[
@@ -184,7 +184,7 @@ CLASSES.forEach(function(c,ci){c.list=c.stu.map(function(r,i){
   st.other=c.att&&(i%3===0)?'病假 '+(2+i)+' 節、公假 1 節':'';
   STU[st.id]=st;return st})});
 
-var S={plan:'a',device:'desk',data:'full',marks:'0',theme:'',mode:'narrow',major:false,lv:'school',g:'高一',c:'1a',s:'1a01',only:false};
+var S={plan:'a',device:'desk',data:'full',marks:'0',theme:'',mode:'broad',major:false,lv:'school',g:'高一',c:'1a',s:'1a01',only:false};
 
 function slip(st,o){var rows=[];Object.keys(SUB).forEach(function(n){var rec=st.rec.filter(function(r){return r.sub===n&&!(o.major&&r.major)});if(!rec.length)return;
   var total=o.mode==='loose'?SUB[n].cr*21:SUB[n].t+MODE[o.mode][1],th=Math.ceil(total/3),num=rec.length;

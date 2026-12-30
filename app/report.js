@@ -137,7 +137,7 @@ const splitSigners = (text) => String(text ?? '').split(/[、,，\s]+/).map((x) 
  * 全校總表（DESIGN.md §27）：固定是全部 0 學分檢核對象的班級，不跟頁首「目前查看」。
  * 簽核欄只看「全校總表印簽核欄」的勾選；「簽核欄」空白時印定案稿的五格。
  */
-export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = new Date() } = {}) {
+export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = new Date(), omit } = {}) {
   const s = data.settings ?? {};
   const classes = trackedClasses(data);
   const results = classes.map((cls) => compute(data, cls, rev));
@@ -178,6 +178,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
     generatedAt: now.toISOString(),
     fingerprint: inputs.length ? dataFingerprint({ classes: inputs, variant }) : '',
     signers: s.schoolSummarySign ? splitSigners(s.signers) : null,
+    omit,
   });
 }
 

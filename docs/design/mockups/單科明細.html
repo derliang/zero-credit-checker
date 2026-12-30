@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>單科明細・三種算法・0 學分檢核模擬頁</title>
+<title>單科明細・兩種算法・0 學分檢核模擬頁</title>
 <!-- 設計稿（方案 1d，定案 2026-12-11），由成品頁畫板轉出；只含虛構資料。tokens 見 docs/design/DESIGN.md -->
 <style>
 body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif; }
@@ -135,11 +135,10 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     <nav class="small muted" aria-label="位置" style="display: flex; gap: 8px"><a href="#">檢核結果</a><span>›</span><a href="#">林一帆</a><span>›</span><span>數學</span></nav>
     <div class="ph"><div><h1><span class="muted" style="font-weight: 500">高一甲班</span> 林一帆・數學</h1><p class="small muted">5 學分・甲老師・曠課 21 節＋事假 14 節＝35 節</p></div><div class="acts"><button class="btn">下載 Excel</button><button class="btn">更多 ▾</button><button class="btn primary">下載 Word 證據報告</button></div></div>
     <section class="card">
-      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"><span class="badge v-all" style="font-size: 14px; line-height: 20px; padding: 4px 12px">✕ 已達 1/3</span><span class="b">三種算法皆達</span><span class="small muted" style="margin-left: auto">重大變故事假：不排除</span></div>
+      <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap"><span class="badge v-all" style="font-size: 14px; line-height: 20px; padding: 4px 12px">✕ 已達 1/3</span><span class="b">兩種算法皆達</span><span class="small muted" style="margin-left: auto">重大變故事假：不排除</span></div>
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px">
-        <div style="border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px"><span class="small b">實際上課節數</span><span style="font-size: 26px; line-height: 34px; font-weight: 700">92 節</span><span class="small muted">扣假期、颱風假、考試、模擬考、學校活動、始業式第 1～3 節、休業式全日</span><span class="small" style="color: var(--danger-text)">35 × 3 ＝ 105 ≥ 92　✕ 已達（第 31 節於 11/27 達到）</span></div>
-        <div style="border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px"><span class="small b">應上課節數</span><span style="font-size: 26px; line-height: 34px; font-weight: 700">100 節</span><span class="small muted">只扣假期、颱風假、始業式第 1～3 節、休業式全日</span><span class="small" style="color: var(--danger-text)">35 × 3 ＝ 105 ≥ 100　✕ 已達</span></div>
-        <div style="border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px"><span class="small b">表定上課節數</span><span style="font-size: 26px; line-height: 34px; font-weight: 700">105 節</span><span class="small muted">5 學分 × 21 週（零星週算整週），不扣任何日子</span><span class="small" style="color: var(--danger-text)">35 × 3 ＝ 105 ≥ 105　✕ 已達</span></div>
+        <div style="border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px"><span class="small b">到校都算</span><span style="font-size: 26px; line-height: 34px; font-weight: 700">100 節</span><span class="small muted">扣假期、颱風假、考試節次與休業式下午</span><span class="small" style="color: var(--danger-text)">35 × 3 ＝ 105 ≥ 100　✕ 已達</span></div>
+        <div style="border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px"><span class="small b">照學分算</span><span style="font-size: 26px; line-height: 34px; font-weight: 700">105 節</span><span class="small muted">5 學分 × 21 週（零星週算整週），只扣休業式下午</span><span class="small" style="color: var(--danger-text)">35 × 3 ＝ 105 ≥ 105　✕ 已達</span></div>
       </div>
     </section>
     <section class="card" style="padding: 0; gap: 0">
@@ -163,12 +162,11 @@ body { margin:0; background:#D9DCE1; font-family:"Noto Sans TC","Microsoft Jheng
     <button class="btn sm" aria-expanded="false" style="justify-content: space-between">每週例行・檢核結果<span class="small" style="color: var(--warn-text)">! 1 項待處理 ▾</span></button>
   </header>
   <div style="flex: 1; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px">
-    <div style="display: flex; gap: 8px; align-items: center"><span class="badge v-all" style="font-size: 14px; line-height: 20px; padding: 4px 12px">✕ 已達 1/3</span><span class="small b">三種算法皆達</span></div>
+    <div style="display: flex; gap: 8px; align-items: center"><span class="badge v-all" style="font-size: 14px; line-height: 20px; padding: 4px 12px">✕ 已達 1/3</span><span class="small b">兩種算法皆達</span></div>
     <p class="small muted">曠課 21＋事假 14＝35 節</p>
     <section class="card" style="padding: 0; gap: 0">
-      <div style="padding: 12px 14px; border-bottom: 1px solid var(--line)"><div style="display: flex; justify-content: space-between"><span class="small b">實際上課節數</span><span class="b">92 節</span></div><span class="small" style="color: var(--danger-text)">35 × 3 ≥ 92　✕ 已達</span></div>
-      <div style="padding: 12px 14px; border-bottom: 1px solid var(--line)"><div style="display: flex; justify-content: space-between"><span class="small b">應上課節數</span><span class="b">100 節</span></div><span class="small" style="color: var(--danger-text)">35 × 3 ≥ 100　✕ 已達</span></div>
-      <div style="padding: 12px 14px"><div style="display: flex; justify-content: space-between"><span class="small b">表定上課節數</span><span class="b">105 節</span></div><span class="small" style="color: var(--danger-text)">35 × 3 ≥ 105　✕ 已達</span></div>
+      <div style="padding: 12px 14px; border-bottom: 1px solid var(--line)"><div style="display: flex; justify-content: space-between"><span class="small b">到校都算</span><span class="b">100 節</span></div><span class="small" style="color: var(--danger-text)">35 × 3 ≥ 100　✕ 已達</span></div>
+      <div style="padding: 12px 14px"><div style="display: flex; justify-content: space-between"><span class="small b">照學分算</span><span class="b">105 節</span></div><span class="small" style="color: var(--danger-text)">35 × 3 ≥ 105　✕ 已達</span></div>
     </section>
     <section class="card" style="gap: 8px">
       <h3>第 13 週 11/23～11/27</h3>

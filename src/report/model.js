@@ -7,6 +7,7 @@ import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
 import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE, CLOSING_PM_LABEL, CLOSING_PM_SOURCE, ABSENT_ALERT_THRESHOLD, typeCounts } from '../constants.js';
 import { enrollmentText } from '../enrollment.js';
 import { missingNote } from '../pending-leave.js';
+import { REPORT_SECTIONS, cleanOmit } from './items.js';
 import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE, MISSING_RULE } from '../wording.js';
 
 /** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
@@ -38,18 +39,7 @@ export const REGULATIONS = Object.freeze([
   },
 ]);
 
-/** 報表可選的區塊（基本資料、頁首頁尾與資料指紋一律保留） */
-export const REPORT_SECTIONS = Object.freeze([
-  { key: 'conclusion', label: '正式判定與結論算式' },
-  { key: 'crossing', label: '達標時間點' },
-  { key: 'weekly', label: '週次對照表（含每週缺席明細）' },
-  { key: 'totals', label: '全學期應出席節數明細（含行事曆依據）' },
-  { key: 'moves', label: '調課紀錄與課表版本' },
-  { key: 'disputes', label: '家長異議與處理結果' },
-  { key: 'anomalies', label: '需人工核對的事項' },
-  { key: 'regulations', label: '規定依據與資料版本' },
-  { key: 'signoff', label: '簽核欄' },
-]);
+export { REPORT_SECTIONS };
 
 /** sections：區塊代碼陣列；省略＝完整版（全選） */
 export function resolveSections(sections) {
@@ -150,7 +140,9 @@ export function dataFingerprint(input) {
  */
 export function buildSubjectReport(result, opts) {
   const { studentId, subject } = opts;
-  const sections = resolveSections(opts.sections);
+  const omit = cleanOmit('evidence', opts.omit);
+  // 條項清單裡取消的段落和 opts.sections 一樣處理
+  const sections = Object.fromEntries(Object.entries(resolveSections(opts.sections)).map(([k, v]) => [k, v && !omit.includes(k)]));
   const full = REPORT_SECTIONS.every((x) => sections[x.key]);
   const ds = opts.dateStyle ?? 'roc';
   const fd = (d, w = true) => formatDate(d, ds, w);
@@ -437,6 +429,7 @@ export function buildSubjectReport(result, opts) {
   return {
     reportVersion: REPORT_VERSION,
     sections,
+    ...(omit.length ? { omit } : {}),
     edition: {
       full,
       label: full ? '完整版' : '選擇版',

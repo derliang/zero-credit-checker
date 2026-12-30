@@ -1,12 +1,13 @@
 // 匯入預覽對話框（DESIGN.md §4，Issue #10）：行事曆 ICS、Word 課表、Word 調課單、缺曠檔、備份檔。
 // 選好檔案就開對話框；按「套用」前不改動任何資料，Esc 或取消＝放棄。
 import { pickAll, pickToggle } from '../pickall.js';
-import { html, raw, fmtDate, periodLabel, readableDates, modeLabel, officialOf, splitText } from '../ui.js';
+import { html, raw, fmtDate, periodLabel, wdName, readableDates, modeLabel, officialOf, splitText } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
 import { normalizeData, normGrade, countedReadIssues } from '../model.js';
 import { attendanceCoverage } from '../dashboard.js';
 import { defaultTimetableChoice, planTimetableImport, planTimetableFiles, timetablePublishDate, calendarImportChanges, startDaySummary } from '../school.js';
 import { versionNo, creditedWeekly, creditedWeeklyText } from '../credits.js';
+import { diffTimetableImport, diffTimetableFiles } from '../ttdiff.js';
 const GRADE = { 1: '高一', 2: '高二', 3: '高三' };
 import { attPreview, failedFiles } from './attendance.js';
 import { askable, reviewBlock } from './mvreview.js';
@@ -206,6 +207,49 @@ function readHoldNote(app, plans) {
 const srcOf = (i) => i.source;   // 與標記的來源代碼相同（classifyCalendar 產生；沒有 UID 的事件用雜湊）
 const scope = (i) => (i.classes?.length ? i.classes.join('、') : i.grades?.length ? i.grades.map((g) => ({ 1: '高一', 2: '高二', 3: '高三', 10: '高一', 11: '高二', 12: '高三' })[g] ?? g).join('、') : '全部班級');
 
+/** 課表一格的內容；單雙週的格子分兩行 */
+function cellText(v) {
+  const one = (e) => (e ? `${e.subject}${e.teacher ? `／${e.teacher}` : ''}` : '沒課');
+  if (!v) return '沒課';
+  return v.odd === undefined ? one(v) : html`單週 ${one(v.odd)}<br>雙週 ${one(v.even)}`;
+}
+
+/** 一班和前一版不同的格子、以及落在這些格子上的調課 */
+function diffClass(app, d, key, first) {
+  const no = versionNo(app.data.school?.classes?.[d.classKey]?.timetableVersions ?? [], d.prevId);   // 0＝同一批較早那份帶進來的版本
+  const after = (c) => (c.unread && !c.after ? html`<span class="st-warn">! 這次沒讀到</span>`
+    : html`<span class="strong">${cellText(c.after)}</span>${c.unread ? html` <span class="st-warn">! 這格沒讀對</span>` : c.teacherOnly ? html` <span class="muted small">只換老師</span>` : ''}`);
+  const slot = (s) => (s?.date ? `${fmtDate(s.date)} ${s.period == null ? '' : periodLabel(s.period)}`.trim() : '—');
+  const why = (sides) => (sides.length > 1 ? '原訂和改訂的格子都改了' : `${sides[0] === 'from' ? '原訂' : '改訂'}的格子改了`);
+  return html`<details class="tt-diff" data-diff="${key}" ${app.ui.impDiffOpen?.[key] ?? first ? 'open' : ''}>
+    <summary><span class="strong nw">${d.className}</span><span>改了 ${d.changes.length} 格${d.moves.length ? `・${d.moves.length} 筆調課受影響` : ''}</span></summary>
+    <div class="scroll"><table class="t stack"><thead><tr><th>節次</th><th class="l">原本（${no ? `版本 ${no}` : '前一份'}）</th><th class="l">改成（這份）</th></tr></thead>
+      <tbody>${d.changes.map((c) => html`<tr><td class="nw" data-label="節次">${wdName(c.weekday)}${periodLabel(c.period)}</td><td class="l muted" data-label="原本">${cellText(c.before)}</td><td class="l" data-label="改成">${after(c)}</td></tr>`)}</tbody></table></div>
+    ${d.moves.length ? html`<div class="note warn"><span class="strong">! 起用日之後有 ${d.moves.length} 筆調課落在改過的格子上</span>
+      <ul>${d.moves.map(({ move, sides }) => html`<li>${slot(move.from)} → ${slot(move.to)}　${move.subject ?? ''}・${why(sides)}${move.pending ? html` <span class="pill warn">! 待確認</span>` : ''}</li>`)}</ul>
+      <div>套用後請到「調課單」核對；這裡不會改調課。</div></div>` : ''}
+  </details>`;
+}
+
+/**
+ * 和前一版不同的地方（Issue #255，DESIGN.md §32：逐班清單）。
+ * groups：每份檔一組 { name, diffs }（單檔不寫檔名）；第一個有改動的班預設展開，使用者開合過的照舊。
+ */
+function ttDiffBlock(app, groups) {
+  const shown = groups.map((g, i) => ({ ...g, i })).filter((g) => g.diffs?.length);
+  if (!shown.length) return '';
+  let first = true;
+  return html`<h3>和前一版不同的地方</h3>${shown.map((g) => {
+    const changed = g.diffs.filter((d) => d.changes.length);
+    const same = g.diffs.filter((d) => !d.changes.length);
+    return html`${g.name ? html`<p class="strong">${g.name}</p>` : ''}${changed.map((d) => {
+      const open = first;
+      first = false;
+      return diffClass(app, d, `${g.i}|${d.classKey}`, open);
+    })}${same.length ? html`<p class="small muted">● ${changed.length ? '另 ' : ''}${same.length} 班內容和前一版相同：${same.slice(0, 10).map((d) => d.className).join('、')}${same.length > 10 ? ` 等 ${same.length} 班` : ''}。</p>` : ''}`;
+  })}`;
+}
+
 function ttPreview(app, tt) {
   const chosen = new Set(app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt));
   const warnN = tt.classes.filter((c) => c.warnings?.some((w) => w.severity !== 'info')).length;
@@ -278,7 +322,8 @@ function ttPreview(app, tt) {
           <td class="strong nw">${c.className}</td><td class="nw">${c.homeroomTeacher ?? ''}</td>
           <td class="nw">${effective(p)}</td>
           <td class="small">${creditLine(c, exist)}${versionLine(p)}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
-          ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>`,
+          ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>
+      ${ttDiffBlock(app, [{ diffs: diffTimetableImport(app.data, tt, sem, from) }])}`,
     note: needDate ? '請先填這次課表的發布日。按套用前不會改動任何資料。'
       : same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。'
       : '按套用前不會改動任何資料。',
@@ -307,7 +352,9 @@ function ttListPreview(app, tts) {
   const files = tts.map((tt, i) => ({ tt, from: typed[i] && inSem(typed[i]) ? typed[i] : '' }));
   const classes = [...new Map(tts.flatMap((tt) => tt.classes).map((c) => [c.classKey, c])).values()];
   const chosen = new Set(app.ui.impTtClasses ?? tts.flatMap((tt) => defaultTimetableChoice(app.data, tt)));
-  const plans = planTimetableFiles(app.data, files, [...chosen], { semester: sem, replaceSameDate: app.ui.impTtReplace === 'replace' });
+  const options = { semester: sem, replaceSameDate: app.ui.impTtReplace === 'replace' };
+  const plans = planTimetableFiles(app.data, files, [...chosen], options);
+  const diffs = diffTimetableFiles(app.data, files, [...chosen], options);
   const countOf = (i, fn) => plans[i].filter(fn).length;
   const conflicts = plans.reduce((n, _, i) => n + countOf(i, (p) => p.status === 'conflict'), 0);
   const needDate = plans.reduce((n, _, i) => n + countOf(i, (p) => p.status === 'needdate'), 0);
@@ -346,7 +393,8 @@ function ttListPreview(app, tts) {
           <td><input type="date" value="${typed[i] ?? timetablePublishDate(tt, sem) ?? ''}" data-action="tt-file-from" data-i="${i}" aria-label="${tt.fileName} 的發布日" ${sem ? html`min="${sem.startDate}" max="${sem.endDate}"` : ''}></td>
           <td class="small l">${result(i)}${typed[i] && !inSem(typed[i]) ? html`<div>! ${typed[i]} 不在學期內，沒有採用</div>` : ''}</td></tr>`)}</tbody></table></div>
       ${conflicts ? html`<div class="note warn tt-same" role="radiogroup" aria-label="同一發布日的舊版本"><span class="strong">! ${conflicts} 班次同一發布日已有內容不同的課表，要取代舊版本嗎？</span>
-        ${option('replace', '取代舊版本（照發布日順序，後面的蓋掉前面的）')}${option('keep', '兩份都保留（日期重疊，相關班級會暫停判定）')}</div>` : ''}`,
+        ${option('replace', '取代舊版本（照發布日順序，後面的蓋掉前面的）')}${option('keep', '兩份都保留（日期重疊，相關班級會暫停判定）')}</div>` : ''}
+      ${ttDiffBlock(app, tts.map((tt, i) => ({ name: tt.fileName, diffs: diffs[i] })))}`,
     note: needDate ? '請先填缺的發布日。按套用前不會改動任何資料。' : conflicts && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。' : '按套用前不會改動任何資料。',
     apply: html`<button class="btn primary" data-action="tt-apply-many" ${ready ? '' : 'disabled'}>套用 ${useful} 份課表</button>`,
   };

@@ -28,10 +28,13 @@ const subjects = (value) => (isParity(value) ? [value.odd?.subject ?? null, valu
 /**
  * 兩份課表格子的差異，依星期、節次排序。
  * unread：新檔的這一格沒讀到（readIssues），不能當成「改成沒課」。
+ * 整列看不出節次（timetable_row_unread）沒有節次可比：新檔整天都沒有那一節時，也算沒讀到。
  * @returns {Array<{ weekday: number, period: string, before: object|null, after: object|null, teacherOnly: boolean, unread: boolean }>}
  */
 export function diffCells(before = {}, after = {}, readIssues = []) {
   const out = [];
+  const rowLost = readIssues.some((i) => i.code === 'timetable_row_unread');
+  const readPeriods = new Set(Object.values(after).flatMap((day) => Object.keys(day ?? {}).filter((p) => normalize(day[p])).map(periodKey)));
   const weekdays = new Set([...Object.keys(before), ...Object.keys(after)]);
   for (const wd of weekdays) {
     const periods = new Set([...Object.keys(before[wd] ?? {}), ...Object.keys(after[wd] ?? {})]);
@@ -40,8 +43,8 @@ export function diffCells(before = {}, after = {}, readIssues = []) {
       const b = normalize(after[wd]?.[period]);
       if (same(a, b)) continue;
       const weekday = Number(wd);
-      const unread = readIssues.some((i) => i.period != null && periodKey(i.period) === periodKey(period)
-        && (i.weekday == null || i.weekday === weekday));
+      const unread = (rowLost && !readPeriods.has(periodKey(period))) || readIssues.some((i) => i.period != null
+        && periodKey(i.period) === periodKey(period) && (i.weekday == null || i.weekday === weekday));
       out.push({ weekday, period, before: a, after: b, teacherOnly: !!a && !!b && same(subjects(a), subjects(b)), unread });
     }
   }

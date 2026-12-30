@@ -98,6 +98,10 @@ const result = computeClass({ ...input, students, absences });
 - 匯入順序不影響結果：每個版本記下發布日（`published`；舊版網站匯入的沒記，看檔名），較晚發布的課表先匯入、占到較早日期時，後匯入較早那份會把它改到它自己的發布日（預覽列出哪一版改成幾月幾日）。
 - 同一個檔再匯一次、或同一天同內容 → 「已經匯入過」，不重複新增。舊版網站只匯出部分版本的存檔，重新匯入同一批檔即可補齊。
 - 和已存版本生效日相同、內容不同（`sameDateVersions`，多半是修正後重匯），預覽先問「取代舊版本／兩份都保留」，沒選不能套用。
+- **套用前列出和前一版不同的地方**（Issue #255，`app/ttdiff.js`；只讀、不改資料，畫面規則見 [DESIGN.md §32](design/DESIGN.md)）：
+  - 比較對象：同一天起用的版本已經有了就比那一版，否則比起用日當下正在用的版本。多份課表依套用順序一份一份比。
+  - 格子以科目＋老師比；只換老師另外標明。新檔沒讀到的格子（`readIssues` 指到那一節；整列看不出節次時是新檔整週都沒有的那一節）不當成改成沒課。
+  - 受影響的調課：起用日起、到下一版起用前，原訂或改訂落在改動格子上的；單雙週看那一週、補課日照它要上的星期；取消的不列，待確認的列出並標明。
 `toEngineMoves(preview, check, { classKey, confirmedIds })` 只輸出已接受或使用者確認過的調課（取消的以 `cancelled: true` 帶入作紀錄）。
 
 ## 3. 行事曆 ICS：`importCalendar(text, { semester?, fallbackSemester?, referenceDate?, periodTimes?, classNames? })`

@@ -417,7 +417,7 @@ export function autoSupersededOf(data, sc) {
   let value = { moves: list, replaced: [] };
   try {
     const r = autoSupersede({ semester, timetableVersions: sc.timetableVersions ?? [], moves: live, dayMarks });
-    if (r.replaced.length) {
+    if (r.replaced.length || r.held.length) {
       const swap = new Map(live.map((m, i) => [m, r.moves[i]]));
       value = { moves: list.map((m) => swap.get(m) ?? m), replaced: r.replaced };
     }

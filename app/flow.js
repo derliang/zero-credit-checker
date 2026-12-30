@@ -2,7 +2,7 @@
 import { monthDay as md } from '../src/date.js';
 import { overlayOf, rollAbsences } from './roll.js';
 import { creditStats, creditCheck } from './credits.js';
-import { trackedStudents, schoolClassOf } from './model.js';
+import { trackedStudents, schoolClassOf, movesOf } from './model.js';
 import { mergedAttendance } from './attendance.js';
 import { localDate, attendanceCoverage, calendarBasis } from './dashboard.js';
 import { fixedRows } from './fixed.js';
@@ -60,7 +60,8 @@ export function flowStatus(data, verdicts = null, issues = null, final = null) {
   const sem = data.semester ?? {};
   const semOk = !!(sem.startDate && sem.endDate && sem.startDate <= sem.endDate);
   const moves = active.flatMap((c) => schoolClassOf(data, c)?.moves ?? []);
-  const pending = moves.filter((m) => m.pending).length;
+  // 待確認含「舊單只失效一部分」扣下的列（沒有存進資料，要用 movesOf 取）
+  const pending = active.flatMap((c) => movesOf(data, c, { withPending: true })).filter((m) => m.pending).length;
   const noMoves = !!data.settings?.noMoves;
   const absences = active.flatMap((c) => { const ids = trackedIds(c); return (c.absences ?? []).filter((a) => ids.has(a.studentId)); });
   const lastAbs = absences.reduce((m, a) => (a.date > m ? a.date : m), '');

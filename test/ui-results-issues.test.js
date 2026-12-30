@@ -6,6 +6,9 @@ import { compute, computeAll, classView, trackedClasses } from '../app/model.js'
 import { stepHead } from '../app/views/shell.js';
 import { overviewView } from '../app/views/overview.js';
 import { freshUi, html } from '../app/ui.js';
+import { emptyData } from '../app/model.js';
+import { wipeSummary } from '../app/wipe.js';
+import { wipeCards } from '../app/views/wipe.js';
 
 const setup = () => {
   const data = demoData();
@@ -41,4 +44,15 @@ test('#263 年級與班級畫面有「全校 › 年級 › 班級」，上層�
   assert.doesNotMatch(all(), /scope-trail/);
   app.ui.range = { grade: 1 };
   assert.match(all(), /<nav class="scope-trail no-print"[^>]*><a href="#\/overview\?range=school"[^>]*>全校<\/a><span aria-hidden="true">›<\/span><b aria-current="page">高一<\/b><\/nav>/);
+});
+
+test('#262 整批刪除表寫出檔案數與筆數，單位照資料種類；舊存檔沒記檔名也寫得出來', () => {
+  const d = emptyData();
+  d.school.classes = { 虛構班: { timetableVersions: [{ id: 'v1' }, { id: 'v2' }], moves: [{ id: 'a', sheetId: 's' }, { id: 'h', sheetId: '人工', source: '人工登記' }] } };
+  d.school.sources = [{ kind: 'timetable', fileName: '虛構課表.docx' }, { kind: 'timetable', fileName: '虛構課表.docx' }];
+  assert.deepEqual(wipeSummary(d, 'timetable'), { files: 1, records: 2, unit: '個課表版本', imported: 2, manual: 0 });
+  const out = String(wipeCards({ data: d, rev: 1, ui: freshUi() }));
+  assert.match(out, /匯入 1 個檔案・2 個課表版本/);
+  assert.match(out, /匯入（檔案數沒有記錄）・1 筆調課、手動 1 筆/);
+  assert.doesNotMatch(out, /匯入 \d+ 筆/);
 });

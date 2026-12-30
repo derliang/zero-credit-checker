@@ -1,6 +1,6 @@
 // 「全部刪除」的入口（各步驟頁最下方，和匯入鈕分開）與確認視窗
 import { html, raw, icon } from '../ui.js';
-import { WIPE_KINDS, wipeCounts, rosterWipeCounts, attendanceWipeCounts } from '../wipe.js';
+import { WIPE_KINDS, wipeCounts, wipeSummary, rosterWipeCounts, attendanceWipeCounts } from '../wipe.js';
 import { rangeClasses, rangeName } from './rangecard.js';
 
 const ROUTE_KIND = { calendar: 'calendar', moves: 'moves', timetable: 'timetable', leave: 'attendance' };
@@ -44,9 +44,11 @@ export function wipeCards(app, importButtons = {}) {
     <div class="scroll"><table class="t stack bulk-t"><thead><tr><th>資料</th><th>目前</th><th>匯入</th><th>刪除</th></tr></thead><tbody>
       ${row('學生名冊', html`${students ? `${students} 人` : none}${rosterUndo ? undoBtn('roster-wipe-undo') : ''}`, importButtons.roster ?? '', del('刪除全校學生名冊…', raw('data-action="roster-wipe-open" data-all="1"'), !students))}
       ${Object.entries(WIPE_KINDS).map(([kind, { name }]) => {
-        const n = wipeCounts(app.data, kind);
+        const n = wipeSummary(app.data, kind);
         const canUndo = undo?.kind === kind && undo.rev === app.rev;
-        return row(name, html`${n.imported || n.manual ? `匯入 ${n.imported} 筆${n.manual ? `、手動 ${n.manual} 筆` : ''}` : none}${canUndo ? undoBtn('wipe-undo') : ''}`, importButtons[kind] ?? '',
+        const imp = n.imported ? `匯入${n.files ? ` ${n.files} 個檔案` : '（檔案數沒有記錄）'}・${n.records} ${n.unit}` : '';
+        const now = [imp, n.manual ? `手動 ${n.manual} 筆` : ''].filter(Boolean).join('、');
+        return row(name, html`${now || none}${canUndo ? undoBtn('wipe-undo') : ''}`, importButtons[kind] ?? '',
           del(`刪除全校${name}…`, html`data-action="wipe-open" data-kind="${kind}"`, !n.imported && !n.manual));
       })}
     </tbody></table></div>

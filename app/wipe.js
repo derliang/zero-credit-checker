@@ -37,6 +37,19 @@ export function wipeCounts(data, kind) {
   };
 }
 
+const RECORD_UNIT = { timetable: '個課表版本', calendar: '筆項目', moves: '筆調課', attendance: '筆紀錄' };
+
+/** 整批刪除表「目前」欄（#262）：匯入過幾個檔案、幾筆資料。
+ *  檔案數照匯入紀錄的檔名去重；舊存檔沒有記檔名時 files 是 0。缺曠是合併去重後的紀錄筆數。 */
+export function wipeSummary(data, kind) {
+  const n = wipeCounts(data, kind);
+  const imports = data.attendance?.imports ?? [];
+  const files = kind === 'attendance' ? imports.length
+    : new Set((data.school?.sources ?? []).filter((s) => s.kind === kind).map((s) => s.fileName)).size;
+  const records = kind !== 'attendance' ? n.imported : imports.length ? mergedAttendance(data).merged.records.size : 0;
+  return { files, records, unit: RECORD_UNIT[kind], imported: n.imported, manual: n.manual };
+}
+
 /** 刪除。includeManual＝連手動輸入的一起刪。直接修改 data */
 export function wipe(data, kind, { includeManual = false } = {}) {
   const dropSources = () => { if (data.school?.sources) data.school.sources = data.school.sources.filter((s) => s.kind !== kind); };

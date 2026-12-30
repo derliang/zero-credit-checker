@@ -1101,7 +1101,7 @@ function askMoves(action = '', data = {}) {
   render();
   document.getElementById('moves-ask-title')?.focus();
 }
-/** 正式文件（證據報告、總表）下載前要確認調課單都匯入了（使用者 2026-12-26）。沒確認就開確認框，不是「再按一次」 */
+/** 正式文件（缺課明細表、總表）下載前要確認調課單都匯入了（使用者 2026-12-26）。沒確認就開確認框，不是「再按一次」 */
 function confirmMoves(el) {
   if (movesConfirmed(app.data)) return true;
   askMoves(el.dataset.action, { ...el.dataset });
@@ -1173,10 +1173,10 @@ function slipFile(cls, studentId, kind, mode) {
   return { bytes, mime: MIME[kind], fileName: `缺曠預警單_${clean(cls.name)}_${clean(model.student.seat)}_${clean(model.student.name)}_${todayIso().replace(/-/g, '')}.${kind}` };
 }
 
-/** 參考試算不能下載證據報告（2026-12-27 裁示） */
+/** 參考試算不能下載缺課明細表（2026-12-27 裁示） */
 function officialOnly() {
   if (reportModeOf(app) === officialOf(app.data)) return true;
-  problem('現在是參考試算，不能下載證據報告；切回正式的算法再下載');
+  problem('現在是參考試算，不能下載缺課明細表；切回正式的算法再下載');
   return false;
 }
 
@@ -1195,7 +1195,7 @@ function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) 
   const items = subjects ? all.filter((x) => subjects.includes(x.subject)) : all;
   const partial = items.length < all.length;
   if (!items.length) { problem('沒有需要產生報告的科目'); return false; }
-  const name = scope === 'student' || scope === 'student-flagged' ? `證據報告_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '證據報告_已達';
+  const name = scope === 'student' || scope === 'student-flagged' ? `缺課明細表_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '缺課明細表_已達';
   const label = `${name}${mode === officialOf(app.data) ? '' : '_參考試算'}${sections ? '_選擇版' : ''}`;
   const out = bundleReports(app.data, c, result, items, kinds, label, sections, new Date(), { mode, summaries: !partial });   // 只挑幾科時不附總表（總表會列出全部科目）
   if (out.count) downloadFile(out.file);
@@ -1205,7 +1205,7 @@ function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) 
   return out.count > 0;
 }
 
-/** 第 1 項：全校（或年級）整批證據報告，每班一個資料夾 */
+/** 第 1 項：全校（或年級）整批缺課明細表，每班一個資料夾 */
 /** 全校預警單（設計稿 P02）：預警單以班為單位，依班分開，每班一個資料夾 */
 function downloadSchoolSlips(keys, mode) {
   const members = rangeClasses(app.data, app.ui.range);
@@ -1363,7 +1363,7 @@ function dlPrefs(fn) {
   app.ui.dl.prefs = p;
   renderDl();
 }
-/** 按「下載」：證據報告、各科總表是正式文件，先確認調課單與待處理事項（和各頁直接下載一樣） */
+/** 按「下載」：缺課明細表、各科總表是正式文件，先確認調課單與待處理事項（和各頁直接下載一樣） */
 function dlDownload(t) {
   const m = dlModel();
   if (!m?.plan.files.length) return;
@@ -1404,7 +1404,7 @@ function downloadSchoolBundle() {
   const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
   const parts = members.map((cls) => { const result = compute(app.data, cls, app.rev); return { cls, result, items: result.error ? [] : reportItems(result, { mode, variant: app.ui.variant, scope: 'flagged' }) }; });
   if (!parts.some((p) => p.items.length)) { problem('沒有需要產生報告的科目'); return; }
-  const label = `證據報告_已達${mode === officialOf(app.data) ? '' : '_參考試算'}`;
+  const label = `缺課明細表_已達${mode === officialOf(app.data) ? '' : '_參考試算'}`;
   const out = bundleSchool(app.data, parts, ['docx', 'xlsx'], label, rangeName(app.data, app.ui), undefined, new Date(), { mode, summaries: true });
   if (out.count) downloadFile(out.file);
   const extra = out.summaryCount ? `，另附總表 ${out.summaryCount} 人` : '';
@@ -1950,7 +1950,7 @@ root.addEventListener('click', async (e) => {
         app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位${skipped ? `，${skipped} 位學號已在名單上，略過` : ''}`); break;
       }
 
-      // 證據報告
+      // 缺課明細表
       case 'report': {
         if (!officialOnly() || !confirmMoves(t) || !confirmOpen(t)) break;
         const result = compute(app.data, c, app.rev);
@@ -1993,7 +1993,7 @@ root.addEventListener('click', async (e) => {
       case 'dl-sall': dlPrefs((p, m) => { p.subjects = d.value ? m.stats.map((x) => x.subject) : []; }); break;
       case 'dl-go': dlDownload(t); break;
 
-      // 證據報告：選擇項目面板
+      // 缺課明細表：選擇項目面板
       case 'pick-open': app.ui.pick = { scope: d.scope, student: d.student ?? '', subject: d.subject ?? '' };
         if (!app.ui.pickModeSet) { app.ui.pickMode = Array.isArray(app.data.settings.reportSections) ? 'custom' : 'full'; }
         render(); document.getElementById('pick-title')?.focus(); break;

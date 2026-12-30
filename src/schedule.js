@@ -346,7 +346,7 @@ export function buildActualSchedule(input) {
   return { days, info, moveLog, anomalies, weekOneMonday, baseDay };
 }
 
-/** 畫面上的單號：「10/8 發第1張」，不露出內部代號（高一甲#1@2026-10-08）；說法同證據報告 */
+/** 畫面上的單號：「10/8 發第1張」，不露出內部代號（高一甲#1@2026-10-08）；說法同缺課明細表 */
 export function sheetLabel(m) {
   const id = String(m.sheetId ?? '').replace(/@.*$/, '');
   if (id === '人工') return '手動登記';

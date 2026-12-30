@@ -103,11 +103,11 @@ export function withMonthRows(list, dateOf, cols, row) {
 /** 各頁一律用正式算法（設計稿第 9 項）；要比較其他算法，在學生頁、科目頁的「看其他算法比較」 */
 export const reportModeOf = (app) => officialOf(app.data);
 
-/** 學生頁、單科頁的下載限制：參考試算或調課單未確認時不能下載證據報告；回傳提示與停用原因 */
+/** 學生頁、單科頁的下載限制：參考試算或調課單未確認時不能下載缺課明細表；回傳提示與停用原因 */
 export function reportGate(app, confirmed) {
   if (reportModeOf(app) !== officialOf(app.data)) {
-    const note = html`<div class="note info">● <span class="pill info">參考試算</span> 這一頁依「${modeLabel(reportModeOf(app))}」算，不能當正式結果，也不能下載證據報告。</div>`;
-    return { reason: '參考試算不能下載證據報告', note };
+    const note = html`<div class="note info">● <span class="pill info">參考試算</span> 這一頁依「${modeLabel(reportModeOf(app))}」算，不能當正式結果，也不能下載缺課明細表。</div>`;
+    return { reason: '參考試算不能下載缺課明細表', note };
   }
   // 沒確認不停用下載鈕：按下去會開確認框（第三批回饋第 28 項）
   if (!confirmed) return { reason: '', note: html`<p class="small muted no-print">調課單是否都匯入了，下載時會再問一次。<button type="button" class="btn sm" data-action="moves-confirm">確認都匯入了…</button></p>` };
@@ -116,7 +116,7 @@ export function reportGate(app, confirmed) {
 
 
 /** 課表不完整或沒有課表時的提示（2026-12-29 第五批第 3 項）：照算但是暫定，不出正式文件 */
-export const blockedNote = (blocked) => (blocked ? html`<div class="note warn">! ${blocked}，結果是暫定的：不能下載證據報告、預警單與總表。<a class="fix-link no-print" href="#/timetable">到課表匯入 ›</a></div>` : '');
+export const blockedNote = (blocked) => (blocked ? html`<div class="note warn">! ${blocked}，結果是暫定的：不能下載缺課明細表、預警單與總表。<a class="fix-link no-print" href="#/timetable">到課表匯入 ›</a></div>` : '');
 
 /**
  * 正式判定（依學校選定的算法，預設「到校都算」）→ 樣式與文字。

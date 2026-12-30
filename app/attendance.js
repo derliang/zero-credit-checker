@@ -486,7 +486,7 @@ export function attendanceFor(data, cls, trackedIds) {
   return res;
 }
 /**
- * 病假、公假、遲到等不交給每科計算的紀錄：照實際課表標上科目，放在 st.otherRecords，只供證據報告與預警單列出（#130）。
+ * 病假、公假、遲到等不交給每科計算的紀錄：照實際課表標上科目，放在 st.otherRecords，只供缺課明細表與預警單列出（#130）。
  * 不動 st.absences，所以節數、判定、曠課累計、檢核與核對都不受影響。學期外的不列。
  */
 export function attachOtherRecords(att, result) {

@@ -14,7 +14,7 @@ export function classLacks(data, cls, result) {
   if (!timetableOf(data, real).length) {
     out.push({ code: 'timetable_none', short: '缺課表', title: '還沒匯入課表', effect: '沒有節數可算，這班不列入人數。', banner: '這一班還沒有課表。缺曠可以先匯入，有課表後才會算到各科。', href: '#/timetable', go: '到課表匯入' });
   } else if (gaps) {
-    out.push({ code: 'timetable_partial', short: '暫定', title: `課表缺 ${gaps}`, effect: `缺 ${gaps} 的課表。應出席節數偏少，結果標「暫定」，不能下載證據報告、預警單與總表。`, banner: `這一班的課表缺 ${gaps}。那段期間的缺曠算不到科目。`, href: '#/timetable', go: '到課表匯入' });
+    out.push({ code: 'timetable_partial', short: '暫定', title: `課表缺 ${gaps}`, effect: `缺 ${gaps} 的課表。應出席節數偏少，結果標「暫定」，不能下載缺課明細表、預警單與總表。`, banner: `這一班的課表缺 ${gaps}。那段期間的缺曠算不到科目。`, href: '#/timetable', go: '到課表匯入' });
   }
   if (!hasAbsenceData(data, [real])) {
     out.push({ code: 'absence', short: '缺缺曠', title: '沒有請假或缺曠紀錄', effect: '應出席節數算得出來，缺課不知道，不代表沒有缺課。', banner: '這一班還沒有請假或缺曠紀錄，匯入後才會有檢核結果。', href: '#/leave', go: '到請假與缺曠' });

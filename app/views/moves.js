@@ -57,7 +57,7 @@ export function movesView(app, cls, result, scoped = {}) {
     ${noteStack(scoped.cross ? '' : moveNote(app))}
     ${count && confirmed ? '' : movesStatus(app.data)}
     ${only}
-    ${auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：後發的調課單和先前的不一致，以後發的為準；被取代的那筆標「已由…取代」，按「恢復這筆」可改回。</div>` : ''}
+    ${auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：較新的調課單和先前的不一致，以較新的為準（發單日較晚；同一天或沒寫看後匯入）；被取代的那筆標「已由…取代」，按「恢復這筆」可改回。</div>` : ''}
     ${leftoverNotes(app, keys)}
     ${moveIssueCard(app, list, (r) => pendRow(app, r, rows))}
     ${uncountedCard(app, extra, rows, !!issues)}
@@ -83,7 +83,7 @@ function replacedNote(by, status) {
   if (status === 'corrected') return `已被 ${fmtDate(issuedDateOf(by), false)} 單更正`;
   if (status === 'withdrawn') return `已被取消單取消${issuedDateOf(by) ? `（${fmtDate(issuedDateOf(by), false)} 發）` : ''}`;
   if (status === 'notice') return '取消單上的列：只用來指認要取消哪一張原單';
-  return `以 ${sheetLabel(by) || '後發的單'}為準：${by.cancelled ? '取消調課' : `改訂 ${fmtDate(by.to.date)} ${periodLabel(by.to.period)}`}`;
+  return `以 ${sheetLabel(by) || '較新的單'}為準：${by.cancelled ? '取消調課' : `改訂 ${fmtDate(by.to.date)} ${periodLabel(by.to.period)}`}`;
 }
 
 /** 這筆調課的問題：撞課時寫出另一筆並可一起看；附「確認無誤」。已確認的不再列 */
@@ -275,7 +275,7 @@ function stateCell(app, r) {
   const { m, a, by, log } = r;
   const at = isAt(app, m) ? AT_PILL : '';
   if (m.pending) return html`${at}<span class="pill warn">! 待確認</span> <span class="tag">${KIND_NAMES[pendingKind(m)]}</span>`;
-  if (a.autoReplacedBy) return html`${at}<span class="pill info">● 已由 ${a.autoReplacedBy.label || sheetLabel(a.autoReplacedBy) || '後發的單'}取代</span>`;
+  if (a.autoReplacedBy) return html`${at}<span class="pill info">● 已由 ${a.autoReplacedBy.label || sheetLabel(a.autoReplacedBy) || '較新的單'}取代</span>`;
   if (by) return html`${at}<span class="pill info">${by.byImport ? '● 被後匯入的單取代' : RESOLVED[by.status] ?? '● 被取代'}</span><span class="small mv-why">${replacedNote({ ...by.by, issuedDate: issuedDateOf(by.by) }, by.status)}</span>`;
   if (m.cancelled) return html`${at}<span class="pill info">● 已取消</span>`;
   if (r.state === 'conflict') return html`${at}<span class="pill warn">! 同節多課</span>`;
@@ -287,8 +287,8 @@ function stateCell(app, r) {
 function rowActions(app, r, i) {
   const { k, m, a } = r;
   const ck = html`data-ck="${k}" data-id="${m.id}"`;
-  if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck} title="不再由後發的單自動取代；同一節若有兩筆會列為同節多課">恢復這筆</button>`;
-  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由後發的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button>`;
+  if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck} title="不再由較新的單自動取代；同一節若有兩筆會列為同節多課">恢復這筆</button>`;
+  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button>`;
 }
 
 /** 明細表（逐筆、某一張單、某一天共用）：有班級、老師欄 */
@@ -465,7 +465,7 @@ function sheetGroups(app, rows, opts) {
       const wins = g.filter((r) => r.wins?.length).length;
       const classes = [...new Set(g.map((r) => r.name))];
       return html`<tr class="${pend ? 'row-warn' : ''}"><td class="td-head nw">${sheetLabel(g[0].m) || '（沒有單號）'}</td><td class="num" data-label="筆數">${g.length}</td>${opts.multi ? html`<td class="small" data-label="牽涉班級">${classes.slice(0, 6).join('、')}${classes.length > 6 ? ` 等 ${classes.length} 班` : ''}</td>` : ''}
-        <td class="td-full">${pend ? html`<span class="pill warn">! ${pend} 筆待確認</span> ` : html`<span class="pill ok">✓ 已核對</span> `}${rep ? html`<span class="small">${rep} 筆已由後發的單取代</span> ` : ''}${late ? html`<span class="small">${late} 筆被後匯入的單取代</span> ` : ''}${wins ? html`<span class="small">取代先前 ${wins} 筆</span>` : ''}</td>
+        <td class="td-full">${pend ? html`<span class="pill warn">! ${pend} 筆待確認</span> ` : html`<span class="pill ok">✓ 已核對</span> `}${rep ? html`<span class="small">${rep} 筆已由較新的單取代</span> ` : ''}${late ? html`<span class="small">${late} 筆被後匯入的單取代</span> ` : ''}${wins ? html`<span class="small">取代先前 ${wins} 筆</span>` : ''}</td>
         <td class="td-end no-print"><button class="btn sm" data-action="mv-sheet-toggle" data-key="${key}" aria-expanded="${on}">${on ? '收起明細' : '看明細'}</button></td></tr>
         ${on ? html`<tr class="sheet-detail"><td colspan="${opts.multi ? 5 : 4}">${moveTable(app, g, opts)}</td></tr>` : ''}`;
     })}</tbody></table></div>`;

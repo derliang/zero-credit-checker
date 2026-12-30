@@ -3,7 +3,7 @@
 import { pickAll, pickToggle } from '../pickall.js';
 import { html, raw, fmtDate, periodLabel, readableDates, modeLabel, officialOf, splitText } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
-import { normalizeData, normGrade } from '../model.js';
+import { normalizeData, normGrade, countedReadIssues } from '../model.js';
 import { attendanceCoverage } from '../dashboard.js';
 import { defaultTimetableChoice, planTimetableImport, planTimetableFiles, timetablePublishDate, calendarImportChanges, startDaySummary } from '../school.js';
 import { versionNo, creditedWeekly, creditedWeeklyText } from '../credits.js';
@@ -197,6 +197,12 @@ function icsPreview(app, cal) {
     apply: html`<button class="btn primary" data-action="ics-apply" ${sem ? '' : 'disabled'}>套用 ${n} 個標記${removed.length ? `、移除 ${removed.length} 筆` : ''}</button>`,
   };
 }
+/** 套用後會暫停判定的班（#269）：有影響計入節次的讀取錯誤；內容相同、已經按過「確認無誤」的不算 */
+function readHoldNote(app, plans) {
+  const names = [...new Set(plans.filter((p) => countedReadIssues(app.data, p.tc.version).length && !(p.duplicate && p.like?.readIssuesOk)).map((p) => p.tc.className))];
+  if (!names.length) return '';
+  return html`<div class="note warn">! ${names.length} 班的課表有地方沒讀對：${names.slice(0, 10).join('、')}${names.length > 10 ? ` 等 ${names.length} 班` : ''}。可以照樣套用，這些班會暫停判定，直到核對後按「確認無誤」，或改好原始檔後重新匯入、取代這一版。</div>`;
+}
 const srcOf = (i) => i.source;   // 與標記的來源代碼相同（classifyCalendar 產生；沒有 UID 的事件用雜湊）
 const scope = (i) => (i.classes?.length ? i.classes.join('、') : i.grades?.length ? i.grades.map((g) => ({ 1: '高一', 2: '高二', 3: '高三', 10: '高一', 11: '高二', 12: '高三' })[g] ?? g).join('、') : '全部班級');
 
@@ -261,6 +267,7 @@ function ttPreview(app, tt) {
     body: html`
       <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。已經有課表的班是新增一個版本，舊版本和檔案裡沒有的班不動。讀到的班全部檢核。</p>
       ${warnList(tt.warnings.filter((w) => !w.className))}
+      ${readHoldNote(app, plan)}
       ${fromField}
       ${ask}
       <div class="scroll"><table class="t"><thead><tr><th>班級</th><th>導師</th><th>生效</th><th>檢查</th></tr></thead>
@@ -331,6 +338,7 @@ function ttListPreview(app, tts) {
     sub: '依發布日由早到晚套用',
     pills: html`<span class="pill ok">✓ ${useful} 份課表、${classes.length} 班</span>${skipped ? html` <span class="pill">另有 ${skipped} 個檔不是高中部班級課表，略過</span>` : ''}`,
     body: html`
+      ${readHoldNote(app, plans.flat())}
       <p class="small muted">發布日已照各檔的備註與檔名預填，可以改。各班的第一份課表從開學日起用（備註寫了日期的照備註），之後的課表從發布日起用；實際起用日寫在右欄。</p>
       <div class="scroll"><table class="t"><thead><tr><th>檔案</th><th>班級數</th><th>發布日</th><th>各班從哪天起用</th></tr></thead>
         <tbody>${tts.map((tt, i) => timetableSkipReason(tt) ? html`<tr class="muted"><td class="l">${tt.fileName}</td><td>0</td><td>—</td><td class="small l">${result(i)}</td></tr>` : html`<tr class="${countOf(i, (p) => p.status === 'conflict' || p.status === 'needdate') || !tt.classes.length ? 'row-warn' : ''}">

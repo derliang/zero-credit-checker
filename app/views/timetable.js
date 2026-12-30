@@ -3,7 +3,7 @@
 import { daySlots } from '../../src/index.js';
 import { html, fmtDate, periodLabel, wdName, icon, todayIso, editBadge } from '../ui.js';
 import { wipeButton, wipeUndoNote } from './wipe.js';
-import { allMarkTypes, addDays, mondayOf, schoolClassOf } from '../model.js';
+import { allMarkTypes, addDays, mondayOf, schoolClassOf, unreadVersions } from '../model.js';
 import { scopeTag, scopeLabel, classPicker } from './scope.js';
 import { moveNote } from './movenote.js';
 import { seatName } from './overview.js';
@@ -219,8 +219,24 @@ function clampDate(app, d) {
   return d;
 }
 
+/** 這一版匯入時沒讀對的地方（#269）：暫停中的給「確認無誤」，按過的可取回 */
+function readIssueNote(app, cls, v, held) {
+  const list = v.readIssues ?? [];
+  if (!list.length) return '';
+  const pending = held.has(v.id);
+  const log = (app.data.pendingDone ?? []).find((x) => x.kind === 'tt-issues' && x.ids.includes(v.id));
+  return html`<div class="note ${pending ? 'warn' : 'info'} read-issues">
+    <b>${pending ? '!' : '●'} 匯入時有 ${list.length} 處沒有讀對${pending ? '，這班暫停判定' : v.readIssuesOk ? '，已確認無誤' : '，都不在計入的節次，不影響判定'}</b>
+    <ul class="small">${list.map((i) => html`<li>${i.message}</li>`)}</ul>
+    ${pending ? html`<p class="small">對照原課表核對下面的格子（漏掉的點格子補上），再按「確認無誤」；或改好原始檔後重新匯入、取代這一版。</p>
+    <div class="actions no-print"><button class="btn sm primary" data-action="tt-issues-ok" data-ck="${cls.classKey}" data-id="${v.id}">確認無誤</button></div>`
+    : v.readIssuesOk && log ? html`<div class="actions no-print"><button class="btn sm" data-action="pend-restore" data-id="${log.id}">取回</button></div>` : ''}
+  </div>`;
+}
+
 // ---- 課表版本 ----
 function versions(app, cls) {
+  const held = new Set(unreadVersions(app.data, cls).map((x) => x.id));
   const vs = cls.timetableVersions;
   const v = vs.find((x) => x.id === app.ui.ttVersion) ?? versionsByDate(vs)[0];
   const no = v ? versionNo(vs, v.id) : 0;
@@ -241,13 +257,14 @@ function versions(app, cls) {
       <div class="scroll"><table class="t stack ver-list">
         <thead><tr><th>版本</th><th>生效（發布）日期</th><th>適用期間</th><th>來源</th><th><span class="sr-only">刪除</span></th></tr></thead>
         <tbody>${versionsByDate(vs).map((x, i) => html`<tr class="pick ${x.id === v?.id ? 'sub' : ''}" data-action="ui" data-key="ttVersion" data-value="${x.id}" tabindex="0" aria-current="${x.id === v?.id ? 'true' : 'false'}" title="點一下查看版本 ${i + 1}">
-          <td class="td-head nw">版本 ${i + 1}${x.id === v?.id ? html` <span class="tag no-print">查看中</span>` : ''}</td>
+          <td class="td-head nw">版本 ${i + 1}${x.id === v?.id ? html` <span class="tag no-print">查看中</span>` : ''}${held.has(x.id) ? html` <span class="pill warn">! 讀取錯誤</span>` : ''}</td>
           <td class="nw" data-label="生效日期">${fmtDate(x.startDate)}</td>
           <td class="nw" data-label="適用期間">${fmtDate(x.startDate, false)}～${fmtDate(x.endDate, false)}</td>
           <td class="l ver-src" data-label="來源">${x.source || '手動建立'}</td>
           <td class="td-end ver-del no-print"><button class="btn sm row-del ${app.ui.armed === `ver-del:${x.id}` ? 'confirm' : ''}" data-action="ver-del" data-id="${x.id}" aria-label="刪除版本 ${i + 1}">${icon('trash', 16)}${app.ui.armed === `ver-del:${x.id}` ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
       </table></div>` : ''}
       ${v ? html`
+      ${readIssueNote(app, cls, v, held)}
       <div class="toolbar">
         <label class="field">名稱<input type="text" value="${v.label}" data-action="ver-field" data-id="${v.id}" data-key="label"></label>
         <label class="field">開始<input type="date" value="${v.startDate}" data-action="ver-field" data-id="${v.id}" data-key="startDate"></label>

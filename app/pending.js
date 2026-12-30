@@ -1,6 +1,6 @@
 // 待人工確認清單（第二輪第 12 條）：每一筆對到哪一份來源資料、確認、刪除與復原。
 // 「確認」只把提醒從清單移走，不改任何計算；「刪除」拿掉來源資料，都記在 data.pendingDone，可以取回。
-import { movesOf, uid } from './model.js';
+import { movesOf, unreadVersions, uid } from './model.js';
 import { listEntries } from './calendar-list.js';
 import { isMoveProblem, noticeKey } from '../src/move-notices.js';
 
@@ -59,11 +59,27 @@ export function deletePending(data, a) {
   return false;
 }
 
+/**
+ * 「確認無誤」課表讀取錯誤（#269）：記在版本上，這班恢復判定；不改任何課表格子。
+ * @param {string} [versionId] 只確認這一版；不給＝這班所有暫停中的版本
+ * @returns {number} 確認了幾版
+ */
+export function confirmReadIssues(data, classKey, versionId = '') {
+  const cls = data.classes.find((c) => c.classKey === classKey);
+  const hit = cls ? unreadVersions(data, cls).filter((v) => !versionId || v.id === versionId) : [];
+  if (!hit.length) return 0;
+  const at = new Date().toISOString();
+  for (const v of hit) v.readIssuesOk = at;
+  log(data, { action: 'ack', kind: 'tt-issues', classKey, ids: hit.map((v) => v.id), label: `${cls.name}：課表讀取錯誤（${hit.map((v) => v.label || '課表').join('、')}）` });
+  return hit.length;
+}
+
 /** 取回「已確認」、復原「已刪除」 */
 export function restorePending(data, id) {
   const row = data.pendingDone?.find((x) => x.id === id);
   if (!row) return false;
   if (row.kind === 'move' && data.school?.classes?.[row.classKey]) setCancelled(data, row.classKey, row.ids, false);
+  if (row.kind === 'tt-issues') for (const v of data.school?.classes?.[row.classKey]?.timetableVersions ?? []) if (row.ids.includes(v.id)) delete v.readIssuesOk;
   if (row.kind === 'absence') {
     const cls = data.classes.find((c) => c.id === row.classId);
     if (!cls) return false;

@@ -369,6 +369,8 @@ export function computeClass(rawInput) {
 
   // 調到不計節次的節次（使用者 2026-12-29：分母照第 1～7 節實際節數），學分×週數要扣掉
   const movedAway = movedToUncounted(schedule, { counted, credited });
+  // 調到別週的節次：只有轉入、休學的學生用得到（整週不在校時，份額要跟著走）
+  const crossed = (input.students ?? []).some(hasEnrollment) ? movedAcrossWeeks(schedule, { counted, credited, semester }) : new Map();
 
   const subjectList = [...subjects.values()]
     .map((s) => {
@@ -401,6 +403,7 @@ export function computeClass(rawInput) {
       let basisNote = null;
       let totalDoubt = null;   // 學分算的節數和課表差超過一成：判定要加註「應出席節數待確認」，不暫停
       let movedOut = [];
+      let crossWeek = [];
       if (cr.credits != null) {
         creditTotals = {};
         weekAllotment = [];
@@ -420,6 +423,7 @@ export function computeClass(rawInput) {
         const inBase = (m) => weekRule !== 'partialActual' || (weekPlan[m.week - firstWeek]?.full !== false && !weekPlan[m.week - firstWeek]?.switched)
           || schedule.baseDay(m.date).get(m.period)?.subject === s.subject;
         movedOut = (movedAway.get(s.subject) ?? []).filter(inBase);
+        crossWeek = (crossed.get(s.subject) ?? []).filter(inBase);
         for (const mode of MODES) creditTotals[mode] = base - movedOut.length - deducted[mode] + added[mode];
         const partial = weekAllotment.filter((w) => !w.full);
         const listed = (label, list) => (list.length ? `＋${label}${list.map((w) => `第${w.week}週${w.periods}節`).join('、')}` : '');
@@ -469,6 +473,7 @@ export function computeClass(rawInput) {
         basisNote, totalDoubt, totals, slotTotals, creditTotals, deducted, added: creditTotals ? added : Object.fromEntries(MODES.map((m) => [m, 0])), makeupCount, deductedByType, sessions: s.sessions,
         // 逐節計數本來就是實數，不需要加減。movedIn 只供說明（不計節次調入的堂次不在分子分母裡，算式不加）
         movedOut: usedBasis === 'credits' ? movedOut : [],
+        ...(usedBasis === 'credits' && crossWeek.length ? { crossWeek } : {}),
         movedIn: [...movedFromUncounted.values()].filter((x) => x.subject === s.subject),
         elective: electiveKind(s.subject),   // 跨班選修／分組上課：結果要提醒人工對照修課名單
       };
@@ -545,7 +550,7 @@ function denominatorOf(s, student, ctx) {
   const removed = {};
   const keys = {};
   for (const mode of MODES) {
-    removed[mode] = [...removedByWeek(s, student, mode, ctx).values()].reduce((a, b) => a + b, 0);
+    removed[mode] = [...removedByWeek(s, student, mode, ctx).removed.values()].reduce((a, b) => a + b, 0);
     totals[mode] = Math.max(0, s.totals[mode] - removed[mode]);
     keys[mode] = new Set(s.sessions.filter((x) => x.inMode[mode] && isEnrolled(student, x.date)).map((x) => `${x.date}#${x.period}`));
   }
@@ -816,7 +821,8 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
     if (!x.inMode[mode]) w.deducted++;
     if (byCredits && x.makeup && (s.added?.[mode] ?? 0) > 0) w.added++;
   }
-  const removed = removedByWeek(s, st.student, mode, { weekOneMonday: classResult.meta.semester.weekOneMonday, semester: classResult.meta.semester });
+  const { removed, shifted } = removedByWeek(s, st.student, mode, { weekOneMonday: classResult.meta.semester.weekOneMonday, semester: classResult.meta.semester });
+  for (const w of shifted.keys()) wk(w);
   for (const w of weeks.values()) {
     w.slotSessions = w.slotSessions ?? 0;
     // 學分制：每週應上 學分 節，扣掉該週被扣除的節次、調到不計節次的節次，加上週末補課；逐節制：該週實際課表節數。
@@ -824,6 +830,8 @@ export function weeklyBreakdown(classResult, studentId, subject, mode, variant =
     w.notEnrolled = removed.get(w.week) ?? 0;
     w.allotted = byCredits ? (allot.get(w.week) ?? 0) : null;
     w.sessions = byCredits ? w.allotted - w.movedOut - w.deducted + w.added - w.notEnrolled : w.slotSessions - w.notEnrolled;
+    // 和不在校週之間的跨週調課：移入（正）、移出（負）
+    if (shifted.get(w.week)) { w.shifted = shifted.get(w.week); w.sessions += w.shifted; }
   }
   // 該週全部缺席（含病假等不計入者，供明細列出）
   for (const a of st.absences) {
@@ -896,6 +904,28 @@ function movedToUncounted(schedule, { counted, credited }) {
     }
   }
   for (const list of out.values()) list.sort(compareSlotPos);
+  return out;
+}
+
+/** 調到別週、兩頭都在計入節次的節（調到不計節次的看 movedToUncounted）；週末補課照實際日期加回，不列 */
+function movedAcrossWeeks(schedule, { counted, credited, semester }) {
+  const out = new Map();
+  const weekAt = (date) => schedule.info.get(date)?.week ?? weekIndex(date, schedule.weekOneMonday);
+  const inTerm = (date) => date >= semester.startDate && date <= semester.endDate;
+  for (const [date, day] of schedule.days) {
+    for (const slot of day.values()) {
+      for (const entry of [slot, ...(slot.displaced ?? [])]) {
+        if (!entry.move || !credited(entry.subject) || !inTerm(date) || !counted(date, slot.period)) continue;
+        const from = originOf(entry.move);
+        if (weekdayOf(from.date) > 5 || !inTerm(from.date) || !counted(from.date, from.period)) continue;
+        const week = weekAt(from.date);
+        const toWeek = weekAt(date);
+        if (week === toWeek) continue;
+        if (!out.has(entry.subject)) out.set(entry.subject, []);
+        out.get(entry.subject).push({ week, toWeek, ...from });
+      }
+    }
+  }
   return out;
 }
 

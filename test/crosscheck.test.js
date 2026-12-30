@@ -20,6 +20,16 @@ test('隨機 600 組虛構資料：兩套算法的應出席節數、分子、是
   assert.ok(checked > 100000);
 });
 
+test('隨機 600 組含轉入、休學學生（調課、假日、考試都混在一起）：兩套算法一致', () => {
+  const R = rng(20261230);
+  for (let i = 0; i < 600; i++) {
+    const input = randomCase(R, { enrollment: true });
+    const cc = crossCheck(input, computeClass(input));
+    assert.equal(cc.skipped, null);
+    assert.deepEqual(cc.mismatches, [], `第 ${i} 組不一致`);
+  }
+});
+
 test('逼近門檻的資料（同一科剛好差一節、剛好達標、多一節）：兩套算法一致', () => {
   const R = rng(7);
   for (let i = 0; i < 200; i++) {

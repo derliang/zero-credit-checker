@@ -101,7 +101,7 @@ export function buildSchoolSummary(parts, opts = {}) {
       problems.push({ status: '沒有缺曠紀錄', short: '沒有缺曠紀錄（不在數字裡）', what: '沒有缺曠紀錄', effect: '整班不在人數、名單、節數裡', todo: '匯入缺曠檔' });
     }
     if (p.gaps && !p.noTimetable) {
-      problems.push({ status: '暫定＊', short: '課表不完整，結果暫定＊', what: `課表缺 ${p.gaps}`, effect: '照算，這班結果是暫定＊，不能下載證據報告', todo: `匯入 ${p.gaps} 課表` });
+      problems.push({ status: '暫定＊', short: '課表不完整，結果暫定＊', what: `課表缺 ${p.gaps}`, effect: '照算，這班結果是暫定＊，不能下載缺課明細表', todo: `匯入 ${p.gaps} 課表` });
     }
     if (data?.held.length) {
       const seats = data.held.map((x) => x.seat).filter((x) => x !== '').join('、');
@@ -223,7 +223,7 @@ export function buildSchoolSummary(parts, opts = {}) {
         head: ['班級', '座號', '姓名', '科目', '缺／應出席', '曠・事', level === 'reached' ? `超過／${GAP_HEAD}` : GAP_HEAD, '達標日'],
         rows: byLevel[level].length ? byLevel[level].map((p) => ({
           cells: [
-            cell(p.cls), cell(String(p.seat)), cell(p.name),
+            cell(p.cls), cell(String(p.seat)), cell(p.name, { wrap: true }),
             stack(p.subjects.map((s) => [sym(s.level), s.subject]), { align: 'left' }),
             stack(p.subjects.map((s) => `${s.numerator}／${s.total}`)),
             stack(p.subjects.map((s) => `${s.absent}・${s.personal}`)),
@@ -246,7 +246,8 @@ export function buildSchoolSummary(parts, opts = {}) {
     });
 
     // ---------- 班級分布 ----------
-    blocks.push({ k: 'break' });
+    // 提醒名單很短時接著排，不讓它自己佔一頁
+    if (reminds.length > 10) blocks.push({ k: 'break' });
     const classMax = Math.max(1, ...usable.map((c) => c.data.people.length));
     blocks.push({
       k: 'table', name: 'class', widths: [76, 56, 34, 46, 46, 46, 48, 48, 102, 196], title: ['班級分布（照學校班序）'],
@@ -297,7 +298,6 @@ export function buildSchoolSummary(parts, opts = {}) {
   }
 
   // ---------- 資料完整度與計算依據 ----------
-  blocks.push({ k: 'break' });
   const problemRows = statusList.flatMap((c) => c.problems.map((x) => ({ cells: [left(c.name), left(x.what, { wrap: true }), left(x.effect, { wrap: true }), left(x.todo, { wrap: true })] })));
   blocks.push({
     k: 'table', name: 'complete', widths: [74, 196, 280, 148], title: ['資料完整度與暫定原因'],

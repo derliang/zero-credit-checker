@@ -42,7 +42,7 @@ export function movesAskDialog(app) {
     <header><h2 id="moves-ask-title" tabindex="-1">本學期的調課單都匯入了嗎？</h2></header>
     <div class="body">
       <p>目前的依據：<b>${factsText(f)}</b>。</p>
-      <p>判定與證據報告是照這些調課算的。如果還有調課單沒匯入，請先取消，到「調課單」匯入。</p>
+      <p>判定與缺課明細表是照這些調課算的。如果還有調課單沒匯入，請先取消，到「調課單」匯入。</p>
       <p class="small muted">確認後會記下時間；之後匯入新的調課單或缺曠檔會再問一次，也可以隨時撤銷。</p>
     </div>
     <footer><button type="button" class="btn" data-action="moves-ask-no">取消</button>

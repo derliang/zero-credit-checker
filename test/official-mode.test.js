@@ -119,7 +119,7 @@ test('預警單：預設用正式算法；用別的算法標「參考試算」',
   assert.ok(trial.notes[0].includes('本校正式判定依「照學分算」'));
 });
 
-test('證據報告的正式判定跟著所選算法', () => {
+test('缺課明細表的正式判定跟著所選算法', () => {
   const s = page('loose');
   const model = buildSubjectReport(s.result, { studentId: s.st.student.id, subject: '數學', input: engineInput(s.data, s.cls) });
   assert.equal(model.officialMode, 'loose');

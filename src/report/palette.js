@@ -2,9 +2,9 @@
 // 標題與表頭不用彩色；狀態色只給狀態格與狀態標籤。
 
 export const INK = '1E2430';     // 主文字、標題
-export const MUTE = '5A6372';    // 資訊列、說明
-export const LINE = 'C9CED5';    // 框線
-export const HEAD = 'EEEEEE';    // 表頭底色（淺灰，字用 INK 粗體）
+export const MUTE = '4A5260';    // 資訊列、說明
+export const LINE = 'B8BEC8';    // 框線
+export const HEAD = 'EEF0F3';    // 表頭底色（淺灰，字用 INK 粗體）
 export const ZEBRA = 'F8F9FA';   // 隔行
 export const NOTE_BG = 'F5F5F5'; // 補充說明的淺灰底
 export const WHITE = 'FFFFFF';   // 實心狀態底上的字
@@ -17,9 +17,6 @@ export const STATUS = {
   ok: { text: '24583F', strong: '2F7352', bg: 'E5F1EA' },      // 完成／未達
   paused: { text: '3A4556', strong: '4E5B6E', bg: 'EAEDF1' },  // 暫停判定、無資料
 };
-
-/** 匯出字級（半點；Word 的 w:sz）：標題 16pt、資訊列 9pt */
-export const SZ = { title: 32, meta: 18 };
 
 /** 全校總表（DESIGN.md §27）：黑白列印要分得出來，比網頁的 --danger、--warn 深 */
 export const SCHOOL = {

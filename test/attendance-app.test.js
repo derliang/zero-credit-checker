@@ -214,7 +214,7 @@ test('重大變故（報告問題 2）：缺曠檔的事假可以標重大變故
   assert.equal(cls.absences[0].majorEvent, false);
 });
 
-test('#130：病假、公假、遲到列在證據報告與預警單，不影響缺課數字、曠課累計與核對', () => {
+test('#130：病假、公假、遲到列在缺課明細表與預警單，不影響缺課數字、曠課累計與核對', () => {
   const rows = (cells) => [attendanceRow({ ...A, seat: 1, no: '915001', name: '林一帆', date: '2026-09-07', cells })];
   const run = (cells) => {
     const { d, cls, imp, analysis } = setup(rows(cells));

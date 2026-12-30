@@ -11,7 +11,7 @@ import { engineInput } from './model.js';
 import { reportOptions } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
 
-export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '證據報告'], ['summary', '各科總表']];
+export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '缺課明細表'], ['summary', '各科總表']];
 export const FORMATS = [['docx', 'Word'], ['xlsx', 'Excel']];
 export const SPLITS = [['student', '每位學生一份（多科合併）'], ['student-subject', '每位學生每科一份'], ['one', '全部合成一份']];
 const KIND_NAME = Object.fromEntries(REPORT_KINDS);
@@ -209,7 +209,7 @@ export function buildDownload(data, plan, ctx) {
   const dd = dataDatesText(dataDates(data), formatShortDate);
   const label = (e, withClass) => `${withClass ? e.cls.name : ''}${seat2(e.entry.st.student.seat)}${e.entry.st.student.name ?? ''}`;
 
-  /** 一位學生、一種報表的各份（預警單、總表一份；證據報告每科一份），回傳 [{ label, render(format) }] */
+  /** 一位學生、一種報表的各份（預警單、總表一份；缺課明細表每科一份），回傳 [{ label, render(format) }] */
   const pieces = (kind, e, withClass) => {
     const { st } = e.entry;
     const who = `${e.cls.name} ${st.student.seat ?? ''} 號 ${st.student.name ?? ''}`;
@@ -231,7 +231,7 @@ export function buildDownload(data, plan, ctx) {
       if (!model.rows.length && !model.details.length && !(model.warned ?? []).length) return [];
       return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model)) }];
     }
-    // 證據報告：每科一份
+    // 缺課明細表：每科一份
     return e.subjects.map((subject) => {
       const model = buildSubjectReport(e.result, { ...reportOptions(data, e.cls, st.student.id, subject, undefined, shared(e.cls).input), ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode });
       if (!model.checksOk) throw new Error(`${st.student.name ?? ''} ${subject}報表自我核對不一致`);

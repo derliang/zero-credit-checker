@@ -176,7 +176,7 @@ export function buildSchoolSummary(parts, opts = {}) {
   const statusBox = statusList.length ? {
     k: 'box',
     head: `這份數字有 ${statusList.length} 班要先看資料狀態，通知家長前請確認`,
-    text: `${statusList.map((c) => `${c.name}${c.problems.map((x) => x.short).join('、')}`).join('・')}。${has('complete') ? '詳見最後的〈資料完整度〉。' : ''}`,
+    text: `${statusList.map((c) => `${c.name} ${c.problems.map((x) => x.short).join('、')}`).join('・')}。${has('complete') ? '詳見最後的〈資料完整度〉。' : ''}`,
   } : null;
 
   if (noData) {

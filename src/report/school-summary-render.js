@@ -26,7 +26,7 @@ function symRun(level, onDark, tight) {
 function runs(parts, o = {}) {
   return parts.flatMap((p) => {
     if (typeof p === 'string') return [{ text: p, ...o }];
-    if (p.s) return [symRun(p.s, o.onDark, o.tight), ...(o.tight ? [] : [{ text: ' ', sz: o.sz }])];
+    if (p.s) return [symRun(p.s, o.onDark, o.tight), { text: ' ', sz: o.sz }];
     return [{ ...o, text: p.t, ...(p.b ? { b: true } : {}), ...(p.small ? { b: false, sz: SZ.note } : {}), ...(p.box ? { b: true, sz: SZ.note, bdr: { color: INK } } : {}) }];
   }).map(({ onDark, tight, ...r }) => r);
 }
@@ -64,6 +64,7 @@ function wordCell(c, width, o = {}) {
 // 跨頁重印的表名要加「（續）」。Word 的重印表頭每一頁一模一樣，欄位也不會逐頁重算，
 // 所以表名列固定寫「（續）」，再用一塊和表名同底色、不佔版面的小矩形蓋住第一頁那一個（矩形跟著第一筆資料列，不會重印）。
 const TITLE_ROW = 480;   // 表名列、欄名列固定高度（twips），矩形的位置才算得準
+const LINE_TWIPS = 320;    // 名單一行字（10pt 正黑體）大約的高度
 const HEAD_ROW = 360;
 const COVER_W = 48;      // pt
 function coverShape(tableWidth, headHeight, color) {
@@ -108,7 +109,12 @@ function wordTable(b) {
     // 掛在第一格並靠上對齊：段落貼著列頂，矩形位置才準（掛在別格，Word 16 的水平位置會跑掉）
     const row = rows[headerRows];
     const host = row[0];
-    host.paras = [host.paras[0].replace('</w:p>', `${cover}</w:p>`), ...host.paras.slice(1)];
+    // 這一格因此不能置中對齊；同一列有多行時，上面墊半個高度差的空白段落（矩形掛在它上面），班名才不會偏高
+    const lines = Math.max(...b.rows[0].cells.map((c) => c.lines?.length ?? 1));
+    const push = Math.round(((lines - (b.rows[0].cells[0].lines?.length ?? 1)) * LINE_TWIPS) / 2);
+    host.paras = push > 0
+      ? [gapPara(push).replace('</w:p>', `${cover}</w:p>`), ...host.paras]
+      : [host.paras[0].replace('</w:p>', `${cover}</w:p>`), ...host.paras.slice(1)];
     host.valign = 'top';
   }
   const xml = table(rows, widths, { headerRows, padV: 30, padH: Math.min(...b.widths) < 40 || b.widths.length > 8 ? 30 : 75, borderColor: LINE });

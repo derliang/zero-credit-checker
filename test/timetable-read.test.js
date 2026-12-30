@@ -230,15 +230,15 @@ test('#269 待處理列出沒讀對的地方、課表版本頁標出來；按「
   assert.ok(held(d) > 0);
 });
 
-test('#269 只影響第 8 節的錯誤只提醒；設定把第 8 節勾為計入就暫停', async () => {
+test('#269 只影響第 8 節的錯誤只提醒；第 8 節固定不計（#273），舊設定勾了也不暫停', async () => {
   const d = dataWith();
   apply(d, await badEight());
   assert.equal(version(d).readIssues.length, 1);
   assert.equal(held(d), 0);
   assert.equal(countedReadIssues(d, version(d)).length, 0);
   d.settings.countedPeriods = [1, 2, 3, 4, 5, 6, 7, 8];
-  assert.equal(countedReadIssues(d, version(d)).length, 1);
-  assert.ok(held(d) > 0);
+  assert.equal(countedReadIssues(d, version(d)).length, 0);
+  assert.equal(held(d), 0);
 });
 
 test('#269 看不出是哪一節的列（row_unread）也暫停', async () => {

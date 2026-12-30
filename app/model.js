@@ -2,7 +2,7 @@
 import { DEFAULT_AM_LAST, DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf, MODE_LABELS } from '../src/index.js';
 import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
-import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
+import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
 import { issuedDateOf, autoSupersede } from '../src/schedule.js';
 import { monthDay } from '../src/date.js';
 import { crossCheck } from '../src/crosscheck.js';
@@ -540,10 +540,10 @@ export function engineInput(data, clsOrView) {
 
 /**
  * 設定頁「計入節次範圍」：學校改過才回傳（排序好的節次陣列），和預設第 1～7 節相同或設定不合法回傳 null。
- * 會改變判定：應出席節數、分子與曠課累計都只算這幾節。
+ * 會改變判定：應出席節數、分子與曠課累計都只算這幾節。第 8 節固定不計（存檔裡勾了也略過）。
  */
 export function customCountedPeriods(settings) {
-  const list = [...new Set((settings?.countedPeriods ?? []).map(Number).filter((p) => Number.isInteger(p) && p >= 0 && p <= 9))].sort((a, b) => a - b);
+  const list = countablePeriods([...new Set((settings?.countedPeriods ?? []).map(Number).filter((p) => Number.isInteger(p) && p >= 0 && p <= 9))]).sort((a, b) => a - b);
   if (!list.length || list.join() === DEFAULT_COUNTED_PERIODS.join()) return null;
   return list;
 }

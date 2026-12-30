@@ -5,7 +5,7 @@
 //   全部：第 0～9 節、所有假別，完整記錄、完整呈現。
 //   計入 1/3：只算 rules.countedPeriods（預設第 1～7 節）且假別 ∈ rules.countedTypes（預設 曠、事、缺）。
 // 規則集中在 DEFAULT_ATTENDANCE_RULES，可由呼叫端覆寫。
-import { LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType } from '../constants.js';
+import { LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, countablePeriods } from '../constants.js';
 import { ABSENT_TALLY_TYPES } from '../engine.js';
 
 /** 可設定的規則（預設＝2026-12-11 使用者裁決） */
@@ -67,7 +67,7 @@ export function normalizeRules(rules = {}) {
   const r = { ...DEFAULT_ATTENDANCE_RULES, ...configured, ...rules };
   return {
     periods: [...r.periods].map(Number).sort((a, b) => a - b),
-    countedPeriods: [...r.countedPeriods].map(Number).sort((a, b) => a - b),
+    countedPeriods: countablePeriods([...r.countedPeriods].map(Number)).sort((a, b) => a - b),
     countedTypes: [...r.countedTypes],
   };
 }

@@ -25,7 +25,8 @@ const DEFAULTS = emptyData().settings;
 /** 有沒有改過；勾選類的清單只看內容、不看順序 */
 export function isChanged(s, key) {
   const norm = (settings) => {
-    const v = settings[key] ?? DEFAULTS[key];
+    // 計入的節次看實際生效的（舊存檔勾了固定不計的第 8 節不算改過）
+    const v = key === 'countedPeriods' ? countedPeriodsOf(settings) : settings[key] ?? DEFAULTS[key];
     return JSON.stringify(key === 'modeRules' ? Object.fromEntries(Object.entries(v).map(([m, list]) => [m, [...list].sort()])) : v);
   };
   return norm(s) !== norm(DEFAULTS);

@@ -49,7 +49,7 @@ test('課表沒涵蓋整學期：照算、不暫停判定、不列待處理，�
   if (!issues.open.length) assert.equal(final.label, '暫定：課表缺 8/31～9/25');
 });
 
-test('課表不完整：證據報告、預警單、總表、自訂下載都不出', () => {
+test('課表不完整：缺課明細表、預警單、總表、自訂下載都不出', () => {
   const d = partialDemo();
   const c = d.classes[0];
   const r = compute(d, c, 'p2');
@@ -201,7 +201,7 @@ test('課表不完整：學生頁、科目頁寫暫定並停用下載；請假�
     String(studentView(appOf(d), classView(d, c), r, st.student.id)),
     String(subjectView(appOf(d), classView(d, c), r, st.student.id, st.subjects[0].subject)),
   ]) {
-    assert.match(page, /課表缺 8\/31～9\/25，結果是暫定的：不能下載證據報告、預警單與總表/);
+    assert.match(page, /課表缺 8\/31～9\/25，結果是暫定的：不能下載缺課明細表、預警單與總表/);
     for (const b of page.match(/<button[^>]*data-action="(report|report-bundle|report-summary|slip-dl)"[^>]*>/g) ?? []) assert.match(b, /disabled/, b);
   }
   const leave = String(leaveView(appOf(d), classView(d, c), r, {}));

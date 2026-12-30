@@ -102,7 +102,7 @@ test('第 15 項補齊：外觀在提醒與顯示、報告預設內容在學校�
   const d = demoData();
   const view = (tab) => String(settingsView({ data: d, rev: 1, mode: 'demo', theme: 'system', ui: { setTab: tab } }, d.classes[0], null, {}));
   assert.match(view('remind'), /<h2>外觀<\/h2>[\s\S]*data-action="theme"/);
-  assert.match(view('school'), /<h2>證據報告預設內容<\/h2>[\s\S]*data-action="pick-sec"/);
+  assert.match(view('school'), /<h2>缺課明細表預設內容<\/h2>[\s\S]*data-action="pick-sec"/);
   assert.match(view('import'), /data-key="autoSeat"/);
   assert.match(view('data'), /<h2>整批刪除與重新匯入<\/h2>/);
 });

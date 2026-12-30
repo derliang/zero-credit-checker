@@ -1,4 +1,4 @@
-// 證據報告下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
+// 缺課明細表下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
 import { exportSubjectReport, exportSummary, formatDate, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME, buildSchoolSummary, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { officialModeOf } from '../src/constants.js';
@@ -62,7 +62,7 @@ export function reportItems(result, { mode, variant = 'noExclusion', scope = 'fl
  * mode 省略＝正式算法；summaries=true 時，清單裡每位有達標科目的學生另附一份總表。
  * 回傳 { file: {bytes, fileName, mime}, count, summaryCount, failed: [{studentId, subject, message}] }
  */
-/** 一班要打包的檔案：各科證據報告＋每位學生總表 */
+/** 一班要打包的檔案：各科缺課明細表＋每位學生總表 */
 function collectFiles(data, cls, result, items, kinds, sections, now, { mode, summaries }) {
   const files = [];
   const failed = [];
@@ -93,7 +93,7 @@ function collectFiles(data, cls, result, items, kinds, sections, now, { mode, su
   return { files, failed, summaryCount, count: items.length - failed.filter((f) => f.subject !== '總表').length };
 }
 
-export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '證據報告', sections, now = new Date(), { mode, summaries = false } = {}) {
+export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '缺課明細表', sections, now = new Date(), { mode, summaries = false } = {}) {
   const got = collectFiles(data, cls, result, items, kinds, sections, now, { mode, summaries });
   const day = taiwanDate(now).replace(/-/g, ''); // 台灣日期（UTC+8），與報告內文一致
   return {
@@ -105,7 +105,7 @@ export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx']
 }
 
 /** 第 1 項：全校（或一個年級）一次打包，每班一個資料夾 */
-export function bundleSchool(data, parts, kinds = ['docx', 'xlsx'], label = '證據報告', scopeName = '全校', sections, now = new Date(), { mode, summaries = false } = {}) {
+export function bundleSchool(data, parts, kinds = ['docx', 'xlsx'], label = '缺課明細表', scopeName = '全校', sections, now = new Date(), { mode, summaries = false } = {}) {
   const files = [];
   const failed = [];
   let count = 0;

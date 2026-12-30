@@ -1,4 +1,4 @@
-// 單科證據明細：判定、兩種算法算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
+// 單科缺課明細：判定、兩種算法算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
 import { backTo } from '../backto.js';
 import { modeTag } from './shell.js';
 import { locBar } from '../trail.js';
@@ -151,7 +151,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div><h1><span class="muted">${cls.name}${homeroomTag(app.data, cls)}</span> <span class="nw">${seatName(st.student)}</span>・${subject}</h1>
         <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}${modeTag(app)}</p></div>
       <div class="actions no-print">
-        <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}" ${held || off ? 'disabled' : ''} title="${off}">${icon('download', 18)} 證據報告 Word</button>
+        <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}" ${held || off ? 'disabled' : ''} title="${off}">${icon('download', 18)} 缺課明細表 Word</button>
         <button class="btn" data-action="report" data-kind="xlsx" data-student="${studentId}" data-subject="${subject}" ${held || off ? 'disabled' : ''} title="${off}">Excel</button>
         <button class="btn" data-action="pick-open" data-scope="subject" data-student="${studentId}" data-subject="${subject}" aria-expanded="${app.ui.pick?.scope === 'subject'}" ${off ? 'disabled' : ''} title="${off}">選擇項目…</button>
         <button class="btn" data-action="print">列印</button>
@@ -169,7 +169,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       ? html`<div class="note warn">! ${ELECTIVE_NAMES[s.elective]}：${ELECTIVE_REACHED}。學生該時段實際修的課請自行對照。</div>`
       : html`<div class="note info">● ${ELECTIVE_NAMES[s.elective]}：${ELECTIVE_NOTE}。</div>`}
     ${!held && v.text && officialResult(sr, variant, shown).provisionalMissing ? html`<div class="note warn">! ${provisionalText(officialResult(sr, variant, shown))}。「缺」自返校日起超過一個月仍未請假才轉曠課。</div>` : ''}
-    ${held ? html`<div class="note danger">✕ 這一科暫停判定，不顯示是否達 1/3，也不出證據報告。下面的數字只供核對，處理好以下問題後會自動重新判定：
+    ${held ? html`<div class="note danger">✕ 這一科暫停判定，不顯示是否達 1/3，也不出缺課明細表。下面的數字只供核對，處理好以下問題後會自動重新判定：
       <ul class="list-tight">${held.map((h) => html`<li>${h.message}${h.items ? h.items.map((i) => html` <a class="fix-link" href="${i.href}">去確認：${i.title} ›</a>`) : fixLink(h, { studentId, classId: cls.id })}</li>`)}</ul>
       <a class="fix-link" href="#/todo">到「待處理」專區 ›</a></div>` : ''}
     <section class="card">

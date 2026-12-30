@@ -162,7 +162,7 @@ test('同樣資料與產生時間 → 輸出位元組完全相同（可重現）
   const b = exportSubjectReport(computeClass(demoInput), { studentId: 'st01', subject: '數學', input: demoInput, generatedAt: GEN, ...demoOptions });
   assert.deepEqual(a.docx.bytes, b.docx.bytes);
   assert.deepEqual(a.xlsx.bytes, b.xlsx.bytes);
-  assert.equal(reportFileName(a.model, 'docx'), '證據報告_高一示範班_99_王小明（虛構）_數學_20261222.docx');
+  assert.equal(reportFileName(a.model, 'docx'), '缺課明細表_高一示範班_99_王小明（虛構）_數學_20261222.docx');
 });
 
 test('資料一改，指紋就不同', () => {
@@ -222,7 +222,7 @@ test('選擇版：只輸出勾選的區塊，基本資料一律保留', async ()
   const result = computeClass(demoInput);
   const out = exportSubjectReport(result, { studentId: 'st01', subject: '數學', input: demoInput, disputes: demoDisputes, generatedAt: GEN, ...demoOptions, sections: ['conclusion', 'weekly'] });
   assert.equal(out.model.edition.full, false);
-  assert.match(out.docx.fileName, /^證據報告\(選擇版\)_/);
+  assert.match(out.docx.fileName, /^缺課明細表\(選擇版\)_/);
   const doc = dec.decode(readZip(out.docx.bytes).get('word/document.xml'));
   assert.ok(doc.includes('王小明（虛構）'));
   assert.ok(doc.includes('結論與算式') && doc.includes('週次對照表'));
@@ -366,7 +366,7 @@ test('檔名日期與壓縮檔內檔案時間一律用台灣時間（UTC+8），
   const cls = d.classes[0];
   const r = compute(d, cls, 1);
   const st = r.students.find((s) => !s.pendingVerify && s.subjects.length);
-  const out = bundleReports(d, cls, r, [{ studentId: st.student.id, subject: st.subjects[0].subject }], ['docx'], '證據報告', undefined, new Date(at));
+  const out = bundleReports(d, cls, r, [{ studentId: st.student.id, subject: st.subjects[0].subject }], ['docx'], '缺課明細表', undefined, new Date(at));
   assert.match(out.file.fileName, /_20261222\.zip$/);
   assert.equal(dos(out.file.bytes), '2026-12-22 7:30');
   assert.match([...readZip(out.file.bytes).keys()][0], /_20261222\.docx$/);
@@ -428,7 +428,7 @@ test('整批打包：同名報告不互相覆蓋', async () => {
   const r = compute(d, cls, 1);
   const st = r.students.find((s) => !s.pendingVerify && s.subjects.length);
   const item = { studentId: st.student.id, subject: st.subjects[0].subject };
-  const out = bundleReports(d, cls, r, [item, item], ['docx'], '證據報告', undefined, new Date(GEN));
+  const out = bundleReports(d, cls, r, [item, item], ['docx'], '缺課明細表', undefined, new Date(GEN));
   const names = [...readZip(out.file.bytes).keys()];
   assert.equal(names.length, 2);
   assert.notEqual(names[0], names[1]);
@@ -455,7 +455,7 @@ test('整批報告共用一次資料指紋：傳入 fingerprint 就不重算，�
   const cls = d.classes[0];
   const r = compute(d, cls, 1);
   const items = r.students.filter((s) => !s.pendingVerify).flatMap((s) => s.subjects.slice(0, 1).map((x) => ({ studentId: s.student.id, subject: x.subject }))).slice(0, 3);
-  const out = bundleReports(d, cls, r, items, ['docx'], '證據報告', undefined, new Date(GEN));
+  const out = bundleReports(d, cls, r, items, ['docx'], '缺課明細表', undefined, new Date(GEN));
   const short = dataFingerprint(engineInput(d, cls)).slice(0, 16);
   for (const [, bytes] of readZip(out.file.bytes)) {
     const footer = dec.decode(readZip(bytes).get('word/footer1.xml'));
@@ -487,7 +487,7 @@ test('週六補課（2026-12-15 定案）：報表的應出席節數算式、週
   assert.match(all, /COUNTIFS\([^<]*(?:"|&quot;)補課(?:"|&quot;)\)/);
 });
 
-test('#132：證據報告簽核欄和前面的內容綁在同一頁', () => {
+test('#132：缺課明細表簽核欄和前面的內容綁在同一頁', () => {
   const xml = dec.decode(readZip(renderDocx(demo().model)).get('word/document.xml'));
   const tables = xml.split('<w:tbl>');
   const sign = tables.at(-1);

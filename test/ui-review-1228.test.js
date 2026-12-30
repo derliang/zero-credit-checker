@@ -237,7 +237,7 @@ test('#210 設定頁「哪些課沒有學分」：只有關鍵字輸入框；改
   assert.match(out, /data-action="credit-rules-reset"/);
 });
 
-// ---------- 調課單預覽：合併筆數、整份檔說明收成一行、同一張單只在一組、兩聯不一致自成一組 ----------
+// ---------- 調課單預覽：合併筆數、整份檔說明收成一行、同一張單只在一組 ----------
 import { mergeFileWarnings, combineMoves } from '../app/importbatch.js';
 import { reviewBlock, sheetCauses, groupOf, CAUSES } from '../app/views/mvreview.js';
 
@@ -251,15 +251,15 @@ test('調課單預覽：多個檔都有「由 PDF 讀出」只寫一行，檔名
   assert.deepEqual(mergeFileWarnings([f('a.pdf', [pdf]), f('c.docx', [])]).map((w) => w.message), ['a.pdf：這份調課單由 PDF 讀出']);
 });
 
-test('調課單預覽：同一張單各列原因不同時整張歸在最前面那一組，不會出現兩次；兩聯不一致自成一組', () => {
+test('調課單預覽：同一張單各列原因不同時整張歸在最前面那一組，不會出現兩次', () => {
   const r = (n, sheetId, cause) => ({ key: `0|m${n}`, sheetId, className: '高一甲', status: 'mismatch', cause, sheetHeld: true, message: `虛構 ${n}`, from: { date: '2026-10-05', period: n }, to: { date: '2026-10-06', period: n } });
-  const rows = [r(1, 'S1', 'subject'), r(2, 'S1', 'copies'), r(3, 'S2', 'version')];
+  const rows = [r(1, 'S1', 'subject'), r(2, 'S1', 'pair'), r(3, 'S2', 'version')];
   const causes = sheetCauses(rows);
-  assert.equal(groupOf(causes, rows[0]), 'copies');
+  assert.equal(groupOf(causes, rows[0]), 'pair');
   assert.equal(groupOf(causes, rows[2]), 'version');
-  assert.ok(CAUSES.findIndex(([k]) => k === 'copies') < CAUSES.findIndex(([k]) => k === 'subject'));
+  assert.ok(CAUSES.findIndex(([k]) => k === 'pair') < CAUSES.findIndex(([k]) => k === 'subject'));
   const out = String(reviewBlock({ rows, pairs: [], many: false }, rows, 5, new Set()));
-  assert.match(out, /教師聯與班級通知單內容不一致（2 筆）/);
+  assert.match(out, /取消／更改配對（2 筆）/);
   assert.doesNotMatch(out, /科目與課表不符/);
   assert.equal(out.match(/data-id="0\|m1,0\|m2"/g)?.length, 1, 'S1 整張只出現一次');
 });

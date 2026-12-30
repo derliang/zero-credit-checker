@@ -3,7 +3,7 @@
 import { importers } from '../src/index.js';
 import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
 import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf, nameKey, fixedName, rememberName } from './attendance.js';
-import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves } from './school.js';
+import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
 import { verdictView, officialResult } from './ui.js';
 import { compareClassName } from './dashboard.js';
@@ -314,19 +314,28 @@ function movePreview(data, preview, fileName, check, sem) {
 }
 
 /**
+ * 一批調課單的匯入順序（同一原訂節次、發單日相同或沒寫時，後匯入的為準）：檔案修改時間早的先，再依檔名，
+ * 結果不受選檔順序影響。彙整檔裡後面的單算後匯入。
+ */
+export const orderMoveReads = (reads) => [...reads].sort((a, b) => (a.modified ?? 0) - (b.modified ?? 0) || String(a.fileName).localeCompare(String(b.fileName), 'zh-Hant', { numeric: true }));
+
+/**
  * 調課單的預覽：所有檔的單合在一起照發單日核對（跨檔的連鎖調課、更改單才接得起來）；不改動 data。
- * @param {Array<{ preview, fileName }>} reads parseMovesDocx 的結果
+ * @param {Array<{ preview, fileName, modified?: number }>} reads parseMovesDocx 的結果
  * @param {{ startDate, endDate }} [semester] 學期未設定時不核對
  */
-export function previewMoves(data, reads, failed = [], semester = undefined, options = {}) {
+export function previewMoves(data, input, failed = [], semester = undefined, options = {}) {
+  const reads = orderMoveReads(input);
   const school = { ...data.school, classes: Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, { ...c }])) };
   const sim = { ...data, school };
   // 教師聯和班級通知單分在不同檔：整批合起來去重（只在一個檔裡比會把每一筆報成「只出現在任課教師聯」）
   const previews = importers.dropTeacherDuplicatesAcrossFiles(reads.map((r) => r.preview)).previews;
   const checks = semester ? importers.checkMoveFiles(previews, versionsByClass(data), semester, movesContext(data), { previousVersion: options.previousVersion ?? [], learned: data.school?.learnedAliases ?? [] }) : reads.map(() => ({ results: [] }));
+  // 分不出「重匯舊檔」還是「改回原安排」的單，列待確認讓使用者選
+  if (semester) markReverts(data, reads.map((r, i) => ({ fileName: r.fileName, preview: previews[i], check: checks[i], digest: r.digest ?? contentDigest(previews[i], r.fileName) })));
   const files = reads.map(({ fileName }, i) => {
-    const f = movePreview(sim, previews[i], fileName, checks[i], semester);
-    applyMovesImport(sim, f.preview, f.check, { fileName });
+    const f = { ...movePreview(sim, previews[i], fileName, checks[i], semester), digest: reads[i].digest ?? null };
+    applyMovesImport(sim, f.preview, f.check, { fileName, digest: f.digest });
     return f;
   });
   return { ...combineMoves(files, failed), missing: missingMoves(sim, files) };
@@ -377,7 +386,7 @@ export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], 
   mv.files.forEach((f, i) => {
     const mine = `${i}|`;
     const idsOf = (keys) => keys.filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length));
-    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName });
+    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName, digest: f.digest });
     for (const [k, v] of Object.entries(one)) n[k] = (n[k] ?? 0) + v;
   });
   if (dropMissing) {

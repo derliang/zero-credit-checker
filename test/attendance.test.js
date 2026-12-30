@@ -243,10 +243,10 @@ test('規則可設定：計入節次與假別集中一處，改了兩條路徑�
   const rows = sampleRows();
   const a = analyzeAttendance({ rows, preview: parseAttendanceRows(rows) }, { countedPeriods: [0, 1, 2, 3, 4, 5, 6, 7, 8], countedTypes: ['absent', 'personal'] });
   assert.equal(a.verification.ok, true);
-  // 甲：曠 1,2,8,7 = 4；事 3,7 = 2；缺不計
-  assert.equal(stu(a, '900001').counted, 6);
-  // 丙：曠第0節、事第8節計入，第9節仍不計
-  assert.equal(stu(a, '900003').counted, 2);
+  // 甲：曠 1,2,7 = 3（第 8 節固定不計）；事 3,7 = 2；缺不計
+  assert.equal(stu(a, '900001').counted, 5);
+  // 丙：曠第0節計入；第8節固定不計，第9節沒勾
+  assert.equal(stu(a, '900003').counted, 1);
 });
 
 // ───────────── 驗算機制 ─────────────

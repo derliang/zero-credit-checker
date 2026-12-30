@@ -81,7 +81,7 @@ export function recompute(input) {
 
   const monday0 = sem.weekOneMonday ? dayNo(sem.weekOneMonday) : s0 - (isoWeekday(s0) - 1);
   const weekOf = (n) => Math.floor((n - (isoWeekday(n) - 1) - monday0) / 7) + 1;
-  const counted = new Set((input.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]).map(pk));
+  const counted = new Set((input.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]).map(pk).filter((p) => p !== pk(8)));   // 第 8 節固定不計
   const settings = input.subjectSettings ?? {};
   const versions = input.timetableVersions ?? [];
   const credited = creditOf(settings, versions, counted, input.creditRules);
@@ -142,7 +142,7 @@ export function recompute(input) {
     if (!rows.length) continue;
     const void_ = rows.some((m) => m.slip === 'cancel');
     const fix = !void_ && rows.some((m) => m.slip === 'correct' || /更改|更正/.test(m.note ?? ''));
-    const print = [sh.day, void_, fix, ...rows.map((m) => `${spot(m.from)}>${spot(m.to)}`).sort()].join();
+    const print = [sh.day, void_, fix, rows.find((m) => m.restated)?.restated ?? '', rows[0].slipNo ?? '', ...rows.map((m) => `${spot(m.from)}>${spot(m.to)}`).sort()].join();
     if (sh.day !== '￿' && twins.has(print)) { for (const m of rows) dropped.add(m); continue; }
     twins.add(print);
     if (void_ || fix) {
@@ -169,14 +169,14 @@ export function recompute(input) {
     }
     earlier.push(rows);
   }
-  // 同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋。
+  // 同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋；同一天或沒寫發單日則後匯入的覆蓋。
   // 但中間若有別的單把課調進這一節（發單日較早），之後的單調的是「調進來的那一科」，不算覆蓋（分開比較）；
   // 除非單據科目就是之前從這一節調走的那一科：那是學校從原課表重發的單，要和之前那筆放在同一輪比較。
   const arrivals = new Map();   // 'date|p' -> 調入這一節的單的發單日
   for (const m of live) {
-    if (dropped.has(m) || m.cancelled || !issuedOf(m) || !okDate(m.to?.date) || m.to.period == null) continue;
+    if (dropped.has(m) || m.cancelled || !okDate(m.to?.date) || m.to.period == null) continue;
     const k = spot(m.to);
-    arrivals.set(k, [...(arrivals.get(k) ?? []), { day: issuedOf(m), subject: m.subject }]);
+    arrivals.set(k, [...(arrivals.get(k) ?? []), { day: issuedOf(m), subject: m.subject, from: m }]);
   }
   const looksLike = (hint, name) => {
     const h = String(hint).replace(/\s/g, '');
@@ -196,7 +196,7 @@ export function recompute(input) {
     if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from.period == null || m.to.period == null) continue;
     const slot = spot(m.from);
     const d = issuedOf(m);
-    const came = d ? (arrivals.get(slot) ?? []).filter((x) => x.day < d) : [];
+    const came = d ? (arrivals.get(slot) ?? []).filter((x) => x.day && x.day < d) : [];
     let era = came.length;
     if (came.length && m.subject) {
       const left = (departed.get(slot) ?? []).filter((x) => x.day && x.day < d && x.subject).reverse();
@@ -209,22 +209,57 @@ export function recompute(input) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
-  for (const g of groups.values()) {
+  // 匯入先後：importSeq → 清單位置；內容與發單日都相同的，算第一次匯入的那筆（使用者確認改回的另算）
+  const content = (m) => [spot(m.from ?? {}), cancelledBySlip(m) ? 'x' : spot(m.to ?? {}), issuedOf(m) ?? '', m.restated ?? '', m.slipNo ?? ''].join('>');
+  const entered = new Map();
+  live.forEach((m, i) => {
+    const now = (m.importSeq ?? 0) * live.length + i;
+    const k = content(m);
+    if (!entered.has(k) || now < entered.get(k)) entered.set(k, now);
+  });
+  const enteredAt = (m) => entered.get(content(m));
+  const paper = (m) => (m.sheetId ? [m.source ?? '', m.sheetId, m.className ?? '', m.paper ?? m.importSeq ?? ''].join('|') : m);
+  // 一節多筆：先依「調去哪」分堆，每堆只留一筆代表；再看哪一堆最後被說到。
+  // 有發單日的互比日期（同一天比匯入先後），沒寫的只能比匯入先後；重複列也是一次「說到」，不能丟掉再比。
+  const aim = (m) => (m.cancelled ? 'cancel' : spot(m.to));
+  const day = (m) => issuedOf(m) ?? '';
+  /** 同樣有寫日期：日期大的贏，同一天看匯入序；回傳正數＝x 贏 */
+  const rankDated = (x, y) => (day(x) === day(y) ? enteredAt(x) - enteredAt(y) : day(x) < day(y) ? -1 : 1);
+  const champion = (list) => {
+    const withDay = list.filter((m) => day(m)).sort(rankDated).at(-1);
+    const without = list.filter((m) => !day(m)).sort((x, y) => enteredAt(x) - enteredAt(y)).at(-1);
+    if (!withDay) return { best: null, winner: without };
+    return { best: withDay, winner: without && enteredAt(without) > enteredAt(withDay) ? without : withDay };
+  };
+  for (const [key, g] of groups) {
     if (g.length < 2) continue;
-    const bySig = new Map();
-    for (const m of g) {
-      const sig = m.cancelled ? 'cancel' : spot(m.to);
-      const had = bySig.get(sig);
-      if (!had) { bySig.set(sig, m); continue; }
-      const mNewer = (issuedOf(m) ?? '') > (issuedOf(had) ?? '');
-      dropped.add(mNewer ? had : m);
-      if (mNewer) bySig.set(sig, m);
+    const piles = new Map();
+    for (const m of g) { if (!piles.has(aim(m))) piles.set(aim(m), []); piles.get(aim(m)).push(m); }
+    const face = new Map();   // 改訂時段 → 代表列：發單日最晚；同一天時使用者確認改回的那筆，其次先出現的
+    for (const [sig, pile] of piles) {
+      let chosen = pile[0];
+      for (const m of pile.slice(1)) {
+        if (day(m) > day(chosen) || (day(m) === day(chosen) && (m.restated ?? 0) > (chosen.restated ?? 0))) chosen = m;
+      }
+      face.set(sig, chosen);
+      for (const m of pile) if (m !== chosen) dropped.add(m);
     }
-    const left = [...bySig.values()];
-    if (left.length < 2 || left.some((m) => !issuedOf(m))) continue;
-    let top = left[0];
-    for (const m of left) if (issuedOf(m) > issuedOf(top)) top = m;
-    for (const m of left) if (issuedOf(top) > issuedOf(m)) dropped.add(m);
+    const open = [...face.keys()].filter((sig) => face.get(sig).sheetId !== '人工');
+    if (open.length < 2) continue;
+    const listed = (sig) => piles.get(sig).filter((m) => m.sheetId !== '人工');
+    const { best, winner } = champion(open.flatMap(listed));
+    const slot = key.slice(0, key.lastIndexOf('|'));
+    const rivals = (arrivals.get(slot) ?? []).filter((x) => x.day === issuedOf(winner) && paper(x.from) !== paper(winner));
+    for (const sig of open) {
+      if (sig === aim(winner)) continue;
+      const said = listed(sig);
+      if (best && said.every((m) => day(m) && day(m) < day(best))) { dropped.add(face.get(sig)); continue; }
+      const strongest = champion(said.filter((m) => !day(m) || !best || day(m) >= day(best))).winner;
+      if (enteredAt(winner) <= enteredAt(strongest) || paper(winner) === paper(strongest)) continue;
+      const sameCourseAsOld = !rivals.length || (!!winner.subject && !!strongest.subject && (winner.subject === strongest.subject
+        || (!rivals.some((x) => x.subject === winner.subject) && (looksLike(winner.subject, strongest.subject) || looksLike(strongest.subject, winner.subject)))));
+      if (sameCourseAsOld) dropped.add(face.get(sig));
+    }
   }
   // 一張一張套用；同一張先全部移出再全部移入（同張裡調進來又調走的最後取）。
   // 每節記下「在這一節的科目」清單（通常一科），每一科帶著它原本排課的日期與節次（追週末補課、跨計入節次用）

@@ -53,7 +53,7 @@ const FIELDS = {
   defaultSort: ['名單預設排序', (s) => SORT[s.defaultSort] ?? SORT.seat],
   listSize: ['名單一次顯示', (s) => ((s.listSize ?? 50) === 9999 ? '全部' : `${s.listSize ?? 50} 人`)],
   schoolSummarySign: ['全校總表印簽核欄', (s) => (s.schoolSummarySign ? '印' : '不印')],
-  reportSections: ['證據報告預設內容', (s) => (Array.isArray(s.reportSections) ? `自選 ${s.reportSections.length} 項` : '完整版')],
+  reportSections: ['缺課明細表預設內容', (s) => (Array.isArray(s.reportSections) ? `自選 ${s.reportSections.length} 項` : '完整版')],
   autoSeat: ['名單沒座號時自動編號', (s) => (s.autoSeat ? '開' : '關')],
   deliveryMarkers: ['授課標記字樣', (s) => (s.deliveryMarkers ?? DELIVERY_MARKERS).join('、') || '沒有'],
   backupKeep: ['最近的備份保留', (s) => `${retentionOf({ settings: s }).keep} 份`],

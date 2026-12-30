@@ -1,12 +1,13 @@
 // 全校總表的兩種輸出：Word（.docx）與列印版面（瀏覽器另存 PDF）。內容都來自 buildSchoolSummary 的區塊，這裡只管版型。
 // 版型照定案稿 docs/design/mockups/全校總表報表.html：欄寬以 px 寫（內容寬 698px），Word 換成 twips（1px＝15）。
 
-import { buildDocx, para, table } from './docx-writer.js';
+import { buildDocx, para, table, pageFooter } from './docx-writer.js';
+import { SZ, PAGE, PT } from './theme.js';
 import { INK, MUTE, LINE, HEAD, NOTE_BG, WHITE, SCHOOL } from './palette.js';
 import { esc } from './xlsx-writer.js';
 
 const TW = 15;
-const PAGE_W = 10466;   // A4 扣左右各 12.7 mm
+const PAGE_W = 11906 - PAGE.denseMargin * 2;
 const BAR_FILL = [SCHOOL.reached, SCHOOL.barNear, SCHOOL.barRemind];
 const NONE = { val: 'nil' };
 const NO_BORDERS = { top: NONE, left: NONE, bottom: NONE, right: NONE };
@@ -16,7 +17,7 @@ const around = (b) => ({ top: b, left: b, bottom: b, right: b });
 /** 級別小方塊：已達實心、預警淺底實線框、提醒虛線框；onDark 是印在已達實心底上時反白 */
 function symRun(level, onDark, tight) {
   const pad = tight ? '' : ' ';
-  const base = { text: `${pad}${{ reached: '✕', near: '!', remind: '△' }[level]}${pad}`, b: true, sz: tight ? 14 : 15 };
+  const base = { text: `${pad}${{ reached: '✕', near: '!', remind: '△' }[level]}${pad}`, b: true, sz: SZ.note };
   if (level === 'reached') return onDark ? { ...base, color: SCHOOL.reached, shade: WHITE } : { ...base, color: WHITE, shade: SCHOOL.reached };
   if (level === 'near') return { ...base, color: INK, shade: SCHOOL.nearBg, bdr: { color: SCHOOL.nearLine } };
   return { ...base, color: INK, bdr: { val: 'dashed', color: SCHOOL.nearLine } };
@@ -26,7 +27,7 @@ function runs(parts, o = {}) {
   return parts.flatMap((p) => {
     if (typeof p === 'string') return [{ text: p, ...o }];
     if (p.s) return [symRun(p.s, o.onDark, o.tight), ...(o.tight ? [] : [{ text: ' ', sz: o.sz }])];
-    return [{ ...o, text: p.t, ...(p.b ? { b: true } : {}), ...(p.small ? { b: false, sz: 17 } : {}), ...(p.box ? { b: true, sz: 15, bdr: { color: INK } } : {}) }];
+    return [{ ...o, text: p.t, ...(p.b ? { b: true } : {}), ...(p.small ? { b: false, sz: SZ.note } : {}), ...(p.box ? { b: true, sz: SZ.note, bdr: { color: INK } } : {}) }];
   }).map(({ onDark, tight, ...r }) => r);
 }
 const P = (content, o = {}) => para(content, { after: 0, before: 0, line: 240, ...o });
@@ -43,7 +44,7 @@ function barTable(bar, cellWidth) {
   const tiny = `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>`;
   const cells = [
     ...segs.map((x) => ({ paras: [tiny], fill: x.fill, borders: NO_BORDERS })),
-    ...(labelW ? [{ paras: [P([{ text: ` ${bar.label}`, b: true, sz: 17 }], { line: 200 })], borders: NO_BORDERS }] : []),
+    ...(labelW ? [{ paras: [P([{ text: ` ${bar.label}`, b: true, sz: SZ.dense }], { line: 200 })], borders: NO_BORDERS }] : []),
     ...(rest ? [{ paras: [tiny], borders: NO_BORDERS }] : []),
   ];
   const widths = [...segs.map((x) => x.w), ...(labelW ? [labelW] : []), ...(rest ? [rest] : [])];
@@ -62,7 +63,7 @@ function wordCell(c, width, o = {}) {
 
 // 跨頁重印的表名要加「（續）」。Word 的重印表頭每一頁一模一樣，欄位也不會逐頁重算，
 // 所以表名列固定寫「（續）」，再用一塊和表名同底色、不佔版面的小矩形蓋住第一頁那一個（矩形跟著第一筆資料列，不會重印）。
-const TITLE_ROW = 420;   // 表名列、欄名列固定高度（twips），矩形的位置才算得準
+const TITLE_ROW = 480;   // 表名列、欄名列固定高度（twips），矩形的位置才算得準
 const HEAD_ROW = 360;
 const COVER_W = 48;      // pt
 function coverShape(tableWidth, headHeight, color) {
@@ -72,7 +73,7 @@ function coverShape(tableWidth, headHeight, color) {
 }
 
 function wordTable(b) {
-  const widths = b.widths.map((w) => w * TW);
+  const widths = b.widths.map((w) => Math.round(w * TW));
   const n = widths.length;
   const total = widths.reduce((a, w) => a + w, 0);
   const rows = [];
@@ -82,11 +83,11 @@ function wordTable(b) {
     const fill = dark ? SCHOOL.reached : b.level === 'near' ? SCHOOL.nearBg : undefined;
     const line = b.level === 'near' ? { sz: 12, color: SCHOOL.nearLine } : b.level === 'remind' ? { val: 'dashed', sz: 12, color: SCHOOL.nearLine } : { sz: 8, color: dark ? SCHOOL.reached : INK };
     const color = dark ? WHITE : INK;
-    const heading = P([...runs(b.title, { b: true, sz: 21, color, onDark: dark }), { text: '\t（續）', sz: 18, color }], { keepNext: true, tabRight: total - 250 });
+    const heading = P([...runs(b.title, { b: true, sz: SZ.head, color, onDark: dark }), { text: '\t（續）', sz: SZ.note, color }], { keepNext: true, tabRight: total - 250 });
     rows.push([{ paras: [heading], span: n, fill, borders: around(line) }]);
     cover = coverShape(total, b.head ? HEAD_ROW : 0, fill ?? WHITE);
   }
-  if (b.head) rows.push(b.head.map((h) => ({ paras: [P(runs([].concat(h), { b: true, sz: 16, tight: true }), { align: 'center', keepNext: true })], fill: HEAD })));
+  if (b.head) rows.push(b.head.map((h) => ({ paras: [P(runs([].concat(h), { b: true, sz: SZ.note, tight: true }), { align: 'center', keepNext: true })], fill: HEAD })));
   const headerRows = rows.length;
   for (const row of b.rows) {
     let col = 0;
@@ -94,7 +95,7 @@ function wordTable(b) {
       const at = col;
       const span = c.span ?? 1;
       col += span;
-      const text = { sz: 18, ...(row.cls === 'nodata' ? { color: MUTE } : {}), ...(row.cls === 'total' ? { b: true } : {}) };
+      const text = { sz: SZ.dense, ...(row.cls === 'nodata' ? { color: MUTE } : {}), ...(row.cls === 'total' ? { b: true } : {}) };
       const cell = {
         ...(row.cls === 'nodata' ? { fill: NOTE_BG } : {}),
         ...(row.cls === 'total' ? { borders: { top: { sz: 12, color: INK } } } : {}),
@@ -125,12 +126,12 @@ function wordBlock(b) {
       const lineBottom = { top: NONE, left: NONE, bottom: { sz: 4, color: LINE }, right: NONE };
       const rows = b.info.map(([k, v], j) => {
         const borders = j === 0 ? lineTop : j === b.info.length - 1 ? lineBottom : plain;
-        return [{ paras: [P([{ text: k, color: MUTE, sz: 18 }])], borders, valign: 'top' }, { paras: [P(runs(v, { sz: 18 }))], borders }];
+        return [{ paras: [P([{ text: k, color: MUTE, sz: SZ.dense }])], borders, valign: 'top' }, { paras: [P(runs(v, { sz: SZ.dense }))], borders }];
       });
       return [
-        b.school ? P([{ text: b.school, color: MUTE, sz: 20 }]) : '',
-        P([{ text: b.title, b: true, sz: 45 }, { text: `　${b.sub}`, color: MUTE, sz: 22 }], { after: 80 }),
-        b.trial ? P([{ text: b.trial, b: true, sz: 21 }], { box: INK, after: 120 }) : '',
+        b.school ? P([{ text: b.school, color: MUTE, sz: SZ.note }]) : '',
+        P([{ text: b.title, b: true, sz: SZ.title }, { text: `　${b.sub}`, color: MUTE, sz: SZ.body }], { after: 80 }),
+        b.trial ? P([{ text: b.trial, b: true, sz: SZ.body }], { box: INK, after: 120 }) : '',
         table(rows, [56 * TW, PAGE_W - 56 * TW], { noBorders: true, padV: 15, padH: 0 }),
         gapPara(180),
       ].join('');
@@ -144,9 +145,9 @@ function wordBlock(b) {
         const line = dark ? { sz: 8, color: SCHOOL.reached } : t.level === 'near' ? { sz: 12, color: SCHOOL.nearLine } : { val: 'dashed', sz: 12, color: SCHOOL.nearLine };
         const tile = {
           paras: [
-            P([symRun(t.level, dark), { text: ` ${t.label}`, b: true, sz: 21, color }]),
-            P([{ text: t.value, b: true, sz: 60, color }, { text: ' 人', b: true, sz: 22, color }]),
-            P([{ text: t.sub, sz: 18, color }]),
+            P([symRun(t.level, dark), { text: ` ${t.label}`, b: true, sz: SZ.head, color }]),
+            P([{ text: t.value, b: true, sz: SZ.figure, color }, { text: ' 人', b: true, sz: SZ.body, color }]),
+            P([{ text: t.sub, sz: SZ.dense, color }]),
           ],
           borders: around(line), ...(dark ? { fill: SCHOOL.reached } : t.level === 'near' ? { fill: SCHOOL.nearBg } : {}),
         };
@@ -154,26 +155,27 @@ function wordBlock(b) {
       });
       return table([cells], [w, g, w, g, w], { noBorders: true, padV: 90, padH: 150 }) + gapPara(120);
     }
-    case 'p': return P(runs(b.parts, { sz: b.style === 'defn' ? 17 : 16, color: MUTE }), { after: 80, line: 250 });
-    case 'h2': return P([{ text: b.text, b: true, sz: 21 }], { keepNext: true, before: 120, after: 60 });
-    case 'box': return table([[{ paras: [P([{ text: b.head, b: true, sz: 20 }]), P([{ text: b.text, sz: 18 }])], borders: around({ sz: 16, color: INK }) }]], [PAGE_W], { noBorders: true, padV: 60, padH: 150 }) + gapPara(120);
+    case 'p': return P(runs(b.parts, { sz: SZ.note, color: MUTE }), { after: 80, line: 250 });
+    case 'h2': return P([{ text: b.text, b: true, sz: SZ.head }], { keepNext: true, before: 160, after: 60 });
+    case 'box': return table([[{ paras: [P([{ text: b.head, b: true, sz: SZ.body }]), P([{ text: b.text, sz: SZ.dense }])], borders: around({ sz: 16, color: INK }) }]], [PAGE_W], { noBorders: true, padV: 60, padH: 150 }) + gapPara(120);
     case 'table': return wordTable(b) + gapPara(150);
     case 'break': return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>';
     case 'sign': {
       const w = Math.floor(PAGE_W / b.names.length);
-      return gapPara(200) + table([b.names.map((name) => ({ paras: [P([{ text: name, color: MUTE, sz: 18 }], { keepNext: true })], valign: 'top', borders: around({ sz: 4, color: SCHOOL.tileLine }) }))], b.names.map(() => w), { rowHeight: 58 * TW });
+      return gapPara(200) + table([b.names.map((name) => ({ paras: [P([{ text: name, color: MUTE, sz: SZ.dense }], { keepNext: true })], valign: 'top', borders: around({ sz: 4, color: SCHOOL.tileLine }) }))], b.names.map(() => w), { rowHeight: 58 * TW });
     }
     default: throw new Error(`未知的區塊：${b.k}`);
   }
 }
 
 export function renderSchoolDocx(model) {
-  const note = { color: MUTE, sz: 16 };
+  const note = { color: MUTE, sz: SZ.note };
   return buildDocx({
     body: model.blocks.map(wordBlock),
     header: para([{ ...note, text: `${model.runLeft}\t${model.runRight}` }], { tabRight: PAGE_W, border: LINE, after: 0 }),
-    footer: para([{ ...note, text: '第 ' }, { ...note, field: 'PAGE' }, { ...note, text: ' 頁／共 ' }, { ...note, field: 'NUMPAGES' }, { ...note, text: ` 頁\t${model.footer}` }], { tabRight: PAGE_W, borderTop: LINE, after: 0 }),
-    margins: { top: 850, bottom: 800, left: 720, right: 720 },
+    footer: pageFooter(model.footer, PAGE_W),
+    titlePg: true,
+    margins: { top: PAGE.margin, bottom: PAGE.margin, left: PAGE.denseMargin, right: PAGE.denseMargin },
     title: model.title,
     created: model.generatedAt,
   });
@@ -238,56 +240,57 @@ const renderSchoolHtml = (model) => model.blocks.map(blockHtml).join('\n');
 // 列印版面的樣式。紙上固定黑字白底，不跟網頁的深色模式
 const SCHOOL_PRINT_CSS = `
 body{margin:0;background:#fff}
-.school-print{width:698px;margin:0 auto;background:#fff;color:#${INK};color-scheme:light;font:12px/17px "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.school-print{width:698px;margin:0 auto;background:#fff;color:#${INK};color-scheme:light;font:${PT.dense}pt/1.4 "Microsoft JhengHei","PingFang TC","Noto Sans TC",system-ui,sans-serif;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .school-print *{box-sizing:border-box}
-.school-print .rh .school{margin:0;color:#${MUTE};font-size:13px}
-.school-print .rh h1{margin:2px 0 8px;font-size:30px;line-height:38px;color:#${INK}}
-.school-print .rh h1 small{font-size:15px;font-weight:400;margin-left:12px;color:#${MUTE}}
-.school-print .rh .trial{margin:0 0 8px;border:2px solid #${INK};padding:4px 10px;font-weight:700;font-size:14px}
+.school-print .rh .school{margin:0;color:#${MUTE};font-size:${PT.note}pt}
+.school-print .rh h1{margin:2px 0 8px;font-size:${PT.title}pt;line-height:1.4;color:#${INK}}
+.school-print .rh h1 small{font-size:${PT.body}pt;font-weight:400;margin-left:12px;color:#${MUTE}}
+.school-print .rh .trial{margin:0 0 8px;border:2px solid #${INK};padding:4px 10px;font-weight:700;font-size:${PT.body}pt}
 .school-print .rh dl{margin:0 0 14px;border-top:2px solid #${INK};border-bottom:1px solid #${LINE};padding:6px 0}
 .school-print .rh dl div{display:flex;gap:10px}
 .school-print .rh dt{width:56px;flex:none;color:#${MUTE}}
 .school-print .rh dd{margin:0}
 .school-print .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:8px;break-inside:avoid}
 .school-print .tile{border:1px solid #${SCHOOL.tileLine};border-radius:6px;padding:8px 12px}
-.school-print .tile p{margin:0;font-weight:700;font-size:14px}
-.school-print .tile b{display:block;font-size:40px;line-height:48px}
-.school-print .tile b span{font-size:15px}
-.school-print .tile .sub{font-weight:400;font-size:12px}
+.school-print .tile p{margin:0;font-weight:700;font-size:${PT.head}pt}
+.school-print .tile b{display:block;font-size:${PT.figure}pt;line-height:1.4}
+.school-print .tile b span{font-size:${PT.body}pt}
+.school-print .tile .sub{font-weight:400;font-size:${PT.dense}pt}
 .school-print .tile.reached{background:#${SCHOOL.reached};border-color:#${SCHOOL.reached};color:#fff}
 .school-print .tile.near{background:#${SCHOOL.nearBg};border:2px solid #${SCHOOL.nearLine}}
 .school-print .tile.remind{border:2px dashed #${SCHOOL.nearLine}}
-.school-print p.defn,.school-print p.foot{margin:0 0 10px;font-size:11px;line-height:16px;color:#${MUTE}}
-.school-print p.toc{margin:0;color:#${MUTE};font-size:11px}
-.school-print h2{font-size:14px;line-height:20px;margin:10px 0 4px;color:#${INK};break-after:avoid}
-.school-print .s{font-style:normal;display:inline-block;width:14px;height:14px;line-height:13px;text-align:center;font-size:11px;font-weight:700;margin-right:5px;vertical-align:-2px;border-radius:2px}
+.school-print p.defn,.school-print p.foot{margin:0 0 10px;font-size:${PT.note}pt;line-height:1.45;color:#${MUTE}}
+.school-print p.toc{margin:0;color:#${MUTE};font-size:${PT.note}pt}
+.school-print h2{font-size:${PT.head}pt;line-height:1.4;margin:10px 0 4px;color:#${INK};break-after:avoid}
+.school-print .s{font-style:normal;display:inline-block;width:14px;height:14px;line-height:13px;text-align:center;font-size:${PT.note}pt;font-weight:700;margin-right:5px;vertical-align:-2px;border-radius:2px}
 .school-print .s.reached{background:#${SCHOOL.reached};color:#fff}
 .school-print .s.near{background:#${SCHOOL.nearBg};border:1px solid #${SCHOOL.nearLine};line-height:12px;color:#${INK}}
 .school-print .s.remind{border:1px dashed #${SCHOOL.nearLine};line-height:12px;color:#${INK}}
 .school-print .tile.reached .s,.school-print tr.title.reached .s{background:#fff;color:#${SCHOOL.reached}}
 .school-print table.t{border-collapse:collapse;table-layout:fixed;width:698px;margin:0 0 14px}
 .school-print .t th,.school-print .t td{border:1px solid #${LINE};padding:3px 5px;text-align:center;vertical-align:middle;white-space:nowrap;overflow:hidden;color:#${INK}}
-.school-print .t th{background:#${HEAD};font-weight:700;line-height:17px;font-size:11px}
+.school-print .t th{background:#${HEAD};font-weight:700;line-height:17px;font-size:${PT.note}pt}
 .school-print .t .l{text-align:left}
 .school-print .t .wrap{white-space:normal;overflow-wrap:anywhere}
 .school-print .t tr{break-inside:avoid}
+.school-print .t.class,.school-print .t.subject{break-inside:avoid}
 .school-print .t td{position:relative;overflow:visible}
 .school-print .t td div{line-height:17px;min-height:17px;white-space:nowrap}
-.school-print .t tr.title th{position:relative;height:29px;text-align:left;font-size:14px;line-height:21px;padding:3px 8px;background:#fff;border:1px solid #${INK}}
-.school-print .t tr.title th span{font-weight:400;font-size:12px}
+.school-print .t tr.title th{position:relative;height:32px;text-align:left;font-size:${PT.head}pt;line-height:21px;padding:3px 8px;background:#fff;border:1px solid #${INK}}
+.school-print .t tr.title th span{font-weight:400;font-size:${PT.note}pt}
 .school-print .t tr.title th .cont{position:absolute;right:8px;top:4px}
 .school-print .t tr.cols th{height:24px}
 .school-print .t tr.title.reached th{background:#${SCHOOL.reached};color:#fff;border-color:#${SCHOOL.reached}}
 .school-print .t tr.title.near th{background:#${SCHOOL.nearBg};border:2px solid #${SCHOOL.nearLine}}
 .school-print .t tr.title.remind th{border:2px dashed #${SCHOOL.nearLine}}
-.school-print .t .hide-cont{position:absolute;right:4px;bottom:calc(100% + 29px);width:48px;height:20px;background:#fff}
+.school-print .t .hide-cont{position:absolute;right:4px;bottom:calc(100% + 32px);width:48px;height:20px;background:#fff}
 .school-print .t .hide-cont.reached{background:#${SCHOOL.reached}}
 .school-print .t .hide-cont.near{background:#${SCHOOL.nearBg}}
 .school-print .t.list-remind th:nth-child(5),.school-print .t .split{border-left:2px solid #${INK}}
 .school-print .t.list-remind th,.school-print .t.list-remind td{padding-left:3px;padding-right:3px}
 .school-print .t tr.nodata td{color:#${MUTE};background:#${NOTE_BG}}
 .school-print .t tr.total td{font-weight:700;border-top:2px solid #${INK}}
-.school-print .t em{font-style:normal;font-weight:700;border:1px solid #${INK};border-radius:2px;padding:0 2px;font-size:10px}
+.school-print .t em{font-style:normal;font-weight:700;border:1px solid #${INK};border-radius:2px;padding:0 2px;font-size:${PT.note}pt}
 .school-print .bar{display:inline-flex;height:10px;vertical-align:middle;gap:1px}
 .school-print .bar i{display:block;height:100%}
 .school-print .bar i.reached{background:#${SCHOOL.reached}}
@@ -296,7 +299,7 @@ body{margin:0;background:#fff}
 .school-print .sum{margin-left:6px;font-weight:700}
 .school-print .box{border:2px solid #${INK};border-radius:4px;padding:6px 10px;margin:4px 0 10px;break-inside:avoid}
 .school-print .box p{margin:0}
-.school-print .box .bh{font-weight:700;font-size:13px}
+.school-print .box .bh{font-weight:700;font-size:${PT.body}pt}
 .school-print .page-break{break-after:page;height:0}
 .school-print table.sign{width:698px;border-collapse:collapse;margin-top:14px;break-inside:avoid}
 .school-print .sign td{border:1px solid #${SCHOOL.tileLine};height:58px;width:20%;vertical-align:top;padding:3px 6px;color:#${MUTE}}
@@ -305,12 +308,13 @@ body{margin:0;background:#fff}
 const cssString = (s) => `"${String(s).replace(/[\\"]/g, '\\$&').replace(/[\r\n]+/g, ' ')}"`;
 /** 每頁的頁首頁尾與頁碼（@page 邊界框，文字隨資料變，所以另外產生） */
 function schoolPageCss(model) {
-  const box = (content) => `{content:${content};font:11px/16px "Noto Sans TC","Microsoft JhengHei",sans-serif;color:#${MUTE};white-space:nowrap}`;
-  return `@page{size:A4;margin:14mm 12.7mm 14mm;
+  const box = (content) => `{content:${content};font:${PT.note}pt/1.4 "Microsoft JhengHei","Noto Sans TC",sans-serif;color:#${MUTE};white-space:nowrap}`;
+  return `@page:first{@top-left{content:""}@top-right{content:""}}
+@page{size:A4;margin:15mm 12.7mm 15mm;
 @top-left ${box(cssString(model.runLeft))}
 @top-right ${box(cssString(model.runRight))}
-@bottom-left ${box('"第 " counter(page) " 頁／共 " counter(pages) " 頁"')}
-@bottom-right ${box(cssString(model.footer))}}`;
+@bottom-left ${box(cssString(model.footer))}
+@bottom-right ${box('"第 " counter(page) " 頁／共 " counter(pages) " 頁"')}}`;
 }
 
 /** 列印用的整頁：網頁放進獨立的框架再列印，站上的樣式表不會影響版面 */

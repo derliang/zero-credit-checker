@@ -56,7 +56,7 @@ test('判定前檢查沒過時寫「還沒做什麼」，做好了寫完成的�
   assert.equal(mv.ok, false);
   assert.equal(mv.label, '還沒確認調課單都已匯入');
   assert.equal(mv.goal, '調課單都已匯入');
-  assert.match(mv.message, /才能下載證據報告與總表/);
+  assert.match(mv.message, /才能下載缺課明細表與總表/);
   for (const x of checks.filter((y) => y.ok)) assert.equal(x.label, x.goal);
 });
 

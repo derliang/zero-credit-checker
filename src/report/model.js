@@ -1,4 +1,4 @@
-// 單科證據報告：把引擎結果整理成報表用的資料模型（Word 與 Excel 共用）。
+// 單科缺課明細表：把引擎結果整理成報表用的資料模型（Word 與 Excel 共用）。
 // 這裡不做任何新的判定計算，所有數字都直接取自引擎結果；只做彙整、排版用的文字與核對。
 
 import { noticeSummary } from '../move-notices.js';
@@ -133,7 +133,7 @@ export function dataFingerprint(input) {
 }
 
 /**
- * 組出單科證據報告資料模型。
+ * 組出單科缺課明細表資料模型。
  * @param {object} result computeClass(input) 的結果
  * @param {object} opts
  * @param {string} opts.studentId
@@ -444,7 +444,7 @@ export function buildSubjectReport(result, opts) {
       text: full ? '完整版（包含全部項目）' : `選擇版：${REPORT_SECTIONS.filter((x) => sections[x.key]).map((x) => x.label).join('、') || '只有基本資料'}`,
     },
     header: {
-      title: trial ? `單科缺課證據報告（${TRIAL_TEXT}）` : '單科缺課證據報告',
+      title: trial ? `單科缺課明細表（${TRIAL_TEXT}）` : '單科缺課明細表',
       schoolName: opts.schoolName ?? '',
       termLabel: opts.termLabel ?? '',
       className: opts.className ?? '',

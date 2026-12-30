@@ -111,13 +111,13 @@ test('檔案怎麼分：每位學生每科一份、全部合成一份（Word 分
   assert.equal((wb.match(/<sheet /g) ?? []).length >= 4, true);
 });
 
-test('證據報告每科一份；報表與格式可複選，份數分開算', () => {
+test('缺課明細表每科一份；報表與格式可複選，份數分開算', () => {
   const { mode, roster } = setup();
   const p = prefs({ reports: ['slip', 'evidence'], formats: ['docx', 'xlsx'] });
   const plan = planDownload(roster, overKeys(roster), p, { mode });
   assert.deepEqual(plan.byKind, { slip: 4, evidence: 4 });
   assert.equal(plan.files.length, 16);
-  assert.equal(planSummary(plan, p).line, '4 位學生・達提醒門檻的科目・預警單 4 份＋證據報告 4 份（Word＋Excel）');
+  assert.equal(planSummary(plan, p).line, '4 位學生・達提醒門檻的科目・預警單 4 份＋缺課明細表 4 份（Word＋Excel）');
 });
 
 test('沒勾學生、報表、格式或科目時，摘要直接說缺什麼，不產生檔案', () => {
@@ -184,13 +184,13 @@ test('搜尋學生：姓名、學號或座號；搜尋時沒超標的也列出�
   assert.deepEqual(v.shown.map((s) => s.st.student.name), [st.student.name]);
 });
 
-test('參考試算：證據報告不能勾', () => {
+test('參考試算：缺課明細表不能勾', () => {
   const { mode, roster } = setup();
   const dl = { scope: 'school', selected: [], prefs: prefs(), q: '', open: [] };
   const plan = planDownload(roster, [], dl.prefs, { mode, trial: true });
   const out = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: planSummary(plan, dl.prefs), title: 't', trial: true }));
   assert.match(out, /data-key="evidence" disabled/);
-  assert.ok(out.includes('參考試算不能下載證據報告'));
+  assert.ok(out.includes('參考試算不能下載缺課明細表'));
 });
 
 test('各頁原本的下載按鈕保留，旁邊多「自訂下載…」；選擇清單一律用全選／全不選元件', () => {

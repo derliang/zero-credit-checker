@@ -1,4 +1,4 @@
-// 介面：證據報告下載與請假紀錄批次貼上（虛構資料）
+// 介面：缺課明細表下載與請假紀錄批次貼上（虛構資料）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
@@ -15,7 +15,7 @@ const setup = () => {
   return { d, cls, r };
 };
 
-test('單科證據報告：範例資料可產生 Word 與 Excel，且自我核對一致', () => {
+test('單科缺課明細表：範例資料可產生 Word 與 Excel，且自我核對一致', () => {
   const { d, cls, r } = setup();
   const st = r.students[0];
   const sr = st.subjects.find((x) => x.verdict.noExclusion.status === 'all') ?? st.subjects[0];
@@ -109,9 +109,9 @@ test('打包下載：選擇版只含勾選項目，檔名標示選擇版', () =>
   const { d, cls, r } = setup();
   const items = [];
   for (const st of r.students) for (const sr of st.subjects) if (sr.verdict.noExclusion.status !== 'none') items.push({ studentId: st.student.id, subject: sr.subject });
-  const out = bundleReports(d, cls, r, items.slice(0, 2), ['docx'], '證據報告_選擇版', ['conclusion', 'weekly']);
+  const out = bundleReports(d, cls, r, items.slice(0, 2), ['docx'], '缺課明細表_選擇版', ['conclusion', 'weekly']);
   assert.equal(out.failed.length, 0);
   const files = readZip(out.file.bytes);
   assert.equal(files.size, Math.min(2, items.length));
-  for (const name of files.keys()) assert.match(name, /^證據報告\(選擇版\)_.*\.docx$/);
+  for (const name of files.keys()) assert.match(name, /^缺課明細表\(選擇版\)_.*\.docx$/);
 });

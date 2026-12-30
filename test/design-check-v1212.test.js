@@ -53,7 +53,7 @@ test('全校檢核結果：下載區照設計稿 P02 攤開預警單、班級總
   const { pseudo, all } = crossView(d);
   const out = String(overviewView({ data: d, rev: 1, ui: { ...freshUi(), cross: true } }, pseudo, all, { cross: true }));
   const dl = out.slice(out.indexOf('class="ov-dl'), out.indexOf('</section>', out.indexOf('class="ov-dl')));
-  assert.match(dl, /證據報告（每班一個資料夾）/);
+  assert.match(dl, /缺課明細表（每班一個資料夾）/);
   // 2026-12-30 重新設計：一種報表一列（名稱＋說明｜按鈕）
   assert.match(dl, /<b>預警單<\/b><span class="small muted">依班分開・Word（ZIP）<\/span>[\s\S]*data-action="slip-school"[^>]*>下載</);
   assert.match(dl, /<b>班級總表<\/b><span class="small muted">依班分開<\/span>[\s\S]*data-action="summary-school"[^>]*>下載</);

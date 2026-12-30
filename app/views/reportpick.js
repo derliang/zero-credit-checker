@@ -1,4 +1,4 @@
-// 證據報告「選擇項目」面板（設計稿 1a，使用者 2026-12-06 選定）：
+// 缺課明細表「選擇項目」面板（設計稿 1a，使用者 2026-12-06 選定）：
 // 原本的下載按鈕維持完整版；按「選擇項目…」開這個面板，基本資料一定包含，其餘項目可勾選。
 import { REPORT_SECTIONS } from '../../src/report/index.js';
 import { pickAll, pickToggle } from '../pickall.js';
@@ -19,7 +19,7 @@ export function pickedSections(app) {
   return on.length === REPORT_SECTIONS.length ? undefined : on;
 }
 
-const SCOPE_TITLE = { subject: '本科證據報告', student: '本生各科證據報告', flagged: '已達 1/3 科目的證據報告' };
+const SCOPE_TITLE = { subject: '本科缺課明細表', student: '本生各科缺課明細表', flagged: '已達 1/3 科目的缺課明細表' };
 
 /** 目前勾選的科目（p.off＝取消勾選的科目） */
 export const pickedSubjects = (pick, subjects) => subjects.filter((s) => !(pick?.off ?? []).includes(s));

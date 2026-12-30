@@ -29,11 +29,14 @@ export function isEnrolled(st, date) {
  * - 逐節算法：不在校期間、在該模式分母內的節次。
  * - 學分×週數：整週不在校就拿掉那一週的全部份額（含沒有實際排課的零星週，調到不計節次的照扣）；部分在校的週只拿掉不在校期間有上的節次。
  *   週末補課節次在「不扣除」的模式沒有加進應出席節數，不重複拿掉。
- * @returns {Map<number, number>} 週次 → 拿掉的節數；全學期在校是空的
+ *   跨週調課（s.crossWeek）：整週份額跟著調課走，調出的週少一節、調入的週多一節。
+ * @returns {{ removed: Map<number, number>, shifted: Map<number, number> }} 週次 → 拿掉的節數、調課移入（負數＝移出）的節數；
+ *   shifted 只列和不在校週有關的調課；全學期在校兩個都是空的
  */
 export function removedByWeek(s, student, mode, { weekOneMonday, semester }) {
-  const out = new Map();
-  if (!hasEnrollment(student) || enrollmentError(student)) return out;
+  const removed = new Map();
+  const shifted = new Map();
+  if (!hasEnrollment(student) || enrollmentError(student)) return { removed, shifted };
   const byCredits = s.basis === 'credits';
   const addedOn = !byCredits || (s.added?.[mode] ?? 0) > 0;
   const weeks = new Map();
@@ -54,13 +57,22 @@ export function removedByWeek(s, student, mode, { weekOneMonday, semester }) {
   /** 這一週的上課日（週一到週五、在學期內） */
   const weekdays = (w) => Array.from({ length: 5 }, (_, i) => addDays(weekOneMonday, (w - 1) * 7 + i))
     .filter((d) => d >= semester.startDate && d <= semester.endDate);
-  for (const [week, r] of weeks) {
+  /** 整週不在校：這一週沒有在校的節次，週一到週五也沒有一天在校 */
+  const isAway = (week) => {
     const days = weekdays(week);
-    const away = days.length > 0 && !r.inside && !days.some((d) => isEnrolled(student, d));
-    const n = !byCredits ? r.outside : away ? r.allot - r.deducted + r.added : r.held;
-    if (n) out.set(week, n);
+    return days.length > 0 && !weeks.get(week)?.inside && !days.some((d) => isEnrolled(student, d));
+  };
+  for (const m of byCredits ? s.crossWeek ?? [] : []) {
+    if (!isAway(m.week) && !isAway(m.toWeek)) continue;
+    of(m.week); of(m.toWeek);
+    shifted.set(m.week, (shifted.get(m.week) ?? 0) - 1);
+    shifted.set(m.toWeek, (shifted.get(m.toWeek) ?? 0) + 1);
   }
-  return out;
+  for (const [week, r] of weeks) {
+    const n = !byCredits ? r.outside : isAway(week) ? r.allot + (shifted.get(week) ?? 0) - r.deducted + r.added : r.held;
+    if (n) removed.set(week, n);
+  }
+  return { removed, shifted };
 }
 
 /** 「9/1 轉入」「10/1～11/15 休學」：畫面與報表上的在校期間說明；全學期在校回傳空字串 */

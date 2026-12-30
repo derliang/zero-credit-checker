@@ -22,6 +22,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
   - 調出（原訂計入、現在不計）：分母減 1（歸原訂那一週）。零星週的基準是數原始課表的，原訂節次不在該課表上時不扣。結果附 `movedOut`（`{ week, date, period, toDate, toPeriod }`）；逐節計數的科目本來就是實數，`movedOut` 為空。
   - 調入（原訂不計、現在計入）：不列入實際節次（分母、分子、第26條修習節數都沒有）。結果附 `movedIn`（只供說明）與 `movedFromUncounted`（Map：`date#period` → `{ subject, week, date, period, toDate, toPeriod }`，`date`／`period` 是原訂）。該節的缺席狀態為 `moved_non_counted`、帶 `movedFrom`，不進事曠累計與曠課累計。
   - `weeklyBreakdown` 的列有 `movedOut`（筆數）；`enrollment.js` 整週不在校時一併減回。
+  - 轉入、休學：跨週調課（兩頭都算節數）記在科目的 `crossWeek`（`{ week, toWeek, date, period }`，只有班上有人填了在校日期才附）。整週不在校時份額跟著調課走；和不在校週有關的週次，`weeklyBreakdown` 的列多 `shifted`（正＝移入、負＝移出）。兩套算法各自實作。
 - 週末補課（2026-12-15 使用者定案）：週六、週日上課的節次（行事曆補課日、或調課移到週末），只要該模式有扣除項目（到校都算），就把這些節次**加回總節數**：總節數＝學分×週數 − 扣除 ＋ 週末補課。照學分算不扣也不加。調課連鎖時看最早的原訂日期：原本就在週末的課被調走再調回來，仍算週末補課。結果附 `added`（各模式加回節數）與 `makeupCount`。
 - 學分：`subjectSettings[科目].credits` 優先；未設定時由課表推算（學期內每個版本、單雙週的每週節數都一樣才採用，否則標 `credits_unknown` 並暫用逐節計數）。
 - 基準節數（`weekRule`）：預設 `partialActual`（2026-12-27 使用者定案，[裁決](dispatch/使用者裁決-2026-12-27-零星週與休業式.md)）＝週一到週五全在學期內的週以「學分」計，零星週按原始課表在實際上課日的節數（週末補課另外加回）。休業式剛好在週五時，該週學分扣掉中午以後的節數。

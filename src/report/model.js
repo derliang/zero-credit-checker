@@ -324,6 +324,7 @@ export function buildSubjectReport(result, opts) {
       out.sessions[m] = r?.sessions ?? 0;
       out.deducted[m] = r?.deducted ?? 0;
       out.notEnrolled[m] = r?.notEnrolled ?? 0;
+      if (r?.shifted) (out.shifted ??= {})[m] = r.shifted;
       out.counted[m] = r?.counted ?? 0;
       out.cumulativeSessions[m] = r?.cumulativeSessions ?? 0;
       out.cumulativeCounted[m] = r?.cumulativeCounted ?? 0;

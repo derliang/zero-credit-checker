@@ -716,6 +716,7 @@ function renderPage() {
     const g = /^grade:(\d)$/.exec(r.query.get('range') ?? '');
     const id = r.query.get('class');
     if (id && app.data.classes.some((x) => x.id === id)) { app.data.currentClassId = id; app.ui.cross = false; } else if (g) { app.ui.cross = true; app.ui.range = { grade: Number(g[1]) }; }
+    else if (r.query.get('range') === 'school') { app.ui.cross = true; app.ui.range = null; }   // 回全校（#263）
     r.query.delete('range'); r.query.delete('class');
     const qs = String(r.query);
     history.replaceState(null, '', `#/overview${qs ? `?${qs}` : ''}`);

@@ -1302,7 +1302,7 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-card h2 { font-size: var(--fs-md); line-height: var(--lh-base); }
 .ov-remind { display: flex; flex-direction: column; gap: var(--sp-2h); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
 .ov-remind h3 { font-size: var(--fs-base); line-height: var(--lh-base); }
-/* 點數字卡跳到的名單：框出來，名單本來就在畫面上時也看得到反應（#259） */
+/* 點數字卡跳到的名單：框出來，名單本來就在畫面上時也看得到反應（Issue 259） */
 .jump-hit { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ov-reached { border-top: 4px solid var(--danger); }
 .ov-near { border-top: 4px solid var(--warn); }
@@ -1581,8 +1581,10 @@ td.cal-all { text-align: start; }
 /* 頁首：標題＋一句話；右邊主要按鈕、次要按鈕、「這頁怎麼用」 */
 .page-head .ph-main { min-width: 0; }
 .page-head .sub { color: var(--muted); }
+.scope-trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
+.scope-trail a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-xs); }
 .help-btn { color: var(--muted); }
-/* 「這頁怎麼用」固定在最右邊（#257）：按鈕列換到標題下一行時撐滿整行，說明鈕靠右；和標題同一行時多出的寬度給標題 */
+/* 「這頁怎麼用」固定在最右邊（Issue 257）：按鈕列換到標題下一行時撐滿整行，說明鈕靠右；和標題同一行時多出的寬度給標題 */
 .page-head > .ph-main:first-child { flex-grow: 999; }
 .page-head > .actions { flex: 1 1 auto; min-width: 0; }
 .page-head > .actions > .help-btn { margin-left: auto; }

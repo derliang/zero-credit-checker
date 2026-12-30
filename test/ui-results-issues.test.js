@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
-import { compute, classView } from '../app/model.js';
+import { compute, computeAll, classView, trackedClasses } from '../app/model.js';
 import { stepHead } from '../app/views/shell.js';
 import { overviewView } from '../app/views/overview.js';
 import { freshUi, html } from '../app/ui.js';
@@ -30,4 +30,15 @@ test('#259 只達提醒的人列在要預警區下方，提醒卡跳到那一段
   assert.match(out, /<div class="ov-remind" id="ov-remind">[\s\S]*?只達提醒（缺課達 1\/5）[\s\S]*?\d+ 人・\d+ 人次[\s\S]*?看明細/);
   assert.match(out, /class="ov-tile info" data-action="goto-reasons" data-v="ov-remind"/);
   assert.doesNotMatch(out, /另有 \d+ 人達/);
+});
+
+test('#263 年級與班級畫面有「全校 › 年級 › 班級」，上層可點回；全校畫面不畫', () => {
+  const { data, app, cls, view } = setup();
+  const one = view();
+  assert.match(one, /<nav class="scope-trail no-print" aria-label="檢視範圍"><a href="#\/overview\?range=school" data-nav="root">全校<\/a><span aria-hidden="true">›<\/span><a href="#\/overview\?range=grade:1" data-nav="root">高一<\/a><span aria-hidden="true">›<\/span><b aria-current="page">高一甲班<\/b><\/nav>/);
+  const all = () => String(overviewView(app, { id: '__all__', name: '', members: trackedClasses(data) }, computeAll(data, 1), { cross: true }));
+  app.ui.cross = true; app.ui.range = null;
+  assert.doesNotMatch(all(), /scope-trail/);
+  app.ui.range = { grade: 1 };
+  assert.match(all(), /<nav class="scope-trail no-print"[^>]*><a href="#\/overview\?range=school"[^>]*>全校<\/a><span aria-hidden="true">›<\/span><b aria-current="page">高一<\/b><\/nav>/);
 });

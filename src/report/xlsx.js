@@ -6,7 +6,7 @@
 
 import { Sheet, buildXlsx, colName, quoteSheet } from './xlsx-writer.js';
 import { MODE_LABELS } from '../constants.js';
-import { LAST_ONE, MOVED_OUT_LABEL, periodsText } from '../wording.js';
+import { LAST_ONE, MOVED_OUT_LABEL, periodsText, shiftedText } from '../wording.js';
 import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT, confidenceText } from './model.js';
 
 const q = quoteSheet;
@@ -112,7 +112,8 @@ export function renderXlsx(model) {
     ];
     const c = L(WG.cumulative);
     const cnt = L(WG.counted);
-    const away = w.notEnrolled[mode] ? `-${w.notEnrolled[mode]}` : '';   // 轉入前、休學期間
+    const shift = w.shifted?.[mode] ?? 0;   // 和不在校週之間的跨週調課
+    const away = `${shift ? `${shift > 0 ? '+' : ''}${shift}` : ''}${w.notEnrolled[mode] ? `-${w.notEnrolled[mode]}` : ''}`;   // 轉入前、休學期間
     if (hasMoves) cells.push({ v: -w.movedOut, s: w.movedOut ? 'warn' : 'tdn' });
     cells.push(
       { v: w.deducted[mode], f: `COUNTIFS(${sessRange(sessCol.week)},$A${r},${sessRange(sessCol.mode)},"不上課")`, s: w.deducted[mode] ? 'warn' : 'tdn' },
@@ -127,6 +128,7 @@ export function renderXlsx(model) {
         ...w.absences.map((a) => `缺 ${a.shortDate} 第${a.period}節 ${a.typeLabel}${a.countsIn[mode] ? '' : '（不計）'}`),
         ...w.deductions.map((d) => `不上課 ${d.shortDate} 第${d.period}節 ${d.reasons}`),
         ...w.movedNotes,
+        ...(w.shifted?.[mode] ? [shiftedText(w.shifted[mode])] : []),
         ...(w.notEnrolled[mode] ? [`轉入前／休學期間 ${w.notEnrolled[mode]} 節不算`] : []),
       ].join('\n'),
       s: 'detail',

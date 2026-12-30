@@ -1,6 +1,7 @@
 // 隨機產生虛構的計算輸入（給第二套算法比對測試用）。用固定種子，每次產生的資料都一樣。
 // 涵蓋：兩個課表版本、單雙週、調課（含互換、取消、發單日覆蓋、調過的節再調一次）、假期／考試／活動／補課日、
 // 自訂扣除類別、指定週數、學分設定、始業式關閉、各種假別與節次、重大變故事假、學期外的請假。
+// enrollment: true 另外給學生轉入、休學日期（預設不給，原有種子的資料不變）。
 
 export function rng(seed) {
   let s = seed >>> 0;
@@ -16,7 +17,7 @@ const DAY = 86400000;
 const iso = (t) => new Date(t).toISOString().slice(0, 10);
 const plus = (d, n) => iso(Date.parse(d) + n * DAY);
 
-export function randomCase(R, { students = 3, maxAbsences = 120 } = {}) {
+export function randomCase(R, { students = 3, maxAbsences = 120, enrollment = false } = {}) {
   const start = plus('2026-08-24', R.int(0, 12));
   const end = plus(start, R.int(60, 150));
   const span = (Date.parse(end) - Date.parse(start)) / DAY;
@@ -88,6 +89,10 @@ export function randomCase(R, { students = 3, maxAbsences = 120 } = {}) {
   input.absences = [];
   for (let i = R.int(0, maxAbsences); i > 0; i--) {
     input.absences.push({ id: `a${i}`, studentId: R.pick(input.students).id, date: anyDay(), period: R.int(0, 9), type: R.pick(TYPES), majorEvent: R.next() < 0.2 });
+  }
+  if (enrollment) for (const st of input.students) {
+    const [a, b] = [anyDay(), anyDay()].sort();
+    Object.assign(st, R.pick([{}, { enrolledFrom: a }, { suspendFrom: a }, { suspendTo: a }, { suspendFrom: a, suspendTo: b }]));
   }
   return input;
 }

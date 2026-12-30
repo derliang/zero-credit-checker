@@ -4,13 +4,21 @@ import assert from 'node:assert/strict';
 import { docx, p, timetableTable, movesTable, makeZip } from './helpers/docx-builder.js';
 import {
   parseTimetableDocx, assembleVersions, parseMovesDocx, checkMovesAgainstTimetable, toEngineMoves,
-  parseIcs, importCalendar, marksForClass, buildClassInput, openZip, periodsFromTitle, scopeOf,
+  parseIcs, importCalendar, marksForClass, buildClassInput, openZip, periodsFromTitle, scopeOf, SPECIAL_PERIOD_ROWS,
 } from '../src/import/index.js';
 import { computeClass, isCredited } from '../src/engine.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
 const TITLE = (cls) => p(`一一五學年度第一學期領域課程表　${cls}　導師：王小明`);
 const NOTE = p('※線右邊單週上課，線左邊雙週上課。');
+
+test('課後輔導常見標示都是第 8 節，課後營隊仍是第 9 節', () => {
+  for (const label of ['課後輔導', '輔導課', '課後(輔)', '課後（輔）', '課輔']) {
+    assert.equal(SPECIAL_PERIOD_ROWS.find((row) => row.re.test(label))?.period, '8', label);
+  }
+  assert.equal(SPECIAL_PERIOD_ROWS.find((row) => row.re.test('課後營隊'))?.period, '9');
+  assert.equal(SPECIAL_PERIOD_ROWS.some((row) => row.re.test('課後')), false);
+});
 
 function sampleGrid() {
   return {

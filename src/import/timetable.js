@@ -7,7 +7,7 @@ import {
 
 /** 非數字節次的對照（與調課單、行事曆的「第8節」「第9節」一致） */
 export const SPECIAL_PERIOD_ROWS = Object.freeze([
-  { re: /課後輔導|輔導課/, period: '8', label: '課後輔導' },
+  { re: /課後輔導|輔導課|課後[（(]輔[）)]|課輔/, period: '8', label: '課後輔導' },
   { re: /課後營隊|營隊/, period: '9', label: '課後營隊' },
 ]);
 

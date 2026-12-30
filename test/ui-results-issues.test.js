@@ -86,6 +86,6 @@ test('#207 展開看扣掉與不計的節次；彈性課寫明關鍵字', () => 
   const app = { data, rev: 1, ui: { ...freshUi(), cross: true, calView: 'list', dedOpen: refKey(entry.ref) } };
   const out = String(schoolDeductions(app, null, { cross: true }));
   assert.match(out, /aria-expanded="true">收起節次 ▴/);
-  assert.match(out, /不計的節次（原因）[\s\S]*彈性學習（課名含「彈性」）/);
+  assert.match(out, /<details class="ded-class" ><summary><b>高一甲班<\/b>　扣 \d+ 節・不計 \d+ 節<\/summary>[\s\S]*彈性學習（課名含「彈性」）/);
   assert.match(out, /改不計學分關鍵字/);
 });

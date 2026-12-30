@@ -359,12 +359,10 @@ function breakdownRow(app, classes, e) {
     return [...days].map(([d, xs]) => html`<div>${e.endDate && e.endDate !== e.date ? `${fmtDate(d, false)} ` : ''}${xs.map(text).join('、')}</div>`);
   };
   return html`<tr class="ded-detail"><td class="td-full l" colspan="8"><div class="ded-detail-in">
-    <p class="small">不算學分的課（彈性、自治活動、社團等）和不列入計算的節次，本來就不在應出席節數裡，所以不扣。<a class="no-print" href="#/settings?tab=rules#credit-rules">改不計學分關鍵字 ›</a></p>
-    ${list.length ? html`<div class="ded-detail-box" tabindex="0" role="group" aria-label="${e.label || '這一筆'}各班節次"><table class="t stack ded-by-class">
-      <thead><tr><th>班級</th><th>扣掉的節次</th><th>不計的節次（原因）</th></tr></thead>
-      <tbody>${list.map((x) => html`<tr><th scope="row" class="nw">${x.c.name}<div class="small muted">扣 ${x.deducted.length} 節</div></th>
-        <td class="td-full l" data-label="扣掉的節次">${lines(x.deducted, (r) => `第${r.period}節 ${r.subject}`)}</td>
-        <td class="td-full l" data-label="不計的節次（原因）">${lines(x.skipped, (r) => `第${r.period}節 ${r.subject}（${r.why}）`)}</td></tr>`)}</tbody></table></div>`
+    <p class="small">不算學分的課（彈性、自治活動、社團等）和不列入計算的節次，本來就不在應出席節數裡，所以不扣。<a class="link no-print" href="#/settings?tab=rules#credit-rules">改不計學分關鍵字 ›</a></p>
+    ${list.length ? list.map((x) => html`<details class="ded-class" ${list.length === 1 ? raw('open') : ''}><summary><b>${x.c.name}</b>　扣 ${x.deducted.length} 節・不計 ${x.skipped.length} 節</summary>
+      <dl class="ded-class-body"><dt>扣掉的節次</dt><dd>${lines(x.deducted, (r) => `第${r.period}節 ${r.subject}`)}</dd>
+      <dt>不計的節次（原因）</dt><dd>${lines(x.skipped, (r) => `第${r.period}節 ${r.subject}（${r.why}）`)}</dd></dl></details>`)
       : html`<p class="small muted">沒有班級適用這一筆。</p>`}
   </div></td></tr>`;
 }

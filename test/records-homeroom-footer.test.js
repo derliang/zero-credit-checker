@@ -8,6 +8,7 @@ import { compute, classView } from '../app/model.js';
 import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
 import { allRecords, subjectRecords } from '../app/records.js';
 import { homeroomOf, homeroomTag } from '../app/homeroom.js';
+import { applyTimetableImport } from '../app/school.js';
 import { studentView } from '../app/views/student.js';
 import { subjectView } from '../app/views/subject.js';
 import { drawerView } from '../app/views/drawer.js';
@@ -110,6 +111,21 @@ test('導師：班級設定優先，其次缺曠檔的導師欄；沒有或分�
   assert.equal(homeroomTag(none.d, none.cls), '');
   const two = setup([teacher('林檔案'), row({ 2: '曠' }, { seat: 2, no: '915002', name: '陳二立', teacher: '趙另一' })], { teacher: '' });
   assert.equal(homeroomTag(two.d, two.cls), '', '同一份檔案寫了兩位就不猜');
+});
+
+test('匯入新版課表換導師：班級紀錄跟著換；自己改過的保留', () => {
+  const run = (own) => {
+    const d = demoData();
+    const cls = d.classes[0];
+    const sc = d.school.classes[cls.classKey];
+    cls.homeroomTeacher = own ?? '王舊任';
+    sc.homeroomTeacher = '王舊任';
+    const tc = { classKey: cls.classKey, className: cls.name, grade: sc.grade, homeroomTeacher: '趙新任', version: { ...sc.timetableVersions[0] } };
+    applyTimetableImport(d, { fileName: '新版.docx', classes: [tc] }, []);
+    return homeroomOf(d, d.classes[0]);
+  };
+  assert.equal(run(), '趙新任');
+  assert.equal(run('林自填'), '林自填');
 });
 
 test('班級名稱出現的標題都帶導師', () => {

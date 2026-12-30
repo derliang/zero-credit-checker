@@ -185,7 +185,11 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     const sc = ensureSchoolClass(data, tc.classKey, tc.className);
     sc.className = tc.className;
     if (tc.grade != null) sc.grade = tc.grade;
-    if (tc.homeroomTeacher) sc.homeroomTeacher = tc.homeroomTeacher;
+    if (tc.homeroomTeacher) {
+      // 班級紀錄上的導師還是上一份課表帶的（沒自己改過）就跟著換
+      for (const c of data.classes) if (c.classKey === tc.classKey && (!c.homeroomTeacher || c.homeroomTeacher === sc.homeroomTeacher)) c.homeroomTeacher = tc.homeroomTeacher;
+      sc.homeroomTeacher = tc.homeroomTeacher;
+    }
     const drop = new Set(replaceSameDate && p.status === 'conflict' ? p.old.map((v) => v.id) : []);
     if (drop.size) replaced++;
     const list = sc.timetableVersions.filter((x) => !drop.has(x.id)).map((x) => ({ ...x }));

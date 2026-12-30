@@ -11,6 +11,7 @@ export { renderXlsx } from './xlsx.js';
 export { buildSummary, renderSummaryDocx, renderSummaryXlsx } from './summary.js';
 export { buildSchoolSummary, SCHOOL_SIGNERS } from './school-summary.js';
 export { renderSchoolDocx, schoolHtmlDocument } from './school-summary-render.js';
+export { printDocument } from './print-html.js';
 export { createZip, readZip, crc32 } from './zip.js';
 export { captureDocx, buildDocxSections } from './docx-writer.js';
 export { captureXlsx, mergeXlsx } from './xlsx-writer.js';

@@ -68,9 +68,9 @@ test('資料狀態、班級分布與資料完整度', () => {
   const m = buildSchoolSummary(PARTS, OPTS);
   const box = m.blocks.find((b) => b.k === 'box');
   assert.match(box.head, /有 3 班要先看資料狀態/);
-  assert.match(box.text, /高一甲班課表不完整，結果暫定＊、1 人暫停判定/);
-  assert.match(box.text, /高二甲班2 筆調課待確認、缺曠只到 12\/5/);
-  assert.match(box.text, /高一乙班沒有缺曠紀錄（不在數字裡）/);
+  assert.match(box.text, /高一甲班 課表不完整，結果暫定＊、1 人暫停判定/);
+  assert.match(box.text, /高二甲班 2 筆調課待確認、缺曠只到 12\/5/);
+  assert.match(box.text, /高一乙班 沒有缺曠紀錄（不在數字裡）/);
   const rows = table(m, 'class').rows.map(rowText);
   assert.equal(rows[0].at(-1), '暫定＊');
   assert.equal(rows[2].at(-1), '沒有缺曠紀錄');
@@ -129,3 +129,16 @@ test('網頁組資料：固定出全校，簽核欄看勾選，簽核文字照�
   data.settings.signers = '承辦人、教務主任';
   assert.deepEqual(schoolSummaryModel(data, { rev: 9002, now }).blocks.find((b) => b.k === 'sign').names, ['承辦人', '教務主任']);
 });
+
+test('Word：表頭的級別記號和字之間有空格；名單第一列多行時班名往下墊到中間', () => {
+  const xml = new TextDecoder().decode(readZip(renderSchoolDocx(buildSchoolSummary(PARTS, OPTS))).get('word/document.xml'));
+  const texts = [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((x) => x[1]);
+  const head = texts.indexOf('已達');
+  assert.equal(texts[head - 1], ' ');
+  assert.equal(texts[head - 2], '✕');
+  // 第一列三科：上面墊一行高的空白段落，遮「（續）」的小矩形掛在那一段
+  const first = xml.slice(xml.indexOf('超過／'));
+  const cellXml = first.slice(first.indexOf('</w:tr>'), first.indexOf('高一甲班', first.indexOf('</w:tr>')));
+  assert.match(cellXml, /<w:spacing w:before="0" w:after="0" w:line="320" w:lineRule="exact"\/>(?:(?!<\/w:p>).)*<w:pict>/s);
+});
+

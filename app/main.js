@@ -2,6 +2,7 @@
 import { errorHelp } from './errorhelp.js';
 import { remindFor, DEFAULT_COUNTED_PERIODS, DELIVERY_MARKERS } from '../src/constants.js';
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, halfDayPeriods, normalizeLeaveType } from '../src/index.js';
+import { appFoot } from './foot.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm, termFileName, listTermFiles, migrateLegacyFile, DATA_FILE } from './storage.js';
 import { dataTermKey, termKey, parseTermKey, longName, carryOver, termPrompt, suggestTerm, isReadOnly, readOnlySafe, snoozeUntil } from './terms.js';
 import { termMenu, termSheetRows, termPromptBar, readOnlyBar, termWizard } from './views/termview.js';
@@ -860,7 +861,6 @@ function narrowNotice(n) {
   if (!n) return '';
   return html`<div class="banner note info no-print" role="status">● 「只算授課」算法已拿掉，只剩「到校都算」「照學分算」。${n.official ? '正式判定原本是「只算授課」，已改為「到校都算」，應出席節數與判定可能改變。' : ''}${n.loose ? '「照學分算」固定不扣任何日子，原本勾的扣除已取消。' : ''}${n.custom ? html`自訂類別（${n.custom.join('、')}）要不要扣，請到<a href="#/settings">設定</a>確認。` : ''}<button class="u-ml8 btn sm" data-action="narrow-notice-ok">知道了</button></div>`;
 }
-function appFoot() { return html`<footer class="app-foot small muted no-print">0 學分檢核小幫手　版本 ${ENGINE_VERSION}</footer>`; }
 
 /** 週課表補登的學生清單：重畫後停在原捲動位置；換到清單外的學生（↑↓）時捲到看得到 */
 function keepRollList(top) {
@@ -2133,7 +2133,8 @@ root.addEventListener('click', async (e) => {
       case 'drawer': app.ui.drawer = { student: d.student, subject: d.subject }; render(); document.getElementById(d.focus || 'dr-title')?.focus(); break;
       case 'abs-day': app.ui.absDayOpen = app.ui.absDayOpen === d.key ? '' : d.key; render(); break;
       case 'drawer-close': app.ui.drawer = null; render(); break;
-      case 'peek': app.ui.peek = d.what; app.ui.drawer = null; render(); document.getElementById('pk-title')?.focus(); break;
+      case 'peek': app.ui.peek = d.what; app.ui.drawer = null; app.ui.excReason = d.v ?? ''; app.ui.excClass = ''; render(); document.getElementById('pk-title')?.focus(); break;
+      case 'exc-reason': app.ui.excReason = d.v; render(); document.querySelector('.exc-drawer .exc-chip[aria-pressed="true"]')?.focus(); break;
       case 'peek-close': app.ui.peek = null; render(); break;
       case 'goto-reasons': {   // 結論卡的數字格也用這個跳到名單
         const target = document.getElementById(d.v || 'reasons');
@@ -2565,6 +2566,11 @@ root.addEventListener('input', (e) => {
 });
 
 root.addEventListener('change', (e) => applyChange(e.target));
+// 匯入預覽「和前一版不同的地方」：記住使用者開合過的班，重畫（改日期、選取代或保留）後照舊
+root.addEventListener('toggle', (e) => {
+  const key = e.target.dataset?.diff;
+  if (key) app.ui.impDiffOpen = { ...app.ui.impDiffOpen, [key]: e.target.open };
+}, true);
 /** 一個方塊或欄位改了：照它的 data-action 處理（全選時也逐個走這裡） */
 async function applyChange(t) {
   const a = t.dataset?.action;
@@ -2592,6 +2598,7 @@ async function applyChange(t) {
       case 'tw-roster': app.ui.termWiz.roster = t.checked; render(); break;
       case 'mv-field': keepMoveField(t); break;
       case 'mvfix-field': if (app.ui.mvFix) app.ui.mvFix[d.key] = t.value; break;
+      case 'exc-class': app.ui.excClass = t.value; render(); document.querySelector('.exc-drawer select')?.focus(); break;
       case 'att-sort-pick': app.ui.attSort = t.value; app.ui.attDir = t.value === 'seat' ? 1 : -1; render(); break;
       case 'mv-filter': if (t.type !== 'search') { app.ui.mvf = { ...app.ui.mvf, [d.key]: t.value }; app.ui.moveAt = null; render(); } break;
       case 'cal-filter': app.ui[d.key] = t.value; render(); break;
@@ -2953,11 +2960,11 @@ async function readImport(kind, files, next = null, zipNote = null) {
   else try {
     if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
     else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
-    else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; }
+    else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
     else mine[kind] = read[0];
     if (kind === 'roster') app.ui.impRoster = null;
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
-    if (kind === 'tt' && mine.tt) { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
+    if (kind === 'tt' && mine.tt) { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; app.ui.impDiffOpen = {}; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
     console.error(err);
     app.ui.imp = { error: `無法預覽：${err.message}`, next, kind };

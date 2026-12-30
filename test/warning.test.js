@@ -83,7 +83,7 @@ test('Word 預警單：列數越多版面越緊，避免跨到第二頁', async 
   const { warningDensity } = await import('../src/report/warning.js');
   const m = (s, d) => ({ subjects: Array(s).fill({}), detail: Array(d).fill({ dates: '12/1(1)' }) });
   assert.equal(warningDensity(m(5, 5)).tight, false);
-  assert.equal(warningDensity(m(8, 16)).sz, 18);   // 縮到附註級 9pt 為止（DESIGN.md §32：紙上最小 9pt）
+  assert.equal(warningDensity(m(8, 16)).sz, 18);   // 縮到附註級 9pt 為止（DESIGN.md §35：紙上最小 9pt）
   // 超過第一頁的列數：明細移到附頁，第一頁只剩科目列，不再壓字
   assert.equal(warningDensity(m(15, 25)).tight, false);
   assert.equal(warningDensity(m(8, 26)).tight, false);

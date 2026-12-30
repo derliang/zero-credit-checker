@@ -6,6 +6,7 @@ import { backTo } from '../backto.js';
 import { issuesFor, issueState } from '../issues.js';
 import { openItems, pendRow, seatName } from './overview.js';
 import { fixLink, fixTarget } from './fixlink.js';
+import { homeroomTag } from '../homeroom.js';
 
 const act = (a) => html`<button type="button" class="btn sm ${a.primary ? 'primary' : ''}" data-action="${a.action}" ${Object.entries(a.data).map(([k, v]) => html`data-${k}="${v}" `)}>${a.label}</button>`;
 
@@ -39,7 +40,7 @@ export function todoView(app, cls, result, { cross = false } = {}) {
   const done = app.data.pendingDone ?? [];
   return html`<div class="page">
     ${locBar(backTo(app), ['待處理'])}
-    <div class="page-head"><div><h1>待處理事項</h1><p class="sub">${cls.name}・${n ? `還有 ${n} 件` : '沒有待處理的事'}</p></div>
+    <div class="page-head"><div><h1>待處理事項</h1><p class="sub">${cls.name}${cross ? '' : homeroomTag(app.data, cls)}・${n ? `還有 ${n} 件` : '沒有待處理的事'}</p></div>
       <div class="actions no-print"><a class="btn primary" href="#/overview">回檢核結果</a></div></div>
     ${focus && !issues.items.some((x) => x.id === focus) ? html`<div class="note info" role="status">● 找不到剛才那一項：可能已經處理好，或資料改過了。下面是目前全部待處理事項。</div>` : ''}
     ${issues.groups.map((g) => html`<section class="card" aria-label="${g.title}">

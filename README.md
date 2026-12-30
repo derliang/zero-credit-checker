@@ -76,6 +76,8 @@ npm test
 - [docs/交接事項.md](docs/交接事項.md)：現況與規矩（接手先讀）；[docs/todo.md](docs/todo.md)：待辦
 - [CHANGELOG.md](CHANGELOG.md)：版本更新紀錄
 
+發版時版號與日期一起改：`package.json`、`version.json`、`src/version.js`（`VERSION`、`RELEASE_DATE`），`npm test` 會比對。
+
 ## 授權
 
-MIT
+本程式為聖功女中開發。歡迎非商業用途自由使用，不得修改原始碼或作為商業用途，條款見 [LICENSE](LICENSE)。需求與建議請到 [Issues](https://github.com/derliang/zero-credit-checker/issues)（公開頁面，請勿附上任何學生資料）。

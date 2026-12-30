@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缺曠不計入明細</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFFFFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--border:#878E99;--select:#2E3A4B;--select-soft:#E6E9EE;--on-select:#FFFFFF;--scrim:rgba(30,36,48,.35);}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--border:#737B88;--select:#C9D3E2;--select-soft:#2A3340;--on-select:#13171D;--scrim:rgba(0,0,0,.55);}}
+
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1040px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:32px}
+h1{font-size:28px;line-height:36px;margin:0} h2{font-size:20px;line-height:28px;margin:0 0 4px} h3{font-size:13px;margin:16px 0 8px;color:var(--muted)}
+p{margin:4px 0} .muted{color:var(--muted);font-weight:400}
+.frame{container-type:inline-size;background:var(--ground);border:1px dashed var(--line-strong);border-radius:12px;padding:12px}
+.frame.m{width:390px;max-width:100%}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.sum{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.nums{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:flex-end} .nums small{display:block;font-size:12px;line-height:16px;color:var(--muted)} .nums b{font-size:20px;line-height:28px} .op{color:var(--muted)}
+.btn,.chip,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:8px;min-height:44px;padding:6px 14px;cursor:pointer}
+.chips{display:flex;flex-wrap:wrap;gap:8px} .chip{border-radius:999px;font-size:13px} .chip.on{background:var(--select);color:var(--on-select);border-color:transparent}
+.tbl{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.tr{display:grid;grid-template-columns:minmax(96px,1.3fr) repeat(4,minmax(0,1fr)) 64px;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line)}
+.th{background:var(--sunk);font-size:13px;line-height:20px;color:var(--muted);border-top:0} .tf{background:var(--sunk);font-weight:700}
+.num{text-align:right} .total{font-weight:700}
+summary{cursor:pointer;list-style:none;min-height:44px} summary::-webkit-details-marker{display:none}
+summary .cls::before{content:"▸ ";color:var(--muted)} details[open]>summary .cls::before{content:"▾ "} details[open]>summary{background:var(--select-soft)}
+.sub{padding:0 12px 4px 24px;background:var(--sunk)}
+.stu{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px;padding:8px 0;border-top:1px solid var(--line)} .stu:first-child{border-top:0}
+.who{display:flex;flex-direction:column} .why{display:grid;grid-template-columns:190px minmax(0,1fr);gap:8px;font-size:13px;line-height:20px;padding:2px 0} .tag{color:var(--muted)}
+.stage{position:relative;height:620px;overflow:hidden;border-radius:8px}
+.scrim{position:absolute;inset:0;background:var(--scrim)}
+.drawer{position:absolute;top:0;right:0;bottom:0;width:min(620px,100%);background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column}
+.drawer header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.filters{display:flex;flex-direction:column;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)} .filters label{display:flex;gap:8px;align-items:center} .filters select{flex:1;min-width:0}
+.scroll{overflow:auto;padding:0 16px 16px;min-height:0;flex:1}
+h4{position:sticky;top:0;background:var(--surface);margin:0;padding:12px 0 6px;display:flex;justify-content:space-between;border-bottom:1px solid var(--line-strong);font-size:15px}
+@container (max-width:620px){
+  .th{display:none}
+  .tr{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .tr>span:first-child{grid-column:1/-1;font-weight:700}
+  .tr .num{text-align:left;font-size:13px} .tr .num::before{content:attr(data-l) " ";color:var(--muted)}
+  .stu,.why{grid-template-columns:1fr;gap:0} .who{flex-direction:row;gap:8px} .why{padding:4px 0}
+  .sub{padding-left:12px}
+}
+</style></head><body><main>
+<header><h1>缺曠不計入明細（定案 1b）</h1><p class="muted">定案 2026-12-30。檢核結果（全校、年級）的各班卡片下方。資料全部虛構。原因標籤在本稿不會動。</p></header>
+<section><h2>電腦・收合</h2><div class="frame"><div class="card"><div class="sum"><div class="nums">
+  <span><small>缺曠紀錄</small><b>236</b> 節</span><span class="op">＝</span>
+  <span><small>計入</small><b>214</b> 節</span><span class="op">＋</span>
+  <span><small>不計入</small><b>22</b> 節</span></div><button type=button class=btn>看不計入明細 ›</button></div><div class="chips"><button type="button" class="chip on" aria-pressed="true">全部 22</button><button type="button" class="chip" aria-pressed="false">不計入（假別） 11</button><button type="button" class="chip" aria-pressed="false">假日、考試扣掉的節次 6</button><button type="button" class="chip" aria-pressed="false">該節沒課 3</button><button type="button" class="chip" aria-pressed="false">重複登記 2</button></div></div></div></section>
+<section><h2>電腦・抽屜打開</h2><div class="frame"><div class="stage"><div class="behind"><div class="card"><div class="sum"><div class="nums">
+  <span><small>缺曠紀錄</small><b>236</b> 節</span><span class="op">＝</span>
+  <span><small>計入</small><b>214</b> 節</span><span class="op">＋</span>
+  <span><small>不計入</small><b>22</b> 節</span></div><button type=button class=btn>看不計入明細 ›</button></div><div class="chips"><button type="button" class="chip on" aria-pressed="true">全部 22</button><button type="button" class="chip" aria-pressed="false">不計入（假別） 11</button><button type="button" class="chip" aria-pressed="false">假日、考試扣掉的節次 6</button><button type="button" class="chip" aria-pressed="false">該節沒課 3</button><button type="button" class="chip" aria-pressed="false">重複登記 2</button></div></div></div><div class="scrim"></div>
+<aside class="drawer" aria-label="不計入明細">
+  <header><b>不計入明細・22 節</b><button type="button" class="btn">關閉 ✕</button></header>
+  <div class="filters"><div class="chips"><button type="button" class="chip on" aria-pressed="true">全部 22</button><button type="button" class="chip" aria-pressed="false">不計入（假別） 11</button><button type="button" class="chip" aria-pressed="false">假日、考試扣掉的節次 6</button><button type="button" class="chip" aria-pressed="false">該節沒課 3</button><button type="button" class="chip" aria-pressed="false">重複登記 2</button></div><label>班級 <select><option>全部班級</option><option>高一甲班</option><option>高一乙班</option><option>高二甲班</option><option>高三甲班</option></select></label></div>
+  <div class="scroll"><h4>高一甲班<span class="muted">11 節</span></h4><div class="stu"><div class="who"><b>1 林一帆</b><span class="muted">5 節</span></div><div><div class="why"><span class="tag">不計入（假別） 4</span><span>9/8 第 3、4 節；10/2 第 5、6 節</span></div><div class="why"><span class="tag">假日、考試扣掉的節次 1</span><span>10/10 第 2 節</span></div></div></div><div class="stu"><div class="who"><b>5 陳二明</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">不計入（假別） 2</span><span>9/15 第 1、2 節</span></div><div class="why"><span class="tag">該節沒課 1</span><span>9/22 第 8 節</span></div></div></div><div class="stu"><div class="who"><b>12 黃三和</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">重複登記 1</span><span>11/3 第 3 節</span></div><div class="why"><span class="tag">假日、考試扣掉的節次 2</span><span>10/10 第 3、4 節</span></div></div></div><h4>高一乙班<span class="muted">6 節</span></h4><div class="stu"><div class="who"><b>3 張四維</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">不計入（假別） 3</span><span>9/9 第 5 節；9/16 第 5 節；9/23 第 5 節</span></div></div></div><div class="stu"><div class="who"><b>8 吳五常</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">該節沒課 2</span><span>10/6 第 8 節；10/13 第 8 節</span></div><div class="why"><span class="tag">假日、考試扣掉的節次 1</span><span>11/27 第 1 節</span></div></div></div><h4>高二甲班<span class="muted">3 節</span></h4><div class="stu"><div class="who"><b>7 周六合</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">不計入（假別） 2</span><span>9/11 第 2、3 節</span></div><div class="why"><span class="tag">重複登記 1</span><span>9/11 第 3 節</span></div></div></div><h4>高三甲班<span class="muted">2 節</span></h4><div class="stu"><div class="who"><b>2 鄭七巧</b><span class="muted">2 節</span></div><div><div class="why"><span class="tag">假日、考試扣掉的節次 2</span><span>10/10 第 1、2 節</span></div></div></div></div>
+</aside></div></div></section>
+<section><h2>手機 390・收合</h2><div class="frame m"><div class="card"><div class="sum"><div class="nums">
+  <span><small>缺曠紀錄</small><b>236</b> 節</span><span class="op">＝</span>
+  <span><small>計入</small><b>214</b> 節</span><span class="op">＋</span>
+  <span><small>不計入</small><b>22</b> 節</span></div><button type=button class=btn>看不計入明細 ›</button></div><div class="chips"><button type="button" class="chip on" aria-pressed="true">全部 22</button><button type="button" class="chip" aria-pressed="false">不計入（假別） 11</button><button type="button" class="chip" aria-pressed="false">假日、考試扣掉的節次 6</button><button type="button" class="chip" aria-pressed="false">該節沒課 3</button><button type="button" class="chip" aria-pressed="false">重複登記 2</button></div></div></div></section>
+<section><h2>手機 390・抽屜打開</h2><div class="frame m"><div class="stage"><div class="behind"><div class="card"><div class="sum"><div class="nums">
+  <span><small>缺曠紀錄</small><b>236</b> 節</span><span class="op">＝</span>
+  <span><small>計入</small><b>214</b> 節</span><span class="op">＋</span>
+  <span><small>不計入</small><b>22</b> 節</span></div><button type=button class=btn>看不計入明細 ›</button></div><div class="chips"><button type="button" class="chip on" aria-pressed="true">全部 22</button><button type="button" class="chip" aria-pressed="false">不計入（假別） 11</button><button type="button" class="chip" aria-pressed="false">假日、考試扣掉的節次 6</button><button type="button" class="chip" aria-pressed="false">該節沒課 3</button><button type="button" class="chip" aria-pressed="false">重複登記 2</button></div></div></div><div class="scrim"></div>
+<aside class="drawer" aria-label="不計入明細">
+  <header><b>不計入明細・22 節</b><button type="button" class="btn">關閉 ✕</button></header>
+  <div class="filters"><div class="chips"><button type="button" class="chip on" aria-pressed="true">全部 22</button><button type="button" class="chip" aria-pressed="false">不計入（假別） 11</button><button type="button" class="chip" aria-pressed="false">假日、考試扣掉的節次 6</button><button type="button" class="chip" aria-pressed="false">該節沒課 3</button><button type="button" class="chip" aria-pressed="false">重複登記 2</button></div><label>班級 <select><option>全部班級</option><option>高一甲班</option><option>高一乙班</option><option>高二甲班</option><option>高三甲班</option></select></label></div>
+  <div class="scroll"><h4>高一甲班<span class="muted">11 節</span></h4><div class="stu"><div class="who"><b>1 林一帆</b><span class="muted">5 節</span></div><div><div class="why"><span class="tag">不計入（假別） 4</span><span>9/8 第 3、4 節；10/2 第 5、6 節</span></div><div class="why"><span class="tag">假日、考試扣掉的節次 1</span><span>10/10 第 2 節</span></div></div></div><div class="stu"><div class="who"><b>5 陳二明</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">不計入（假別） 2</span><span>9/15 第 1、2 節</span></div><div class="why"><span class="tag">該節沒課 1</span><span>9/22 第 8 節</span></div></div></div><div class="stu"><div class="who"><b>12 黃三和</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">重複登記 1</span><span>11/3 第 3 節</span></div><div class="why"><span class="tag">假日、考試扣掉的節次 2</span><span>10/10 第 3、4 節</span></div></div></div><h4>高一乙班<span class="muted">6 節</span></h4><div class="stu"><div class="who"><b>3 張四維</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">不計入（假別） 3</span><span>9/9 第 5 節；9/16 第 5 節；9/23 第 5 節</span></div></div></div><div class="stu"><div class="who"><b>8 吳五常</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">該節沒課 2</span><span>10/6 第 8 節；10/13 第 8 節</span></div><div class="why"><span class="tag">假日、考試扣掉的節次 1</span><span>11/27 第 1 節</span></div></div></div><h4>高二甲班<span class="muted">3 節</span></h4><div class="stu"><div class="who"><b>7 周六合</b><span class="muted">3 節</span></div><div><div class="why"><span class="tag">不計入（假別） 2</span><span>9/11 第 2、3 節</span></div><div class="why"><span class="tag">重複登記 1</span><span>9/11 第 3 節</span></div></div></div><h4>高三甲班<span class="muted">2 節</span></h4><div class="stu"><div class="who"><b>2 鄭七巧</b><span class="muted">2 節</span></div><div><div class="why"><span class="tag">假日、考試扣掉的節次 2</span><span>10/10 第 1、2 節</span></div></div></div></div>
+</aside></div></div></section>
+</main></body></html>

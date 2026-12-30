@@ -11,6 +11,7 @@ import { compute, canCompute, readableDates, trackedClasses, trackedStudents, sc
 import { overlayOf, rollAbsences } from './roll.js';
 import { mergedAttendance } from './attendance.js';
 import { listEntries, gradeOfName, isImported } from './calendar-list.js';
+import { allRecords } from './records.js';
 
 /** 缺曠區間中間缺幾個上課日以上才算「中斷」：匯入區間由每班最早、最晚的紀錄推得，1～2 天沒人缺曠很常見 */
 export const ATT_BREAK_DAYS = 3;
@@ -162,7 +163,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
     row.counted = [...row.model.subjects, ...row.held].reduce((n, x) => n + x.counted, 0);
     // 沒計入的紀錄各是什麼原因：讓「登記幾節」和「計入幾節」對得起來（第三批回饋第 23 項）
     const used = new Set(st.subjects.flatMap((sr) => sr.modes[mode][variant].absenceIds));
-    row.excluded = st.absences.filter((a) => !used.has(a.id) && !['duplicate', 'superseded'].includes(a.status))
+    row.excluded = allRecords(st).filter((a) => !used.has(a.id) && !['duplicate', 'superseded'].includes(a.status))
       .map((a) => ({ date: a.date, period: a.period, subject: a.subject ?? '', reason: a.status !== 'counted' ? a.status : a.counted?.[mode] ? 'major' : 'deducted' }));
     row.types = Object.fromEntries(['absent', 'personal', 'missing'].map((t) => [t, [...row.model.subjects, ...row.held].reduce((n, x) => n + (x[t] ?? 0), 0)]));
     return row;

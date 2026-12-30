@@ -251,7 +251,11 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     const sc = ensureSchoolClass(data, tc.classKey, tc.className);
     sc.className = tc.className;
     if (tc.grade != null) sc.grade = tc.grade;
-    if (tc.homeroomTeacher) sc.homeroomTeacher = tc.homeroomTeacher;
+    if (tc.homeroomTeacher) {
+      // 班級紀錄上的導師還是上一份課表帶的（沒自己改過）就跟著換
+      for (const c of data.classes) if (c.classKey === tc.classKey && (!c.homeroomTeacher || c.homeroomTeacher === sc.homeroomTeacher)) c.homeroomTeacher = tc.homeroomTeacher;
+      sc.homeroomTeacher = tc.homeroomTeacher;
+    }
     // 課表讀到的各節上下課時間跟著這一班存；匯入行事曆時由 periodTimesOf 彙整
     if (Object.keys(tc.periodTimes ?? {}).length) sc.periodTimes = tc.periodTimes;
     const drop = new Set(replaceSameDate && p.status === 'conflict' ? p.old.map((v) => v.id) : []);

@@ -1790,6 +1790,11 @@ div.manage h3 { margin: 0; color: var(--muted); }
 .zip-note summary { cursor: pointer; }
 .zip-note ul { margin: var(--sp-sm) 0 0; padding-left: var(--sp-5); max-height: 12rem; overflow: auto; }
 
+/* 匯入課表：和前一版不同的地方（DESIGN.md §34） */
+.tt-diff > summary { flex-wrap: wrap; }
+.tt-diff > * + * { margin-top: var(--sp-sm); }
+.tt-diff ul { margin: var(--sp-1h) 0; padding-left: var(--sp-5); }
+
 /* 可編輯的格子（使用者 2026-12-28「1 加 2 一起做」；DESIGN-SYSTEM.md〈可編輯的格子〉）
    點了會打開編輯的格子、卡片：整格是 button；右上角固定顯示鉛筆＋「編輯」（觸控裝置也看得到）；
    滑鼠移入或鍵盤聚焦：手指游標、底色加深、邊框加粗，title 說明點了改什麼。 */

@@ -168,7 +168,7 @@ export function planDownload(roster, selected, prefs, ctx) {
     }
   }
   const byKind = Object.fromEntries(prefs.reports.map((k) => [k, units.filter((u) => u.kind === k).length]));
-  return { units, files, people: people.filter((p) => p.any), selectedCount: sel.size, byKind, skipped, skipExample, chosen, held, blocked: [...blocked] };
+  return { units, files, people: people.filter((p) => p.any), selectedCount: sel.size, byKind, skipped, skipExample, chosen, held, blocked: [...blocked], omit: omitOf(prefs.omit) };
 }
 
 /** 視窗下方的一句話：會產生幾份 */
@@ -201,7 +201,10 @@ export function planSummary(plan, prefs) {
 }
 
 /**
- * 依規劃產生檔案內容。回傳 { file: {bytes, fileName, mime} | null, made, failed: [{name, message}] }
+ * 依規劃產生檔案內容。回傳 { file: {bytes, fileName, mime} | null, made, failed: [{name, message}], prints }
+ * prints＝格式 'pdf' 的部分：[{ name, specs }]（name 不含副檔名）。PDF 靠瀏覽器列印另存，
+ * 用 report 的 printDocument(specs, { title: name }) 做出版面；要併成一個分頁檔就把多筆的 specs 接起來。
+ * 這些不算在 file／made 裡。
  * @param {object} data 整份資料（報表抬頭、學校名稱、學期）
  * @param {{ mode, variant, now?: Date, today: string, scopeName, zipName }} ctx
  */
@@ -229,7 +232,7 @@ export function buildDownload(data, plan, ctx) {
         studentId: st.student.id, mode: ctx.mode, variant: ctx.variant, subjects: e.subjects,
         className: e.cls.name, termLabel: data.semester?.label ?? '',
         homeroom: data.school?.classes?.[e.cls.classKey]?.homeroomTeacher ?? e.cls.homeroomTeacher ?? '',
-        through, generatedAt: ctx.today, dataDates: dd, schoolNote: data.settings?.warningNote,
+        through, generatedAt: ctx.today, dataDates: dd, schoolNote: data.settings?.warningNote, omit: plan.omit?.slip,
       });
       if (!model.subjects.length) return [];
       return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model)) }];
@@ -237,19 +240,20 @@ export function buildDownload(data, plan, ctx) {
     if (kind === 'summary') {
       const base = reportOptions(data, e.cls, st.student.id, undefined, undefined, shared(e.cls).input);
       const { subject: _j, sections: _x, ...opts } = base;
-      const model = buildSummary(e.result, { ...opts, ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode, studentId: st.student.id, subjects: e.subjects });
+      const model = buildSummary(e.result, { ...opts, ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode, studentId: st.student.id, subjects: e.subjects, omit: plan.omit?.summary });
       if (!model.rows.length && !model.details.length && !(model.warned ?? []).length) return [];
       return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model)) }];
     }
     // 缺課明細表：每科一份
     return e.subjects.map((subject) => {
-      const model = buildSubjectReport(e.result, { ...reportOptions(data, e.cls, st.student.id, subject, undefined, shared(e.cls).input), ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode });
+      const model = buildSubjectReport(e.result, { ...reportOptions(data, e.cls, st.student.id, subject, undefined, shared(e.cls).input), ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.evidence });
       if (!model.checksOk) throw new Error(`${st.student.name ?? ''} ${subject}報表自我核對不一致`);
       return { label: `${withClass || e.entries > 1 ? label(e, withClass) : ''}${subject}`, who: `${who} ${subject}`, render: (f) => (f === 'docx' ? renderDocx(model) : renderXlsx(model)) };
     });
   };
 
   const out = [];
+  const prints = [];
   for (const f of plan.files) {
     const u = f.unit;
     const many = u.entries.length > 1;
@@ -259,6 +263,10 @@ export function buildDownload(data, plan, ctx) {
       try { list.push(...pieces(u.kind, { ...e, entries: u.entries.length }, !!u.merged && !u.cls)); } catch (err) { failed.push({ name: e.entry.st.student.name ?? '', message: err.message }); }
     }
     if (!list.length) continue;
+    if (f.format === 'pdf') {
+      try { prints.push({ name: f.name.replace(/\.pdf$/, ''), specs: list.map((p) => captureDocx(() => p.render('docx'))) }); } catch (err) { failed.push({ name: f.name, message: err.message }); }
+      continue;
+    }
     let bytes;
     try {
       if (list.length === 1 && !many) bytes = list[0].render(f.format);
@@ -269,11 +277,11 @@ export function buildDownload(data, plan, ctx) {
   }
   const names = uniqueFileNames(out.map((x) => x.name));
   out.forEach((x, i) => { x.name = names[i]; });
-  if (!out.length) return { file: null, made: 0, failed };
+  if (!out.length) return { file: null, made: 0, failed, prints };
   const file = out.length === 1
     ? { bytes: out[0].data, fileName: out[0].plain, mime: MIME[out[0].format] }
     : { bytes: createZip(out.map((x) => ({ name: x.name, data: x.data })), now), fileName: ctx.zipName, mime: 'application/zip' };
-  return { file, made: out.length, failed };
+  return { file, made: out.length, failed, prints };
 }
 
 /** zip 名稱：報表_學期_範圍_日期.zip */

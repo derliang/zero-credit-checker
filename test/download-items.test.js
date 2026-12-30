@@ -6,7 +6,9 @@ import { compute } from '../app/model.js';
 import { ITEMS, itemKeys, cleanOmit } from '../src/report/items.js';
 import { reportOptions, schoolSummaryModel } from '../app/report.js';
 import { renderTodoXlsx } from '../src/report/todo-list.js';
-import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSummary, renderSummaryDocx, renderSummaryXlsx, buildSubjectReport, renderDocx, renderXlsx, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
+import { captureDocx } from '../src/report/docx-writer.js';
+import { dialogRoster, overKeys, planDownload, buildDownload } from '../app/download.js';
+import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSummary, renderSummaryDocx, renderSummaryXlsx, buildSubjectReport, renderDocx, renderXlsx, renderSchoolDocx, schoolHtmlDocument, printDocument } from '../src/report/index.js';
 
 const data = demoData();
 const cls = data.classes[0];
@@ -211,4 +213,70 @@ test('待處理清單：取消欄位後只剩勾選的欄，「事項」固定�
   assert.ok(['分類', '事項', '狀態', '事項一'].every((t) => cells.includes(t)) && !cells.includes('班級') && !cells.includes('說明一'));
   const only = sheet(renderTodoXlsx({ ...base, rows: [], omit: itemKeys('todo') }));
   assert.ok(only.includes('事項') && only.includes('沒有待處理的事') && !only.includes('分類'));
+});
+
+// ---------- 列印版面（另存 PDF） ----------
+/** HTML 裡看得到的文字 */
+const seen = (html) => html.replace(/<style>[\s\S]*?<\/style>|<title>[\s\S]*?<\/title>/g, '').replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+const squeeze = (t) => t.replace(/\s+/g, '');
+/** 每張表每一列佔滿的欄數（含上面 rowspan 佔掉的）要等於欄數 */
+function brokenTables(html) {
+  const stack = [];
+  const bad = [];
+  for (const [tag, close, name] of html.matchAll(/<(\/)?(table|tr|td|col)\b[^>]*>/g)) {
+    const top = stack.at(-1);
+    if (name === 'table' && !close) stack.push({ cols: 0, carry: [], used: 0 });
+    else if (name === 'table') stack.pop();
+    else if (name === 'col') top.cols++;
+    else if (name === 'tr' && !close) { top.used = top.carry.length; top.carry = top.carry.map((n) => n - 1).filter(Boolean); }
+    else if (name === 'tr') { if (top.used !== top.cols) bad.push(`${top.used}/${top.cols}`); }
+    else if (!close) {
+      const span = Number(/colspan="(\d+)"/.exec(tag)?.[1] ?? 1);
+      const rows = Number(/rowspan="(\d+)"/.exec(tag)?.[1] ?? 1);
+      top.used += span;
+      if (rows > 1) for (let i = 0; i < span; i++) top.carry.push(rows - 1);
+    }
+  }
+  return bad;
+}
+
+test('列印版面：文字和 Word 一樣、表格格子對得上（含上下合併與巢狀表格）', () => {
+  for (const [name, render] of [['預警單', () => renderWarningDocx(slip())], ['缺課明細表', () => renderDocx(evidence())], ['班級總表', () => renderSummaryDocx(summary())]]) {
+    const html = printDocument([captureDocx(render)], { title: name });
+    assert.equal(squeeze(seen(html)), squeeze(words(render())), name);
+    assert.deepEqual(brokenTables(html), [], name);
+    assert.ok(!/<w:|undefined|NaN/.test(html), name);
+  }
+  assert.ok(printDocument([captureDocx(() => renderWarningDocx(slip()))]).includes('rowspan='));
+});
+
+test('列印版面：一份寫得出共幾頁；合併時每份換頁、各自的頁首頁尾與紙張方向', () => {
+  const one = printDocument([captureDocx(() => renderDocx(evidence()))], { title: '明細_甲' });
+  assert.ok(one.includes('<title>明細_甲</title>') && one.includes('counter(pages)') && one.includes('@bottom-left{content:"資料指紋') && one.includes('@page d1:first{@top-left{content:none}}'));
+  const specs = [captureDocx(() => renderDocx(evidence())), captureDocx(() => renderSummaryDocx(summary()))];
+  const both = printDocument(specs);
+  assert.equal(both.match(/<section class="doc"/g).length, 2);
+  assert.ok(both.includes('@page d1{size:A4 portrait') && both.includes('@page d2{size:A4 landscape') && !both.includes('counter(pages)') && both.includes('.doc+.doc{break-before:page}'));
+  // 頁尾左側的文字（指紋、班級姓名）要在
+  assert.ok(printDocument([captureDocx(() => renderWarningDocx(slip()))]).includes(`@bottom-left{content:"${cls.name}　1 號　林一帆"`));
+  assert.throws(() => printDocument([]));
+});
+
+test('列印版面：頁首頁尾的內容收不掉 style 區塊', () => {
+  const html = printDocument([{ body: ['<w:p/>'], footer: '<w:p><w:r><w:t>&lt;/style&gt;&lt;script&gt;x"\\</w:t></w:r></w:p>' }], { title: '<b>' });
+  assert.equal(html.match(/<\/style>/g).length, 1);
+  assert.ok(!html.includes('<script>') && html.includes('<title>&lt;b&gt;</title>'));
+});
+
+test('下載格式 pdf：不產生檔案，交出版面規格；取消的條項帶進去', () => {
+  const roster = dialogRoster([{ cls, result }], result.meta.officialMode, 'noExclusion');
+  const prefs = { reports: ['slip', 'summary'], formats: ['pdf', 'docx'], subjectMode: 'over', subjects: [], split: 'student', byClass: true, omit: { slip: ['summary.ratio'], summary: ['list.teachers'] } };
+  const plan = planDownload(roster, overKeys(roster), prefs, { mode: result.meta.officialMode, scopeName: cls.name, day: '20261228' });
+  const out = buildDownload(data, plan, { mode: result.meta.officialMode, variant: 'noExclusion', today: '2026-12-28', zipName: 'x.zip' });
+  assert.deepEqual(out.failed, []);
+  assert.equal(out.prints.length, plan.files.length / 2);
+  assert.equal(out.made, plan.files.length / 2);
+  const text = seen(printDocument(out.prints.flatMap((p) => p.specs)));
+  assert.ok(text.includes('學生缺曠預警單') && !text.includes('缺課比例') && !text.includes('任課教師'));
+  assert.ok(out.prints.every((p) => p.name && !p.name.endsWith('.pdf')));
 });

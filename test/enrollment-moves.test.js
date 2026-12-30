@@ -118,3 +118,14 @@ test('隨機的跨週調課：和「把每一節課排出來、數在校日期�
     }
   }
 });
+
+test('單科明細每週表：跨週調課寫在那一週的附註（跨月拆列也在）', async () => {
+  const { splitByMonth } = await import('../app/views/subject.js');
+  const inp = input(LEFT, [move('m', ['2026-10-05', 1], ['2026-10-01', 1])]);
+  const { result } = run(inp);
+  const s = result.subjects.find((x) => x.subject === '數學');
+  const { rows } = weeklyBreakdown(result, 's1', '數學', 'broad', 'noExclusion');
+  const weeks = rows.map((w) => ({ week: w.week, monday: w.monday, allotted: w.allotted, broad: w.sessions, loose: w.sessions, ded: '', shiftNote: w.shifted ? `跨週調課移入 ${w.shifted}` : '', absences: [] }));
+  const parts = splitByMonth(weeks, s, inp.students[0], inp.semester, { mode: 'broad', rules: result.meta.modeRules }).filter((w) => w.week === 4);
+  assert.deepEqual(parts.map((w) => [w.broad, w.ded]), [[3, ''], [1, '跨週調課移入 1']]);
+});

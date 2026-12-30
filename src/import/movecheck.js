@@ -49,12 +49,14 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       if (mv.warnings.some((w) => w.code === 'move_weekday_mismatch')) r.weekdayWarning = '星期與日期不符，以日期為準';
       const byWd = mv.warnings.find((w) => w.code === 'move_read_by_weekday');
       if (byWd) r.weekdayWarning = byWd.message.replace(/^.*?列：/, '');
+      if (mv.copiesDiffer) r.copiesWarning = mv.copiesDiffer;
       results.set(mv.id, r);
     }
   }
 
-  // 教師聯和班級通知單寫的不一樣（同班、同發單日、同原訂節次與科目，改訂不同）：以接得回起點的班級通知單為準，
-  // 教師聯那列只留提醒、不套用（也不擋套用），訊息寫明兩邊各寫什麼
+  // 班級通知單優先（使用者 2026-12-30、2026-12-31 裁示）：教師聯和它寫的不一樣時，教師聯那列只留提醒、不套用
+  // （也不擋套用），訊息寫明兩邊各寫什麼。三種來源：同一批由跨檔去重標好的（noticeWins）、同一批這裡自己比出的、
+  // 先前已匯入的班級通知單（分批匯入時，後匯的教師聯不可蓋掉它）
   const notices = new Map();
   for (const sh of movesPreview.sheets) {
     if (sh.teacherCopy) continue;
@@ -64,14 +66,27 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
   const superseded = new Set();
   for (const sh of movesPreview.sheets) {
     if (!sh.teacherCopy) continue;
+    // 已存的班級通知單列：同班、同一天發（單號帶「師」的是教師聯、「人工」是手動登記，都不算）
+    const saved = sh.issuedDate ? (context[sh.classKey]?.moves ?? []).filter((x) => x.from && x.to && x.issuedDate === sh.issuedDate && x.sheetId !== '人工' && !String(x.sheetId ?? '').includes('#師')) : [];
     for (const m of sh.moves) {
-      if (!m.from || !m.to || m.cancelled) continue;
+      const drop = (message) => {
+        superseded.add(m.id);
+        Object.assign(results.get(m.id), { status: 'ok', accepted: true, superseded: true, severity: 'warning', message });
+      };
+      if (m.noticeWins) { drop(m.noticeWins); continue; }
+      if (!m.from || !m.to) continue;
+      const before = saved.filter((x) => at(x.from) === at(m.from));
+      if (before.length) {
+        drop(before.some((x) => at(x.to) === at(m.to))
+          ? '先前匯入的班級通知單已有同一筆，以班級通知單為準，這列不另外套用'
+          : `教師聯寫 ${md(m.from)}→${md(m.to)}，先前匯入的班級通知單寫 →${[...new Set(before.map((x) => md(x.to)))].join('、')}；以班級通知單為準，這列不套用`);
+        continue;
+      }
+      if (m.cancelled) continue;
       const hit = notices.get(`${sh.classKey}|${sh.issuedDate ?? ''}|${at(m.from)}`);
       if (!hit || at(hit.m.to) === at(m.to)) continue;
       if (m.subject && hit.m.subject && !subjectMatches(m.subject, hit.m.subject) && !subjectMatches(hit.m.subject, m.subject)) continue;
-      superseded.add(m.id);
-      Object.assign(results.get(m.id), { status: 'ok', accepted: true, superseded: true, severity: 'warning',
-        message: `教師聯寫 ${md(m.from)}→${md(m.to)}，班級通知單寫 →${md(hit.m.to)}；以班級通知單為準（換課接得回起點），這列不另外套用` });
+      drop(`教師聯寫 ${md(m.from)}→${md(m.to)}，班級通知單寫 →${md(hit.m.to)}；以班級通知單為準（換課接得回起點），這列不另外套用`);
     }
   }
 
@@ -257,7 +272,6 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         if (src?.struck) problems.push({ row: src.row, why: '原始檔這一列有刪除線（可能已作廢）', cause: 'other', id: m.id });
         if (src?.classGuess) problems.push({ row: src.row, why: `班級欄寫「${src.classGuess}」，認不出是哪一班，先依表尾署名當成 ${src.className}`, cause: 'other', id: m.id });
         if (src?.unclosed) problems.push({ row: src.row, why: '和同一張單其他列的換課對不上', cause: 'other', id: m.id });
-        if (src?.copiesDiffer) problems.push({ row: src.row, why: '教師聯和班級通知單寫的不一樣，請對照原檔', cause: 'copies', id: m.id });
         if (src?.maybeCancelled) problems.push({ row: src.row, why: `可能已取消（${src.maybeCancelled}）`, cause: 'pair', id: m.id });
         if (orphanCancel.has(m.id)) problems.push({ row: src?.row, why: '取消單找不到要取消的原單', cause: 'pair', id: m.id });
         if (problems.some((p) => p.id === m.id) && r.status === 'ok') {

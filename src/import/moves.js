@@ -307,8 +307,9 @@ function dropTeacherDuplicates(sheets) {
  * - 教師聯的列在任何一個檔的班級通知單裡有 → 拿掉，不提醒；
  * - 教師聯彼此重複（同一筆出現在分科檔與逐師 PDF）→ 只留第一筆；
  * - 取消調課通知單的列只用來指認要取消的原單，不需要班級通知單，不提醒；
- * - 兩聯對不上（同班、同一天發的單、同一原訂節次，一聯調到別節，或一聯標題寫取消、一聯沒寫）→ 兩筆都留，改提醒「兩聯不一致」，
- *   班級通知單那筆待確認後才套用。
+ * - 兩聯對不上（同班、同一天發的單、同一原訂節次，一聯調到別節，或一聯標題寫取消、一聯沒寫）→ 以班級通知單為準
+ *   （使用者 2026-12-30、2026-12-31 裁示）：班級通知單那筆照常套用並提醒「兩聯不一致」（copiesDiffer），
+ *   教師聯那列留著給人看、不套用（noticeWins）。
  * 不改動傳入的預覽，回傳新的一份（和 previews 同順序）。再跑一次結果相同。
  * @param {Array<object>} previews parseMovesBlocks 的結果
  * @returns {{ previews: object[], dropped: number }}
@@ -330,10 +331,9 @@ export function dropTeacherDuplicatesAcrossFiles(previews) {
     }
   }
   let dropped = 0;
-  const flagged = [];   // 兩聯不一致的班級通知單列：{ p, s, m, message }
+  const flagged = [];   // 兩聯不一致的班級通知單列：{ x: { m, s, c }, message }
   for (const p of out) {
     const quiet = new Set();     // 不再提醒「只出現在任課教師聯」的列（`${sheetId}#${row}`）
-    const differ = new Map();    // 改成「兩聯不一致」的列 → 訊息
     let mine = 0;
     for (const s of p.sheets ?? []) {
       if (!s.teacherCopy) continue;
@@ -349,10 +349,10 @@ export function dropTeacherDuplicatesAcrossFiles(previews) {
         const other = (notices.get(f) ?? []).filter((x) => x.s.issuedDate && x.s.issuedDate === s.issuedDate && fullKey(x.s.classKey, x.m, x.c) !== k);
         if (other.length) {
           const how = (cancel, to) => (other.some((x) => x.c !== c) ? `標題${cancel ? '寫取消' : '沒寫取消'}` : `寫調到 ${at(to)}`);
-          const message = `${s.className} ${m.subject ?? '無科目'} ${at(m.from)}：教師聯${how(c, m.to)}，班級通知單${[...new Set(other.map((x) => how(x.c, x.m.to)))].join('、')}，兩聯不一致，請對照原檔`;
-          differ.set(`${s.id}#${m.row}`, message);
-          m.copiesDiffer = message;
-          for (const x of other) flagged.push({ ...x, message });
+          const message = `${s.className} ${m.subject ?? '無科目'} ${at(m.from)}：教師聯${how(c, m.to)}，班級通知單${[...new Set(other.map((x) => how(x.c, x.m.to)))].join('、')}，兩聯不一致，以班級通知單為準`;
+          m.noticeWins = message;
+          quiet.add(`${s.id}#${m.row}`);
+          for (const x of other) flagged.push({ x: x.m, message });
         }
         return true;
       });
@@ -360,7 +360,6 @@ export function dropTeacherDuplicatesAcrossFiles(previews) {
     const fix = (sheetId, row) => (w) => {
       if (w.code !== 'move_teacher_only') return w;
       const id = `${sheetId ?? w.sheetId}#${row ?? w.row}`;
-      if (differ.has(id)) return { ...w, code: 'move_copies_differ', message: differ.get(id) };
       const live = (p.sheets ?? []).some((s) => s.id === (sheetId ?? w.sheetId) && s.moves.some((m) => m.row === (row ?? w.row)));
       return live && !quiet.has(id) ? w : null;
     };
@@ -373,9 +372,9 @@ export function dropTeacherDuplicatesAcrossFiles(previews) {
     p.sheets = (p.sheets ?? []).filter((s) => !s.teacherCopy || s.moves.length || s.substitutes.length);
     if (p.stats) p.stats = { ...p.stats, sheets: p.sheets.length, moves: p.sheets.reduce((n, s) => n + s.moves.length, 0), teacherDuplicates: (p.stats.teacherDuplicates ?? 0) + mine };
   }
-  // 班級通知單那一筆也標上，待確認才套用
+  // 提醒只掛在班級通知單那一筆（教師聯那列不套用，不重複提醒）
   for (const p of out) for (const s of p.sheets ?? []) for (const m of s.moves) {
-    const mine = flagged.filter((x) => x.m === m);
+    const mine = flagged.filter((f) => f.x === m);
     if (!mine.length || m.copiesDiffer) continue;
     m.copiesDiffer = mine[0].message;
     const w = { severity: 'warning', code: 'move_copies_differ', message: mine[0].message };

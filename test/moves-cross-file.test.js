@@ -45,13 +45,15 @@ test('只在教師聯出現、分科檔與逐師檔重複：只留一筆、只�
   assert.equal(moves(previews), 3);
 });
 
-test('兩聯改訂時段不同：兩筆都留，提醒改成「兩聯不一致」並寫出各自的節次', async () => {
+test('兩聯改訂時段不同：兩筆都留，以班級通知單為準，提醒寫出各自的節次', async () => {
   const a = await notice();
   const b = await copy([['音', [9, 7, 1, 1], [9, 8, 2, 3], '', '高一甲']]);
   const { previews } = dropTeacherDuplicatesAcrossFiles([a, b]);
   assert.equal(moves(previews), 3);
-  const w = previews[1].warnings.filter((x) => x.code === 'move_copies_differ');
+  const w = previews.flatMap((p) => p.warnings).filter((x) => x.code === 'move_copies_differ');
   assert.equal(w.length, 1);
+  assert.ok(previews[0].sheets[0].moves[0].copiesDiffer, '班級通知單那筆標提醒');
+  assert.ok(previews[1].sheets[0].moves[0].noticeWins, '教師聯那筆不套用');
   assert.match(w[0].message, /教師聯寫調到 09\/08 第 3 節，班級通知單寫調到 09\/08 第 2 節/);
   assert.equal(only(previews).length, 0);
 });
@@ -72,17 +74,18 @@ test('再跑一次結果相同', async () => {
   assert.deepEqual(twice.previews, once);
 });
 
-test('同一天發的兩聯：一聯標題寫已取消、一聯沒寫 → 不當重複，兩聯都待確認', async () => {
+test('同一天發的兩聯：一聯標題寫已取消、一聯沒寫 → 不當重複，以班級通知單為準', async () => {
   const a = await notice();
   const b = await parseMovesDocx(docx(movesTable({ teacher: '王小明', rows: [['音', [9, 7, 1, 1], [9, 8, 2, 2], '', '高一甲']], range, issued }).replace('調　課　通　知　單', '調　課　通　知　單　　已取消')), OPT);
   const { previews } = dropTeacherDuplicatesAcrossFiles([a, b]);
   assert.equal(moves(previews), 3);
   assert.ok(previews[0].sheets[0].moves[0].copiesDiffer, '班級通知單那筆標上');
-  assert.ok(previews[1].sheets[0].moves[0].copiesDiffer, '教師聯那筆標上');
+  assert.ok(previews[1].sheets[0].moves[0].noticeWins, '教師聯那筆不套用');
   assert.match(previews[0].warnings.find((w) => w.code === 'move_copies_differ').message, /標題寫取消/);
   const v = { id: 'v', startDate: SEM.startDate, endDate: SEM.endDate, cells: { 1: { 1: { subject: '音樂' } }, 2: { 2: { subject: '數學' } } } };
-  const [ca] = checkMoveFiles(previews, { 高一甲: [v] }, SEM);
-  assert.ok(ca.results.every((r) => !r.accepted), '整張待確認，不自動套用');
+  const [ca, cb] = checkMoveFiles(previews, { 高一甲: [v] }, SEM);
+  assert.ok(ca.results.every((r) => r.accepted && !r.sheetHeld && !r.superseded), '班級通知單照常套用');
+  assert.ok(cb.results.every((r) => r.superseded), '教師聯不套用');
 });
 
 test('後來另一天發的取消單：用來取消原單，不算兩聯不一致', async () => {

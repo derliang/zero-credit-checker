@@ -21,7 +21,7 @@ test('範例資料甲班：判定前檢查全部通過、第二套算法一致�
   assert.equal(r.gate.held, 0);
 });
 
-test('沒有行事曆：整班暫停判定，不出證據報告、不出預警單', () => {
+test('沒有行事曆：整班暫停判定，不出缺課明細表、不出預警單', () => {
   const d = demoData();
   d.school.calendar = { dayMarks: [], periodMarks: [] };
   const r = compute(d, d.classes[0], 'g2');

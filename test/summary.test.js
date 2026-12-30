@@ -19,13 +19,13 @@ const dec = new TextDecoder();
 const textOf = (bytes) => [...readZip(bytes).entries()].filter(([n]) => /^(word|xl)\/.*\.xml$/.test(n)).map(([, d]) => dec.decode(d)).join('');
 const base = { input: demoInput, generatedAt: GEN, ...demoOptions };
 
-test('非正式算法的證據報告：標題、檔名、判定都寫「參考試算」，且不帶其他算法', () => {
+test('非正式算法的缺課明細表：標題、檔名、判定都寫「參考試算」，且不帶其他算法', () => {
   const result = computeClass(demoInput);
   const out = exportSubjectReport(result, { studentId: 'st01', subject: '數學', ...base, mode: 'loose' });
   assert.equal(out.model.trial, true);
   assert.equal(out.model.title, undefined);
   assert.ok(out.model.header.title.includes(TRIAL_TEXT));
-  assert.match(out.docx.fileName, /^證據報告\(參考試算\)_/);
+  assert.match(out.docx.fileName, /^缺課明細表\(參考試算\)_/);
   assert.match(out.model.conclusion[0].verdict.explain, /^參考試算，非正式判定：依「照學分算」未達 1\/3（本校正式判定依「到校都算」）$/);
   assert.deepEqual(out.model.modes, [{ mode: 'loose', label: '照學分算' }]);
   for (const bytes of [out.docx.bytes, out.xlsx.bytes]) {
@@ -91,7 +91,7 @@ test('打包清單跟著所選算法；打包另附每位達標學生的總表',
   const want = (mode) => s.result.students.filter((st) => !st.pendingVerify).flatMap((st) => st.subjects.filter((x) => !x.hold?.length && x.modes[mode].noExclusion.reached)).length;
   for (const mode of ['broad', 'loose']) assert.equal(count(mode), want(mode), mode);
   const items = reportItems(s.result, { mode: 'broad' });
-  const out = bundleReports(s.data, s.cls, s.result, items, ['docx'], '證據報告_已達', undefined, new Date(GEN), { mode: 'broad', summaries: true });
+  const out = bundleReports(s.data, s.cls, s.result, items, ['docx'], '缺課明細表_已達', undefined, new Date(GEN), { mode: 'broad', summaries: true });
   const names = [...readZip(out.file.bytes).keys()];
   const people = new Set(items.map((x) => x.studentId)).size;
   assert.equal(out.summaryCount, people);
@@ -113,7 +113,7 @@ test('畫面：下載集中兩處（設計稿第 14 項）：學生頁個人檔�
   assert.match(pages.overview, /class="ov-dl[\s\S]*data-action="report-bundle" data-scope="flagged"[\s\S]*data-action="slip-all"[\s\S]*data-action="report-summary" data-scope="class" data-kind="xlsx"/);
   assert.doesNotMatch(pages.overview, /data-scope="student-flagged"|data-action="slip-dl"/);
   assert.match(pages.student, /data-action="report-summary" data-scope="student"/);
-  assert.match(pages.subject, /證據報告 Word<\/button>/);
+  assert.match(pages.subject, /缺課明細表 Word<\/button>/);
   for (const html of Object.values(pages)) assert.doesNotMatch(html, /<details class="more">/);
   assert.ok(summaryReport(s.data, s.cls, s.result, st.student.id).model.scope === 'student');
 });

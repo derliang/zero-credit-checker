@@ -42,11 +42,14 @@ test('第一頁列不下：另附明細頁，全部日期都列出，不省略�
   }
   assert.match(word, /<w:pageBreakBefore\/>/);
   assert.match(excel, /fitToHeight="0"/);
-  assert.match(excel, /<rowBreaks /);
+  assert.match(excel, /日期明細附頁/);          // 附頁是獨立工作表
+  assert.match(excel, /_xlnm\.Print_Titles/);    // 換頁重印標題列
 });
 
 test('預警單 Excel 欄寬用滿直向 A4，列印不必縮小（#133）', () => {
   const xml = unzipText(renderWarningXlsx(slip(6, 4)));
-  const total = [...xml.matchAll(/<col [^>]*width="([\d.]+)"/g)].reduce((n, x) => n + Number(x[1]), 0);
-  assert.ok(total >= 90 && total * 7 + 35 <= (8.27 - 0.8) * 96, String(total));
+  // 欄寬換算像素（正黑體 11pt 數字寬約 8px），A4 直向、左右邊界 0.25 吋
+  const px = [...xml.matchAll(/<col [^>]*width="([\d.]+)"/g)].reduce((n, x) => n + Math.round(Number(x[1]) * 8 + 5), 0);
+  const printable = (8.27 - 0.5) * 96;
+  assert.ok(px >= printable * 0.9 && px <= printable, String(px));
 });

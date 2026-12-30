@@ -74,7 +74,7 @@ export function wipe(data, kind, { includeManual = false } = {}) {
     dropLog((x) => x.kind === 'move' || x.key?.startsWith('movenote|'));
     dropSources();
   } else if (kind === 'timetable') {
-    for (const s of schoolClasses(data)) s.timetableVersions = [];
+    for (const s of schoolClasses(data)) { s.timetableVersions = []; delete s.periodTimes; }
     dropLog((x) => x.kind === 'tt-issues');
     dropSources();
   } else if (kind === 'attendance') {

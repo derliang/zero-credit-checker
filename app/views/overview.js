@@ -190,17 +190,25 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : html`<p class="muted">${unknown ? `—（${unknown}）` : '目前沒有人達 1/3。'}</p>`}
   </section>`;
 
-  const warnCount = warn.reduce((n, x) => n + x.near.length, 0);
-  const remindCount = remindOnly.reduce((n, x) => n + x.remind.length, 0);
-  const remindText = `${remindFor(near).numerator}/${remindFor(near).denominator}`;
-  const warnCard = html`<section class="card ov-card ov-near" id="ov-near" aria-label="要預警">
-    <div class="card-head"><h2>! 要預警（缺課達 ${near.numerator}/${near.denominator}）</h2><span class="small muted">${unknown && !warn.length ? '—' : headCount(warnOnly.length, warnCount)}${warn.length > warnOnly.length ? '（已達的人列在左邊）' : ''}</span></div>
-    ${warn.map(({ st, near: list }) => html`<div class="ov-person">
+  // 數字卡與名單卡的人數、人次算同一群人（#258）：已達的人另外列在下面，不混進這兩個數字
+  const times = (list) => list.reduce((n, x) => n + x.near.length, 0);
+  const warnCount = times(warnOnly);
+  const alsoNear = warn.filter((x) => !warnOnly.includes(x));
+  const warnPerson = ({ st, near: list }) => html`<div class="ov-person">
       <div class="row">${nameBtn(st, list[0].subject)}</div>
       ${list.map((sr) => { const r = numbers(sr); return ovLine('warn', subjHref(st, sr.subject), sr.subject, gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
-    </div>`)}
-    ${warn.length ? '' : html`<p class="muted">${unknown ? `—（${unknown}）` : '目前沒有人要預警。'}</p>`}
+    </div>`;
+  const remindCount = remindOnly.reduce((n, x) => n + x.remind.length, 0);
+  const remindText = `${remindFor(near).numerator}/${remindFor(near).denominator}`;
+  const warnCard = html`<section class="card ov-card ov-near" id="ov-near" aria-label="要預警">
+    <div class="card-head"><h2>! 要預警（缺課達 ${near.numerator}/${near.denominator}）</h2><span class="small muted">${unknown && !warn.length ? '—' : headCount(warnOnly.length, warnCount)}${alsoNear.length ? '（已達的人列在左邊）' : ''}</span></div>
+    ${warnOnly.map(warnPerson)}
+    ${warnOnly.length ? '' : html`<p class="muted">${unknown ? `—（${unknown}）` : alsoNear.length ? '沒有其他人要預警。' : '目前沒有人要預警。'}</p>`}
+    ${alsoNear.length ? html`<div class="ov-remind">
+      <div class="card-head"><h3>! 已達的人，另有這些科要預警</h3><span class="small muted">${headCount(alsoNear.length, times(alsoNear))}</span></div>
+      ${alsoNear.map(warnPerson)}
+    </div>` : ''}
     ${remindOnly.length ? html`<div class="ov-remind" id="ov-remind">
       <div class="card-head"><h3>△ 只達提醒（缺課達 ${remindText}）</h3><span class="small muted">${headCount(remindOnly.length, remindCount)}</span></div>
       ${remindOnly.map(({ st, remind: list }) => html`<div class="ov-person">

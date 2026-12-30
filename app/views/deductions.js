@@ -413,12 +413,14 @@ export function schoolDeductions(app, cls, scoped = {}) {
   // 全校／年級：每一筆依年級寫出各班共扣幾節（同年級節數不同時寫範圍，單班調整過的也看得出來），不拿一班代表全校
   const crossMembers = (scoped.members?.length ? scoped.members : trackedClasses(data)).filter(inGrade);
   const crossCells = !real ? crossImpact(app, crossMembers) : null;
+  // 只看某一年級、而那個年級沒有任何檢核班級時：扣節欄沒有東西可算，要講明白
+  const noGradeClass = !real && g > 0 && !crossMembers.length;
   const opened = (e) => app.ui.dedOpen === refKey(e.ref);
   const openButton = (e) => html` <button type="button" class="link no-print" data-action="ded-open" data-key="${refKey(e.ref)}" aria-expanded="${opened(e)}">${opened(e) ? '收起節次 ▴' : '看哪些節 ▾'}</button>`;
   const classCell = (e) => {
     const whole = entryPeriods(data, e) === '整天';
     if (crossCells) {
-      if (!counts(e)) return html`<span class="muted">—</span>`;
+      if (!counts(e) || noGradeClass) return html`<span class="muted">—</span>`;
       const cell = crossCells.get(refKey(e.ref));
       return cell ? html`${whole ? html`<span class="small">整天＝當天全部：</span>` : ''}${cell}${openButton(e)}` : html`<span class="muted">不適用</span>`;
     }
@@ -442,6 +444,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
   return html`${ruleBanner(app)}<section class="card sticky-list" id="ded-school">
     <div class="card-head"><h2>不上課的節次（不算進應出席節數）・${g ? GRADE[g] : '全校'}</h2><button class="btn" data-action="cal-new">＋ 新增行事曆項目</button></div>
     <p class="small muted">全校共用一份，依「適用」欄套到各班；改一筆會影響所有適用的班級（在課表頁對單一班級調整過的除外）。${ok ? `「扣掉幾節」欄是${real.name}那天扣掉的有學分課節數；要看別班，在頁首「目前查看」換班。` : crossCells ? '「各班扣掉幾節」依年級列出各班那天扣掉幾節有學分的課（第 8、9 節與沒有學分的課不算）；同年級各班不同時寫出範圍。整天的項目＝那班當天全部有學分的課。' : ''}</p>
+    ${noGradeClass ? html`<div class="note info">這個年級沒有檢核班級，所以「各班扣掉幾節」欄沒有數字。</div>` : ''}
     ${waiting ? html`<div class="note warn">! ${waiting} 筆待確認，按「採用」前不會計入。</div>` : ''}
     <div class="toolbar">
       ${headGrade ? html`<span class="small">年級：${GRADE[headGrade]}（跟著頁首「目前查看」）</span>` : html`<label class="field">年級<select data-action="cal-filter" data-key="calGrade">${opt('', '全部', g || '')}${[1, 2, 3].map((n) => opt(n, GRADE[n], g))}</select></label>`}

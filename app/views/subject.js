@@ -113,7 +113,8 @@ export function subjectView(app, cls, result, studentId, subject) {
       const k = `${d.label || markNames[d.type] || d.type}${isDeducted(d, shown, rules) ? '' : '（照常上課）'}`;
       dedNotes[k] = (dedNotes[k] ?? 0) + 1;
     }
-    const away = bd[shown].rows.find((x) => x.week === w.week)?.notEnrolled;
+    const { notEnrolled: away, shifted } = bd[shown].rows.find((x) => x.week === w.week) ?? {};
+    if (shifted) dedNotes[shifted > 0 ? '跨週調課移入' : '跨週調課移出'] = Math.abs(shifted);
     if (away) dedNotes['轉入前／休學期間'] = away;
     const counted = w.absences.filter((a) => a.countsTowardThird);
     return {

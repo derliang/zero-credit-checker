@@ -4,6 +4,10 @@
 
 ## 接著做（依順序）
 
+### 轉入、休學加上跨週調課算錯（稽核 A1，正式站有此問題）
+
+- [ ] 已修（兩套算法、隨機比對加轉入休學欄位），在分支 `claude/fix-enrollment-moves` 的 PR，待併 `main`、升版號、寫 CHANGELOG。併出前，有轉入或休學日期的學生要人工核對應出席節數。
+
 ### 1. 課表匯入漏課與錯誤閘門（v1.37.0 仍有，未修）
 
 - [ ] [#270](https://github.com/derliang/zero-credit-checker/issues/270) 最左欄「課後(輔)」整列漏讀。已有 [PR #271](https://github.com/derliang/zero-credit-checker/pull/271)（非本專案對話送出，併前要審差異、跑全套、升版號）。**要比 #269 先修或同版**，否則這種寫法的課表會被暫停判定。

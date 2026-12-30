@@ -58,6 +58,8 @@ export const MOVED_IN_NOTE = `從不計節次調進來的課${MOVED_IN_REASON}`;
 export const denominatorFormula = (labels) => `學分 × 週數${labels.map((l) => ` − ${l}`).join('')} − 休業式下午 − ${MOVED_OUT_LABEL}${labels.length ? ' ＋ 週末補課' : ''}`;
 /** 算式裡的那一項：「 − 調到不計節次 1」；0 回傳空字串 */
 export const movedText = (out) => (out ? ` − ${MOVED_OUT_LABEL} ${out}` : '');
+/** 週次明細：和不在校週之間的跨週調課（轉入、休學學生）。正數＝移入這一週 */
+export const shiftedText = (n) => `跨週調課${n > 0 ? '移入' : '移出'} ${Math.abs(n)} 節`;
 /**
  * 一科的調出／調入逐筆說明（畫面與報表共用）：「調到不計節次：12/4 第3節→12/4 第8節」。
  * s＝引擎的科目結果（movedOut／movedIn）；pick 篩要哪幾筆；fmt 把日期寫成顯示格式。

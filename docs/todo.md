@@ -73,7 +73,7 @@
 | [#258](https://github.com/derliang/zero-credit-checker/issues/258) | 三張數字卡顯示「O 人・O 人次」 | 已做（使用者定：一律「N 人・M 人次」），待檢核併入 |
 | [#259](https://github.com/derliang/zero-credit-checker/issues/259) | 點「預警」數字卡沒反應 | 沒重現（375、1024、1920 寬點卡片都會捲到名單）；已加落點外框與「只達提醒」名單，待檢核併入 |
 | [#260](https://github.com/derliang/zero-credit-checker/issues/260) | 下載可選分班、PDF、輸出條項 | 「條項」範圍要先向使用者確認 |
-| [#261](https://github.com/derliang/zero-credit-checker/issues/261) | 缺曠「不計入」明細排版 | 設計稿已出，等使用者選案；未實作 |
+| [#261](https://github.com/derliang/zero-credit-checker/issues/261) | 缺曠「不計入」明細排版 | 使用者選 1b（側邊抽屜），已做，待檢核併入（DESIGN.md §32） |
 | [#262](https://github.com/derliang/zero-credit-checker/issues/262) | 整批刪除表列出檔數與紀錄筆數 | 已做，待檢核併入 |
 | [#263](https://github.com/derliang/zero-credit-checker/issues/263) | 年級畫面沒有回全校的入口 | 已做，待檢核併入 |
 | [#204](https://github.com/derliang/zero-credit-checker/issues/204) | 只剩逐筆清單「各年級扣幾節」欄沒吃年級篩選（`app/views/deductions.js` 的 `crossImpact`） | 已做，待檢核併入 |

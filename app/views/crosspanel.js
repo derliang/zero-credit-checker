@@ -45,9 +45,11 @@ function datesOf(xs) {
     if (!days.has(x.date)) days.set(x.date, []);
     days.get(x.date).push(x);
   }
+  // 「第 3 節」裡用不換行空格，窄螢幕不會斷成「第 3／節」
+  const NB = '\u00a0';
   return [...days].map(([d, list]) => `${md(d)} ${list.some((x) => x.subject)
-    ? list.map((x) => `第 ${x.period} 節${x.subject ? ` ${x.subject}` : ''}`).join('、')
-    : `第 ${list.map((x) => x.period).join('、')} 節`}`).join('；');
+    ? list.map((x) => `第${NB}${x.period}${NB}節${x.subject ? ` ${x.subject}` : ''}`).join('、')
+    : `第${NB}${list.map((x) => x.period).join('、')}${NB}節`}`).join('；');
 }
 /** 不計入的紀錄：班級 → 學生 → 紀錄（只收有紀錄的班和學生） */
 function excludedRows(classes) {
@@ -90,7 +92,7 @@ export function excludedDrawer(app, classes) {
     <div class="row"><h2 id="pk-title" tabindex="-1">不計入明細・${itemsOf(groups).length} 節</h2><button type="button" class="btn ghost sm" data-action="peek-close" aria-label="關閉不計入明細">✕</button></div>
     <div class="exc-chips">${reasonChips(items, raw('data-action="exc-reason"'), reason)}</div>
     ${all.length > 1 ? html`<label class="field-inline exc-class"><span class="small muted">班級</span><select data-action="exc-class"><option value="">全部班級</option>${all.map((c) => html`<option value="${c.id}" ${c.id === cls ? 'selected' : ''}>${c.name}</option>`)}</select></label>` : ''}
-    <div class="exc-scroll">${groups.map((c) => html`<h3><span>${c.name}</span><span class="small muted">${itemsOf([c]).length} 節</span></h3>
+    <div tabindex="0" role="region" aria-label="不計入明細清單" class="exc-scroll">${groups.map((c) => html`<h3><span>${c.name}</span><span class="small muted">${itemsOf([c]).length} 節</span></h3>
       ${c.students.map((s) => html`<div class="exc-stu"><div class="exc-who"><b>${s.name}</b><span class="small muted">${s.items.length} 節</span></div>
         <div>${reasonCounts(s.items).map(([k, n]) => html`<div class="exc-why"><span class="muted">${reasonOf(k)} ${n}</span><span>${datesOf(s.items.filter((x) => x.reason === k))}</span></div>`)}</div></div>`)}`)}</div>
   </aside>`;

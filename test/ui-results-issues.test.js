@@ -219,8 +219,8 @@ test('#261 缺曠「不計入」：頁面只放摘要，明細在抽屜裡依原
   assert.equal(excludedDrawer({ ui: {} }, classes), '');
   const open = String(excludedDrawer({ ui: { peek: 'excluded' } }, classes));
   assert.match(open, /不計入明細・5 節/);
-  assert.match(open, /9\/8 第 3 節 國文、第 4 節 英文/);
-  assert.match(open, /9\/9 第 5、6 節/);
+  assert.match(open, /9\/8 第\u00a03\u00a0節 國文、第\u00a04\u00a0節 英文/);
+  assert.match(open, /9\/9 第\u00a05、6\u00a0節/);
   assert.doesNotMatch(open, /沒有紀錄/);
   const one = String(excludedDrawer({ ui: { peek: 'excluded', excClass: 'a', excReason: 'duplicate' } }, classes));
   assert.match(one, /不計入明細・1 節/);
@@ -228,4 +228,19 @@ test('#261 缺曠「不計入」：頁面只放摘要，明細在抽屜裡依原
   assert.doesNotMatch(one, /陳二明/);
   // 換到沒有這個原因的班：原因自動回「全部」，不會整片空白
   assert.match(String(excludedDrawer({ ui: { peek: 'excluded', excClass: 'b', excReason: 'no_class' } }, classes)), /不計入明細・2 節/);
+});
+
+test('#261 抽屜：清單用鍵盤走得到、背後頁面不捲、「第 N 節」不拆行', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { excludedDrawer } = await import('../app/views/crosspanel.js');
+  const { dashboardData } = await import('../app/dashboard.js');
+  const data = demoData();
+  const members = dashboardData(data, 1, { variant: 'noExclusion' }).classes;
+  const out = String(excludedDrawer({ data, rev: 1, ui: { ...freshUi(), peek: 'excluded' } }, members));
+  assert.match(out, /<div tabindex="0" role="region" aria-label="不計入明細清單" class="exc-scroll">/);
+  assert.match(out, /第\u00a0\d+(、\d+)*\u00a0節/);
+  assert.doesNotMatch(out, /第 \d/);
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /html:has\(\.drawer\) \{ overflow: hidden/);
+  assert.match(css, /\.drawer, \.drawer > \.exc-scroll \{ overscroll-behavior: contain; \}/);
 });

@@ -1,0 +1,33 @@
+// 檢核結果與介面 Issue（#257～#263、#204、#207）的回歸測試，全部虛構資料
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { demoData } from '../app/demo.js';
+import { compute, classView } from '../app/model.js';
+import { stepHead } from '../app/views/shell.js';
+import { overviewView } from '../app/views/overview.js';
+import { freshUi, html } from '../app/ui.js';
+
+const setup = () => {
+  const data = demoData();
+  const app = { data, rev: 1, ui: freshUi() };
+  const cls = data.classes.find((c) => c.id === data.currentClassId);
+  return { data, app, cls, view: () => String(overviewView(app, classView(data, cls), compute(data, cls, 1))) };
+};
+
+test('#257「這頁怎麼用」排在刪除按鈕之後（整排最右）', () => {
+  const out = String(stepHead('moves', '調課單', '', html`<button>匯入</button>`, [], html`<button class="row-del">刪除</button>`));
+  assert.ok(out.indexOf('class="btn sm help-btn"') > out.indexOf('class="row-del"'));
+});
+
+test('#258 三張數字卡都寫「N 人・M 人次」，兩數相同也寫', () => {
+  const tiles = setup().view().match(/<button type="button" class="ov-tile [\s\S]*?<\/button>/g);
+  assert.equal(tiles.length, 3);
+  for (const t of tiles) assert.match(t, /<span>\d+ 人<\/span>・<span>\d+ 人次/);
+});
+
+test('#259 只達提醒的人列在要預警區下方，提醒卡跳到那一段', () => {
+  const out = setup().view();
+  assert.match(out, /<div class="ov-remind" id="ov-remind">[\s\S]*?只達提醒（缺課達 1\/5）[\s\S]*?\d+ 人・\d+ 人次[\s\S]*?看明細/);
+  assert.match(out, /class="ov-tile info" data-action="goto-reasons" data-v="ov-remind"/);
+  assert.doesNotMatch(out, /另有 \d+ 人達/);
+});

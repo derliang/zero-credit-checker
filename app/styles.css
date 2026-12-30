@@ -1271,6 +1271,7 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--sp-sm) var(--sp-md); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .ov-tile span { font-size: var(--fs-sm); font-weight: 700; }
 .ov-tile b { font-size: var(--fs-xl); line-height: var(--lh-xl); }
+.ov-tile.ov-tile b span { font-size: inherit; font-weight: inherit; color: inherit; white-space: nowrap; }
 .ov-tile.danger { background: var(--danger-soft); border-color: var(--danger); }
 .ov-tile.danger span { color: var(--danger-text); }
 .ov-tile.warn { background: var(--warn-soft); border-color: var(--warn); }
@@ -1299,6 +1300,10 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-lg); align-items: start; }
 .ov-card { display: flex; flex-direction: column; gap: var(--sp-2h); min-width: 0; }
 .ov-card h2 { font-size: var(--fs-md); line-height: var(--lh-base); }
+.ov-remind { display: flex; flex-direction: column; gap: var(--sp-2h); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
+.ov-remind h3 { font-size: var(--fs-base); line-height: var(--lh-base); }
+/* 點數字卡跳到的名單：框出來，名單本來就在畫面上時也看得到反應（#259） */
+.jump-hit { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ov-reached { border-top: 4px solid var(--danger); }
 .ov-near { border-top: 4px solid var(--warn); }
 .ov-absent { border-top: 4px solid var(--line); }
@@ -1577,6 +1582,10 @@ td.cal-all { text-align: start; }
 .page-head .ph-main { min-width: 0; }
 .page-head .sub { color: var(--muted); }
 .help-btn { color: var(--muted); }
+/* 「這頁怎麼用」固定在最右邊（#257）：按鈕列換到標題下一行時撐滿整行，說明鈕靠右；和標題同一行時多出的寬度給標題 */
+.page-head > .ph-main:first-child { flex-grow: 999; }
+.page-head > .actions { flex: 1 1 auto; min-width: 0; }
+.page-head > .actions > .help-btn { margin-left: auto; }
 .help-btn:hover { color: var(--ink); }
 /* 狀態列（說明第二層）：✓ 已完成／! 還差／● 還沒開始，旁邊直接放處理按鈕 */
 .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm) var(--sp-md); margin: 0 0 var(--sp-lg); padding: var(--sp-sm) var(--sp-lg); border-radius: var(--radius-md); border: 1px solid transparent; }

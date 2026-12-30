@@ -998,6 +998,14 @@ function paintProblem() {
   note.scrollIntoView({ block: 'nearest' });
 }
 let lastAnchor = null;
+let jumpTimer = 0;
+/** 跳到名單後框出來幾秒並移焦點（#259：名單已在畫面上時，只捲動看不出有反應） */
+function markJump(el) {
+  clearTimeout(jumpTimer);
+  document.querySelectorAll('.jump-hit').forEach((x) => x.classList.remove('jump-hit'));
+  el.classList.add('jump-hit'); el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true });
+  jumpTimer = setTimeout(() => el.classList.remove('jump-hit'), 2500);
+}
 function fixButton(fix, p) {
   const el = document.createElement(fix.href ? 'a' : 'button');
   el.className = 'btn sm primary'; el.textContent = fix.label;
@@ -2118,7 +2126,12 @@ root.addEventListener('click', async (e) => {
       case 'drawer-close': app.ui.drawer = null; render(); break;
       case 'peek': app.ui.peek = d.what; app.ui.drawer = null; render(); document.getElementById('pk-title')?.focus(); break;
       case 'peek-close': app.ui.peek = null; render(); break;
-      case 'goto-reasons': document.getElementById(d.v || 'reasons')?.scrollIntoView({ block: 'start' }); break;   // 結論卡的數字格也用這個跳到名單
+      case 'goto-reasons': {   // 結論卡的數字格也用這個跳到名單
+        const target = document.getElementById(d.v || 'reasons');
+        target?.scrollIntoView({ block: 'start' });
+        if (target && t.classList.contains('ov-tile')) markJump(target);
+        break;
+      }
       case 'slip-all': downloadSlips(c, d.students.split(','), d.mode); break;
       case 'slip-school': downloadSchoolSlips(d.students.split(',').filter(Boolean), d.mode); break;
       case 'summary-school': if (confirmMoves(t) && confirmOpen(t)) downloadSchoolSummaries(); break;

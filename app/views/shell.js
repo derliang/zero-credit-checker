@@ -140,7 +140,7 @@ export function stepHead(key, title, desc, actions = '', more = [], danger = '')
   // 說明文字三層（使用者 2026-12-28 定案的設計稿）：標題下一句話；完成條件變成狀態列（main 畫在 page-head 後面）；細節規則在「這頁怎麼用」
   return html`<div class="page-head" ${key ? raw(`data-step="${key}"`) : ''}>
     <div class="ph-main"><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
-    <div class="actions no-print">${actions}${menu}${helpButton(key ?? 'settings')}${danger}</div>
+    <div class="actions no-print">${actions}${menu}${danger}${helpButton(key ?? 'settings')}</div>
   </div>`;
 }
 

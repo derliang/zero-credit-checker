@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ENGINE_VERSION } from '../src/engine.js';
 import { isValidDate } from '../src/date.js';
+import { RELEASE_DATE } from '../src/version.js';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const json = (f) => JSON.parse(readFileSync(join(root, f), 'utf8'));
@@ -15,4 +16,5 @@ test('三處版號一致，發布日期是存在的日期', () => {
   assert.match(ENGINE_VERSION, /^\d+\.\d+\.\d+$/);
   assert.deepEqual({ package: json('package.json').version, version: v.version, label: v.label }, { package: ENGINE_VERSION, version: ENGINE_VERSION, label: ENGINE_VERSION });
   assert.ok(isValidDate(v.releaseDate), `version.json 的 releaseDate 不是正確日期：${v.releaseDate}`);
+  assert.equal(RELEASE_DATE, v.releaseDate, 'src/version.js 的 RELEASE_DATE 要和 version.json 的 releaseDate 一起改');
 });

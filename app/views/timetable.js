@@ -1,10 +1,12 @@
 // 第 2 步 課表：全校每日正式課表（含調課、行事曆標記，可直接標示）、課表版本（可修改）。
 // 調課紀錄在第 4 步（moves.js），行事曆標記清單在第 3 步（calendar.js）。
 import { daySlots } from '../../src/index.js';
-import { html, fmtDate, periodLabel, wdName, icon, todayIso, editBadge } from '../ui.js';
+import { html, fmtDate, periodLabel, wdName, icon, todayIso, editBadge, officialOf } from '../ui.js';
 import { wipeButton, wipeUndoNote } from './wipe.js';
 import { allMarkTypes, addDays, mondayOf, schoolClassOf, unreadVersions } from '../model.js';
 import { scopeTag, scopeLabel, classPicker } from './scope.js';
+import { allRecords, countNote } from '../records.js';
+import { homeroomTag } from '../homeroom.js';
 import { moveNote } from './movenote.js';
 import { seatName } from './overview.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
@@ -58,7 +60,7 @@ export function timetableView(app, cls, result, scoped = {}) {
   const back = (app.ui.trail ?? []).at(-1) ?? null;
   return html`<div class="page">
     ${anySchool ? locBar(back, [back ? '第 2 步，共 6 步' : '', { href: '#/timetable', label: '課表', action: 'tt-home' }, cls.name], '第 2 步，共 6 步') : ''}
-    ${stepHead('timetable', html`課表 ${scopeTag(cls.name)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    ${stepHead('timetable', html`課表 ${scopeTag(`${cls.name}${homeroomTag(app.data, cls)}`)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
@@ -120,10 +122,10 @@ function actual(app, cls, result) {
   const vLabels = versionsByDate(cls.timetableVersions).filter((v) => versionIds.has(v.id)).map((v) => `版本 ${versionNo(cls.timetableVersions, v.id)}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`);
   const sel = app.ui.ttSel; // "date#period"
   const absAt = new Map();
-  for (const st of result.students) for (const a of st.absences) {
+  for (const st of result.students) for (const a of allRecords(st)) {
     const k = `${a.date}#${a.period}`;
     if (!absAt.has(k)) absAt.set(k, []);
-    absAt.get(k).push({ name: seatName(st.student), type: a.typeLabel });
+    absAt.get(k).push({ name: seatName(st.student), type: a.typeLabel, counted: a.status === 'counted' && !!a.counted?.[officialOf(app.data)] });
   }
 
   const header = days.map((d) => {
@@ -206,7 +208,7 @@ function cellPanel(app, cls, result, sel, absAt) {
     ${a?.displaced?.length ? html`<div class="note danger">✕ 同節多課：另有 ${a.displaced.map((x) => x.subject).join('、')}，暫以 ${a.subject} 計算，請確認調課單</div>` : ''}
     <div class="small">標記：${[...dm.map((m) => `整天：${m.label}`), ...pm.map((m) => `本節：${m.label}`)].join('、') || '一般上課'}</div>
     ${pm.length ? html`<button class="btn sm" data-action="tt-unmark" data-date="${date}" data-period="${p}">移除本節標記</button>` : ''}
-    <div class="small">這節的缺席：${abs.length ? abs.map((x) => `${x.name} ${x.type}`).join('、') : '無'}</div>
+    <div class="small">這節的缺曠：${abs.length ? html`${countNote(abs.length, abs.filter((x) => x.counted).length)}<br>${abs.map((x, i) => html`${i ? '、' : ''}<span class="${x.counted ? 'strong' : 'muted'}">${x.name} ${x.type}</span>`)}` : '無'}</div>
     <hr class="rule">
     <button class="btn sm" data-action="tt-edit-base" data-date="${date}" data-wd="${wd}" data-period="${p}">到課表版本修改這一格</button>
     <a class="btn sm" href="#/moves">新增或修改調課</a>`;

@@ -73,19 +73,21 @@
 | [#258](https://github.com/derliang/zero-credit-checker/issues/258) | 三張數字卡顯示「O 人・O 人次」 | 已做（使用者定：一律「N 人・M 人次」），待檢核併入 |
 | [#259](https://github.com/derliang/zero-credit-checker/issues/259) | 點「預警」數字卡沒反應 | 沒重現（375、1024、1920 寬點卡片都會捲到名單）；已加落點外框與「只達提醒」名單，待檢核併入 |
 | [#260](https://github.com/derliang/zero-credit-checker/issues/260) | 下載可選分班、PDF、輸出條項 | 「條項」範圍要先向使用者確認 |
-| [#261](https://github.com/derliang/zero-credit-checker/issues/261) | 缺曠「不計入」明細排版 | 設計稿已出，等使用者選案；未實作 |
+| [#261](https://github.com/derliang/zero-credit-checker/issues/261) | 缺曠「不計入」明細排版 | 使用者選 1b（側邊抽屜），已做，待檢核併入（DESIGN.md §32） |
 | [#262](https://github.com/derliang/zero-credit-checker/issues/262) | 整批刪除表列出檔數與紀錄筆數 | 已做，待檢核併入 |
 | [#263](https://github.com/derliang/zero-credit-checker/issues/263) | 年級畫面沒有回全校的入口 | 已做，待檢核併入 |
 | [#204](https://github.com/derliang/zero-credit-checker/issues/204) | 只剩逐筆清單「各年級扣幾節」欄沒吃年級篩選（`app/views/deductions.js` 的 `crossImpact`） | 已做，待檢核併入 |
 | [#207](https://github.com/derliang/zero-credit-checker/issues/207) | 展開看不計的節次與原因 | 已做，待檢核併入 |
 
-另外 [#255](https://github.com/derliang/zero-credit-checker/issues/255)（匯入新版課表前列出差異）：使用者同意記為待辦，之後做。
+另外 [#255](https://github.com/derliang/zero-credit-checker/issues/255)（匯入新版課表前列出差異）：2026-12-30 調度員放行：比對邏輯與測試在分支 `claude/feat-timetable-diff`（`app/ttdiff.js`）；使用者 2026-12-30 選定 1a 逐班清單（原話「用 1a 逐班清單，開新對話做介面」），匯入預覽的畫面已做完（DESIGN.md §32），獨立 PR 疊在 #279 之上、待併。
 
 ## 小項（沒開 Issue，未排）
 
 - [x] 行事曆步驟完成條件和固定行事表的寫法一致（2026-12-30，待併入）：完成判定不變，只有會扣節的缺日期算未完成。
 - [x] 匯入行事曆時帶入課表的各節時間（2026-12-30，待併入）：先匯課表再匯行事曆才用得到；反過來仍用預設時間。
 - [x] 手機缺曠名單卡頭分兩行；沒有缺曠紀錄的班停用班級總表（2026-12-30，待併入）。
+- [x] 缺曠清單列出全部假別（不計入淡色）、班級名稱旁顯示導師、固定頁尾加版權聲明與版本日期、LICENSE（2026-12-30，待併入）。
+- [ ] 下載的報表（預警單等）取導師的順序和畫面不同（全校課表優先於手動改的導師欄），且不讀缺曠檔的導師欄；要不要統一待使用者定。
 - [ ] 全校總表 Word 版：級別小方塊貼字、第一欄班名略高；列印版班名與說明間少一個空格。
 - [ ] 較早的模擬頁（`docs/design/mockups/`）仍畫三種算法、沒照 DESIGN.md §28 重做。
 
@@ -139,3 +141,15 @@
 4. 學生頁結論橫條改為「6 科已達 1/3 零學分門檻（共 OO 學分）」這類寫法。
 5. 看某班時只呈現該班名冊與相關功能（例如不需要「新增課表裡沒有的班級」）；年級與導師應可從課表自動讀入（開工前查課表有沒有導師資料）。
 6. 全程式檢查全校／年級／班級三種視角的資料與功能是否相符：先逐頁列清單給使用者確認，再修（使用者已選）。
+
+## Issue 認領（2026-12-31，v1.39.0 之後）
+
+使用者：「派出對話，把所有的issue都完成修正」
+
+| Issue | 狀態 |
+|---|---|
+| #204、#207、#257～#259、#262、#263 | PR #281 複驗中（通過即併，已授權） |
+| #261 | PR #283 複驗中 |
+| #255 | PR #285 待檢核 |
+| #256、#289 | 施工中 |
+| #260 | 施工中，疊在 PR #277 上 |

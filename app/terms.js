@@ -125,7 +125,7 @@ export function isReadOnly(current, keys, unlocked = false) {
 export const READ_ONLY_SAFE = new Set([
   'abs-month', 'att-sort', 'att-sort-pick', 'cal-backdrop', 'cal-cancel', 'cal-filter', 'cal-view', 'changes-overview',
   'class-pick', 'class-switch', 'close-menu', 'cls-open', 'cls-search', 'dash-search', 'drawer', 'drawer-close',
-  'export-backup', 'export-jump', 'folder-pop', 'folder-backdrop', 'folder-cancel', 'folder-change', 'folder-choose', 'folder-apply', 'folder-all', 'folder-start',
+  'exc-class', 'exc-reason', 'export-backup', 'export-jump', 'folder-pop', 'folder-backdrop', 'folder-cancel', 'folder-change', 'folder-choose', 'folder-apply', 'folder-all', 'folder-start',
   'fx-filter', 'gcal-close', 'goto-reasons', 'goto-setup', 'help-close', 'help-open',
   'manual-download', 'mv-backdrop', 'mv-close', 'mv-filter', 'mv-filter-clear', 'mv-group', 'mv-kind', 'mv-day', 'mv-open', 'mv-prev', 'mv-ver',
   'open-ask-list', 'page-top', 'peek', 'peek-close', 'print', 'regrant', 'report', 'report-bundle', 'report-summary',

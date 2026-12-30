@@ -2,6 +2,7 @@
 // 只在範圍內再縮小，並在標題旁標「範圍：全校／某班」。
 import { html } from '../ui.js';
 import { trackedStudents } from '../model.js';
+import { homeroomTag } from '../homeroom.js';
 
 /** 標題旁的範圍標籤 */
 export const scopeTag = (label) => (label ? html`<span class="scope-tag" title="範圍由頁首「目前查看」決定">範圍：${label}</span>` : '');
@@ -9,7 +10,7 @@ export const scopeTag = (label) => (label ? html`<span class="scope-tag" title="
 /** 目前範圍的名稱：全校、某年級、某班 */
 export function scopeLabel(app, cls, scoped = {}) {
   if (scoped.cross) return scoped.pseudo?.name || '全校';
-  return cls?.name ?? '';
+  return cls ? `${cls.name}${homeroomTag(app.data, cls)}` : '';
 }
 
 /**

@@ -118,6 +118,10 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .toolbar .field.grow { flex: 1 1 320px; }
 .toolbar .field.grow input { width: 100%; }
 .app-foot { padding: var(--sp-md) var(--sp-xl) var(--sp-lg); text-align: center; }
+.app-foot p { margin: 0 0 var(--sp-2xs); }
+/* 缺曠清單：不計入的假別欄淡色，計入的曠、事、缺深色（使用者 2026-12-30） */
+.leave-t td.td-type:not(.nc):not(.zero) { font-weight: 700; }
+.leave-t td.td-type.nc, .leave-t th.nc .btn { color: var(--muted); font-weight: 400; }
 .btn.leave-demo { border: 2px solid var(--select); color: var(--select); background: var(--select-soft); font-weight: 700; white-space: nowrap; }
 
 /* 主選單 */
@@ -1158,7 +1162,7 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   table.abs-list > tbody.abs-month > tr > td { background: none; }
 }
 
-/* 列印（DESIGN.md §3〈列印〉、§32 版型系統）：淺色、桌機版面、只印內容；寬表格的頁面自動橫向。放在檔尾才蓋得過元件樣式 */
+/* 列印（DESIGN.md §3〈列印〉、§35 版型系統）：淺色、桌機版面、只印內容；寬表格的頁面自動橫向。放在檔尾才蓋得過元件樣式 */
 @page { size: A4; margin: 15mm 15mm 16mm; @bottom-right { content: "第 " counter(page) " 頁／共 " counter(pages) " 頁"; font: 9pt "Microsoft JhengHei", sans-serif; color: var(--muted); } }
 @page wide { size: A4 landscape; margin: 12.7mm 12.7mm 14mm; }
 @media print {
@@ -1400,6 +1404,22 @@ a.ov-line::after { content: none; }
 .drawer > .row .btn.sm { min-height: 44px; }
 @media screen and (max-width: 719px) { .page.ov .page-head .actions { width: 100%; } .ov-matrix .scroll { max-width: 100%; } }
 .drawer > * { flex-shrink: 0; }
+/* 抽屜開著時，捲動只在抽屜裡：清單捲到底不帶動背後頁面，方向鍵與 PageDown 也不會捲到背後 */
+.drawer, .drawer > .exc-scroll { overscroll-behavior: contain; }
+@media screen { html:has(.drawer) { overflow: hidden; scrollbar-gutter: stable; } }
+.drawer.exc-drawer { width: min(620px, 100%); overflow: hidden; }
+.exc-class { display: flex; align-items: center; gap: var(--sp-sm); }
+.exc-class select { flex: 1; min-width: 0; min-height: 44px; }
+.drawer > .exc-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
+.exc-scroll:focus-visible { outline-offset: -3px; }
+.exc-why > span:last-child { word-break: keep-all; overflow-wrap: anywhere; }
+.exc-scroll h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: var(--sp-sm); background: var(--surface); padding: var(--sp-md) 0 var(--sp-1h); border-bottom: 1px solid var(--line-strong); font-size: var(--fs-base); line-height: var(--lh-base); }
+.exc-stu { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: var(--sp-sm); padding: var(--sp-sm) 0; border-bottom: 1px solid var(--line); }
+.exc-who { display: flex; flex-direction: column; }
+.exc-why { display: grid; grid-template-columns: 12em minmax(0, 1fr); gap: var(--sp-sm); padding: var(--sp-2xs) 0; font-size: var(--fs-sm); line-height: var(--lh-sm); }
+@media screen and (max-width: 640px) { .exc-stu, .exc-why { grid-template-columns: minmax(0, 1fr); gap: 0; } .exc-who { flex-direction: row; gap: var(--sp-sm); } .exc-why { padding: var(--sp-xs) 0; } }
+/* 很矮的視窗（手機橫放）：整個抽屜一起捲 */
+@media screen and (max-height: 520px) { .drawer.exc-drawer { overflow: auto; } .drawer > .exc-scroll { flex: none; overflow: visible; } }
 @media print { .drawer, .drawer-back { display: none !important; } }
 
 /* 學生頁摘要（清單 28）：兩欄條列；手機單欄 */
@@ -1454,8 +1474,17 @@ table.mx td .c.none { color: var(--muted); }
 .exam-banner { display: flex; flex-direction: column; gap: var(--sp-sm); }
 .exam-banner .actions { flex-wrap: wrap; align-items: center; }
 .enroll summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-.dash-excluded summary { cursor: pointer; min-height: 32px; }
-.dash-excluded details { padding-left: var(--sp-md); }
+/* 缺曠「計入／不計入」（Issue 261 定案 1b）：頁面放摘要，明細在右側抽屜裡捲動 */
+.exc { display: flex; flex-direction: column; gap: var(--sp-md); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
+.exc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-md); }
+.exc-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-xs) var(--sp-md); }
+.exc-nums small { display: block; font-size: var(--fs-xs); line-height: var(--lh-xs); color: var(--muted); }
+.exc-nums b { font-size: var(--fs-lg); line-height: var(--lh-lg); }
+.exc-op { color: var(--muted); }
+.exc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-sm); }
+.exc-chip { font: inherit; font-size: var(--fs-sm); line-height: var(--lh-sm); min-height: 44px; padding: var(--sp-1h) var(--sp-3h); color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-pill); cursor: pointer; }
+.exc-chip[aria-pressed="true"] { background: var(--select); border-color: transparent; color: var(--on-select); font-weight: 700; }
+.exc-chip[aria-pressed="true"]:not(:focus-visible) { outline: none; }
 .pend-help { flex-basis: 100%; }
 .field select.short { width: auto; align-self: flex-start; }
 .problem { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); flex-basis: 100%; }
@@ -1660,7 +1689,6 @@ table td.frz.absent-alert { background: var(--danger-soft); }
 /* 下載列（設計稿 P02）：按鈕攤開，不收下拉 */
 .dash-pills { display: flex; flex-wrap: wrap; gap: var(--sp-xs); }
 .dash-pick.dash-off { border-style: dashed; background: transparent; box-shadow: none; }
-.dash-excluded > summary .link { margin-left: var(--sp-xs); }
 div.manage { border-top: 1px solid var(--line); padding-top: var(--sp-md); display: flex; flex-direction: column; gap: var(--sp-sm); }
 div.manage h3 { margin: 0; color: var(--muted); }
 .field-inline input { min-height: 36px; width: min(280px, 60vw); padding: 0 var(--sp-sm); border: 1px solid var(--control-border); border-radius: var(--radius-md); font: inherit; }
@@ -1780,6 +1808,11 @@ div.manage h3 { margin: 0; color: var(--muted); }
 /* 直接選 .zip：略過與重複的檔清單 */
 .zip-note summary { cursor: pointer; }
 .zip-note ul { margin: var(--sp-sm) 0 0; padding-left: var(--sp-5); max-height: 12rem; overflow: auto; }
+
+/* 匯入課表：和前一版不同的地方（DESIGN.md §34） */
+.tt-diff > summary { flex-wrap: wrap; }
+.tt-diff > * + * { margin-top: var(--sp-sm); }
+.tt-diff ul { margin: var(--sp-1h) 0; padding-left: var(--sp-5); }
 
 /* 可編輯的格子（使用者 2026-12-28「1 加 2 一起做」；DESIGN-SYSTEM.md〈可編輯的格子〉）
    點了會打開編輯的格子、卡片：整格是 button；右上角固定顯示鉛筆＋「編輯」（觸控裝置也看得到）；

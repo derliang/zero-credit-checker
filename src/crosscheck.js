@@ -350,11 +350,29 @@ export function recompute(input) {
     const tables = days.map((n) => versionAt(isoOf(n)));
     return tables.every(Boolean) && tables.some((v) => v !== tables[0]);
   };
+  /** 這一節原本的位置有沒有算在那一週的基準裡：照實際上課日算的零星週是數原始課表，版本推定的原訂節次不在裡面 */
+  const inBasis = (item) => {
+    if (fixedWeeks || rule !== 'partialActual') return true;
+    const day = dayNo(item.root);
+    const monday = monday0 + (weekOf(day) - 1) * 7;
+    const days = [0, 1, 2, 3, 4].map((d) => monday + d);
+    const full = days.every((n) => n >= s0 && n <= s1) && !changesTable(days);
+    return full || plain(day).get(item.rootP) === item.subject;
+  };
   const crossed = new Map();   // 科目 → 調出的週次（每節一筆）
+  const trips = new Map();   // 科目 → [原週次, 現在週次]：調到別週而兩頭都算節數的（轉入、休學用）
   const fromUncounted = new Set();   // 'date|p'：調進計入節次的不計節次課
   for (const [k, list] of here) {
     const [iso, p] = k.split('|');
-    if (counts(iso, p)) {   // 同節多課只看排在上面的那一科
+    if (counts(iso, p)) {
+      const to = weekOf(dayNo(iso));
+      for (const item of list) {
+        const day = dayNo(item.root);
+        const from = weekOf(day);
+        if (from === to || isoWeekday(day) > 5 || !credited(item.subject) || !counts(item.root, item.rootP) || !inBasis(item)) continue;
+        (trips.get(item.subject) ?? trips.set(item.subject, []).get(item.subject)).push([from, to]);
+      }
+      // 同節多課只看排在上面的那一科
       const top = list[list.length - 1];
       if (top && !counts(top.root, top.rootP)) fromUncounted.add(k);
       continue;
@@ -362,15 +380,8 @@ export function recompute(input) {
     for (const item of list) {
       const day = dayNo(item.root);
       if (isoWeekday(day) > 5 || !credited(item.subject) || !counts(item.root, item.rootP)) continue;
-      const week = weekOf(day);
-      // 照實際上課日算的零星週，基準是數原始課表：原訂節次不在課表上（版本推定）就沒算進去
-      if (!fixedWeeks && rule === 'partialActual') {
-        const monday = monday0 + (week - 1) * 7;
-        const days = [0, 1, 2, 3, 4].map((d) => monday + d);
-        const full = days.every((n) => n >= s0 && n <= s1) && !changesTable(days);
-        if (!full && plain(day).get(item.rootP) !== item.subject) continue;
-      }
-      (crossed.get(item.subject) ?? crossed.set(item.subject, []).get(item.subject)).push(week);
+      if (!inBasis(item)) continue;
+      (crossed.get(item.subject) ?? crossed.set(item.subject, []).get(item.subject)).push(weekOf(day));
     }
   }
   const awayOf = (subject, week) => (crossed.get(subject) ?? []).filter((w) => week == null || w === week).length;
@@ -470,6 +481,12 @@ export function recompute(input) {
       const of = (w) => (weekly.get(w) ?? weekly.set(w, { deducted: 0, makeup: 0, inside: 0, held: 0 }).get(w));
       if (cr != null) for (let i = 0; i < weeks; i++) of(firstWeek + i);
       for (const w of crossed.get(subject) ?? []) of(w);
+      const net = new Map();   // 週次 → 移入減移出
+      for (const [from, to] of trips.get(subject) ?? []) {
+        of(from); of(to);
+        net.set(from, (net.get(from) ?? 0) - 1);
+        net.set(to, (net.get(to) ?? 0) + 1);
+      }
       let held = 0;
       for (const [key, x] of list) {
         const iso = key.split('|')[0];
@@ -487,7 +504,8 @@ export function recompute(input) {
         const days = [0, 1, 2, 3, 4].map((d) => monday + d).filter((n) => n >= s0 && n <= s1);
         const away = days.length > 0 && !x.inside && days.every((n) => !here(isoOf(n)));
         const allot = w >= firstWeek && w < firstWeek + weeks ? allotOf(subject, cr, w) : 0;
-        removed += away ? allot - awayOf(subject, w) - x.deducted + x.makeup : x.held;
+        // 整週不在校：拿掉的是「現在落在這一週」的節數，跨週調進來的要算、調出去的不算
+        removed += away ? allot + (net.get(w) ?? 0) - awayOf(subject, w) - x.deducted + x.makeup : x.held;
       }
       out[mode] = Math.max(0, totals.get(subject)[mode] - removed);
     }

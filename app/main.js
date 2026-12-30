@@ -54,7 +54,7 @@ import { enhanceWideTables, watchWideTables } from './widetable.js';
 import { measureSticky, watchSticky } from './stickylist.js';
 import { flowNav, flowMobile, stepMenu, todoButton, todoSide, openAskDialog, stepHead, scopeText, classSelect, themeSwitch, helpSide } from './views/shell.js';
 import { rangeClasses, rangeName } from './views/rangecard.js';
-import { flowStatus, stepOfRoute, STEPS } from './flow.js';
+import { flowStatus, stepOfRoute, STEPS, hasAbsenceData } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver, rowEffect } from './leavepaste.js';
 import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
@@ -1241,6 +1241,7 @@ function downloadSchoolSummaries() {
   const files = [];
   const failed = [];
   for (const k of members) {
+    if (!hasAbsenceData(app.data, [k])) continue;   // 沒有缺曠紀錄的班不出總表（按鈕旁已寫明）
     const result = compute(app.data, k, app.rev);
     if (!result || result.error) { failed.push(k.name); continue; }
     try {

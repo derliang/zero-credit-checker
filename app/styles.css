@@ -1788,6 +1788,14 @@ div.manage h3 { margin: 0; color: var(--muted); }
 .sticky-list > .card-head { position: sticky; top: var(--nav-h); z-index: 6; background: var(--surface); flex-wrap: nowrap; align-items: center; margin: calc(-1 * var(--sp-sm)) 0; padding-block: var(--sp-sm); box-shadow: 0 1px 0 var(--line); }
 .sticky-list > .card-head > :is(h2, h3, span:first-child) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sticky-list > .card-head > :not(:first-child) { flex: none; }
+/* 手機：缺曠名單卡頭分兩行，人數寫完整，排序下拉佔滿下一行、不超出卡片 */
+@media screen and (max-width: 719px) {
+  .leave-card.sticky-list > .card-head { flex-wrap: wrap; }
+  .leave-card.sticky-list > .card-head > h2 { flex: 1 0 100%; }
+  .leave-card.sticky-list > .card-head > .spacer { display: none; }
+  .leave-card.sticky-list > .card-head > .field-inline { flex: 1 0 100%; display: flex; align-items: center; gap: var(--sp-sm); }
+  .leave-card.sticky-list > .card-head > .field-inline select { flex: 1; min-width: 0; }
+}
 .sticky-list table { --sl-thead-h: 0px; }
 .sticky-list tr.month-row > :is(th, td) { position: sticky; top: calc(var(--nav-h) + var(--sl-title-h) + var(--sl-thead-h) - 1px); z-index: 4; background: var(--surface-sunk); color: var(--ink); text-align: left; font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 700; padding: var(--sp-2xs) var(--sp-md); border-top: 1px solid var(--line-strong); box-shadow: 0 -2px 0 var(--surface-sunk); /* 欄名列下緣與月份列上緣都落在小數像素時，中間會透出捲過去的內容；往上補 2px 底色蓋住（欄名列 z-index 較高，蓋在這 2px 上面） */ }
 @media screen and (max-height: 700px) {   /* 矮畫面只黏欄名 */

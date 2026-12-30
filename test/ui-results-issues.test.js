@@ -123,3 +123,13 @@ test('固定行事：只有會扣節的缺日期才寫「還缺」，不扣節�
   assert.doesNotMatch(out, /還缺 \d+ 項日期/);
   assert.match(out, /✓ 會扣節的固定行事都對到了[\s\S]*只是提醒/);
 });
+
+test('沒有缺曠紀錄的單一班：班級總表停用並寫原因', () => {
+  const { data, view } = setup();
+  for (const c of data.classes) { c.absences = []; c.rollEdits = []; }
+  data.attendance = { imports: [] };
+  const out = view();
+  assert.match(out, /高一甲班・還沒有請假或缺曠紀錄，匯入缺曠檔後才能下載/);
+  assert.match(out, /data-action="report-summary" data-scope="class" data-kind="docx" disabled/);
+  assert.match(out, /data-action="report-summary" data-scope="class" data-kind="xlsx" disabled/);
+});

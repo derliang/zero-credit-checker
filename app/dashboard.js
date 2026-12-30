@@ -270,7 +270,7 @@ export function movesBasis(data) {
   const dates = new Map();   // 有調課的日期 → 是否有待確認
   const unapplied = unappliedMoveIds(data);   // 套不上去的調課不進時間軸（第三批回饋規則 17）
   for (const sc of Object.values(data.school?.classes ?? {})) {
-    for (const m of sc.moves ?? []) {
+    for (const m of autoSupersededOf(data, sc).moves) {
       const f = fileOf(m.source ?? '人工登記');
       f.sheets.add(`${sc.className}|${m.sheetId ?? ''}`);
       f.count++;

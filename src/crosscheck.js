@@ -231,6 +231,8 @@ export function recompute(input) {
     if (!withDay) return { best: null, winner: without };
     return { best: withDay, winner: without && enteredAt(without) > enteredAt(withDay) ? without : withDay };
   };
+  const beaten = new Set();   // 被別張單較新的內容蓋掉的列
+  const echoOf = new Map();   // 重複列 → 它的代表列
   for (const [key, g] of groups) {
     if (g.length < 2) continue;
     const piles = new Map();
@@ -242,7 +244,7 @@ export function recompute(input) {
         if (day(m) > day(chosen) || (day(m) === day(chosen) && (m.restated ?? 0) > (chosen.restated ?? 0))) chosen = m;
       }
       face.set(sig, chosen);
-      for (const m of pile) if (m !== chosen) dropped.add(m);
+      for (const m of pile) if (m !== chosen) { dropped.add(m); echoOf.set(m, chosen); }
     }
     const open = [...face.keys()].filter((sig) => face.get(sig).sheetId !== '人工');
     if (open.length < 2) continue;
@@ -253,14 +255,36 @@ export function recompute(input) {
     for (const sig of open) {
       if (sig === aim(winner)) continue;
       const said = listed(sig);
-      if (best && said.every((m) => day(m) && day(m) < day(best))) { dropped.add(face.get(sig)); continue; }
+      if (best && said.every((m) => day(m) && day(m) < day(best))) { dropped.add(face.get(sig)); if (paper(best) !== paper(face.get(sig))) beaten.add(face.get(sig)); continue; }
       const strongest = champion(said.filter((m) => !day(m) || !best || day(m) >= day(best))).winner;
       if (enteredAt(winner) <= enteredAt(strongest) || paper(winner) === paper(strongest)) continue;
       const sameCourseAsOld = !rivals.length || (!!winner.subject && !!strongest.subject && (winner.subject === strongest.subject
         || (!rivals.some((x) => x.subject === winner.subject) && (looksLike(winner.subject, strongest.subject) || looksLike(strongest.subject, winner.subject)))));
-      if (sameCourseAsOld) dropped.add(face.get(sig));
+      if (sameCourseAsOld) { dropped.add(face.get(sig)); beaten.add(face.get(sig)); }
     }
   }
+  // 只失效一部分的舊單（Issue #289）：有列已失效，其餘還在套用的列不套用。
+  // 正常情形前處理（autoSupersede）已把那些列列待確認、不會傳進來；這裡獨立再判一次，沒擋到就會和引擎對不上。
+  const lapsed = (m) => !!m.autoReplacedBy || beaten.has(m) || (echoOf.has(m) && lapsed(echoOf.get(m)));
+  const lines = (m) => `${spot(m.from)}>${spot(m.to)}`;
+  const told = new Map();
+  for (const m of live) if (whole(m) && !m.cancelled) (told.get(lines(m)) ?? told.set(lines(m), []).get(lines(m))).push(m);
+  const slips = new Map();
+  for (const m of live) {
+    if (!m.sheetId || m.sheetId === '人工' || !whole(m)) continue;
+    (slips.get(paper(m)) ?? slips.set(paper(m), []).get(paper(m))).push(m);
+  }
+  const unsure = [];
+  for (const rows of slips.values()) {
+    const gone = rows.filter(lapsed).map((m) => m.id);
+    if (!gone.length) continue;
+    for (const m of rows) {
+      if (dropped.has(m) || m.cancelled || m.keep || cancelledBySlip(m)) continue;
+      if (m.partialOk === true || (m.partialOk && gone.every((id) => m.partialOk.includes(id)))) continue;
+      if (paper(champion(told.get(lines(m)) ?? [m]).winner) === paper(m)) unsure.push(m);
+    }
+  }
+  for (const m of unsure) dropped.add(m);
   // 一張一張套用；同一張先全部移出再全部移入（同張裡調進來又調走的最後取）。
   // 每節記下「在這一節的科目」清單（通常一科），每一科帶著它原本排課的日期與節次（追週末補課、跨計入節次用）
   const here = new Map();   // 'date|p' -> [{subject, root, rootP}]

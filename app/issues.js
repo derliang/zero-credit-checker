@@ -138,7 +138,9 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
     // 可解除的每一件：記下牽到哪幾筆調課，讓畫面逐筆解除
     item.ackFacts = list.filter((f) => f.anomaly && !(f.anomaly.severity === 'error' && !isMoveProblem(f.anomaly))).map((f) => ({ anomaly: f.anomaly, moveIds: f.moveIds, text: f.text }));
     item.acks = item.ackFacts.map((f) => f.anomaly);
-    if (pending.length) item.actions.push({ label: '整張確認套用', action: 'move-confirm', data: { ck: real.classKey, id: pending[0].pending.id }, primary: true }, { label: '整張不套用', action: 'issue-move-cancel', data: { ck: real.classKey, ids: pending.map((f) => f.pending.id).join(',') } });
+    // 舊單只失效一部分扣下的列：建議不套用（主按鈕），其餘待確認建議確認
+    const lapsed = pending.length > 0 && pending.every((f) => f.pending.held);
+    if (pending.length) item.actions.push({ label: '整張確認套用', action: 'move-confirm', data: { ck: real.classKey, id: pending[0].pending.id }, primary: !lapsed }, { label: '整張不套用', action: 'issue-move-cancel', data: { ck: real.classKey, ids: pending.map((f) => f.pending.id).join(',') }, ...(lapsed ? { primary: true } : {}) });
     else if (item.acks.length) item.actions.push({ label: '全部確認無誤', action: 'issue-ack', data: { id: item.id }, primary: true });
     // 影響到誰：區間判定、受影響科目的提示
     const mine = new Set(keys);

@@ -2,8 +2,9 @@
 // 不做新的判定，數字直接取自引擎結果；輸出前核對「合計＝曠＋事＋缺」，不一致就停止。
 
 import { noticeSummary } from '../move-notices.js';
-import { buildDocx, para, table } from './docx-writer.js';
-import { INK, MUTE, HEAD, STATUS, SZ } from './palette.js';
+import { buildDocx, para, table, docHead, docSection, pageFooter } from './docx-writer.js';
+import { SZ, PAGE } from './theme.js';
+import { INK, MUTE, HEAD, STATUS } from './palette.js';
 import { Sheet, buildXlsx, colName } from './xlsx-writer.js';
 import { MODES, MODE_LABELS, officialModeOf, deductionText, ELECTIVE_NOTE, ELECTIVE_REACHED } from '../constants.js';
 import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerprint } from './model.js';
@@ -107,16 +108,16 @@ export function buildSummary(result, opts = {}) {
 function columns(m) {
   return [
     ...(m.scope === 'class' ? [{ key: 'seat', label: '座號', width: 5, num: true }, { key: 'name', label: '姓名', width: 9 }] : []),
-    { key: 'subject', label: '科目', width: 9 },
+    { key: 'subject', label: '科目', width: 8 },
     { key: 'teachers', label: '任課教師', width: 9 },
-    { key: 'total', label: '應出席節數', width: 6, num: true },
+    { key: 'total', label: '應出席節數', width: 8, num: true },
     { key: 'absent', label: '曠課', width: 5, num: true },
     { key: 'personal', label: '事假', width: 5, num: true },
-    { key: 'missing', label: '缺', width: 5, num: true },
+    { key: 'missing', label: '缺', width: 4, num: true },
     { key: 'numerator', label: '合計', width: 5, num: true },
     { key: 'ratio', label: '缺席比例', width: 7, num: true },
-    { key: 'over', label: '超過門檻', width: 7.5, num: true },
-    { key: 'reachedOn', label: '達標日期', width: 14 },
+    { key: 'over', label: '超過門檻', width: 6, num: true },
+    { key: 'reachedOn', label: '達標日期', width: 13 },
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
   ];
 }
@@ -138,34 +139,44 @@ const who = (m) => (m.scope === 'student'
   ? `${m.className}　${m.student.seat ?? ''} 號　${m.student.name ?? ''}（學號 ${m.student.studentNo ?? '—'}）`
   : `${m.className}　${m.studentCount} 人、${m.rows.length} 科次`);
 
+/** 最後一張表的末兩列、後面的空行與說明（最後一段除外）加 keepNext */
+function keepTail(body, notes) {
+  if (!notes) return body;
+  const add = (xml) => xml.replace(/<w:p>(<w:pPr>(<w:pStyle [^>]*\/>)?)?/g, (all, ppr, style) => (ppr ? `<w:p><w:pPr>${style ?? ''}<w:keepNext/>` : '<w:p><w:pPr><w:keepNext/></w:pPr>')).replace(/<w:keepNext\/><w:keepNext\/>/g, '<w:keepNext/>');
+  let t = -1;
+  body.forEach((x, i) => { if (x.startsWith('<w:tbl>')) t = i; });
+  return body.map((x, i) => {
+    if (i === t) { const rows = x.split('<w:tr>'); const n = Math.max(1, rows.length - 2); return [...rows.slice(0, n), ...rows.slice(n).map(add)].join('<w:tr>'); }
+    return i > t && i < body.length - 1 && x.startsWith('<w:p>') ? add(x) : x;
+  });
+}
+
 export function renderSummaryDocx(m) {
   const landscape = m.scope === 'class';
-  const W = landscape ? 15138 : 10466;
+  const W = landscape ? PAGE.landscapeWidth : PAGE.width;
   const cols = columns(m);
   const sum = cols.reduce((a, c) => a + c.width, 0);
   const widths = cols.map((c) => Math.floor((W * c.width) / sum));
   widths[widths.length - 1] += W - widths.reduce((a, b) => a + b, 0);
-  const th = (content) => ({ content, fill: HEAD, color: INK, b: true, align: 'center', sz: 16 });
-  const td = (content, c) => ({ content: content ?? '', sz: 17, align: c.num ? 'center' : undefined });
+  const BREAK = { 應出席節數: '應出席\n節數', 缺席比例: '缺席\n比例', 超過門檻: '超過\n門檻', 排除重大變故後: '排除重大\n變故後', '缺課／應出席節數': '缺課／\n應出席節數' };
+  const th = (content) => ({ content: BREAK[content] ?? content, fill: HEAD, color: INK, b: true, align: 'center', sz: SZ.dense });
+  const td = (content, c) => ({ content: (c.key === 'reachedOn' ? String(content).replace(' ', '\n') : content) ?? '', sz: SZ.dense, align: c.num ? 'center' : undefined });
   const body = [
-    para({ text: [m.schoolName, m.termLabel].filter(Boolean).join('　'), color: MUTE, sz: SZ.meta }, { align: 'center', after: 40 }),
-    para({ text: m.title, b: true, sz: SZ.title, color: m.trial ? STATUS.near.text : INK }, { align: 'center', after: 60 }),
-    para({ text: who(m), sz: 22 }, { align: 'center', after: 40 }),
-    para({ text: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　'), color: MUTE, sz: SZ.meta }, { align: 'center', after: 120 }),
+    docHead({ org: [m.schoolName, m.termLabel].filter(Boolean).join('　'), title: m.title, who: who(m), status: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　') }),
     table([
       cols.map((c) => th(c.label)),
-      ...(m.rows.length ? m.rows.map((r) => cols.map((c) => td(cellOf(r, c.key), c))) : [[{ content: emptyText(m), span: cols.length, align: 'center', sz: 18 }]]),
+      ...(m.rows.length ? m.rows.map((r) => cols.map((c) => td(cellOf(r, c.key), c))) : [[{ content: emptyText(m), span: cols.length, align: 'center' }]]),
     ], widths, { headerRows: 1 }),
     ...(m.details.length ? [
-      para({ text: `缺席明細（已達 1/3、預警${m.details.some((d) => d.list === 'other' || d.list === 'remind') ? '與勾選的其他科目' : ''}，括號為節次）`, b: true, sz: 20 }, { before: 160, after: 60 }),
-      table([DETAIL_HEAD.map(th), ...detailLines(m).map((d) => d.map((v, i) => ({ content: v, sz: 17, align: i === 3 ? 'center' : undefined })))],
-        [0.09, 0.13, 0.13, 0.11].map((k) => Math.floor(W * k)).concat(W - [0.09, 0.13, 0.13, 0.11].reduce((a, k) => a + Math.floor(W * k), 0)), { headerRows: 1 }),
+      docSection(`缺席明細（已達 1/3、預警${m.details.some((d) => d.list === 'other' || d.list === 'remind') ? '與勾選的其他科目' : ''}，括號為節次）`),
+      table([DETAIL_HEAD.map(th), ...detailLines(m).map((d) => d.map((v, i) => ({ content: v, sz: SZ.dense, align: i === 3 ? 'center' : undefined })))],
+        [0.11, 0.12, 0.11, 0.12].map((k) => Math.floor(W * k)).concat(W - [0.11, 0.12, 0.11, 0.12].reduce((a, k) => a + Math.floor(W * k), 0)), { headerRows: 1 }),
     ] : []),
-    ...m.notes.map((n) => para({ text: n, color: MUTE, sz: 16 }, { before: 60, after: 0 })),
-    ...(m.skipped.length ? [para({ text: skippedText(m), color: STATUS.reached.text, sz: 17, b: true }, { before: 80, after: 0 })] : []),
-    para({ text: `資料指紋 ${m.fingerprintShort || '—'}`, color: MUTE, sz: 14 }, { before: 80, after: 0 }),
+    para('', { after: 0 }),
+    ...m.notes.map((n) => para({ text: n, color: MUTE, sz: SZ.note }, { after: 20 })),
+    ...(m.skipped.length ? [para({ text: skippedText(m), color: STATUS.reached.text, sz: SZ.dense, b: true }, { before: 80, after: 0 })] : []),
   ];
-  return buildDocx({ body, landscape, margins: { top: 800, bottom: 800, left: 720, right: 720 }, title: m.title, created: m.generatedAt });
+  return buildDocx({ body: keepTail(body, m.notes.length), footer: pageFooter(`資料指紋 ${m.fingerprintShort || '—'}`, W), landscape, title: m.title, created: m.generatedAt });
 }
 
 export function renderSummaryXlsx(m) {

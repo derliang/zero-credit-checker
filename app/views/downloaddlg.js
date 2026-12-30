@@ -91,8 +91,8 @@ export function downloadDialog(dl, m) {
       <div class="dl-sec"><div class="dl-lab">1 報表<small>可複選</small></div><div class="dl-body">
         <div class="dl-line" role="group" aria-label="報表" data-pick="dl-rep">${pickAll('dl-rep', { what: '報表', unit: '種' })}${REPORT_KINDS.map(([k, l]) => {
           const off = k === 'evidence' && m.trial;
-          return html`<label class="dl-chk${off ? ' off' : ''}" ${off ? raw('title="參考試算不能下載證據報告"') : ''}><input type="checkbox" data-action="dl-rep" data-key="${k}" ${off ? 'disabled' : on(prefs.reports, k)}> ${l}</label>`;
-        })}${m.trial ? html`<span class="small muted">參考試算不能下載證據報告</span>` : ''}</div>
+          return html`<label class="dl-chk${off ? ' off' : ''}" ${off ? raw('title="參考試算不能下載缺課明細表"') : ''}><input type="checkbox" data-action="dl-rep" data-key="${k}" ${off ? 'disabled' : on(prefs.reports, k)}> ${l}</label>`;
+        })}${m.trial ? html`<span class="small muted">參考試算不能下載缺課明細表</span>` : ''}</div>
         <div class="dl-line" role="group" aria-label="格式" data-pick="dl-fmt"><span class="small muted dl-key">格式</span>${pickAll('dl-fmt', { what: '格式', unit: '種' })}${FORMATS.map(([k, l]) => html`<label class="dl-chk"><input type="checkbox" data-action="dl-fmt" data-key="${k}" ${on(prefs.formats, k)}> ${l}</label>`)}</div>
       </div></div>
       <div class="dl-sec"><div class="dl-lab">2 學生<small>已選 ${sel.size} 位</small></div><div class="dl-body">

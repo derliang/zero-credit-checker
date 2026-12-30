@@ -35,12 +35,13 @@ export function parseRef(a) {
   return { r: Number(m[2]), c };
 }
 
-const FONT = 'Microsoft JhengHei';
+import { FONT, PT } from './theme.js';
 // [名稱, 字型, 填色, 框線, 對齊, 數字格式]
 const FONTS = [
-  { sz: 10 }, { sz: 10, b: true }, { sz: 16, b: true, color: INK }, { sz: 9, color: MUTE },
-  { sz: 10, b: true, color: INK }, { sz: 12, b: true, color: INK }, { sz: 10, b: true, color: STATUS.reached.text },
-  { sz: 10, b: true, color: STATUS.ok.text }, { sz: 10, b: true, color: STATUS.near.text }, { sz: 9, color: MUTE }, { sz: 13, b: true, color: WHITE },
+  { sz: PT.body }, { sz: PT.body, b: true }, { sz: PT.title, b: true, color: INK }, { sz: PT.dense, color: MUTE },
+  { sz: PT.body, b: true, color: INK }, { sz: PT.head, b: true, color: INK }, { sz: PT.body, b: true, color: STATUS.reached.text },
+  { sz: PT.body, b: true, color: STATUS.ok.text }, { sz: PT.body, b: true, color: STATUS.near.text }, { sz: PT.dense },
+  { sz: PT.head, b: true, color: STATUS.reached.text }, { sz: PT.head, b: true, color: STATUS.ok.text }, { sz: PT.head, b: true, color: STATUS.near.text }, { sz: PT.head, b: true, color: STATUS.paused.text },
 ];
 const FILLS = [null, 'gray125', HEAD, ZEBRA, STATUS.reached.bg, STATUS.ok.bg, STATUS.near.bg, ZEBRA, NOTE_BG, STATUS.reached.strong, STATUS.ok.strong, STATUS.near.strong, STATUS.paused.strong];
 const STYLES = {
@@ -48,17 +49,17 @@ const STYLES = {
   title: [2, 0, 0, { v: 'center' }],
   sub: [3, 0, 0, { v: 'center' }],
   note: [3, 0, 0, { h: 'left', v: 'top', wrap: true }],
-  section: [5, 0, 0, { v: 'center' }],
-  lead: [1, 3, 0, { h: 'left', v: 'center', wrap: true }],
+  section: [5, 0, 2, { v: 'bottom' }],
+  lead: [5, 2, 0, { h: 'left', v: 'center', wrap: true }],
   th: [4, 2, 1, { h: 'center', v: 'center', wrap: true }],
   th2: [1, 8, 1, { h: 'center', v: 'center', wrap: true }],
   td: [0, 0, 1, { h: 'left', v: 'center', wrap: true }],
   tdc: [0, 0, 1, { h: 'center', v: 'center', wrap: true }],
   tdn: [0, 0, 1, { h: 'center', v: 'center' }],
   dim: [3, 0, 1, { h: 'center', v: 'center' }],
-  label: [1, 3, 1, { h: 'left', v: 'center', wrap: true }],
-  total: [1, 3, 1, { h: 'center', v: 'center' }],
-  totalL: [1, 3, 1, { h: 'left', v: 'center', wrap: true }],
+  label: [1, 2, 1, { h: 'left', v: 'center', wrap: true }],
+  total: [1, 2, 1, { h: 'center', v: 'center' }],
+  totalL: [1, 2, 1, { h: 'left', v: 'center', wrap: true }],
   pct: [0, 0, 1, { h: 'center', v: 'center' }, 164],
   bad: [6, 4, 1, { h: 'center', v: 'center', wrap: true }],
   ok: [7, 5, 1, { h: 'center', v: 'center', wrap: true }],
@@ -68,10 +69,10 @@ const STYLES = {
   warnL: [8, 6, 1, { h: 'left', v: 'center', wrap: true }],
   detail: [9, 7, 1, { h: 'left', v: 'center', wrap: true }],
   mark: [1, 8, 1, { h: 'center', v: 'center' }],
-  bannerBad: [10, 9, 0, { h: 'left', v: 'center', wrap: true }],
-  bannerOk: [10, 10, 0, { h: 'left', v: 'center', wrap: true }],
-  bannerWarn: [10, 11, 0, { h: 'left', v: 'center', wrap: true }],
-  bannerMuted: [10, 12, 0, { h: 'left', v: 'center', wrap: true }],
+  bannerBad: [10, 4, 1, { h: 'left', v: 'center', wrap: true }],
+  bannerOk: [11, 5, 1, { h: 'left', v: 'center', wrap: true }],
+  bannerWarn: [12, 6, 1, { h: 'left', v: 'center', wrap: true }],
+  bannerMuted: [13, 8, 1, { h: 'left', v: 'center', wrap: true }],
 };
 const STYLE_NAMES = Object.keys(STYLES);
 const sIdx = (name) => {
@@ -86,14 +87,14 @@ function stylesXml() {
     : f === 'gray125' ? '<fill><patternFill patternType="gray125"/></fill>'
       : `<fill><patternFill patternType="solid"><fgColor rgb="FF${f}"/><bgColor indexed="64"/></patternFill></fill>`)).join('');
   const side = (n) => `<${n} style="thin"><color rgb="FF${LINE}"/></${n}>`;
-  const borders = `<border><left/><right/><top/><bottom/><diagonal/></border><border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border>`;
+  const borders = `<border><left/><right/><top/><bottom/><diagonal/></border><border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border><border><left/><right/><top/>${side('bottom')}<diagonal/></border>`;
   const xfs = STYLE_NAMES.map((n) => {
     const [font, fill, border, al, fmt] = STYLES[n];
     const align = al ? `<alignment${al.h ? ` horizontal="${al.h}"` : ''}${al.v ? ` vertical="${al.v}"` : ''}${al.wrap ? ' wrapText="1"' : ''}/>` : '';
     return `<xf numFmtId="${fmt ?? 0}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${fmt ? ' applyNumberFormat="1"' : ''}${align ? ' applyAlignment="1"' : ''}>${align}</xf>`;
   }).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="${FONTS.length}">${fonts}</fonts><fills count="${FILLS.length}">${fills}</fills><borders count="2">${borders}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLE_NAMES.length}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="${FONTS.length}">${fonts}</fonts><fills count="${FILLS.length}">${fills}</fills><borders count="3">${borders}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLE_NAMES.length}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
 
 
@@ -117,17 +118,17 @@ const cellText = (cell) => (cell?.v == null ? '' : typeof cell.v === 'number' &&
 /** 文字在某字型下的寬度（欄寬單位） */
 function measure(text, style) {
   const f = fontOf(style);
-  const k = (f.sz / 10) * (f.b ? 1.08 : 1);
+  const k = (f.sz / PT.body) * (f.b ? 1.08 : 1);
   return Math.max(0, ...String(text).split('\n').map((l) => textWidth(l) * k));
 }
 // A4、邊界 0.4 吋：可印寬度（像素，96dpi）
-const PRINT_PX = { portrait: (8.27 - 0.8) * 96, landscape: (11.69 - 0.8) * 96 };
+const PRINT_PX = { portrait: (8.27 - 0.5) * 96, landscape: (11.69 - 0.5) * 96 };
 // 可印高度（點），上 0.5 吋、下 0.6 吋
 const PRINT_PT = { portrait: (11.69 - 1.1) * 72, landscape: (8.27 - 1.1) * 72 };
-const DEFAULT_ROW_PT = 16.5;
+const DEFAULT_ROW_PT = 18;
 // 直向縮到這個比例以上仍清楚可讀，就用直向
-const PORTRAIT_MIN_SCALE = 0.87;
-const colPx = (w) => Math.round(w * 7 + 5);
+const PORTRAIT_MIN_SCALE = 0.96;
+const colPx = (w) => Math.round(w * 8 + 5);   // 預設字型 11pt 正黑體的數字寬約 8px
 
 export class Sheet {
   constructor(name) {
@@ -210,6 +211,35 @@ export class Sheet {
       const need = measure(cellText(cell), cell.s) + 2;
       if (need > span) this.widths[m.c2] = (this.widths[m.c2] ?? 8.43) + Math.ceil(need - span);
     }
+    // 直向或橫向：可印寬度放得下就直向，否則橫向（仍放不下時縮放到一頁寬）
+    const maxCol = Math.max(...Object.keys(this.widths).map(Number), 1);
+    let px = 0;
+    for (let c = 1; c <= maxCol; c++) px += colPx(this.widths[c] ?? 8.43);
+    this.landscape = px * PORTRAIT_MIN_SCALE > PRINT_PX.portrait;   // 超過直向寬度 4% 以上改橫向
+    const cap = PRINT_PX[this.landscape ? 'landscape' : 'portrait'];
+    if (px > cap) {   // 縮欄寬讓文字換行，不靠整頁縮放（縮放會讓字小於 9pt）
+      // 每次從最寬的欄收一點，日期、數字等窄欄不動
+      const all = Array.from({ length: maxCol }, (_, i) => this.widths[i + 1] ?? 8.43);
+      // 短內容（日期、節次、姓名）不可被縮到折行：各欄的下限
+      const floor = all.map(() => 4);
+      for (const [r, row] of this.cells) {
+        for (const [c, cell] of row) {
+          if (cell.s === 'th' || covered.has(`${r},${c}`) || merged.has(`${r},${c}`)) continue;
+          const text = cellText(cell);
+          const need = measure(text, cell.s);
+          if (need <= 18 && !text.includes('\n')) floor[c - 1] = Math.max(floor[c - 1], Math.min(all[c - 1], need + 1.6));
+        }
+      }
+      while (all.reduce((n, w) => n + colPx(w), 0) > cap) {
+        let at = -1;
+        all.forEach((w, i) => { if (w - 0.5 >= floor[i] && (at < 0 || w > all[at])) at = i; });
+        if (at < 0) break;   // 都縮不動了：交給列印的整頁縮放
+        all[at] = Math.round((all[at] - 0.5) * 10) / 10;
+      }
+      px = 0;
+      all.forEach((w, i) => { this.widths[i + 1] = w; px += colPx(w); });
+    }
+    this.printWidthPx = px;
     // 列高
     for (const [r, row] of this.cells) {
       if (this.heights[r] != null) continue;
@@ -223,21 +253,15 @@ export class Sheet {
         for (let x = c; x <= (m?.c2 ?? c); x++) avail += this.widths[x] ?? 8.43;
         avail = Math.max(2, avail - 1.5);
         const f = fontOf(cell.s);
-        const k2 = (f.sz / 10) * (f.b ? 1.08 : 1);
+        const k2 = (f.sz / PT.body) * (f.b ? 1.08 : 1);
         let lines = 0;
         for (const seg of cellText(cell).split('\n')) lines += Math.max(1, Math.ceil((textWidth(seg) * k2) / avail));
         const lineH = Math.ceil(f.sz * 1.45);
-        const need = lines * lineH + 5;
+        const need = lines * lineH + 6;
         h = Math.max(h, r2 > r ? need / (r2 - r + 1) : need);
       }
-      if (h > 17) this.heights[r] = Math.ceil(h);
+      if (h > DEFAULT_ROW_PT) this.heights[r] = Math.ceil(h);
     }
-    // 直向或橫向：可印寬度放得下就直向，否則橫向（仍放不下時縮放到一頁寬）
-    const maxCol = Math.max(...Object.keys(this.widths).map(Number), 1);
-    let px = 0;
-    for (let c = 1; c <= maxCol; c++) px += colPx(this.widths[c] ?? 8.43);
-    this.landscape = px * PORTRAIT_MIN_SCALE > PRINT_PX.portrait;
-    this.printWidthPx = px;
     this.paginate();
     return this;
   }
@@ -269,6 +293,12 @@ export class Sheet {
         for (let x = r; x <= end; x++) g += hOf(x);
         if (used + g > cap && g <= cap - titleH) newPage(r, true);
       }
+      // 剩最後幾列放不下這一頁時，提早換頁，不讓兩三列自己佔一頁
+      if (maxRow - r === 4 && r > pageStart + 5) {
+        let rest = 0;
+        for (let x = r; x <= maxRow; x++) rest += hOf(x);
+        if (used + rest > cap) newPage(r, true);
+      }
       if (used + hOf(r) > cap && r > pageStart) newPage(r, false);
       used += hOf(r);
     }
@@ -286,11 +316,11 @@ export class Sheet {
       return `<row r="${r}"${h}>${cs}</row>`;
     }).join('');
     const pane = this.freeze
-      ? `<sheetViews><sheetView workbookViewId="0"><pane${this.freeze.col > 1 ? ` xSplit="${this.freeze.col - 1}"` : ''} ySplit="${this.freeze.row - 1}" topLeftCell="${ref(this.freeze.row, this.freeze.col)}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`
-      : '<sheetViews><sheetView workbookViewId="0"/></sheetViews>';
+      ? `<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane${this.freeze.col > 1 ? ` xSplit="${this.freeze.col - 1}"` : ''} ySplit="${this.freeze.row - 1}" topLeftCell="${ref(this.freeze.row, this.freeze.col)}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`
+      : '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>';
     const merges = this.merges.length ? `<mergeCells count="${this.merges.length}">${this.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="16.5"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${this.onePage ? 1 : 0}"/><headerFooter><oddFooter>&amp;L${escCellText(this.name.replace(/&/g, '&&'))}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="${DEFAULT_ROW_PT}" customHeight="1"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${this.onePage ? 1 : 0}"/><headerFooter><oddFooter>&amp;L${escCellText(this.name.replace(/&/g, '&&'))}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
   }
 }
 

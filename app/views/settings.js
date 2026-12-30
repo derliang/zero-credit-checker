@@ -98,7 +98,7 @@ function officialCard(app) {
         <span class="small muted">${SPAN[i]}</span>
         <span class="mode-formula small">應出席節數 ＝ ${denominatorFormula(deductedLabels(rules, types, key))}</span>
       </label>`)}</div>
-      <p class="small muted">${WEEK_NOTE}總覽、各頁、預警單與證據報告都依這一項。各類別上不上課，在下面「不上課的類別」逐項勾選。</p>
+      <p class="small muted">${WEEK_NOTE}總覽、各頁、預警單與缺課明細表都依這一項。各類別上不上課，在下面「不上課的類別」逐項勾選。</p>
     </section>`;
 }
 
@@ -246,7 +246,7 @@ function remindTab(app) {
 function schoolTab(app) {
   const s = app.data.settings;
   return html`<section class="card">
-      <h2>證據報告</h2>
+      <h2>缺課明細表</h2>
       <label class="field">學校名稱（印在報表標題）<input type="text" value="${s.schoolName ?? ''}" data-action="set" data-key="schoolName" placeholder="例如：○○高級中學"></label>
       <label class="field">簽核欄（以頓號分隔）<input type="text" value="${s.signers ?? ''}" data-action="set" data-key="signers" placeholder="製表人、導師、教務處、學務處"></label>
       <label class="check"><input type="checkbox" data-action="set-check" data-key="schoolSummarySign" ${s.schoolSummarySign ? 'checked' : ''}>全校總表印簽核欄</label>
@@ -254,10 +254,10 @@ function schoolTab(app) {
       <p class="small muted">計算引擎 ${ENGINE_VERSION}（報表上也會寫）。</p>
     </section>
     <section class="card">
-      <h2>證據報告預設內容</h2>
-      <p class="small muted">按「挑選證據報告項目…」時預先勾好的項目；沒有設定就是完整版。</p>
+      <h2>缺課明細表預設內容</h2>
+      <p class="small muted">按「挑選缺課明細表項目…」時預先勾好的項目；沒有設定就是完整版。</p>
       <div class="pick-grid">${REPORT_SECTIONS.map((x) => html`<label class="check"><input type="checkbox" data-action="pick-sec" data-key="${x.key}" ${!Array.isArray(s.reportSections) || s.reportSections.includes(x.key) ? 'checked' : ''}>${x.label}</label>`)}</div>
-      <div class="toolbar">${pickToggle('pick-all', Array.isArray(s.reportSections) ? REPORT_SECTIONS.filter((x) => s.reportSections.includes(x.key)).length : REPORT_SECTIONS.length, REPORT_SECTIONS.length, { what: '證據報告預設內容' })}</div>
+      <div class="toolbar">${pickToggle('pick-all', Array.isArray(s.reportSections) ? REPORT_SECTIONS.filter((x) => s.reportSections.includes(x.key)).length : REPORT_SECTIONS.length, REPORT_SECTIONS.length, { what: '缺課明細表預設內容' })}</div>
       ${changed(s, 'reportSections')}
     </section>
     <section class="card">

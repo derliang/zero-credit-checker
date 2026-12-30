@@ -1,8 +1,9 @@
 // 學生缺曠預警單（給家長）：一頁 A4 的 Word 與 Excel。
 // 不論缺課比例多少都可下載；數字一律取自引擎結果，和明細對不起來就停止輸出。
 import { noticeSummary } from '../move-notices.js';
-import { para, table, buildDocx } from './docx-writer.js';
-import { HEAD, LINE, MUTE, STATUS, SZ, NOTE_BG } from './palette.js';
+import { para, table, buildDocx, docHead, docSection, pageFooter } from './docx-writer.js';
+import { SZ, PAGE, fitWidths } from './theme.js';
+import { HEAD, LINE, STATUS, NOTE_BG } from './palette.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
 import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE } from '../constants.js';
 import { GAP_HEAD, LAST_ONE, periodsText, MISSING_RULE } from '../wording.js';
@@ -14,9 +15,9 @@ const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
 const STATUS_TEXT = { reached: '✕ 已達', near: '! 預警', remind: '△ 提醒', safe: '未達', no_sessions: '無上課節數' };
 const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4 };
 /** Word 第一頁放得下的表格列數（各科累計＋日期明細，日期換行算多列）；超過就把日期明細整段移到附頁 */
-const WORD_FRONT_ROWS = 34;
+const WORD_FRONT_ROWS = 28;
 /** Excel 第一頁縮放到一頁時，列高總和（點）超過這個值（縮得比約 85% 還小）就把日期明細移到附頁 */
-const XLSX_FRONT_PT = 880;
+const XLSX_FRONT_PT = 850;
 const LINE_UNITS = 62;   // 日期欄一行約可放的半形字數
 /** 本校附註最多幾個字（太長會擠到第二頁） */
 export const SCHOOL_NOTE_MAX = 100;
@@ -184,13 +185,13 @@ export function buildWarningSlip(result, opts) {
   };
 }
 
-/** 還差幾節達 0 學分（left 就是「再缺幾節就達」）；和網頁、證據報告同一個說法（src/wording.js） */
+/** 還差幾節達 0 學分（left 就是「再缺幾節就達」）；和網頁、缺課明細表同一個說法（src/wording.js） */
 export const canMiss = (s) => (s.left == null ? '—' : s.left === 0 ? '已達' : s.left === 1 ? LAST_ONE : `${s.left} 節`);
 
 const dateText = (iso) => (iso ? formatShortDate(iso) : '—');
 const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　${m.student.name}`, m.homeroom ? `導師 ${m.homeroom}` : '', `缺曠紀錄到 ${dateText(m.through)}`, `製表 ${dateText(m.generatedAt)}`].filter(Boolean).join('　｜　');
 const SUMMARY_HEAD = ['科目', '學分', '學期應出席節數', '1/3 門檻', '已累計', GAP_HEAD, '缺課比例', '狀態'];
-// 預警單上已達的科目「還差幾節達 0 學分」寫「—」（狀態欄已寫已達，不重複）；網頁與證據報告照 canMiss
+// 預警單上已達的科目「還差幾節達 0 學分」寫「—」（狀態欄已寫已達，不重複）；網頁與缺課明細表照 canMiss
 const slipCanMiss = (s) => (s.level === 'reached' ? '—' : canMiss(s));
 const summaryRow = (s) => [s.subject, s.credits ?? '—', s.total, s.threshold ?? '—', s.counted, slipCanMiss(s), s.ratio, s.status];
 /** 狀態格的色（只有狀態格上色，其他格不上底色）：已達紅、預警橘、提醒黃、其他不上色 */
@@ -225,18 +226,20 @@ const wordUnits = (twips, sz) => Math.max(8, Math.floor((twips - 160) / (sz * 10
  * Word 版面密度：第一頁表格列數多時（日期換行算多列）縮字級與行距，維持第一頁 A4 放得下。
  */
 export function warningDensity(m) {
-  const rows = m.subjects.length + (needsAppendix(m) ? 0 : m.detail.reduce((n, d) => n + linesOf([d.dates]), 0));
-  if (rows > 20 - noteRows(m)) return { rows, tight: true, sz: 13, line: 200, margin: 560, small: 16, gap: 1 };
-  return { rows, tight: false, margin: 560, small: 16, gap: 1 };
+  const rows = m.subjects.length + (needsAppendix(m) ? 0 : m.detail.reduce((n, d) => n + monthsOf(d).reduce((k, [, items]) => k + packItems(items, 62).length, 0), 0));
+  if (rows > 18 - noteRows(m)) return { rows, tight: true, sz: SZ.note, line: 228, margin: PAGE.denseMargin };
+  return { rows, tight: false, margin: PAGE.margin };
 }
 
 const DETAIL_HEAD = ['科目', '學分', '假別', '月', '日期（節次）', '節數'];
-const DETAIL_WIDTHS = [1300, 500, 700, 600, 5900, 600];   // 科目、學分窄，日期寬；月份獨立一欄在左（設計稿第 16 項）
+const DETAIL_WIDTHS = [1150, 620, 700, 760, 6100, 640];   // 科目、學分窄，日期寬；月份獨立一欄在左（設計稿第 16 項）
 /** Word 日期明細：一個月一列，科目、學分、假別、節數上下合併 */
-const detailRows = (m, head, sz = 16) => [head(DETAIL_HEAD), ...m.detail.flatMap((d) => monthsOf(d).map(([mm, items], i, all) => {
-  const keep = (content, extra = {}) => (all.length > 1 ? { content: i ? '' : content, vMerge: i ? 'continue' : 'restart', ...extra } : { content, ...extra });
-  return [keep(d.subject), keep(String(d.credits ?? '—'), { align: 'center' }), keep(d.type, { align: 'center' }), { content: mm, align: 'center' },
-    packItems(items, wordUnits(DETAIL_WIDTHS[4], sz)).join('\n'), keep(String(d.count), { align: 'center' })];
+const detailRows = (m, head, sz = SZ.dense) => [head(DETAIL_HEAD), ...m.detail.flatMap((d, di) => monthsOf(d).map(([mm, items], i, all) => {
+  // 同一科的各列黏在一起換頁（keepNext），一科的明細不會被拆在兩頁
+  const keepNext = i < all.length - 1 || m.detail[di + 1]?.subject === d.subject;
+  const keep = (content, extra = {}) => (all.length > 1 ? { content: i ? '' : content, vMerge: i ? 'continue' : 'restart', keepNext, ...extra } : { content, keepNext, ...extra });
+  return [keep(d.subject), keep(String(d.credits ?? '—'), { align: 'center' }), keep(d.type, { align: 'center' }), { content: mm, align: 'center', keepNext },
+    { content: packItems(items, wordUnits(DETAIL_WIDTHS[4], sz)).join('\n'), keepNext }, keep(String(d.count), { align: 'center' })];
 }))];
 const APPENDIX_NOTE = '缺曠日期明細（括號為節次）較多，全部列在附頁。';
 const APPENDIX_TITLE = '缺曠日期明細（附頁）';
@@ -245,34 +248,33 @@ export function renderWarningDocx(m) {
   const d = warningDensity(m);
   const appendix = needsAppendix(m);
   const { tight } = d;
-  const fit = (rows) => (tight ? rows.map((r) => r.map((c) => ({ ...(typeof c === 'object' ? c : { content: c }), line: d.line, sz: d.sz }))) : rows);
-  const sp = (n) => Math.round(n * d.gap);
-  const head = (row) => row.map((content) => ({ content, fill: HEAD, b: true, align: 'center' }));
+  const fit = (rows) => rows.map((r) => r.map((c) => ({ ...(typeof c === 'object' ? c : { content: c }), line: d.line ?? 228, ...(tight ? { sz: d.sz } : {}) })));
+  const width = 11906 - d.margin * 2;
+  const head = (row) => row.map((content) => ({ content, fill: HEAD, b: true, align: 'center', sz: SZ.dense }));
+  const whoLine = `${m.className}　${m.student.seat} 號　${m.student.name}${m.homeroom ? `　　導師 ${m.homeroom}` : ''}`;
   const body = [
-    para('學生缺曠預警單', { align: 'center', b: true, sz: SZ.title, after: sp(40) }),
-    para(metaLine(m), { align: 'center', sz: SZ.meta, color: MUTE, after: sp(m.dataDates ? 20 : 80) }),
-    ...(m.dataDates ? [para(`資料更新：${m.dataDates}`, { align: 'center', sz: 16, after: sp(80) })] : []),
-    para(m.headline, { b: true, sz: 22, after: sp(120), shade: HEAD }),
+    docHead({ org: m.termLabel, title: '學生缺曠預警單', who: whoLine, status: [`缺曠紀錄到 ${dateText(m.through)}`, `製表 ${dateText(m.generatedAt)}`, m.dataDates ? `資料更新：${m.dataDates}` : ''].filter(Boolean).join('　｜　') }),
+    para(m.headline, { b: true, sz: SZ.head, after: 80, shade: HEAD }),
   ];
   if (m.subjects.length) {
     body.push(
-      para('一、各科累計（只列有計入缺曠的科目）', { b: true, sz: 20, after: sp(40) }),
+      docSection('一、各科累計（只列有計入缺曠的科目）'),
       table(fit([head(SUMMARY_HEAD), ...m.subjects.map((s) => summaryRow(s).map((v, i) => ({ content: String(v), align: i ? 'center' : 'left', ...(i === 7 && STATUS_TONE[s.level] ? { fill: STATUS_TONE[s.level].bg, color: STATUS_TONE[s.level].text, b: true } : {}) })))]),
-        [2000, 600, 1200, 1100, 900, 1300, 1100, 1400], { headerRows: 1, sz: 17, padV: tight ? 0 : 10, borderColor: LINE }),
-      para('二、缺曠日期明細（括號為節次）', { b: true, sz: 20, before: sp(120), after: sp(40) }),
-      appendix ? para(APPENDIX_NOTE, { sz: 18, after: sp(40) }) : table(fit(detailRows(m, head, tight ? d.sz : 16)), DETAIL_WIDTHS, { headerRows: 1, sz: 16, padV: tight ? 0 : 10, borderColor: LINE }),
+        fitWidths([1350, 620, 1660, 1100, 900, 1940, 1150, 1050], width), { headerRows: 1, padV: tight ? 0 : 20, borderColor: LINE }),
+      docSection('二、缺曠日期明細（括號為節次）'),
+      appendix ? para(APPENDIX_NOTE) : table(fit(detailRows(m, head, tight ? d.sz : SZ.dense)), fitWidths(DETAIL_WIDTHS, width), { headerRows: 1, sz: tight ? d.sz : SZ.dense, padV: 0, borderColor: LINE }),
     );
   }
-  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課）：${m.other}。`, { sz: 17, before: sp(60), after: sp(120), shade: NOTE_BG }));
-  body.push(para('三、說明', { b: true, sz: 20, before: sp(120), after: sp(40) }), ...m.notes.map((n) => para(n, { sz: d.small, after: sp(10), line: d.gap < 1 ? 220 : 240 })));
+  if (m.other) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課）：${m.other}。`, { sz: SZ.note, before: 60, after: 60, shade: NOTE_BG }));
+  body.push(docSection('三、說明'), ...m.notes.map((n) => para(n, { sz: SZ.note, after: 20, line: 240 })));
   if (appendix) {
     body.push(
-      para(APPENDIX_TITLE, { align: 'center', b: true, sz: 28, after: 60, pageBreakBefore: true }),
-      para(metaLine(m), { align: 'center', sz: 18, after: 120 }),
-      table(detailRows(m, head, 18), DETAIL_WIDTHS, { headerRows: 1, sz: 18, padV: 20, borderColor: LINE }),
+      para(APPENDIX_TITLE, { b: true, sz: SZ.head, after: 40, pageBreakBefore: true }),
+      para(metaLine(m), { sz: SZ.note, after: 120, border: LINE }),
+      table(detailRows(m, head, SZ.dense), fitWidths(DETAIL_WIDTHS, width), { headerRows: 1, sz: SZ.dense, padV: 20, borderColor: LINE }),
     );
   }
-  return buildDocx({ body, margins: { top: d.margin, bottom: d.margin, left: 800, right: 800 }, title: '學生缺曠預警單' });
+  return buildDocx({ body, footer: pageFooter(`${m.className}　${m.student.seat} 號　${m.student.name}`, width), margins: { top: d.margin, bottom: d.margin, left: d.margin, right: d.margin }, title: '學生缺曠預警單' });
 }
 
 /** Excel 日期格：每月一行、月份在左，換行由程式排好（續行對齊在月份右邊），不靠 Excel 自動換行拆字 */
@@ -286,27 +288,28 @@ function xlsxDates(d) {
 
 export function renderWarningXlsx(m) {
   // 先試全部放第一頁；列高太高（縮放後字會太小）才把日期明細移到附頁
-  let sh = warningSheet(m, false);
-  if (m.detail.length && heightOf(sh) > XLSX_FRONT_PT) sh = warningSheet(m, true);
-  return buildXlsx([sh], { title: '學生缺曠預警單' });
+  let sheets = warningSheets(m, false);
+  if (m.detail.length && heightOf(sheets[0]) > XLSX_FRONT_PT) sheets = warningSheets(m, true);
+  return buildXlsx(sheets, { title: '學生缺曠預警單' });
 }
 
 const heightOf = (sh) => { let h = 0; for (let r = 1; r <= Math.max(...sh.cells.keys()); r++) h += sh.heights[r] ?? 16.5; return h; };
 
-function warningSheet(m, appendix) {
+function warningSheets(m, appendix) {
   const sh = new Sheet('缺曠預警單');
-  sh.onePage = !appendix;   // 只有一頁時整張縮放成一頁 A4；有附頁時照頁寬、分頁
+  sh.onePage = true;   // 第一頁整張縮放成一頁 A4；附頁另一張表
   // 欄寬合計約等於直向 A4 可印寬度，列印不用再縮小
-  [13, 5, 13, 12, 11, 12, 12, 12].forEach((w, i) => sh.width(i + 1, w));
+  const WIDTHS = [11, 5, 9, 12, 11, 12, 12, 12];
+  WIDTHS.forEach((w, i) => sh.width(i + 1, w));
   let r = 1;
   // 沒指定高度的列由 layout() 依內容估列高，換行的日期才不會上下被切掉（#82）
   const full = (text, style = 'note', height) => { sh.merge(r, 1, r, 8, { v: text, s: style }); if (height) sh.height(r, height); r++; };
-  const detailTable = () => {
+  const detailTable = (sh) => {
     sh.row(r, ['科目', '學分', '假別'], 'th'); sh.merge(r, 4, r, 7, { v: '日期（節次）', s: 'th' }); sh.set(r, 8, { v: '節數', s: 'th' }); r++;
     for (const d of m.detail) {
-      sh.row(r, [d.subject, d.credits ?? '—', d.type], 'td');
+      sh.row(r, [d.subject, { v: d.credits ?? '—', s: 'tdc' }, { v: d.type, s: 'tdc' }]);
       sh.merge(r, 4, r, 7, { v: xlsxDates(d), s: 'td' });
-      sh.set(r, 8, { v: d.count, s: 'td' });
+      sh.set(r, 8, { v: d.count, s: 'tdc' });
       r++;
     }
   };
@@ -315,28 +318,29 @@ function warningSheet(m, appendix) {
   if (m.dataDates) full(`資料更新：${m.dataDates}`, 'note');
   full(m.headline, 'lead');
   if (m.subjects.length) {
+    full('一、各科累計（只列有計入缺曠的科目）', 'section');
     sh.row(r++, SUMMARY_HEAD, 'th');
-    for (const s of m.subjects) { sh.row(r, summaryRow(s), 'td'); if (XLSX_TONE[s.level]) sh.set(r, 8, { v: s.status, s: XLSX_TONE[s.level] }); r++; }
+    for (const s of m.subjects) { sh.row(r, summaryRow(s).map((v, i) => ({ v, s: i ? 'tdc' : 'td' }))); if (XLSX_TONE[s.level]) sh.set(r, 8, { v: s.status, s: XLSX_TONE[s.level] }); r++; }
     r++;
+    full('二、缺曠日期明細（括號為節次）', 'section');
     if (appendix) full(APPENDIX_NOTE);
-    else detailTable();
+    else detailTable(sh);
   }
   r++;
   if (m.other) full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課）：${m.other}。`);
   if (m.other) r++;
-  full('三、說明', 'lead');
+  full('三、說明', 'section');
   for (const n of m.notes) full(n);
-  let breakAt = 0;
-  if (appendix) {
-    breakAt = r;
-    full(APPENDIX_TITLE, 'title', 24);
-    full(metaLine(m), 'note');
-    const headRow = r;
-    detailTable();
-    sh.printTitleRows = null;
-    sh.keep(breakAt, headRow + 1);
-  }
   sh.layout();
-  if (breakAt && !sh.rowBreaks.includes(breakAt)) sh.rowBreaks = [...sh.rowBreaks, breakAt].sort((a, b) => a - b);
-  return sh;
+  if (!appendix) return [sh];
+  const extra = new Sheet('日期明細附頁');
+  WIDTHS.forEach((w, i) => extra.width(i + 1, w));
+  extra.merge(1, 1, 1, 8, { v: APPENDIX_TITLE, s: 'title' });
+  extra.height(1, 24);
+  extra.merge(2, 1, 2, 8, { v: metaLine(m), s: 'note' });
+  r = 3;
+  detailTable(extra);
+  extra.printTitleRows = [3, 3];
+  extra.layout();
+  return [sh, extra];
 }

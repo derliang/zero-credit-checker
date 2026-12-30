@@ -11,7 +11,7 @@ import { Sheet, buildXlsx } from './xlsx-writer.js';
 export function renderTodoXlsx(m) {
   const head = ['班級', '分類', '事項', '說明', '狀態'];
   const sh = new Sheet('待處理清單');
-  [12, 14, 40, 60, 16].forEach((w, i) => sh.width(i + 1, w));
+  [12, 9, 34, 58, 12].forEach((w, i) => sh.width(i + 1, w));
   sh.merge(1, 1, 1, head.length, { v: m.title, s: 'title' });
   sh.merge(2, 1, 2, head.length, { v: [m.scopeName, m.termLabel, `製表 ${m.generatedAtText}`, `共 ${m.rows.length} 件`].filter(Boolean).join('　｜　'), s: 'sub' });
   sh.row(4, head, 'th');

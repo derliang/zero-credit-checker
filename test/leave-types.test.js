@@ -68,7 +68,7 @@ test('缺曠檔寫「身」：統計列出身心調適假、不計入 1/3；已�
   const r = compute(d, c, 'wellbeing-code');
   assert.equal(r.crosscheck.ok, true);
   assert.equal(r.students.find((x) => x.student.id === s.id).absentTotal, 1);
-  // 證據報告逐節列出原假別名稱（不計入）
+  // 缺課明細表逐節列出原假別名稱（不計入）
   const other = r.students.find((x) => x.student.id === s.id).otherRecords.filter((x) => x.type === 'wellbeing' && x.status === 'not_counted_type');
   assert.ok(other.length && other.every((x) => x.typeLabel === '身心調適假'));
   const report = subjectReport(d, c, r, s.id, other[0].subject);

@@ -12,7 +12,7 @@ import { useSchoolClassOrder } from './dashboard.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest } from './school.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -1760,7 +1760,7 @@ root.addEventListener('click', async (e) => {
         change((data) => { fixPendingMove(data, f.ck, f.id, { subject: f.subject.trim(), from: { date: f.fromDate, period: f.fromPeriod }, to: { date: f.toDate, period: f.toPeriod } }); });
         app.ui.mvFix = null; toast('已改正並套用這筆調課'); break;
       }
-      case 'move-keep': { let now = null; change((data) => { now = toggleKeepMove(data, d.ck, d.id); }); toast(now ? '已恢復：這筆不再由後發的單自動取代（同一節若有兩筆會列為同節多課）' : '已改回由後發的單自動取代'); break; }
+      case 'move-keep': { let now = null; change((data) => { now = toggleKeepMove(data, d.ck, d.id); }); toast(now ? '已恢復：這筆不再由較新的單自動取代（同一節若有兩筆會列為同節多課）' : '已改回由較新的單自動取代'); break; }
       case 'mv-sheet-toggle': { const s0 = new Set(app.ui.mvSheets ?? []); if (s0.has(d.key)) s0.delete(d.key); else s0.add(d.key); app.ui.mvSheets = [...s0]; render(); break; }
       // 學生缺曠預警單
       case 'slip-dl': downloadSlip(app.data.classes.find((x) => x.id === d.cls) ?? c, d.student, d.kind, d.mode); break;
@@ -2822,7 +2822,7 @@ async function parseImport(kind, file) {
   }
   if (kind === 'mv') {
     const preview = await readMoves(file, { fileName: file.name, semester: semesterOrNull(), classNames: Object.values(app.data.school?.classes ?? {}).map((c) => c.className) });
-    return { preview, fileName: file.name };
+    return { preview, fileName: file.name, modified: file.lastModified, digest: fileDigest(await file.arrayBuffer()) };
   }
   if (kind === 'att') return { ...await readAttendance(file), modified: file.lastModified };
   if (kind === 'roster') {

@@ -28,7 +28,7 @@ const CHANGE = {
   rules: (d) => {
     Object.assign(d.settings, {
       officialMode: 'loose', calRules: { activity: false }, weekRule: 'count', weekCount: 18, amLast: 3,
-      countedPeriods: [1, 2, 3, 4, 5, 6, 7, 8], creditRules: { keywords: ['班會'] }, semesterCredits: { '3-2': 28 },
+      countedPeriods: [1, 2, 3, 4, 5, 6, 7, 9], creditRules: { keywords: ['班會'] }, semesterCredits: { '3-2': 28 },
       modeRules: { broad: ['holiday'], loose: [] },
     });
     syncCalendar(d);

@@ -2,7 +2,7 @@
 import { unlockCard } from './termview.js';
 import { remindFor, absentAlertOf } from '../../src/constants.js';
 import { MARK_TYPES, ENGINE_VERSION, MODES, deductionText } from '../../src/index.js';
-import { deductedLabels } from '../../src/constants.js';
+import { deductedLabels, LOCKED_UNCOUNTED_PERIODS } from '../../src/constants.js';
 import { denominatorFormula, MOVED_IN_NOTE, pmText, MISSING_RULE } from '../../src/wording.js';
 import { html, modeLabel, fmtDate, officialOf } from '../ui.js';
 import { allMarkTypes, countedPeriodsOf, modeRulesOf, compute } from '../model.js';
@@ -175,9 +175,11 @@ function periodsCard(app) {
   // 選項直接列出，不用按「修改」（使用者 2026-12-29）
   return html`<section class="card">
       <h2>計入的節次 ${changed(s, 'countedPeriods')}</h2>
-      <p class="small muted">勾選的節次才算進應出席節數與缺課節數（缺課和應出席節數用同一把尺）。預設第 1～7 節；第 0 節、輔導課、課後營隊通常不計。</p>
+      <p class="small muted">勾選的節次才算進應出席節數與缺課節數（缺課和應出席節數用同一把尺）。預設第 1～7 節；第 8 節固定不計入，第 0 節、第 9 節通常不計。</p>
       <div class="toolbar">${pickAll('counted', { what: '計入的節次', unit: '節' })}</div>
-      <div class="period-pick" role="group" aria-label="計入的節次" data-pick="counted">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => html`<label class="check"><input type="checkbox" data-action="counted-period" data-p="${p}" ${on.has(p) ? 'checked' : ''}> 第 ${p} 節</label>`)}</div>
+      <div class="period-pick" role="group" aria-label="計入的節次" data-pick="counted">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => (LOCKED_UNCOUNTED_PERIODS.includes(p)
+        ? html`<label class="check muted"><input type="checkbox" data-pick-skip disabled> 第 ${p} 節（固定不計）</label>`
+        : html`<label class="check"><input type="checkbox" data-action="counted-period" data-p="${p}" ${on.has(p) ? 'checked' : ''}> 第 ${p} 節</label>`))}</div>
       <label class="field">停課半天與休業式的「上午」到第幾節<select class="short" data-action="am-last">${[1, 2, 3, 4, 5, 6].map((n) => html`<option value="${n}" ${s.amLast === n ? 'selected' : ''}>${n === 1 ? '只有第 1 節' : `第 1～${n} 節`}（下午＝第 ${n + 1}～7 節）</option>`)}</select></label>
       ${changed(s, 'amLast')}
       <p class="small muted">計入缺課的假別固定是曠課、事假（評量辦法第25條）與缺（本校規定），不能改。${MISSING_RULE}。</p>

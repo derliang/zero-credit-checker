@@ -169,14 +169,14 @@ export function recompute(input) {
     }
     earlier.push(rows);
   }
-  // 同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋。
+  // 同一原訂節次多筆時，改訂內容相同只算一次、內容不同由發單日較晚者覆蓋；同一天或沒寫發單日則後匯入的覆蓋。
   // 但中間若有別的單把課調進這一節（發單日較早），之後的單調的是「調進來的那一科」，不算覆蓋（分開比較）；
   // 除非單據科目就是之前從這一節調走的那一科：那是學校從原課表重發的單，要和之前那筆放在同一輪比較。
   const arrivals = new Map();   // 'date|p' -> 調入這一節的單的發單日
   for (const m of live) {
-    if (dropped.has(m) || m.cancelled || !issuedOf(m) || !okDate(m.to?.date) || m.to.period == null) continue;
+    if (dropped.has(m) || m.cancelled || !okDate(m.to?.date) || m.to.period == null) continue;
     const k = spot(m.to);
-    arrivals.set(k, [...(arrivals.get(k) ?? []), { day: issuedOf(m), subject: m.subject }]);
+    arrivals.set(k, [...(arrivals.get(k) ?? []), { day: issuedOf(m), subject: m.subject, from: m }]);
   }
   const looksLike = (hint, name) => {
     const h = String(hint).replace(/\s/g, '');
@@ -196,7 +196,7 @@ export function recompute(input) {
     if (!okDate(m.from?.date) || !okDate(m.to?.date) || m.from.period == null || m.to.period == null) continue;
     const slot = spot(m.from);
     const d = issuedOf(m);
-    const came = d ? (arrivals.get(slot) ?? []).filter((x) => x.day < d) : [];
+    const came = d ? (arrivals.get(slot) ?? []).filter((x) => x.day && x.day < d) : [];
     let era = came.length;
     if (came.length && m.subject) {
       const left = (departed.get(slot) ?? []).filter((x) => x.day && x.day < d && x.subject).reverse();
@@ -209,7 +209,17 @@ export function recompute(input) {
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(m);
   }
-  for (const g of groups.values()) {
+  // 匯入先後：importSeq → 清單位置；內容與發單日都相同的，算第一次匯入的那筆
+  const content = (m) => [spot(m.from ?? {}), cancelledBySlip(m) ? 'x' : spot(m.to ?? {}), issuedOf(m) ?? ''].join('>');
+  const entered = new Map();
+  live.forEach((m, i) => {
+    const now = (m.importSeq ?? 0) * live.length + i;
+    const k = content(m);
+    if (!entered.has(k) || now < entered.get(k)) entered.set(k, now);
+  });
+  const enteredAt = (m) => entered.get(content(m));
+  const paper = (m) => (m.sheetId ? [m.source ?? '', m.sheetId, m.className ?? '', m.importSeq ?? ''].join('|') : m);
+  for (const [key, g] of groups) {
     if (g.length < 2) continue;
     const bySig = new Map();
     for (const m of g) {
@@ -220,11 +230,23 @@ export function recompute(input) {
       dropped.add(mNewer ? had : m);
       if (mNewer) bySig.set(sig, m);
     }
-    const left = [...bySig.values()];
-    if (left.length < 2 || left.some((m) => !issuedOf(m))) continue;
-    let top = left[0];
-    for (const m of left) if (issuedOf(m) > issuedOf(top)) top = m;
-    for (const m of left) if (issuedOf(top) > issuedOf(m)) dropped.add(m);
+    const left = [...bySig.values()].filter((m) => m.sheetId !== '人工');
+    if (left.length < 2) continue;
+    let dated = null;
+    let top = null;
+    for (const m of left) if (issuedOf(m) && (!dated || issuedOf(m) > issuedOf(dated) || (issuedOf(m) === issuedOf(dated) && enteredAt(m) > enteredAt(dated)))) dated = m;
+    top = dated;
+    for (const m of left) if (!issuedOf(m) && (!top || enteredAt(m) > enteredAt(top))) top = m;
+    const slot = key.slice(0, key.lastIndexOf('|'));
+    const rivals = (arrivals.get(slot) ?? []).filter((x) => x.day === issuedOf(top) && paper(x.from) !== paper(top));
+    for (const m of left) {
+      if (m === top) continue;
+      if (dated && m !== dated && issuedOf(m) && issuedOf(dated) > issuedOf(m)) { dropped.add(m); continue; }
+      if (enteredAt(top) <= enteredAt(m) || paper(top) === paper(m)) continue;
+      const sameCourseAsOld = !rivals.length || (!!top.subject && !!m.subject && (top.subject === m.subject
+        || (!rivals.some((x) => x.subject === top.subject) && (looksLike(top.subject, m.subject) || looksLike(m.subject, top.subject)))));
+      if (sameCourseAsOld) dropped.add(m);
+    }
   }
   // 一張一張套用；同一張先全部移出再全部移入（同張裡調進來又調走的最後取）。
   // 每節記下「在這一節的科目」清單（通常一科），每一科帶著它原本排課的日期與節次（追週末補課、跨計入節次用）

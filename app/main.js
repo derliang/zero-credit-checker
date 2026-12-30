@@ -2816,7 +2816,7 @@ async function parseImport(kind, file) {
   }
   if (kind === 'mv') {
     const preview = await readMoves(file, { fileName: file.name, semester: semesterOrNull(), classNames: Object.values(app.data.school?.classes ?? {}).map((c) => c.className) });
-    return { preview, fileName: file.name };
+    return { preview, fileName: file.name, modified: file.lastModified };
   }
   if (kind === 'att') return { ...await readAttendance(file), modified: file.lastModified };
   if (kind === 'roster') {

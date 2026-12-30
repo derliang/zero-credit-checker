@@ -186,7 +186,7 @@ export function buildActualSchedule(input) {
     const r = replaced.get(mv);
     if (r) {
       entry.status = r.status;
-      entry.replacedBy = { id: r.by.id, sheetId: r.by.sheetId, to: r.by.to, issuedDate: issuedDateOf(r.by), cancelled: !!r.by.cancelled };
+      entry.replacedBy = { id: r.by.id, sheetId: r.by.sheetId, to: r.by.to, issuedDate: issuedDateOf(r.by), cancelled: !!r.by.cancelled, ...(r.byImport ? { byImport: true } : {}) };
       return;
     }
     // 後發的單自動取代先前不一致的調課（2026-12-28 第 9 項，見 autoSupersede）：不計算，紀錄保留、可恢復
@@ -364,10 +364,12 @@ export function moveName(m) {
 }
 
 /**
- * 同一原訂節次出現多筆調課時決定哪一筆有效（使用者 2026-12-14 裁示）：
+ * 同一原訂節次出現多筆調課時決定哪一筆有效（使用者 2026-12-14、2026-12-30 裁示）：
  * - 改訂時段（與是否取消）完全相同 → 只算一次（留發單日最晚的那筆）。
  * - 內容不同 → 發單日較晚者覆蓋較早者。
- * 沒有發單日、或發單日同一天而內容不同：不猜，維持原樣（會報「被兩筆調課移出」）。
+ * - 發單日同一天、或有一邊沒寫 → 以後匯入者為準（byImport）。匯入先後看 importSeq（匯入時記下），再看清單位置；
+ *   內容與發單日都相同的算同一筆，先後看第一次匯入的，所以重新匯入舊的那批不會蓋掉之後的變動。
+ *   仍不處理、照舊報「被兩筆調課移出」的：同一張單自己衝突、手動登記、同一天另一張單先把別科調進這一節而科目分不出來。
  * 中間若有別的單把課調進這一節，之後的單可能是兩種意思，用單據科目分辨（2026-12-22，真實調課單複查）：
  * - 科目和「之前從這一節調走的那一科」相同 → 學校重發（單據註記「更改」），從原課表重新寫起，算覆蓋。
  * - 其他（含單據沒寫科目）→ 在調「調進來的那一科」，不算覆蓋（分開比較）。
@@ -385,10 +387,22 @@ export function resolveMoves(moves) {
     if (!bySlot.has(k)) bySlot.set(k, []);
     bySlot.get(k).push(m);
   }
+  // 匯入先後：importSeq（舊存檔沒有，當 0）→ 清單位置
+  const stamp = new Map((moves ?? []).map((m, i) => [m, [m.importSeq ?? 0, i]]));
+  const stampDiff = (a, b) => a[0] - b[0] || a[1] - b[1];
+  const arrangement = (m) => `${m.from?.date}#${periodKey(m.from?.period)}>${rowCancelled(m) ? 'cancel' : `${m.to?.date}#${periodKey(m.to?.period)}`}|${issuedDateOf(m) ?? ''}`;
+  const firstImport = new Map();
+  for (const m of moves ?? []) {
+    const k = arrangement(m);
+    if (!firstImport.has(k) || stampDiff(stamp.get(m), firstImport.get(k)) < 0) firstImport.set(k, stamp.get(m));
+  }
+  const importedLater = (a, b) => stampDiff(firstImport.get(arrangement(a)), firstImport.get(arrangement(b))) > 0;
+  /** 哪一張單的哪一次匯入；同一張單自己的兩列分不出先後 */
+  const sheetKey = (m) => (m.sheetId ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}|${m.importSeq ?? ''}` : m);
   // 調入某節的單（依發單日）：之後再從這一節調出的單，可能是調「調進來的那一科」（報告問題 4），也可能是重發
   const incoming = new Map();
   for (const m of moves ?? []) {
-    if (out.has(m) || m.pending || m.cancelled || !issuedDateOf(m)) continue;
+    if (out.has(m) || m.pending || m.cancelled) continue;
     if (!isValidDate(m.to?.date ?? '') || m.to.period == null) continue;
     const k = `${m.to.date}#${periodKey(m.to.period)}`;
     if (!incoming.has(k)) incoming.set(k, []);
@@ -422,9 +436,16 @@ export function resolveMoves(moves) {
       if (!byEpoch.has(e)) byEpoch.set(e, []);
       byEpoch.get(e).push(m);
     }
-    lists.push(...byEpoch.values());
+    for (const list of byEpoch.values()) lists.push([k, list]);
   }
-  for (const list of lists) {
+  /** 同一天（或都沒寫發單日）的另一張單也把課調進這一節：後匯入的那筆可能是在調「調進來的那一科」，科目相同才算覆蓋 */
+  const overrides = (k, win, lose) => {
+    const came = (incoming.get(k) ?? []).filter((x) => issuedDateOf(x) === issuedDateOf(win) && sheetKey(x) !== sheetKey(win));
+    if (!came.length) return true;
+    if (!win.subject || !lose.subject) return false;
+    return win.subject === lose.subject || (!came.some((x) => x.subject === win.subject) && alike(win.subject, lose.subject));
+  };
+  for (const [k, list] of lists) {
     if (list.length < 2) continue;
     const distinct = new Map();
     for (const m of list) {
@@ -437,10 +458,16 @@ export function resolveMoves(moves) {
         out.set(lose, { status: 'duplicate', by: win });
       }
     }
-    const rest = [...distinct.values()];
-    if (rest.length < 2 || !rest.every(issuedDateOf)) continue;
-    const top = rest.reduce((a, b) => (newer(b, a) ? b : a));
-    for (const m of rest) if (newer(top, m)) out.set(m, { status: 'superseded', by: top });
+    const rest = [...distinct.values()].filter((m) => m.sheetId !== '人工');
+    if (rest.length < 2) continue;
+    // 有發單日的先比日期（同一天比匯入先後）；沒寫發單日的和它只能比匯入先後
+    const best = rest.filter(issuedDateOf).reduce((a, b) => (!a || newer(b, a) || (!newer(a, b) && importedLater(b, a)) ? b : a), null);
+    const top = rest.filter((m) => !issuedDateOf(m)).reduce((a, b) => (!a || importedLater(b, a) ? b : a), best);
+    for (const m of rest) {
+      if (m === top) continue;
+      if (issuedDateOf(m) && m !== best && newer(best, m)) out.set(m, { status: 'superseded', by: best });
+      else if (importedLater(top, m) && sheetKey(top) !== sheetKey(m) && overrides(k, top, m)) out.set(m, { status: 'superseded', by: top, byImport: true });
+    }
   }
   return out;
 }

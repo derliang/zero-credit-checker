@@ -353,7 +353,7 @@ export function buildSubjectReport(result, opts) {
       from: mv.from ? `${fd(mv.from.date)} 第${mv.from.period}節` : '',
       to: mv.to ? `${fd(mv.to.date)} 第${mv.to.period}節` : '',
       fromDate: mv.from?.date ?? '', toDate: mv.to?.date ?? '',
-      status: mv.status, statusLabel: MOVE_STATUS[mv.status] ?? mv.status, note: mv.note ?? '',
+      status: mv.status, statusLabel: mv.replacedBy?.byImport ? '未套用（被後匯入的單取代）' : MOVE_STATUS[mv.status] ?? mv.status, note: mv.note ?? '',
     }))
     .sort((a, b) => (a.fromDate < b.fromDate ? -1 : a.fromDate > b.fromDate ? 1 : a.role === '本科' ? -1 : 1));
   const versions = (opts.input?.timetableVersions ?? []).map((v, i) => ({

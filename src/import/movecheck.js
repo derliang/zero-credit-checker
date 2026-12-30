@@ -82,6 +82,8 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     const makeup = new Map(dayMarks.filter((m) => m.type === 'makeup').map((m) => [m.date, Number(m.followWeekday)]));
     const earliest = versions ? earliestOf(versions) : null;
 
+    // 匯入先後和實際寫入一致（app/school.js applyMovesImport）：這次的列排在已存的後面
+    const newest = (ctx.moves ?? []).reduce((a, m) => Math.max(a, m.importSeq ?? 0), 0);
     // 先處理不需要看課表狀態的列
     const rows = [];   // 這個檔裡要核對的列（引擎格式）
     for (const sheet of sheets) {
@@ -98,7 +100,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         } else {
           rows.push({ id: mv.id, sheetId: sheet.id, className: sheet.className, subject: mv.subject, from: mv.from, to: mv.to,
             ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), ...(mv.orderDate ? { orderDate: mv.orderDate } : {}), ...(mv.order ? { order: mv.order } : {}),
-            ...(mv.slip ? { slip: mv.slip } : {}), ...(mv.note ? { note: mv.note } : {}) });
+            ...(mv.slip ? { slip: mv.slip } : {}), ...(mv.note ? { note: mv.note } : {}), importSeq: newest + 1 + (sheet.file ?? 0) });
         }
       }
     }
@@ -110,7 +112,22 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     const stored = (ctx.moves ?? []).filter((m) => m.from && m.to && !m.pending && !m.cancelled && !inFile.has(content(m)) && !reissued.has(`${m.id}|${at(m.from)}`));
     const confirmedBefore = new Set((ctx.moves ?? []).filter((m) => m.confirmed && m.from && m.to).map((m) => `${m.subject ?? ''}|${content(m)}`));
 
-    const all = [...stored, ...rows];
+    // 依匯入先後排：內容和發單日都沒變的（重新匯入舊的那批）沿用已存那筆的位置與號碼
+    const same = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '');
+    const taken = new Set();
+    const all = (ctx.moves ?? []).flatMap((m) => {
+      if (stored.includes(m)) return [m];
+      const again = m.from && m.to && rows.find((x) => !taken.has(x) && same(x, m));
+      if (!again) return [];
+      taken.add(again);
+      if (m.importSeq) again.importSeq = m.importSeq;
+      else delete again.importSeq;
+      return [again];
+    });
+    all.push(...rows.filter((x) => !taken.has(x)));
+    const position = new Map(all.map((m, i) => [m, i]));
+    /** resolveMoves 在沒有 importSeq 時看清單位置：傳進去前先照匯入先後排（groupSheets 是照發單日） */
+    const inImportOrder = (list) => [...list].sort((a, b) => position.get(a) - position.get(b));
     const paired = pairSheets(all);
     const byId = new Map(rows.map((m) => [m.id, m]));
     const info = new Map(sheets.flatMap((s) => s.moves.map((m) => [m.id, { sheet: s, mv: m }])));
@@ -130,7 +147,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       const mine = group.rows.filter((m) => byId.get(m.id) === m);
       if (!mine.length) { accepted.push(...group.rows); possible.push(...group.rows); continue; }
       const active = [...accepted, ...mine];
-      const replaced = resolveMoves(active);
+      const replaced = resolveMoves(inImportOrder(active));
       const effective = accepted.filter((m) => !replaced.has(m));
       const state = buildActualSchedule({ semester, timetableVersions: versions, moves: effective, dayMarks });
       const forced = usePrevious.has(mine[0].sheetId);
@@ -160,6 +177,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         const how = replaced.get(m);
         if (how?.status === 'notice') { Object.assign(r, { status: 'ok', accepted: true, message: '取消單：用來指認要取消的原單' }); continue; }
         if (how?.status === 'duplicate') { Object.assign(r, { status: 'ok', accepted: true, message: '和另一張單相同，只算一次' }); }
+        if (how?.status === 'superseded') { Object.assign(r, { status: 'ok', accepted: true, message: '同一原訂節次有發單日較晚或後匯入的單，以那一張為準' }); continue; }
         pendingRows.push(m);
       }
       // 同一張裡「調進來又調走」的列，原訂節次要看同張單調進來的那一科
@@ -261,7 +279,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     }
 
     // 規則 4：同節多課只看全部套用後的結果
-    const replaced = resolveMoves(possible);
+    const replaced = resolveMoves(inImportOrder(possible));
     const final = buildActualSchedule({ semester, timetableVersions: versions, moves: possible.filter((m) => !replaced.has(m)), dayMarks });
     for (const a of final.anomalies.filter((x) => x.code === 'move_target_conflict')) {
       for (const id of a.relatedIds ?? []) {
@@ -290,7 +308,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
  * @returns {Array<ReturnType<typeof checkMovesAgainstTimetable>>} 和 previews 同順序
  */
 export function checkMoveFiles(previews, versionsByClass, semester, context = {}, options = {}) {
-  const sheets = previews.flatMap((p, i) => p.sheets.map((s) => ({ ...s, id: `${i}:${s.id}`, moves: s.moves.map((m) => ({ ...m, id: `${i}:${m.id}` })) })));
+  const sheets = previews.flatMap((p, i) => p.sheets.map((s) => ({ ...s, file: i, id: `${i}:${s.id}`, moves: s.moves.map((m) => ({ ...m, id: `${i}:${m.id}` })) })));
   const usePrevious = (options.previousVersion ?? []).flatMap((id) => previews.map((_, i) => `${i}:${id}`));
   const all = checkMovesAgainstTimetable({ sheets }, versionsByClass, semester, context, { ...options, previousVersion: usePrevious });
   const fileOf = (id) => Number(/^(\d+):/.exec(id)?.[1] ?? 0);

@@ -353,6 +353,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
     const sc = data.school?.classes?.[sheet.classKey];
     if (!sc) { for (const mv of sheet.moves) skip(sheet, mv, sheet.classKey === null ? '讀不出班級' : '沒有這班的課表'); continue; }
     const add = [];
+    // 匯入先後（同一原訂節次、發單日相同或沒寫時，後匯入的為準）：每張單給一個比已存的大的號碼
+    const importSeq = 1 + sc.moves.reduce((a, m) => Math.max(a, m.importSeq ?? 0), 0);
     // 不同檔案的單可能算出同一個單號：內容不同就另給單號，不可蓋掉先前的調課
     const slot = (x) => `${x.date}#${x.period}`;
     const content = (m) => `${slot(m.from)}>${slot(m.to)}`;
@@ -408,7 +410,17 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
       if (pending) { n.pending--; n.applied++; }
       return { ...rest, confirmed: true };
     };
-    sc.moves = [...sc.moves.filter((m) => !ids.has(m.id)), ...add.map(keepChoice)];
+    // 內容和發單日都沒變的（重新匯入舊的那批）：保留原本的匯入先後與位置，不會蓋掉之後匯入的變動
+    const sameAsStored = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && !!a.slipCancel === !!b.slipCancel;
+    const kept = new Map();   // id → 原位更新的那一筆
+    const fresh = [];
+    for (const m of add.map(keepChoice)) {
+      const old = sc.moves.find((x) => x.id === m.id && sameAsStored(x, m)) ?? sc.moves.find((x) => x.from && x.to && sameAsStored(x, m));
+      const next = !old ? { ...m, importSeq } : old.importSeq ? { ...m, importSeq: old.importSeq } : m;
+      if (old?.id === m.id) kept.set(m.id, next);
+      else fresh.push(next);
+    }
+    sc.moves = [...sc.moves.flatMap((m) => (kept.has(m.id) ? [kept.get(m.id)] : ids.has(m.id) ? [] : [m])), ...fresh];
     // 勾了加回、而且真的存進去的，才把刪除紀錄拿掉
     const back = new Set(add.map(deletedKey).filter((k) => restored.has(k)));
     if (back.size) sc.deletedMoves = sc.deletedMoves.filter((d) => !back.has(d.key));

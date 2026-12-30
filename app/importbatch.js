@@ -314,11 +314,18 @@ function movePreview(data, preview, fileName, check, sem) {
 }
 
 /**
+ * 一批調課單的匯入順序（同一原訂節次、發單日相同或沒寫時，後匯入的為準）：檔案修改時間早的先，再依檔名，
+ * 結果不受選檔順序影響。彙整檔裡後面的單算後匯入。
+ */
+export const orderMoveReads = (reads) => [...reads].sort((a, b) => (a.modified ?? 0) - (b.modified ?? 0) || String(a.fileName).localeCompare(String(b.fileName), 'zh-Hant', { numeric: true }));
+
+/**
  * 調課單的預覽：所有檔的單合在一起照發單日核對（跨檔的連鎖調課、更改單才接得起來）；不改動 data。
- * @param {Array<{ preview, fileName }>} reads parseMovesDocx 的結果
+ * @param {Array<{ preview, fileName, modified?: number }>} reads parseMovesDocx 的結果
  * @param {{ startDate, endDate }} [semester] 學期未設定時不核對
  */
-export function previewMoves(data, reads, failed = [], semester = undefined, options = {}) {
+export function previewMoves(data, input, failed = [], semester = undefined, options = {}) {
+  const reads = orderMoveReads(input);
   const school = { ...data.school, classes: Object.fromEntries(Object.entries(data.school?.classes ?? {}).map(([k, c]) => [k, { ...c }])) };
   const sim = { ...data, school };
   // 教師聯和班級通知單分在不同檔：整批合起來去重（只在一個檔裡比會把每一筆報成「只出現在任課教師聯」）

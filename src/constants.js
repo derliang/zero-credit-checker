@@ -50,6 +50,9 @@ export function normalizeLeaveType(t) {
 
 /** 預設計入的節次：第 1～7 節 */
 export const DEFAULT_COUNTED_PERIODS = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
+/** 固定不計入的節次：第 8 節（使用者 2026-12-30）。設定頁不能勾；舊存檔或外部設定勾了也照不計入。第 9 節可勾 */
+export const LOCKED_UNCOUNTED_PERIODS = Object.freeze([8]);
+export const countablePeriods = (periods) => periods.filter((p) => !LOCKED_UNCOUNTED_PERIODS.includes(Number(p)));
 
 /**
  * 有學分的課用排除法判斷（使用者 2026-12-28 定案：越簡單越好，對不上再由老師逐科歸類）：

@@ -32,10 +32,12 @@ test('兩張不同的單調進同一節：較晚發的取代較早的，兩筆�
   assert.equal(log.auto, true);
 });
 
-test('先後：同一天發的單比張次，張次也一樣比匯入列序', () => {
+// 使用者 2026-12-30（Issue #273）：同一天發的單以後匯入的為準，不再看張次
+test('先後：同一天發的單看匯入先後，不看張次', () => {
   const a = mv('x1', '國', MON, TUE, '2026-09-01', 2);
   const b = mv('y1', '英', WED, TUE, '2026-09-01', 3);
-  assert.deepEqual(autoSupersede(input([b, a])).replaced.map((x) => x.loser.id), ['x1']);
+  assert.deepEqual(autoSupersede(input([b, a])).replaced.map((x) => x.loser.id), ['y1']);
+  assert.deepEqual(autoSupersede(input([{ ...b, importSeq: 2 }, { ...a, importSeq: 1 }])).replaced.map((x) => x.loser.id), ['x1'], '匯入序號優先於清單位置');
   const c = { ...mv('z1', '英', WED, TUE, '2026-09-01', 2), sheetId: '乙#2@2026-09-01' };
   assert.deepEqual(autoSupersede(input([a, c])).replaced.map((x) => x.loser.id), ['x1'], '後匯入的取代先匯入的');
 });

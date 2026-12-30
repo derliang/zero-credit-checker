@@ -68,24 +68,24 @@
 
 | Issue | 內容 | 開工前注意 |
 |---|---|---|
-| [#256](https://github.com/derliang/zero-credit-checker/issues/256) | 取消單筆調課後，整張調課單收合 | |
-| [#257](https://github.com/derliang/zero-credit-checker/issues/257) | 「這頁怎麼用」移到按鈕列最右 | 要同時改 DESIGN.md §28 第 1 點 |
-| [#258](https://github.com/derliang/zero-credit-checker/issues/258) | 三張數字卡顯示「O 人・O 人次」 | |
-| [#259](https://github.com/derliang/zero-credit-checker/issues/259) | 點「預警」數字卡沒反應 | 原因未查、未重現 |
+| [#256](https://github.com/derliang/zero-credit-checker/issues/256) | 取消單筆調課後，整張調課單收合 | 未做：等調課規則那包併入後修 |
+| [#257](https://github.com/derliang/zero-credit-checker/issues/257) | 「這頁怎麼用」移到按鈕列最右 | 已做（含 DESIGN.md §28），待檢核併入 |
+| [#258](https://github.com/derliang/zero-credit-checker/issues/258) | 三張數字卡顯示「O 人・O 人次」 | 已做（使用者定：一律「N 人・M 人次」），待檢核併入 |
+| [#259](https://github.com/derliang/zero-credit-checker/issues/259) | 點「預警」數字卡沒反應 | 沒重現（375、1024、1920 寬點卡片都會捲到名單）；已加落點外框與「只達提醒」名單，待檢核併入 |
 | [#260](https://github.com/derliang/zero-credit-checker/issues/260) | 下載可選分班、PDF、輸出條項 | 「條項」範圍要先向使用者確認 |
-| [#261](https://github.com/derliang/zero-credit-checker/issues/261) | 缺曠「不計入」明細排版 | 先出設計稿 |
-| [#262](https://github.com/derliang/zero-credit-checker/issues/262) | 整批刪除表列出檔數與紀錄筆數 | |
-| [#263](https://github.com/derliang/zero-credit-checker/issues/263) | 年級畫面沒有回全校的入口 | |
-| [#204](https://github.com/derliang/zero-credit-checker/issues/204) | 只剩逐筆清單「各年級扣幾節」欄沒吃年級篩選（`app/views/deductions.js` 的 `crossImpact`） | 年級並排表已修 |
-| [#207](https://github.com/derliang/zero-credit-checker/issues/207) | 展開看不計的節次與原因 | 彈性課維持不算（2026-12-28） |
+| [#261](https://github.com/derliang/zero-credit-checker/issues/261) | 缺曠「不計入」明細排版 | 設計稿已出，等使用者選案；未實作 |
+| [#262](https://github.com/derliang/zero-credit-checker/issues/262) | 整批刪除表列出檔數與紀錄筆數 | 已做，待檢核併入 |
+| [#263](https://github.com/derliang/zero-credit-checker/issues/263) | 年級畫面沒有回全校的入口 | 已做，待檢核併入 |
+| [#204](https://github.com/derliang/zero-credit-checker/issues/204) | 只剩逐筆清單「各年級扣幾節」欄沒吃年級篩選（`app/views/deductions.js` 的 `crossImpact`） | 已做，待檢核併入 |
+| [#207](https://github.com/derliang/zero-credit-checker/issues/207) | 展開看不計的節次與原因 | 已做，待檢核併入 |
 
 另外 [#255](https://github.com/derliang/zero-credit-checker/issues/255)（匯入新版課表前列出差異）：使用者同意記為待辦，之後做。
 
 ## 小項（沒開 Issue，未排）
 
-- [ ] 行事曆步驟的完成條件寫「固定行事都有日期」，和固定行事表的「還缺 N 項日期」可能矛盾（v1.29 前後記下，未重查）。
-- [ ] 匯入行事曆時沒有帶入課表讀到的各節上下課時間（`app/main.js`、`app/folderimport.js` 呼叫 `importCalendar` 沒傳 `periodTimes`）。
-- [ ] 手機寬度缺曠名單卡頭擠在一起、排序下拉超出卡片；單一班沒有缺曠紀錄時仍能下載班級總表。
+- [x] 行事曆步驟完成條件和固定行事表的寫法一致（2026-12-30，待併入）：完成判定不變，只有會扣節的缺日期算未完成。
+- [x] 匯入行事曆時帶入課表的各節時間（2026-12-30，待併入）：先匯課表再匯行事曆才用得到；反過來仍用預設時間。
+- [x] 手機缺曠名單卡頭分兩行；沒有缺曠紀錄的班停用班級總表（2026-12-30，待併入）。
 - [ ] 全校總表 Word 版：級別小方塊貼字、第一欄班名略高；列印版班名與說明間少一個空格。
 - [ ] 較早的模擬頁（`docs/design/mockups/`）仍畫三種算法、沒照 DESIGN.md §28 重做。
 

@@ -2127,7 +2127,8 @@ root.addEventListener('click', async (e) => {
       case 'drawer': app.ui.drawer = { student: d.student, subject: d.subject }; render(); document.getElementById(d.focus || 'dr-title')?.focus(); break;
       case 'abs-day': app.ui.absDayOpen = app.ui.absDayOpen === d.key ? '' : d.key; render(); break;
       case 'drawer-close': app.ui.drawer = null; render(); break;
-      case 'peek': app.ui.peek = d.what; app.ui.drawer = null; render(); document.getElementById('pk-title')?.focus(); break;
+      case 'peek': app.ui.peek = d.what; app.ui.drawer = null; app.ui.excReason = d.v ?? ''; app.ui.excClass = ''; render(); document.getElementById('pk-title')?.focus(); break;
+      case 'exc-reason': app.ui.excReason = d.v; render(); document.querySelector('.exc-drawer .exc-chip[aria-pressed="true"]')?.focus(); break;
       case 'peek-close': app.ui.peek = null; render(); break;
       case 'goto-reasons': {   // 結論卡的數字格也用這個跳到名單
         const target = document.getElementById(d.v || 'reasons');
@@ -2586,6 +2587,7 @@ async function applyChange(t) {
       case 'tw-roster': app.ui.termWiz.roster = t.checked; render(); break;
       case 'mv-field': keepMoveField(t); break;
       case 'mvfix-field': if (app.ui.mvFix) app.ui.mvFix[d.key] = t.value; break;
+      case 'exc-class': app.ui.excClass = t.value; render(); document.querySelector('.exc-drawer select')?.focus(); break;
       case 'att-sort-pick': app.ui.attSort = t.value; app.ui.attDir = t.value === 'seat' ? 1 : -1; render(); break;
       case 'mv-filter': if (t.type !== 'search') { app.ui.mvf = { ...app.ui.mvf, [d.key]: t.value }; app.ui.moveAt = null; render(); } break;
       case 'cal-filter': app.ui[d.key] = t.value; render(); break;

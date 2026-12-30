@@ -133,3 +133,29 @@ test('沒有缺曠紀錄的單一班：班級總表停用並寫原因', () => {
   assert.match(out, /data-action="report-summary" data-scope="class" data-kind="docx" disabled/);
   assert.match(out, /data-action="report-summary" data-scope="class" data-kind="xlsx" disabled/);
 });
+
+test('#261 缺曠「不計入」：頁面只放摘要，明細在抽屜裡依原因與班級篩選', async () => {
+  const { excludedNote, excludedDrawer } = await import('../app/views/crosspanel.js');
+  const stu = (seatNo, name, excluded) => ({ student: { seatNo, name }, pending: false, excluded, subjects: [] });
+  const x = (date, period, reason, subject) => ({ date, period, reason, subject });
+  const classes = [
+    { id: 'a', name: '甲班', students: [stu(1, '林一帆', [x('2026-09-08', '4', 'no_class', '英文'), x('2026-09-08', '3', 'no_class', '國文'), x('2026-09-10', '2', 'duplicate')])] },
+    { id: 'b', name: '乙班', students: [stu(2, '陳二明', [x('2026-09-09', '5', 'duplicate'), x('2026-09-09', '6', 'duplicate')]), stu(3, '沒有紀錄', [])] },
+  ];
+  const note = String(excludedNote(classes));
+  assert.match(note, /<small>不計入<\/small><b>5<\/b> 節/);
+  assert.match(note, /data-what="excluded" data-v="duplicate"[^>]*>重複登記 3</);
+  assert.doesNotMatch(note, /林一帆|<details|<ul/);
+  assert.equal(excludedDrawer({ ui: {} }, classes), '');
+  const open = String(excludedDrawer({ ui: { peek: 'excluded' } }, classes));
+  assert.match(open, /不計入明細・5 節/);
+  assert.match(open, /9\/8 第 3 節 國文、第 4 節 英文/);
+  assert.match(open, /9\/9 第 5、6 節/);
+  assert.doesNotMatch(open, /沒有紀錄/);
+  const one = String(excludedDrawer({ ui: { peek: 'excluded', excClass: 'a', excReason: 'duplicate' } }, classes));
+  assert.match(one, /不計入明細・1 節/);
+  assert.match(one, /aria-pressed="true">重複登記 1</);
+  assert.doesNotMatch(one, /陳二明/);
+  // 換到沒有這個原因的班：原因自動回「全部」，不會整片空白
+  assert.match(String(excludedDrawer({ ui: { peek: 'excluded', excClass: 'b', excReason: 'no_class' } }, classes)), /不計入明細・2 節/);
+});

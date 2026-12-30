@@ -1,7 +1,7 @@
 // 實際課表還原：課表版本 → 單雙週 → 補課日 → 調課（逐筆）
 import { weekdayOf, eachDay, weekIndex, mondayOf, isValidDate } from './date.js';
 import { toHalfWidth } from './import/common.js';
-import { pairSheets, groupSheets, orderDateOf, issuedDateOf, rowCancelled, sheetOrderOf } from './slips.js';
+import { pairSheets, groupSheets, orderDateOf, issuedDateOf, rowCancelled } from './slips.js';
 
 export { issuedDateOf };
 
@@ -364,6 +364,42 @@ export function moveName(m) {
 }
 
 /**
+ * 「誰是後匯入的」（使用者 2026-12-30）：importSeq（舊存檔沒有，當 0）→ 清單位置。
+ * 原訂、改訂、發單日、單上印的張次（slipNo）都相同的算同一次陳述，先後看第一次匯入的，所以重新匯入舊的那批不會蓋掉之後的變動；
+ * 使用者確認「改回」的那批（restated，見 app/school.js）是新的陳述，自己算先後。
+ * @returns {(a: object, b: object) => boolean} a 是否比 b 後匯入
+ */
+function importOrder(moves) {
+  const stamp = new Map((moves ?? []).map((m, i) => [m, [m.importSeq ?? 0, i]]));
+  const stampDiff = (a, b) => a[0] - b[0] || a[1] - b[1];
+  const arrangement = (m) => `${m.from?.date}#${periodKey(m.from?.period)}>${rowCancelled(m) ? 'cancel' : `${m.to?.date}#${periodKey(m.to?.period)}`}|${issuedDateOf(m) ?? ''}|${m.restated ?? ''}|${m.slipNo ?? ''}`;
+  const first = new Map();
+  for (const m of moves ?? []) {
+    const k = arrangement(m);
+    if (!first.has(k) || stampDiff(stamp.get(m), first.get(k)) < 0) first.set(k, stamp.get(m));
+  }
+  return (a, b) => stampDiff(first.get(arrangement(a)), first.get(arrangement(b))) > 0;
+}
+
+/**
+ * 幾次陳述裡哪一次說了算：有發單日的比日期（同一天比匯入先後），再和沒寫發單日的比匯入先後。
+ * 兩段分開比是因為「有沒有寫日期」混在一起時比較不具傳遞性。
+ */
+function latestStatement(rows, later) {
+  let dated = null;
+  for (const m of rows) {
+    const d = issuedDateOf(m);
+    if (d && (!dated || d > issuedDateOf(dated) || (d === issuedDateOf(dated) && later(m, dated)))) dated = m;
+  }
+  let top = dated;
+  for (const m of rows) if (!issuedDateOf(m) && (!top || later(m, top))) top = m;
+  return { dated, top };
+}
+
+/** 哪一張單的哪一次匯入（paper＝最近一次出現在匯入裡的序號）；同一張單自己的兩列分不出先後 */
+const paperKey = (m) => (m.sheetId ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}|${m.paper ?? m.importSeq ?? ''}` : m);
+
+/**
  * 同一原訂節次出現多筆調課時決定哪一筆有效（使用者 2026-12-14、2026-12-30 裁示）：
  * - 改訂時段（與是否取消）完全相同 → 只算一次（留發單日最晚的那筆）。
  * - 內容不同 → 發單日較晚者覆蓋較早者。
@@ -387,18 +423,7 @@ export function resolveMoves(moves) {
     if (!bySlot.has(k)) bySlot.set(k, []);
     bySlot.get(k).push(m);
   }
-  // 匯入先後：importSeq（舊存檔沒有，當 0）→ 清單位置
-  const stamp = new Map((moves ?? []).map((m, i) => [m, [m.importSeq ?? 0, i]]));
-  const stampDiff = (a, b) => a[0] - b[0] || a[1] - b[1];
-  const arrangement = (m) => `${m.from?.date}#${periodKey(m.from?.period)}>${rowCancelled(m) ? 'cancel' : `${m.to?.date}#${periodKey(m.to?.period)}`}|${issuedDateOf(m) ?? ''}`;
-  const firstImport = new Map();
-  for (const m of moves ?? []) {
-    const k = arrangement(m);
-    if (!firstImport.has(k) || stampDiff(stamp.get(m), firstImport.get(k)) < 0) firstImport.set(k, stamp.get(m));
-  }
-  const importedLater = (a, b) => stampDiff(firstImport.get(arrangement(a)), firstImport.get(arrangement(b))) > 0;
-  /** 哪一張單的哪一次匯入；同一張單自己的兩列分不出先後 */
-  const sheetKey = (m) => (m.sheetId ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}|${m.importSeq ?? ''}` : m);
+  const later = importOrder(moves);
   // 調入某節的單（依發單日）：之後再從這一節調出的單，可能是調「調進來的那一科」（報告問題 4），也可能是重發
   const incoming = new Map();
   for (const m of moves ?? []) {
@@ -440,33 +465,36 @@ export function resolveMoves(moves) {
   }
   /** 同一天（或都沒寫發單日）的另一張單也把課調進這一節：後匯入的那筆可能是在調「調進來的那一科」，科目相同才算覆蓋 */
   const overrides = (k, win, lose) => {
-    const came = (incoming.get(k) ?? []).filter((x) => issuedDateOf(x) === issuedDateOf(win) && sheetKey(x) !== sheetKey(win));
+    const came = (incoming.get(k) ?? []).filter((x) => issuedDateOf(x) === issuedDateOf(win) && paperKey(x) !== paperKey(win));
     if (!came.length) return true;
     if (!win.subject || !lose.subject) return false;
     return win.subject === lose.subject || (!came.some((x) => x.subject === win.subject) && alike(win.subject, lose.subject));
   };
+  const targetOf = (m) => (m.cancelled ? 'cancel' : `${m.to.date}#${periodKey(m.to.period)}`);
   for (const [k, list] of lists) {
     if (list.length < 2) continue;
-    const distinct = new Map();
-    for (const m of list) {
-      const sig = m.cancelled ? 'cancel' : `${m.to.date}#${periodKey(m.to.period)}`;
-      const kept = distinct.get(sig);
-      if (!kept) distinct.set(sig, m);
-      else {
-        const [win, lose] = newer(m, kept) ? [m, kept] : [kept, m];
-        distinct.set(sig, win);
-        out.set(lose, { status: 'duplicate', by: win });
-      }
+    // 改訂時段相同的只算一次：代表列留發單日最晚的（同一天：使用者確認改回的那筆，其次清單裡先出現的）
+    const byTarget = new Map();
+    for (const m of list) (byTarget.get(targetOf(m)) ?? byTarget.set(targetOf(m), []).get(targetOf(m))).push(m);
+    const rep = new Map();
+    for (const [sig, rows] of byTarget) {
+      const win = rows.reduce((a, b) => (newer(b, a) || (!newer(a, b) && (b.restated ?? 0) > (a.restated ?? 0)) ? b : a));
+      rep.set(sig, win);
+      for (const m of rows) if (m !== win) out.set(m, { status: 'duplicate', by: win });
     }
-    const rest = [...distinct.values()].filter((m) => m.sheetId !== '人工');
-    if (rest.length < 2) continue;
-    // 有發單日的先比日期（同一天比匯入先後）；沒寫發單日的和它只能比匯入先後
-    const best = rest.filter(issuedDateOf).reduce((a, b) => (!a || newer(b, a) || (!newer(a, b) && importedLater(b, a)) ? b : a), null);
-    const top = rest.filter((m) => !issuedDateOf(m)).reduce((a, b) => (!a || importedLater(b, a) ? b : a), best);
-    for (const m of rest) {
-      if (m === top) continue;
-      if (issuedDateOf(m) && m !== best && newer(best, m)) out.set(m, { status: 'superseded', by: best });
-      else if (importedLater(top, m) && sheetKey(top) !== sheetKey(m) && overrides(k, top, m)) out.set(m, { status: 'superseded', by: top, byImport: true });
+    // 哪個改訂時段說了算：看那個時段每一次陳述（含重複的列，之後又寫一次也算），不只看代表列
+    const sigs = [...rep.keys()].filter((sig) => rep.get(sig).sheetId !== '人工');
+    if (sigs.length < 2) continue;
+    const said = (sig) => byTarget.get(sig).filter((m) => m.sheetId !== '人工');
+    const { dated, top } = latestStatement(sigs.flatMap(said), later);
+    const winner = rep.get(targetOf(top));
+    for (const sig of sigs) {
+      const m = rep.get(sig);
+      if (m === winner) continue;
+      const rows = said(sig);
+      if (dated && rows.every((x) => issuedDateOf(x) && newer(dated, x))) { out.set(m, { status: 'superseded', by: rep.get(targetOf(dated)) }); continue; }
+      const strongest = latestStatement(rows.filter((x) => !issuedDateOf(x) || !dated || !newer(dated, x)), later).top;
+      if (later(top, strongest) && paperKey(top) !== paperKey(strongest) && overrides(k, top, strongest)) out.set(m, { status: 'superseded', by: winner, byImport: true });
     }
   }
   return out;
@@ -521,25 +549,31 @@ export function leftoverMoves(input) {
   return out;
 }
 
-/** 調課的先後：發單日 → 張次 → 匯入列序（第 9 項）。沒有日期的（手動登記）不參與自動取代 */
-const rankOf = (m, i) => [orderDateOf(m) ?? '', sheetOrderOf(m), i];
-const laterThan = (a, b) => a[0].localeCompare(b[0]) || a[1] - b[1] || a[2] - b[2];
-
 /**
  * 後來的調課跟先前的不一致，就是調課有變動（使用者 2026-12-28 第 9 項通案規則）：
  * 兩張不同的單把課調進同一節（同節多課）時，用較晚的單取代較早的那一筆，不論單據有沒有註明原因。
- * - 先後：發單日 → 張次 → 匯入列序。
+ * - 先後（使用者 2026-12-30，Issue #273，和同一原訂節次相同的規則）：發單日晚者；同一天或沒寫發單日，後匯入的。不看張次。
  * - 被取代的舊調課不計算（回傳的複本標 cancelled、autoReplacedBy），新的那筆標 autoReplaces；原資料不動，畫面可「恢復」（keep）。
- * - 同一張單內部自己衝突（沒有先後）、牽涉沒有日期的手動登記，或取代後會生出新的錯誤（換課鏈斷掉）：都不自動處理，照舊列待確認。
+ * - 同一張單內部自己衝突（沒有先後）、牽涉手動登記，或取代後會生出新的錯誤（換課鏈斷掉）：都不自動處理，照舊列待確認。
  *   取消一筆會讓同一張舊單的其他列出錯時，把那些列一起取代（整條換課鏈一起作廢）。
  * @returns {{ moves: object[], replaced: Array<{ loser: object, winner: object }> }}
  */
 export function autoSupersede(input) {
   const moves = input.moves ?? [];
-  const index = new Map(moves.map((m, i) => [m, i]));
+  const later = importOrder(moves);
   const byId = new Map(moves.map((m) => [m.id, m]));
-  const sheetOf = (m) => (m.sheetId && m.sheetId !== '人工' ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}` : null);
-  const eligible = (m) => m && !m.keep && !m.pending && !m.cancelled && !!orderDateOf(m) && !!sheetOf(m);
+  const sheetOf = (m) => (m.sheetId && m.sheetId !== '人工' ? paperKey(m) : null);
+  const eligible = (m) => m && !m.keep && !m.pending && !m.cancelled && !!sheetOf(m);
+  // 同一個原訂→改訂的每一次陳述（含重複匯入的列）：之後又寫一次也算那次的先後
+  const content = (m) => `${m.from?.date}#${periodKey(m.from?.period)}>${m.to?.date}#${periodKey(m.to?.period)}`;
+  const said = new Map();
+  for (const m of moves) if (!m.pending && !m.cancelled) (said.get(content(m)) ?? said.set(content(m), []).get(content(m))).push(m);
+  const statements = (m) => said.get(content(m)) ?? [m];
+  /** 這幾筆裡說了算的那一筆 */
+  const latestOf = (list) => {
+    const { top } = latestStatement(list.flatMap(statements), later);
+    return list.find((m) => statements(m).includes(top)) ?? list[0];
+  };
   const losers = new Map();   // 舊調課 → 取代它的新調課
   const apply = (set) => moves.map((m) => (set.has(m) ? { ...m, cancelled: true } : m));
   const errorsOf = (s) => s.anomalies.filter((a) => a.severity === 'error');
@@ -551,12 +585,13 @@ export function autoSupersede(input) {
     for (const c of sched.anomalies.filter((a) => a.code === 'move_target_conflict')) {
       const occ = [...new Set(c.relatedIds ?? [])].map((id) => byId.get(id)).filter((m) => m && !losers.has(m));
       if (occ.length < 2 || !occ.every(eligible)) continue;
-      const winner = occ.reduce((a, b) => (laterThan(rankOf(b, index.get(b)), rankOf(a, index.get(a))) > 0 ? b : a));
+      const winner = latestOf(occ);
       const older = occ.filter((m) => m !== winner && sheetOf(m) !== sheetOf(winner));
       // 撞在一起的有同一張單的兩列：沒有先後，留待確認
       if (older.length !== occ.length - 1) continue;
       // 取代後不能生出新的錯誤；會的話把同一張舊單牽連到的列一起取代，還是不行就不動
-      const set = new Set(older);
+      // 舊安排在別的檔重複匯入過的列一起取代，不然重複的那列會接手占住同一節
+      const set = new Set(older.flatMap((m) => statements(m).filter(eligible)));
       let ok = false;
       for (let k = 0; k < 6; k++) {
         const trial = new Set([...losers.keys(), ...set]);
@@ -566,7 +601,7 @@ export function autoSupersede(input) {
         const touched = (m) => fresh.some((a) => a.moveId === m.id || a.moveIds?.includes(m.id) || a.relatedIds?.includes(m.id)
           || (a.date === m.to?.date && a.period === periodKey(m.to?.period)) || (a.date === m.from?.date && a.period === periodKey(m.from?.period)));
         const more = moves.filter((m) => !set.has(m) && !losers.has(m) && eligible(m) && oldSheets.has(sheetOf(m)) && touched(m)
-          && laterThan(rankOf(winner, index.get(winner)), rankOf(m, index.get(m))) > 0);
+          && content(m) !== content(winner) && latestOf([m, winner]) === winner);
         if (!more.length) break;
         for (const m of more) set.add(m);
       }

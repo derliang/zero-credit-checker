@@ -100,7 +100,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         } else {
           rows.push({ id: mv.id, sheetId: sheet.id, className: sheet.className, subject: mv.subject, from: mv.from, to: mv.to,
             ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), ...(mv.orderDate ? { orderDate: mv.orderDate } : {}), ...(mv.order ? { order: mv.order } : {}),
-            ...(mv.slip ? { slip: mv.slip } : {}), ...(mv.note ? { note: mv.note } : {}), importSeq: newest + 1 + (sheet.file ?? 0) });
+            ...(mv.slip ? { slip: mv.slip } : {}), ...(mv.note ? { note: mv.note } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), importSeq: newest + 1 + (sheet.file ?? 0) });
         }
       }
     }
@@ -113,7 +113,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     const confirmedBefore = new Set((ctx.moves ?? []).filter((m) => m.confirmed && m.from && m.to).map((m) => `${m.subject ?? ''}|${content(m)}`));
 
     // 依匯入先後排：內容和發單日都沒變的（重新匯入舊的那批）沿用已存那筆的位置與號碼
-    const same = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '');
+    const same = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && (a.slipNo ?? b.slipNo) === (b.slipNo ?? a.slipNo);
     const taken = new Set();
     const all = (ctx.moves ?? []).flatMap((m) => {
       if (stored.includes(m)) return [m];

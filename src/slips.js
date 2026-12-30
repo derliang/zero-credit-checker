@@ -73,7 +73,7 @@ export function pairSheets(moves) {
   const seen = new Map();   // 同日、同內容的單（兩份彙整檔重疊）只留一份
   const live = [];
   for (const s of sheets) {
-    const sig = `${s.date}|${s.kind}|${s.rows.map((m) => `${at(m.from)}>${at(m.to)}`).sort().join(',')}`;
+    const sig = `${s.date}|${s.kind}|${s.rows.find((m) => m.restated)?.restated ?? ''}|${s.rows[0].slipNo ?? ''}|${s.rows.map((m) => `${at(m.from)}>${at(m.to)}`).sort().join(',')}`;
     const twin = seen.get(sig);
     if (twin && s.date) {
       for (const m of s.rows) replaced.set(m, { status: 'duplicate', by: twin.rows.find((x) => at(x.from) === at(m.from)) ?? twin.rows[0] });

@@ -24,7 +24,7 @@ export function suggestedKeys(mv) {
   return [...bySheet.values()].filter((rows) => rows.some((r) => r.suggested) && rows.every((r) => r.suggested || (r.sheetHeld && r.hold && r.cause === 'subject'))).flatMap((rows) => rows.map((r) => r.key));
 }
 
-export const CAUSES = [['pair', '取消／更改配對'], ['copies', '教師聯與班級通知單內容不一致'], ['subject', '科目與課表不符'], ['version', '課表版本'], ['other', '其他']];
+export const CAUSES = [['revert', '和已被改掉的舊內容相同：重匯舊檔，還是改回？'], ['pair', '取消／更改配對'], ['copies', '教師聯與班級通知單內容不一致'], ['subject', '科目與課表不符'], ['version', '課表版本'], ['other', '其他']];
 export const causeOf = (r) => (CAUSES.some(([k]) => k === r.cause) ? r.cause : 'other');
 const rank = (c) => CAUSES.findIndex(([k]) => k === c);
 

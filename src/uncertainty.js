@@ -6,6 +6,7 @@
 //   兩者之間                         → 暫停判定，列出確認哪幾筆即可定案
 // 畫面與下載檔的分子、分母仍是目前算法；預警（level）與「還差幾節」改用最壞的情況。
 import { computeClass, judge } from './engine.js';
+import { autoSupersede } from './schedule.js';
 import { MODES } from './constants.js';
 import { moveNotices, noticeKey } from './move-notices.js';
 import { weekdayOf } from './date.js';
@@ -38,9 +39,15 @@ export function moveItems(input, result, { classId = '', pending = [], dismissed
       items.push({ key: n.key, title: n.title.replace(/^請再確認 /, ''), detail: n.detail, href: movesHref(n.moveIds), alts: [{ ...input, moves: moves.map((x) => (hit(x) ? { ...x, cancelled: true } : x)) }] });
     }
   }
+  // 傳進來的調課已經做過「後發的取代先發的」；套上待確認的之後要重新判一次誰取代誰
+  const raw = moves.map(({ autoReplacedBy, autoReplaces, ...m }) => {
+    if (!autoReplacedBy) return m;
+    const { cancelled, ...rest } = m;
+    return rest;
+  });
   for (const { n, list } of sheets.values()) {
     const added = list.map((m) => ({ ...m, pending: false, confirmed: true }));
-    items.push({ key: n.key, title: n.title.replace(/^請再確認 /, ''), detail: n.detail, href: movesHref(list.map((m) => m.id)), alts: [{ ...input, moves: [...moves, ...added] }] });
+    items.push({ key: n.key, title: n.title.replace(/^請再確認 /, ''), detail: n.detail, href: movesHref(list.map((m) => m.id)), alts: [{ ...input, moves: autoSupersede({ ...input, moves: [...raw, ...added] }).moves }] });
   }
   for (const [date, day] of result.schedule?.days ?? []) {
     for (const [period, slot] of day) {

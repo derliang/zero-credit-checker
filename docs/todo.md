@@ -6,15 +6,13 @@
 
 ### 轉入、休學加上跨週調課算錯（稽核 A1，正式站有此問題）
 
-- [ ] 已修（兩套算法、隨機比對加轉入休學欄位），在分支 `claude/fix-enrollment-moves` 的 PR，待併 `main`、升版號、寫 CHANGELOG。併出前，有轉入或休學日期的學生要人工核對應出席節數。
+- [x] 已修（兩套算法、隨機比對加轉入休學欄位），獨立檢核通過，隨 v1.38.0 併入。
 
-### 1. 課表匯入漏課與錯誤閘門（v1.37.0 仍有，未修）
+### 1. 課表匯入漏課與錯誤閘門
 
-- [ ] [#270](https://github.com/derliang/zero-credit-checker/issues/270) 最左欄「課後(輔)」整列漏讀。已有 [PR #271](https://github.com/derliang/zero-credit-checker/pull/271)（非本專案對話送出，併前要審差異、跑全套、升版號）。**要比 #269 先修或同版**，否則這種寫法的課表會被暫停判定。
-- [ ] [#266](https://github.com/derliang/zero-credit-checker/issues/266) 橫跨兩個星期欄的儲存格只記到第一天。
-- [ ] [#267](https://github.com/derliang/zero-credit-checker/issues/267) 某列少一個儲存格時當成空堂，可能整排錯位。
-- [ ] [#268](https://github.com/derliang/zero-credit-checker/issues/268) 巢狀表格裡的課整格消失。
-- [ ] [#269](https://github.com/derliang/zero-credit-checker/issues/269) 課表讀取錯誤要跟著版本保存；該班**暫停正式判定**，直到重新匯入或使用者確認（使用者 2026-12-30 裁示，不是擋下匯入）。
+#270、#266、#267、#268、#269 已做完（做法見 [IMPORT.md](IMPORT.md) §1，測試 `test/timetable-read.test.js`），併入 `main`、發版並關 Issue 後刪掉本節。
+
+- [ ] 整張課表沒有匯入時（少了整天欄位、找不到班級標題）沒有版本可記讀取錯誤，原有版本照常判定、不暫停，只在匯入預覽顯示。要不要另外擋，等使用者決定。
 
 ### 2. 使用者新增的判定規則 [#273](https://github.com/derliang/zero-credit-checker/issues/273)
 
@@ -64,6 +62,7 @@
 - 用真實資料看新畫面；實際開下載的 Word／Excel／ZIP 看新欄名。
 - v1.37.0 改過文字的匯入流程、刪除確認框、下載檔內容沒有在畫面上點過。
 - PDF 匯入只驗過 Word 轉出的。
+- 課表的跨星期合併格、少儲存格、儲存格內小表格只用虛構 docx 驗過（沒有這些寫法的真實樣本）；PDF 沒有另外驗這幾條。
 - 缺曠人工整理表寫「系統已登」、匯出檔沒有的少數格，原因沒查出（[紀錄](檢核/2026-12-26-匯出與缺曠判讀驗收.md)）。
 
 ## 不做（之後有需要再開）

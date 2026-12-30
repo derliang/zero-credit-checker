@@ -34,7 +34,7 @@ async function describe(kind, file, blocks, semester) {
   }
   if (kind === 'roster') {
     const r = blocks ? importers.parseRosterBlocks(blocks) : await importers.parseRosterFile(await file.arrayBuffer());
-    return { detail: `名單 ${r.classes.length} 班 ${r.classes.reduce((n, c) => n + c.students.length, 0)} 人${r.problems.length ? `，另有 ${r.problems.length} 列讀不準` : ''}` };
+    return { detail: `名單 ${r.classes.length} 班 ${r.classes.reduce((n, c) => n + c.students.length, 0)} 人${r.problems.length ? `，另有 ${r.problems.length} 列無法辨識` : ''}` };
   }
   return { detail: '學校系統的缺曠紀錄' };
 }

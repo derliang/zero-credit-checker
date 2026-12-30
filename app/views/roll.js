@@ -172,8 +172,8 @@ export function rollView(app, cls, result, scoped = {}) {
             <span class="lg">缺和曠一樣先算缺課（本校規定；按「曠」即取消）</span><span class="lg"><i class="sw ed"></i>粗框＋「補登」＝和學務處底稿不同</span><span class="lg">灰字＝學務處底稿</span>
           </div>
           ${copyBar}
-          ${mode === 'student' ? html`<details class="roll-help-m small"><summary>操作說明</summary><p class="muted">${tool === 'menu' ? '點格子→選類別；點日期標題＝整天（第 1～7 節），點節次標題＝這一週的這一節；要框選多格開「多選模式」；選到格子現有的同一類別＝擦掉。' : '先選筆刷再點格子；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}</p></details>
-          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～8 直接套用。' : '操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
+          ${mode === 'student' ? html`<details class="roll-help-m small"><summary>操作說明</summary><p class="muted">${tool === 'menu' ? '點格子，再選類別。點日期標題＝整天（第 1～7 節）；點節次標題＝這一週的這一節。要一次選多格，先開「多選模式」。選到格子原有的同一類別＝取消。' : '先選筆刷（類別），再點格子。點日期標題＝整天；點節次標題＝這一週的這一節。同一支筆刷再點一次＝取消。'}</p></details>
+          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子或拖曳框選多格，再選類別。點日期標題＝整天（第 1～7 節）；點節次標題＝這一週的這一節。選到格子原有的同一類別＝取消。停在格子上按 1～8 直接套用。' : '操作：先選筆刷（類別），再點格子；拖曳可連續套用。點日期標題＝整天；點節次標題＝這一週的這一節。同一支筆刷再點一次＝取消。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
         </div>
         ${mode === 'period' ? html`<div class="roll-side">${side}</div>` : ''}
       </div>

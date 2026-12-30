@@ -3139,7 +3139,7 @@ function applyRoster() {
   undo.label = `名單加入 ${n} 位學生`;
   app.ui.imp = {};
   const { problems: bad, vacant } = rosterProblemsFor(roster, keys);
-  (bad.length ? problem : toast)(`名單加入 ${n} 位學生${bad.length ? `；注意：有 ${bad.length} 列讀不準、沒有匯入` : ''}${vacant.length ? `；${vacant.length} 個空號保留在名單上` : ''}`);
+  (bad.length ? problem : toast)(`名單加入 ${n} 位學生${bad.length ? `；注意：有 ${bad.length} 列無法辨識、沒有匯入` : ''}${vacant.length ? `；${vacant.length} 個空號保留在名單上` : ''}`);
   continueImport(next);
 }
 

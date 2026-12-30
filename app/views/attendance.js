@@ -210,8 +210,8 @@ function attOne(app, p, batch = false, roster = null) {
       <div><h3>假別分布</h3>
         <div class="chips">${statByType(att).map((t) => html`<span class="cur-default chip ${t.key === 'absent' || t.key === 'missing' ? 'absent' : t.key === 'personal' ? 'personal' : ''} ${t.countedType || !String(t.key).startsWith('?') ? '' : 'other'}">${t.label} ${t.total}${t.countedType ? `（符合缺課條件 ${t.countedTotal}）` : ''}</span>`)}</div>
         <p class="small muted">${eligibleNote(countedPeriodsOf(app.data.settings))}其他假別與不計入的節次完整記錄。${NO_STAT_NOTE}</p></div>
-      ${!ok && !p.skip ? html`<div class="note danger">✕ 匯入＋彙總與原始格子逐格重算兩條路徑不一致。可以匯入，但不一致的學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
-      ${!mergedOk ? html`<div class="note danger">✕ 和之前匯入的合併後，兩條路徑不一致。可以匯入，但相關學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
+      ${!ok && !p.skip ? html`<div class="note danger">✕ 缺曠節數驗算不一致（匯入彙總和原始格子逐格重算的結果不同）。可以匯入，但不一致的學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
+      ${!mergedOk ? html`<div class="note danger">✕ 和之前匯入的合併後，缺曠節數驗算不一致。可以匯入，但相關學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
       ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。${batch ? '' : '先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。'}</div>
         <ul class="att-list">${conflicts.slice(0, 20).map((a) => html`<li class="small">${readableDates(a.message)}</li>`)}${conflicts.length > 20 ? html`<li class="small muted">⋯ 另外 ${conflicts.length - 20} 格</li>` : ''}</ul>
         ${batch ? '' : conflictCheck(accept)}` : ''}
@@ -287,7 +287,7 @@ export function attendanceEmpty() {
     <h2>還沒有缺曠紀錄</h2>
     <p class="small muted">選學校系統匯出的缺曠檔（.xls、.xlsx 都可以）。匯入前先出預覽，列出假別分布與異常，確認後才匯入。</p>
     <div class="actions">${attFileButton(true)}<button class="btn" data-action="ui" data-key="leavePaste" data-value="1">從 Excel 貼上</button></div>
-    <p class="small muted">每位學生匯入後會自動用兩條路徑驗算計入節數，不一致會標紅並暫停顯示。</p>
+    <p class="small muted">每位學生匯入後會自動用兩種方式各算一次節數來驗算，不一致會標紅並暫停顯示。</p>
   </section>`;
 }
 
@@ -319,13 +319,13 @@ export function attendanceTab(app, cls, st, att) {
 
   const verifyHead = pend
     ? html`<section class="card att-bad">
-        <div class="card-head"><span class="pill danger">✕ 驗算不一致</span><h2>計入節數兩條路徑不同，先不顯示計入數字</h2></div>
+        <div class="card-head"><span class="pill danger">✕ 驗算不一致</span><h2>缺曠節數驗算不一致，先不顯示計入數字</h2></div>
         <div class="grid-auto">
           <div class="tile plain"><span class="t">路徑 A：匯入＋彙總</span><span class="n">${baseA.counted} 節</span><span class="d">匯入時逐筆判斷是否計入，依假別與節次彙總</span></div>
           <div class="tile plain"><span class="t">路徑 B：原始格子逐格重算</span><span class="n">${mism.find((m) => m.item === '計入 1/3（逐格重算）')?.expected ?? row?.countedB ?? 0} 節</span><span class="d">回到各份原始缺曠檔的每一格，照匯入順序重新合併、判斷、計算</span></div>
         </div>
         <div class="note danger">✕ ${pend}${mism.length ? `：${mism.map((m) => `${m.item}（A ${m.actual}／B ${m.expected}）`).join('；')}` : ''}</div>
-        <p class="small muted">修正來源檔後重新匯入。修好前，本生各科判定標「待驗算」，不出報告。</p>
+        <p class="small muted">修正來源檔後重新匯入。修正前，本生各科判定標「待驗算」，不出報告。</p>
       </section>` : '';
 
   const details = sel ? attendanceDetails({ students: [a] }, a.student.key, sel.type, { period: sel.period }).filter((r) => isStatPeriod(r.period)) : [];

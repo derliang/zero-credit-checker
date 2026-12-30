@@ -72,11 +72,11 @@ function rosterFilePreview(app, roster) {
   return {
     title: '匯入學生名冊：先確認再套用',
     sub: roster.fileName ?? '',
-    pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班（已勾 ${picked.length} 班）</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${problems.length ? html`<span class="pill warn">! 讀不準 ${problems.length} 列</span>` : ''}`,
+    pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班（已勾 ${picked.length} 班）</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${problems.length ? html`<span class="pill warn">! ${problems.length} 列無法辨識</span>` : ''}`,
     body: html`
       <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會新增為「整班」檢核。</p>
       ${roster.notes.length ? html`<div class="note ${roster.notes.some((t) => t.includes('請')) ? 'warn' : 'info'}">${roster.notes.some((t) => t.includes('請')) ? '!' : '●'} ${roster.notes.join('；')}。</div>` : ''}
-      ${problems.length ? html`<h3>讀不準、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
+      ${problems.length ? html`<h3>無法辨識、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
         <tbody>${problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}
       ${vacant.length ? html`<details><summary class="pick-row small">${vacant.length} 個空號（只有座號、沒有姓名）：會在名單上保留座號，不算人數、不判定</summary><ul class="plain-list small">${vacant.map((p) => html`<li>${p.where}</li>`)}</ul></details>` : ''}
       ${groups.length ? html`<div class="toolbar">${pickToggle('roster-all', picked.length, groups.length, { unit: '班', what: '要加入名單的班級' })}${groups.length < 2 ? html`<span class="small muted">已勾 ${picked.length}／${groups.length} 班</span>` : ''}</div>` : html`<div class="note info">● 沒有可以加入的學生。</div>`}

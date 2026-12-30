@@ -80,11 +80,11 @@ test('驗算不一致：學生標待驗算，不送計入缺席，也不出報�
   analysis.verification.ok = false;
   applyAttendanceImport(d, imp, analysis, { id: 'attX' });
   const att = attendanceState(d, cls);
-  assert.equal(att.pending.get('s1'), '缺曠驗算兩條路徑不一致');
+  assert.equal(att.pending.get('s1'), '缺曠節數驗算不一致');
   assert.equal(att.absences.length, 0);
   const r = compute(d, cls, 9);
   const s1 = r.students.find((s) => s.student.id === 's1');
-  assert.equal(s1.pendingVerify, '缺曠驗算兩條路徑不一致');
+  assert.equal(s1.pendingVerify, '缺曠節數驗算不一致');
   assert.ok(r.students.filter((s) => s.student.id !== 's1').every((s) => !s.pendingVerify));
   assert.throws(() => subjectReport(d, cls, r, 's1', s1.subjects[0].subject), /待驗算/);
 });

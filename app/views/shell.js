@@ -140,7 +140,7 @@ export function stepHead(key, title, desc, actions = '', more = [], danger = '')
   // 說明文字三層（使用者 2026-12-28 定案的設計稿）：標題下一句話；完成條件變成狀態列（main 畫在 page-head 後面）；細節規則在「這頁怎麼用」
   return html`<div class="page-head" ${key ? raw(`data-step="${key}"`) : ''}>
     <div class="ph-main"><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
-    <div class="actions no-print">${actions}${menu}${helpButton(key ?? 'settings')}${danger}</div>
+    <div class="actions no-print">${actions}${menu}${danger}${helpButton(key ?? 'settings')}</div>
   </div>`;
 }
 
@@ -209,7 +209,7 @@ const fixRoute = (s) => (s.state !== 'attn' ? s.route : s.summary === '學分合
 
 /** 每一步要做到什麼（免學習方案第 2 點） */
 const DONE_WHEN = {
-  classes: '要檢核的班都匯入了學生名冊', timetable: '每班都有課表，學分合計符合規定', calendar: '開學日、休業式都填好，固定行事都有日期，行事曆項目沒有待確認',
+  classes: '要檢核的班都匯入了學生名冊', timetable: '每班都有課表，學分合計符合規定', calendar: '開學日、休業式都填好，會扣節的固定行事都有日期，行事曆項目沒有待確認',
   moves: '沒有待處理的調課單問題', leave: '缺曠紀錄已匯入，而且驗算一致', overview: '影響結論的事都處理完，結果才能定案',
 };
 /** 有資料但還沒完成時，狀態列的標題 */

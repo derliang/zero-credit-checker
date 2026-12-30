@@ -1,13 +1,32 @@
 // 檢核結果看全校或某一年級時，上方多一列：年級或班級分布、找學生（設計稿第 11 項：缺曠儀表板併入檢核結果）。
 import { html } from '../ui.js';
 import { dashboardData, tally, searchStudents, GRADE_NAMES, gradeOfClass, compareClassName } from '../dashboard.js';
-import { trackedStudents } from '../model.js';
+import { trackedStudents, trackedClasses } from '../model.js';
 import { STATUS } from './student.js';
 import { seatName } from './overview.js';
+import { rangeName } from './rangecard.js';
 
 const enc = encodeURIComponent;
 export const gradeHref = (g) => `#/overview?range=grade:${g}`;
 export const classHref = (id) => `#/overview?class=${enc(id)}`;
+export const SCHOOL_HREF = '#/overview?range=school';
+
+/** 檢核結果上方的「全校 › 年級 › 班級」（#263）：上層可點回，目前這層不是連結。全校那一層不畫 */
+export function scopeTrail(app, cls, cross) {
+  const range = app.ui.range;
+  const link = (href, text) => html`<a href="${href}" data-nav="root">${text}</a>`;
+  const here = (text) => html`<b aria-current="page">${text}</b>`;
+  let parts;
+  if (cross) {
+    if (!range) return '';
+    parts = [link(SCHOOL_HREF, '全校'), here(rangeName(app.data, app.ui))];
+  } else {
+    if (trackedClasses(app.data).length < 2) return '';
+    const g = gradeOfClass(app.data, cls);
+    parts = [link(SCHOOL_HREF, '全校'), ...(g ? [link(gradeHref(g), GRADE_NAMES[g])] : []), here(cls.name)];
+  }
+  return html`<nav class="scope-trail no-print" aria-label="檢視範圍">${parts.map((x, i) => html`${i ? html`<span aria-hidden="true">›</span>` : ''}${x}`)}</nav>`;
+}
 export const stuHref = (s) => `#/student/${enc(s.student.id)}?class=${enc(s.classId)}`;
 
 /** 已達、預警、其餘的比例條 */

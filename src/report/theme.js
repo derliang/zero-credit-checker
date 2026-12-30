@@ -1,4 +1,4 @@
-// 匯出檔版型系統（DESIGN.md §31）：Word、Excel、列印 PDF 共用的字型、字級、間距。顏色在 palette.js。
+// 匯出檔版型系統（DESIGN.md §32）：Word、Excel、列印 PDF 共用的字型、字級、間距。顏色在 palette.js。
 // 原則：一套字型（微軟正黑體）、五級字、只用一般與粗體、任何文字不小於 9pt。
 
 export const FONT = 'Microsoft JhengHei';

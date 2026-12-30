@@ -710,6 +710,16 @@ table.ded-list .btn { white-space: nowrap; }
 .ded-cats { display: flex; flex-direction: column; gap: var(--sp-xs); }
 .ded-by { display: inline-block; }
 .ded-by summary { cursor: pointer; white-space: nowrap; }
+/* 清單可左右捲動（app/widetable.js 用平移）：展開的節次明細跟著抵銷平移、留在看得到的寬度內，不套固定右欄 */
+@media screen and (min-width: 720px) {
+  .ded-detail-in { transform: translateX(var(--sx, 0px)); max-width: calc(100vw - 8 * var(--sp-lg)); }
+  table[data-freeze-right] tbody tr.ded-detail > td:last-child { transform: none; position: static; box-shadow: none; }
+}
+.ded-detail-in { white-space: normal; }
+.ded-class summary { cursor: pointer; min-height: 36px; padding: var(--sp-sm) 0; }
+.ded-class-body { margin: 0 0 var(--sp-sm); }
+.ded-class-body dt { font-weight: 700; }
+.ded-class-body dd { margin: 0 0 var(--sp-sm); }
 @media screen and (min-width: 720px) and (max-width: 999px) {
   table.ded-list, table.cal-list { min-width: 0; }
   table.ded-list th, table.ded-list td, table.cal-list th, table.cal-list td { padding-left: var(--sp-1h); padding-right: var(--sp-1h); }
@@ -1148,7 +1158,7 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   table.abs-list > tbody.abs-month > tr > td { background: none; }
 }
 
-/* 列印（DESIGN.md §3〈列印〉、§31 版型系統）：淺色、桌機版面、只印內容；寬表格的頁面自動橫向。放在檔尾才蓋得過元件樣式 */
+/* 列印（DESIGN.md §3〈列印〉、§32 版型系統）：淺色、桌機版面、只印內容；寬表格的頁面自動橫向。放在檔尾才蓋得過元件樣式 */
 @page { size: A4; margin: 15mm 15mm 16mm; @bottom-right { content: "第 " counter(page) " 頁／共 " counter(pages) " 頁"; font: 9pt "Microsoft JhengHei", sans-serif; color: var(--muted); } }
 @page wide { size: A4 landscape; margin: 12.7mm 12.7mm 14mm; }
 @media print {
@@ -1290,6 +1300,7 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--sp-sm) var(--sp-md); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .ov-tile span { font-size: var(--fs-sm); font-weight: 700; }
 .ov-tile b { font-size: var(--fs-xl); line-height: var(--lh-xl); }
+.ov-tile.ov-tile b span { font-size: inherit; font-weight: inherit; color: inherit; white-space: nowrap; }
 .ov-tile.danger { background: var(--danger-soft); border-color: var(--danger); }
 .ov-tile.danger span { color: var(--danger-text); }
 .ov-tile.warn { background: var(--warn-soft); border-color: var(--warn); }
@@ -1318,6 +1329,10 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-lg); align-items: start; }
 .ov-card { display: flex; flex-direction: column; gap: var(--sp-2h); min-width: 0; }
 .ov-card h2 { font-size: var(--fs-md); line-height: var(--lh-base); }
+.ov-remind { display: flex; flex-direction: column; gap: var(--sp-2h); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
+.ov-remind h3 { font-size: var(--fs-base); line-height: var(--lh-base); }
+/* 點數字卡跳到的名單：框出來，名單本來就在畫面上時也看得到反應（Issue 259） */
+.jump-hit { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ov-reached { border-top: 4px solid var(--danger); }
 .ov-near { border-top: 4px solid var(--warn); }
 .ov-absent { border-top: 4px solid var(--line); }
@@ -1595,7 +1610,13 @@ td.cal-all { text-align: start; }
 /* 頁首：標題＋一句話；右邊主要按鈕、次要按鈕、「這頁怎麼用」 */
 .page-head .ph-main { min-width: 0; }
 .page-head .sub { color: var(--muted); }
+.scope-trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
+.scope-trail a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-xs); }
 .help-btn { color: var(--muted); }
+/* 「這頁怎麼用」固定在最右邊（Issue 257）：按鈕列換到標題下一行時撐滿整行，說明鈕靠右；和標題同一行時多出的寬度給標題 */
+.page-head > .ph-main:first-child { flex-grow: 999; }
+.page-head > .actions { flex: 1 1 auto; min-width: 0; }
+.page-head > .actions > .help-btn { margin-left: auto; }
 .help-btn:hover { color: var(--ink); }
 /* 狀態列（說明第二層）：✓ 已完成／! 還差／● 還沒開始，旁邊直接放處理按鈕 */
 .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm) var(--sp-md); margin: 0 0 var(--sp-lg); padding: var(--sp-sm) var(--sp-lg); border-radius: var(--radius-md); border: 1px solid transparent; }
@@ -1786,6 +1807,14 @@ div.manage h3 { margin: 0; color: var(--muted); }
 .sticky-list > .card-head { position: sticky; top: var(--nav-h); z-index: 6; background: var(--surface); flex-wrap: nowrap; align-items: center; margin: calc(-1 * var(--sp-sm)) 0; padding-block: var(--sp-sm); box-shadow: 0 1px 0 var(--line); }
 .sticky-list > .card-head > :is(h2, h3, span:first-child) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sticky-list > .card-head > :not(:first-child) { flex: none; }
+/* 手機：缺曠名單卡頭分兩行，人數寫完整，排序下拉佔滿下一行、不超出卡片 */
+@media screen and (max-width: 719px) {
+  .leave-card.sticky-list > .card-head { flex-wrap: wrap; }
+  .leave-card.sticky-list > .card-head > h2 { flex: 1 0 100%; }
+  .leave-card.sticky-list > .card-head > .spacer { display: none; }
+  .leave-card.sticky-list > .card-head > .field-inline { flex: 1 0 100%; display: flex; align-items: center; gap: var(--sp-sm); }
+  .leave-card.sticky-list > .card-head > .field-inline select { flex: 1; min-width: 0; }
+}
 .sticky-list table { --sl-thead-h: 0px; }
 .sticky-list tr.month-row > :is(th, td) { position: sticky; top: calc(var(--nav-h) + var(--sl-title-h) + var(--sl-thead-h) - 1px); z-index: 4; background: var(--surface-sunk); color: var(--ink); text-align: left; font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 700; padding: var(--sp-2xs) var(--sp-md); border-top: 1px solid var(--line-strong); box-shadow: 0 -2px 0 var(--surface-sunk); /* 欄名列下緣與月份列上緣都落在小數像素時，中間會透出捲過去的內容；往上補 2px 底色蓋住（欄名列 z-index 較高，蓋在這 2px 上面） */ }
 @media screen and (max-height: 700px) {   /* 矮畫面只黏欄名 */

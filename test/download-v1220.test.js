@@ -231,3 +231,34 @@ test('從學生頁打開（其他學生收合）：「每科幾位超標」只�
   assert.equal(s.line, '1 位學生・數學、歷史、國文・各科總表 1 份（Word）');
   assert.equal(s.note, '只有一份時直接下載 Word 檔，不壓縮。國文沒達提醒門檻也可以勾，總表會照實列出缺課節數。');
 });
+
+// #260 檔案怎麼分：可選要不要依班分開
+test('不依班分開：一人一檔不放班級資料夾；合併成一檔時全部一個檔', () => {
+  const { d, mode, roster } = setup();
+  const each = planDownload(roster, overKeys(roster), prefs({ byClass: false }), { mode });
+  assert.equal(each.files.length, 4);
+  assert.ok(each.files.every((f) => f.folder === null && /_(高一甲班|高一乙班)_/.test(f.name)));
+  const one = planDownload(roster, overKeys(roster), prefs({ split: 'one', byClass: false }), { mode, scopeName: '全校' });
+  assert.deepEqual(one.files.map((f) => f.name), ['預警單_全校_4位學生.docx']);
+});
+
+test('依班分開＋合併成一檔：每班一個合併檔，放在那一班的資料夾', () => {
+  const { d, mode, roster } = setup();
+  const p = prefs({ split: 'one', byClass: true });
+  const plan = planDownload(roster, overKeys(roster), p, { mode, scopeName: '全校' });
+  assert.deepEqual(plan.files.map((f) => [f.folder, f.name]), [['高一甲班', '預警單_高一甲班_3位學生.docx'], ['高一乙班', '預警單_高一乙班_1位學生.docx']]);
+  const out = buildDownload(d, plan, { mode, variant: 'noExclusion', today: '2026-12-28', zipName: 'a.zip' });
+  assert.equal(out.made, 2);
+  assert.deepEqual([...readZip(out.file.bytes).keys()], ['高一甲班/預警單_高一甲班_3位學生.docx', '高一乙班/預警單_高一乙班_1位學生.docx']);
+});
+
+test('依班分開與取消的條項記在本學期；舊的「全部合成一份」沒記分班時照原本不分班', () => {
+  const { d } = setup();
+  assert.equal(downloadPrefs(d).byClass, true);
+  savePrefs(d, { reports: ['slip'], formats: ['docx'], subjectMode: 'all', subjects: [], split: 'student', byClass: false, omit: { slip: ['detail.type', '不存在'], x: ['a'] } });
+  const p = downloadPrefs(d);
+  assert.equal(p.byClass, false);
+  assert.deepEqual(p.omit, { slip: ['detail.type'] });
+  d.settings.downloadPrefs = { term: d.semester.label, reports: ['slip'], formats: ['docx'], subjects: [], split: 'one' };
+  assert.equal(downloadPrefs(d).byClass, false);
+});

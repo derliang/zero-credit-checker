@@ -7,6 +7,7 @@ import {
   createZip, fileNamePart, uniqueFileNames, dataFingerprint, MIME,
 } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
+import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput } from './model.js';
 import { reportOptions } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
@@ -20,11 +21,15 @@ const FORMAT_NAME = Object.fromEntries(FORMATS);
 export const OVER = new Set(['reached', 'near', 'remind']);
 const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4, held: 5 };
 export const DEFAULT_PREFS = Object.freeze({ reports: ['slip'], formats: ['docx'], subjectMode: 'all', subjects: [], split: 'student' });
+/** 有沒有依班分開。沒記過的：原本的「全部合成一份」是不分班，其他分法本來就依班放資料夾 */
+export const byClassOf = (prefs) => prefs.byClass ?? prefs.split !== 'one';
+/** 取消勾選的條項，只留認得的（#260） */
+const omitOf = (omit) => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, cleanOmit(k, omit?.[k])]).filter(([, v]) => v.length));
 
 /** 上次的選擇：同一學期才沿用（報表、格式、科目、分法）；學生每次都回到「已超標」 */
 export function downloadPrefs(data) {
   const p = data.settings?.downloadPrefs;
-  if (!p || p.term !== (data.semester?.label ?? '')) return { ...DEFAULT_PREFS, reports: [...DEFAULT_PREFS.reports], formats: [...DEFAULT_PREFS.formats], subjects: [] };
+  if (!p || p.term !== (data.semester?.label ?? '')) return { ...DEFAULT_PREFS, reports: [...DEFAULT_PREFS.reports], formats: [...DEFAULT_PREFS.formats], subjects: [], byClass: true, omit: {} };
   const pickIn = (list, all, dflt) => { const ok = (Array.isArray(list) ? list : []).filter((x) => all.some(([k]) => k === x)); return ok.length ? ok : [...dflt]; };
   return {
     reports: pickIn(p.reports, REPORT_KINDS, DEFAULT_PREFS.reports),
@@ -32,10 +37,12 @@ export function downloadPrefs(data) {
     subjectMode: p.subjectMode === 'pick' ? 'pick' : 'all',
     subjects: Array.isArray(p.subjects) ? p.subjects.map(String) : [],
     split: SPLITS.some(([k]) => k === p.split) ? p.split : DEFAULT_PREFS.split,
+    byClass: byClassOf(p),
+    omit: omitOf(p.omit),
   };
 }
 export function savePrefs(data, prefs) {
-  data.settings.downloadPrefs = { term: data.semester?.label ?? '', reports: [...prefs.reports], formats: [...prefs.formats], subjectMode: prefs.subjectMode, subjects: [...prefs.subjects], split: prefs.split };
+  data.settings.downloadPrefs = { term: data.semester?.label ?? '', reports: [...prefs.reports], formats: [...prefs.formats], subjectMode: prefs.subjectMode, subjects: [...prefs.subjects], split: prefs.split, byClass: byClassOf(prefs), omit: omitOf(prefs.omit) };
 }
 
 export const levelOf = (sr, mode, variant) => (sr.hold?.length ? 'held' : sr.modes[mode][variant].level);
@@ -130,10 +137,13 @@ export function planDownload(roster, selected, prefs, ctx) {
       }
     }
   }
+  const byClass = byClassOf(prefs);
   for (const kind of prefs.reports) {
     if (prefs.split === 'one') {
+      // 合併成一檔：依班分開＝每班一個合併檔；不分班＝全部一個檔
       const entries = people.filter((p) => p.per[kind].length).map((p) => ({ ...p, subjects: p.per[kind] }));
-      if (entries.length) units.push({ kind, cls: null, entries });
+      const groups = byClass ? [...new Set(entries.map((e) => e.cls))].map((cls) => [cls, entries.filter((e) => e.cls === cls)]) : [[null, entries]];
+      for (const [cls, list] of groups) if (list.length) units.push({ kind, cls, merged: true, entries: list });
       continue;
     }
     for (const p of people) {
@@ -148,13 +158,13 @@ export function planDownload(roster, selected, prefs, ctx) {
   for (const u of units) {
     for (const format of prefs.formats) {
       let name;
-      if (u.cls) {
+      if (!u.merged) {
         const { st } = u.entries[0].entry;
         name = `${KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls.name)}_${seat2(st.student.seat)}_${fileNamePart(st.student.name)}_${fileNamePart(subjText(u.entries[0].subjects))}.${format}`;
       } else {
-        name = `${KIND_NAME[u.kind]}${mark}_${fileNamePart(scopeName)}_${u.entries.length}位學生${day ? `_${day}` : ''}.${format}`;
+        name = `${KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls ? u.cls.name : scopeName)}_${u.entries.length}位學生${day ? `_${day}` : ''}.${format}`;
       }
-      files.push({ unit: u, format, folder: u.cls && fileNamePart(u.cls.name), name });
+      files.push({ unit: u, format, folder: byClass && u.cls ? fileNamePart(u.cls.name) : null, name });
     }
   }
   const byKind = Object.fromEntries(prefs.reports.map((k) => [k, units.filter((u) => u.kind === k).length]));
@@ -246,7 +256,7 @@ export function buildDownload(data, plan, ctx) {
     const list = [];
     for (const e of u.entries) {
       if (e.entry.st.pendingVerify) { failed.push({ name: e.entry.st.student.name ?? '', message: `缺曠待驗算（${e.entry.st.pendingVerify}）` }); continue; }
-      try { list.push(...pieces(u.kind, { ...e, entries: u.entries.length }, !u.cls)); } catch (err) { failed.push({ name: e.entry.st.student.name ?? '', message: err.message }); }
+      try { list.push(...pieces(u.kind, { ...e, entries: u.entries.length }, !!u.merged && !u.cls)); } catch (err) { failed.push({ name: e.entry.st.student.name ?? '', message: err.message }); }
     }
     if (!list.length) continue;
     let bytes;

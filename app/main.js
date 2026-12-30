@@ -1866,6 +1866,7 @@ root.addEventListener('click', async (e) => {
       case 'ded-check': document.getElementById('ded-school')?.scrollIntoView({ behavior: 'smooth' }); break;
       case 'ded-follow': change((data) => { setActual(data, calRef(d), null); }); break;
       case 'ded-zero': app.ui.dedZero = !app.ui.dedZero; render(); break;
+      case 'ded-open': app.ui.dedOpen = app.ui.dedOpen === d.key ? '' : d.key; render(); break;
       case 'ded-trash': app.ui.dedTrash = !app.ui.dedTrash; break;
       case 'cal-adopt': {
         let error = null;

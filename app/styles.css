@@ -710,6 +710,15 @@ table.ded-list .btn { white-space: nowrap; }
 .ded-cats { display: flex; flex-direction: column; gap: var(--sp-xs); }
 .ded-by { display: inline-block; }
 .ded-by summary { cursor: pointer; white-space: nowrap; }
+/* 清單可左右捲動（app/widetable.js 用平移）：展開的節次明細跟著抵銷平移、留在看得到的寬度內，不套固定右欄 */
+@media screen and (min-width: 720px) {
+  .ded-detail-in { transform: translateX(var(--sx, 0px)); max-width: calc(100vw - 8 * var(--sp-lg)); }
+  table[data-freeze-right] tbody tr.ded-detail > td:last-child { transform: none; position: static; box-shadow: none; }
+}
+.ded-detail-box { max-height: 360px; overflow: auto; }
+table.ded-by-class { width: 100%; }
+table.ded-by-class th, table.ded-by-class td { vertical-align: top; white-space: normal; }
+@media print { .ded-detail-box { max-height: none; overflow: visible; } }
 @media screen and (min-width: 720px) and (max-width: 999px) {
   table.ded-list, table.cal-list { min-width: 0; }
   table.ded-list th, table.ded-list td, table.cal-list th, table.cal-list td { padding-left: var(--sp-1h); padding-right: var(--sp-1h); }

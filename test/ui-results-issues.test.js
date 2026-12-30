@@ -8,6 +8,8 @@ import { overviewView } from '../app/views/overview.js';
 import { freshUi, html } from '../app/ui.js';
 import { emptyData } from '../app/model.js';
 import { wipeSummary } from '../app/wipe.js';
+import { schoolDeductions, entryBreakdown, refKey } from '../app/views/deductions.js';
+import { entriesForClass } from '../app/calendar-list.js';
 import { wipeCards } from '../app/views/wipe.js';
 
 const setup = () => {
@@ -55,4 +57,35 @@ test('#262 整批刪除表寫出檔案數與筆數，單位照資料種類；舊
   assert.match(out, /匯入 1 個檔案・2 個課表版本/);
   assert.match(out, /匯入（檔案數沒有記錄）・1 筆調課、手動 1 筆/);
   assert.doesNotMatch(out, /匯入 \d+ 筆/);
+});
+
+test('#204 逐筆清單：年級篩選也決定扣節欄、影響班數與節次明細只算那個年級', () => {
+  const data = demoData();
+  data.school.classes.高二甲 = structuredClone(data.school.classes.高一乙);
+  data.school.classes.高二甲.name = '高二甲班';
+  data.school.classes.高二甲.grade = 2;
+  data.classes.push({ ...structuredClone(data.classes[1]), id: 'g2', name: '高二甲班', classKey: '高二甲', grade: 2, students: [{ id: 'z', seat: 1, name: '虛構生' }] });
+  const app = { data, rev: 1, ui: { ...freshUi(), cross: true, calView: 'list' } };
+  assert.match(String(schoolDeductions(app, null, { cross: true })), /高二 \d+/);
+  app.ui.calGrade = '1';
+  const out = String(schoolDeductions(app, null, { cross: true }));
+  assert.match(out, /高一 \d+(～\d+)? 節/);
+  assert.doesNotMatch(out, /高二 \d+(～\d+)? 節/);
+});
+
+test('#207 展開看扣掉與不計的節次；彈性課寫明關鍵字', () => {
+  const data = demoData();
+  const cls = data.classes.find((c) => c.id === data.currentClassId);
+  const result = compute(data, cls, 1);
+  // 找一筆有扣到、而且那天排了彈性學習（週一）的項目
+  const entry = entriesForClass(data, cls).find((e) => entryBreakdown(data, cls, result, e).skipped.some((r) => r.subject === '彈性學習'));
+  assert.ok(entry, '範例裡要有一天扣節又碰到彈性課');
+  const { deducted, skipped } = entryBreakdown(data, cls, result, entry);
+  assert.ok(deducted.length > 0 && deducted.every((r) => r.subject !== '彈性學習'));
+  assert.equal(skipped.find((r) => r.subject === '彈性學習').why, '課名含「彈性」');
+  const app = { data, rev: 1, ui: { ...freshUi(), cross: true, calView: 'list', dedOpen: refKey(entry.ref) } };
+  const out = String(schoolDeductions(app, null, { cross: true }));
+  assert.match(out, /aria-expanded="true">收起節次 ▴/);
+  assert.match(out, /不計的節次（原因）[\s\S]*彈性學習（課名含「彈性」）/);
+  assert.match(out, /改不計學分關鍵字/);
 });

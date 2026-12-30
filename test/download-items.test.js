@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
 import { compute } from '../app/model.js';
 import { ITEMS, itemKeys, cleanOmit } from '../src/report/items.js';
-import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx } from '../src/report/index.js';
+import { reportOptions } from '../app/report.js';
+import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSummary, renderSummaryDocx, renderSummaryXlsx } from '../src/report/index.js';
 
 const data = demoData();
 const cls = data.classes[0];
@@ -57,4 +58,29 @@ test('預警單：累計表只剩科目欄時，日期明細的欄仍排得下',
   const m = slip(itemKeys('slip').filter((k) => k.startsWith('summary.')));
   const cells = sheet(renderWarningXlsx(m));
   assert.ok(cells.includes('日期（節次）') && cells.includes('節數') && cells.includes('假別'));
+});
+
+// ---------- 各科總表／班級總表 ----------
+const summary = (omit, extra = {}) => {
+  const { subject, sections, ...opts } = reportOptions(data, cls, undefined);
+  return buildSummary(result, { ...opts, generatedAt: '2026-12-28T00:00:00.000Z', omit, ...extra });
+};
+
+test('班級總表：取消的欄位不印，公式用到的欄不在就改寫數值', () => {
+  const m = summary(['list.teachers', 'list.total', 'details.level']);
+  const doc = words(renderSummaryDocx(m));
+  assert.ok(!doc.includes('任課教師') && !doc.includes('名單學生') && doc.includes('座號') && doc.includes('缺席日期（節次）'));
+  const bytes = renderSummaryXlsx(m);
+  assert.ok(!sheet(bytes).includes('應出席節數'));
+  const formulas = [...xml(bytes, 'xl/worksheets/sheet1.xml').matchAll(/<f>([^<]*)<\/f>/g)].map((x) => x[1]);
+  assert.ok(formulas.length && formulas.every((f) => !f.includes('/') && !f.includes('ROUNDUP')), formulas.join());
+});
+
+test('班級總表：整段說明取消，不得提供家長的警語照印', () => {
+  const m = summary(['list', 'details', 'notes']);
+  const doc = words(renderSummaryDocx(m));
+  assert.ok(doc.includes('本表含全班資料，不可提供給家長') && !doc.includes('算法：') && !doc.includes('任課教師'));
+  const cells = sheet(renderSummaryXlsx(m));
+  assert.ok(cells.includes('本表含全班資料，不可提供給家長。') && !cells.includes('科目'));
+  assert.equal(readZip(renderSummaryXlsx(m)).has('xl/worksheets/sheet2.xml'), false);
 });

@@ -31,7 +31,7 @@
 | [#204](https://github.com/derliang/zero-credit-checker/issues/204) | 只剩逐筆清單「各年級扣幾節」欄沒吃年級篩選（`app/views/deductions.js` 的 `crossImpact`） | 年級並排表已修 |
 | [#207](https://github.com/derliang/zero-credit-checker/issues/207) | 展開看不計的節次與原因 | 彈性課維持不算（2026-12-28） |
 
-另外 [#255](https://github.com/derliang/zero-credit-checker/issues/255)（匯入新版課表前列出差異）：使用者同意記為待辦，之後做。
+另外 [#255](https://github.com/derliang/zero-credit-checker/issues/255)（匯入新版課表前列出差異）：2026-12-30 調度員放行：比對邏輯與測試在分支 `claude/feat-timetable-diff`（`app/ttdiff.js`）；匯入預覽的畫面等使用者選定設計稿（逐班清單或週課表標色）再做。
 
 ## 小項（沒開 Issue，未排）
 

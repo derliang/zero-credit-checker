@@ -53,7 +53,7 @@ export function emptyData() {
       schoolName: '',
       signers: '',
       schoolSummarySign: false,     // 全校總表是否印簽核欄
-      reportSections: null,        // 證據報告「自選」勾選的項目；null＝尚未自選
+      reportSections: null,        // 缺課明細表「自選」勾選的項目；null＝尚未自選
       noMoves: false,              // 使用者按了「本學期沒有調課」：調課單這一步算完成
       movesConfirmed: null,        // 「調課單都已匯入」的確認 { sig, at }；調課單或缺曠有新匯入就要再確認
       amLast: DEFAULT_AM_LAST,     // 停課半天：上午＝第 1～amLast 節，下午＝之後到第 7 節
@@ -803,7 +803,7 @@ export function readinessChecks(data, cls, result) {
   const open = moveNotices(result, { classId: cls.id, pending: pendingMoves }).filter((n) => !dismissed.has(n.key));
   item('moves', '調課都已確認', pendingMoves.length === 0 || !open.length, false, `有 ${pendingMoves.length} 筆調課待確認，還沒套用到課表`, '還有調課待確認');
 
-  item('moves_imported', '調課單都已匯入', movesConfirmed(data, result.attendance?.stamps), false, '確認本學期的調課單都已匯入後，才能下載證據報告與總表', '還沒確認調課單都已匯入');
+  item('moves_imported', '調課單都已匯入', movesConfirmed(data, result.attendance?.stamps), false, '確認本學期的調課單都已匯入後，才能下載缺課明細表與總表', '還沒確認調課單都已匯入');
 
   const students = trackedStudents(cls);
   const hasLeave = (result.attendance?.absences?.length ?? 0) + (result.attendance?.rollAbsences?.length ?? 0) + (cls.absences ?? []).length > 0;
@@ -839,7 +839,7 @@ export function timetableGaps(result) {
 }
 
 /**
- * 資料不足而不能出正式文件（證據報告、預警單、總表）的原因；可以出回傳空字串。
+ * 資料不足而不能出正式文件（缺課明細表、預警單、總表）的原因；可以出回傳空字串。
  * 畫面照算，數字標「暫定」（2026-12-29 第五批第 3 項）。
  */
 function docBlock(data, cls, result) {

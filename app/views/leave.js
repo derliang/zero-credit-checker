@@ -148,7 +148,8 @@ function leaveTable(app, classes, multi) {
   const last = (app.data.attendance?.imports ?? []).at(-1);
   // 返回時回到這張名單、保留排序與捲動（第 14 項）；上一位／下一位照這個順序
   setListOrder(app, rows.map((r) => ({ id: r.s.id, cls: r.c.id, name: `${multi ? `${r.c.name} ` : ''}${seatName(r.s)}` })));
-  const head = (k, label = SORTS[k]) => html`<th class="${k === 'seat' ? '' : 'num'}"><button class="btn ghost sm" data-action="att-sort" data-value="${k}" aria-sort="${sort === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label} ${sort === k ? (dir > 0 ? '▲' : '▼') : '⇅'}</button></th>`;
+  const off = (t) => (COUNTED_TYPES.has(t) ? '' : ' nc');   // 不計入的假別欄位淡色
+  const head = (k, label = SORTS[k]) => html`<th class="${k === 'seat' ? '' : 'num'}${k.startsWith('t:') ? off(k.slice(2)) : ''}"><button class="btn ghost sm" data-action="att-sort" data-value="${k}" aria-sort="${sort === k ? (dir > 0 ? 'ascending' : 'descending') : 'none'}">${label} ${sort === k ? (dir > 0 ? '▲' : '▼') : '⇅'}</button></th>`;
   const lv = levelsOf(app);
   const go = (r, tab) => `#/student/${encodeURIComponent(r.s.id)}?class=${encodeURIComponent(r.c.id)}&tab=${tab}`;
   return html`
@@ -160,12 +161,12 @@ function leaveTable(app, classes, multi) {
         <thead><tr>${multi ? html`<th>班級</th>` : ''}${head('seat')}<th>姓名</th>${types.map((t) => head(`t:${t}`, typeLabel(t)))}${head('counted')}<th>核對</th><th class="no-print"></th></tr></thead>
         <tbody>${rows.map((r, i) => html`<tr class="${r.pend ? 'row-danger' : ''}${!showAll && i >= size ? ' att-more' : ''}">
           ${multi ? html`<td class="nw" data-label="班級">${r.c.name}</td>` : ''}<td data-label="座號">${r.s.seat ?? ''}</td><td class="td-head"><a class="strong" href="${go(r, 'subjects')}">${r.s.name}</a></td>
-          ${types.map((t) => html`<td class="num td-type ${num(r, t) ? '' : 'zero'}" data-label="${typeLabel(t)}">${num(r, t)}</td>`)}
+          ${types.map((t) => html`<td class="num td-type${off(t)} ${num(r, t) ? '' : 'zero'}" data-label="${typeLabel(t)}">${num(r, t)}</td>`)}
           <td class="td-counted" data-label="列入各科">${r.pend ? html`<span class="t-danger strong">✕ 不一致</span>` : countedCell(r, lv.get(r.s.id))}</td>
           <td data-label="核對">${checkCell(r.st)}</td>
           <td class="td-end no-print"><div class="actions"><a class="btn sm" href="${go(r, 'att')}" aria-label="${seatName(r.s)} 缺曠明細">明細</a><a class="btn sm" href="#/roll?class=${encodeURIComponent(r.c.id)}&student=${encodeURIComponent(r.s.id)}" aria-label="${seatName(r.s)} 週課表補登">補登</a></div></td></tr>`)}
         ${showAll ? '' : html`<tr class="no-print"><td colspan="${types.length + (multi ? 6 : 5)}" class="small muted td-all">⋯ 另外 ${rows.length - size} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
-      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　列入各科＝曠課、事假、缺之中，依課表實際列入某一科缺課的節數（計入節次：${periodsText(countedPeriodsOf(app.data.settings))}）。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含第 8、9 節。</p>
+      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　曠課、事假、缺以深色顯示，其他假別淡色（不計入）。列入各科＝曠課、事假、缺之中，依課表實際列入某一科缺課的節數（計入節次：${periodsText(countedPeriodsOf(app.data.settings))}）。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含第 8、9 節。</p>
     </section>`;
 }

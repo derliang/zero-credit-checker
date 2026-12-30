@@ -5,6 +5,7 @@ import { trackedStudents, duplicateMessages } from '../model.js';
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { compareClassName } from '../dashboard.js';
 import { rosterWipeScope } from './wipe.js';
+import { homeroomTag } from '../homeroom.js';
 
 const ID_RE = /^[A-Za-z]?\d{3,}$/;
 export const ROSTER_FILES = '.xlsx,.xls,.csv,.tsv,.txt,.docx,.pdf';
@@ -136,7 +137,7 @@ function rosterCard(app, cls) {
   const pasteRows = app.ui.pastePreview;
   const pasteOpen = !!app.ui.rosterOpen || !!app.ui.pasteText || !cls.students.length;
   return html`<section class="card" id="roster">
-    <div class="card-head"><h2>${cls.name}的名單與設定・${cls.students.length} 人${cls.vacantSeats?.length ? `・空號 ${cls.vacantSeats.length} 個` : ''}</h2>
+    <div class="card-head"><h2>${cls.name}${homeroomTag(app.data, cls)}的名單與設定・${cls.students.length} 人${cls.vacantSeats?.length ? `・空號 ${cls.vacantSeats.length} 個` : ''}</h2>
       <div class="actions">
         <label class="check"><input type="checkbox" data-action="set-check" data-key="autoSeat" ${app.data.settings.autoSeat ? 'checked' : ''}> 座號自動編號</label>
         <button class="btn" data-action="student-add">＋ 新增一位</button>

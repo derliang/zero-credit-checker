@@ -118,6 +118,10 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .toolbar .field.grow { flex: 1 1 320px; }
 .toolbar .field.grow input { width: 100%; }
 .app-foot { padding: var(--sp-md) var(--sp-xl) var(--sp-lg); text-align: center; }
+.app-foot p { margin: 0 0 var(--sp-2xs); }
+/* 缺曠清單：不計入的假別欄淡色，計入的曠、事、缺深色（使用者 2026-12-30） */
+.leave-t td.td-type:not(.nc):not(.zero) { font-weight: 700; }
+.leave-t td.td-type.nc, .leave-t th.nc .btn { color: var(--muted); font-weight: 400; }
 .btn.leave-demo { border: 2px solid var(--select); color: var(--select); background: var(--select-soft); font-weight: 700; white-space: nowrap; }
 
 /* 主選單 */
@@ -710,6 +714,16 @@ table.ded-list .btn { white-space: nowrap; }
 .ded-cats { display: flex; flex-direction: column; gap: var(--sp-xs); }
 .ded-by { display: inline-block; }
 .ded-by summary { cursor: pointer; white-space: nowrap; }
+/* 清單可左右捲動（app/widetable.js 用平移）：展開的節次明細跟著抵銷平移、留在看得到的寬度內，不套固定右欄 */
+@media screen and (min-width: 720px) {
+  .ded-detail-in { transform: translateX(var(--sx, 0px)); max-width: calc(100vw - 8 * var(--sp-lg)); }
+  table[data-freeze-right] tbody tr.ded-detail > td:last-child { transform: none; position: static; box-shadow: none; }
+}
+.ded-detail-in { white-space: normal; }
+.ded-class summary { cursor: pointer; min-height: 36px; padding: var(--sp-sm) 0; }
+.ded-class-body { margin: 0 0 var(--sp-sm); }
+.ded-class-body dt { font-weight: 700; }
+.ded-class-body dd { margin: 0 0 var(--sp-sm); }
 @media screen and (min-width: 720px) and (max-width: 999px) {
   table.ded-list, table.cal-list { min-width: 0; }
   table.ded-list th, table.ded-list td, table.cal-list th, table.cal-list td { padding-left: var(--sp-1h); padding-right: var(--sp-1h); }
@@ -1148,15 +1162,25 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   table.abs-list > tbody.abs-month > tr > td { background: none; }
 }
 
-/* 列印（DESIGN.md §3〈列印〉）：淺色、桌機版面、只印內容；寬表格的頁面自動橫向。放在檔尾才蓋得過元件樣式 */
-@page { size: A4; margin: 12mm; }
-@page wide { size: A4 landscape; margin: 10mm; }
+/* 列印（DESIGN.md §3〈列印〉、§35 版型系統）：淺色、桌機版面、只印內容；寬表格的頁面自動橫向。放在檔尾才蓋得過元件樣式 */
+@page { size: A4; margin: 15mm 15mm 16mm; @bottom-right { content: "第 " counter(page) " 頁／共 " counter(pages) " 頁"; font: 9pt "Microsoft JhengHei", sans-serif; color: var(--muted); } }
+@page wide { size: A4 landscape; margin: 12.7mm 12.7mm 14mm; }
 @media print {
   .nav, .no-print, .tools, .toast, .tabs, .btn, .dash-link, .m-actions, .sheet, .sheet-back, .dialog-back, .pick-layer, .roll-brush, .roll-nav { display: none !important; }
   .seg button[aria-pressed="false"] { display: none; }
+  /* 版型系統：微軟正黑體；18 標題／13 小節／11 內文／10 密表格／9 附註（最小）；只用一般與粗體 */
+  :root, :root[data-theme] {
+    --font: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    --ink: #1E2430; --muted: #4A5260; --line: #B8BEC8; --line-strong: #B8BEC8; --surface: #FFFFFF; --surface-sunk: #EEF0F3;
+    --fs-xs: 9pt; --lh-xs: 13pt; --fs-sm: 10pt; --lh-sm: 14pt; --fs-base: 11pt; --lh-base: 17pt;
+    --fs-md: 13pt; --lh-md: 19pt; --fs-lg: 13pt; --lh-lg: 19pt; --fs-xl: 18pt; --lh-xl: 25pt;
+  }
   html, body { background: var(--surface); }
-  body { font-size: 10.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  #app:has(.mx, .tt, .roll-main, table.att-stat, table.att-students) > .page { page: wide; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  /* 具名頁掛在 body：掛在裡層時，前面的空區塊會自成一張空白頁 */
+  body:has(.mx, .tt, .roll-main, table.att-stat, table.att-students) { page: wide; }
+  #update-bar:empty { display: none; }
+  .app-foot { display: none; }
   .page { display: block; padding: 0; max-width: none; }
   .page > * + * { margin-top: var(--sp-2h); }
   .card:not(.status-card) { display: block; }
@@ -1169,15 +1193,16 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   tr, li, .note, .stat, .tile, .scard, .card-head, .status-card { break-inside: avoid; }
   h1, h2, h3, .card-head { break-after: avoid; }
   table.t th, table.t td { padding: 3px 5px; white-space: normal; }
-  .mx { font-size: 9pt; line-height: 13pt; }
-  .mx thead th { padding: 3px 1px; font-size: 8pt; line-height: 11pt; white-space: normal; }
-  .mx thead th .s { font-size: 9.5pt; }
+  .mx { min-width: 0 !important; font-size: 9pt; line-height: 13pt; }
+  .mx th, .mx td { min-width: 0 !important; }
+  .mx thead th { padding: 3px 1px; font-size: 9pt; line-height: 12pt; white-space: normal; }
+  .mx thead th .s { font-size: 10pt; line-height: 14pt; }
   .mx a.c, .mx.compact a.c { min-width: 0; min-height: 0; margin: 0; padding: var(--sp-2xs) 1px; }
-  .mx a.c span { font-size: 7.5pt; line-height: 10pt; }
+  .mx a.c span { font-size: 9pt; line-height: 12pt; }
   .mx td.name { padding: 0 3px; }
   .mx td.seat { width: auto; }
   .ov-matrix button.c { width: auto; min-width: 0; min-height: 0; margin: 0; padding: var(--sp-2xs) 1px; }
-  .ov-matrix button.c span { font-size: 7.5pt; line-height: 10pt; }
+  .ov-matrix button.c span { font-size: 9pt; line-height: 12pt; }
   .ov-matrix .mx th.name { position: static; padding: 0 3px; }
   .ov-matrix .mx thead th.name-col { position: static; }
   a { color: inherit; text-decoration: none; }
@@ -1199,6 +1224,14 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   .card.side:has(#mv-from-d), .move-filter, .toolbar:has([data-action="cal-filter"]) { display: none !important; }
   .deduct-seg { border: 0; }
   .deduct-seg button[aria-pressed="false"] { display: none !important; }
+  /* 表格：日期不折行；缺席標籤橫向排，逐週表不會被撐成很高的列 */
+  table.t td.nowrap { white-space: nowrap; }
+  table.t .chips { gap: 2px; }
+  table.t .chip { min-height: 0; padding: 0 3px; font-size: 9pt; line-height: 13pt; }
+  table.t:has(.chips) th:last-child { width: 38%; }
+  table.t:has(.chips) th, table.t:has(.chips) td { padding: 2px 3px; }
+  .cols { display: block; }
+  .cols > * + * { margin-top: var(--sp-2h); }
 }
 
 /* 缺曠學生清單超過 40 人時畫面只先顯示 30 人，列印一律全部 */
@@ -1271,6 +1304,7 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: var(--sp-sm) var(--sp-md); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .ov-tile span { font-size: var(--fs-sm); font-weight: 700; }
 .ov-tile b { font-size: var(--fs-xl); line-height: var(--lh-xl); }
+.ov-tile.ov-tile b span { font-size: inherit; font-weight: inherit; color: inherit; white-space: nowrap; }
 .ov-tile.danger { background: var(--danger-soft); border-color: var(--danger); }
 .ov-tile.danger span { color: var(--danger-text); }
 .ov-tile.warn { background: var(--warn-soft); border-color: var(--warn); }
@@ -1299,6 +1333,10 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-lg); align-items: start; }
 .ov-card { display: flex; flex-direction: column; gap: var(--sp-2h); min-width: 0; }
 .ov-card h2 { font-size: var(--fs-md); line-height: var(--lh-base); }
+.ov-remind { display: flex; flex-direction: column; gap: var(--sp-2h); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
+.ov-remind h3 { font-size: var(--fs-base); line-height: var(--lh-base); }
+/* 點數字卡跳到的名單：框出來，名單本來就在畫面上時也看得到反應（Issue 259） */
+.jump-hit { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ov-reached { border-top: 4px solid var(--danger); }
 .ov-near { border-top: 4px solid var(--warn); }
 .ov-absent { border-top: 4px solid var(--line); }
@@ -1366,6 +1404,22 @@ a.ov-line::after { content: none; }
 .drawer > .row .btn.sm { min-height: 44px; }
 @media screen and (max-width: 719px) { .page.ov .page-head .actions { width: 100%; } .ov-matrix .scroll { max-width: 100%; } }
 .drawer > * { flex-shrink: 0; }
+/* 抽屜開著時，捲動只在抽屜裡：清單捲到底不帶動背後頁面，方向鍵與 PageDown 也不會捲到背後 */
+.drawer, .drawer > .exc-scroll { overscroll-behavior: contain; }
+@media screen { html:has(.drawer) { overflow: hidden; scrollbar-gutter: stable; } }
+.drawer.exc-drawer { width: min(620px, 100%); overflow: hidden; }
+.exc-class { display: flex; align-items: center; gap: var(--sp-sm); }
+.exc-class select { flex: 1; min-width: 0; min-height: 44px; }
+.drawer > .exc-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
+.exc-scroll:focus-visible { outline-offset: -3px; }
+.exc-why > span:last-child { word-break: keep-all; overflow-wrap: anywhere; }
+.exc-scroll h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: var(--sp-sm); background: var(--surface); padding: var(--sp-md) 0 var(--sp-1h); border-bottom: 1px solid var(--line-strong); font-size: var(--fs-base); line-height: var(--lh-base); }
+.exc-stu { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: var(--sp-sm); padding: var(--sp-sm) 0; border-bottom: 1px solid var(--line); }
+.exc-who { display: flex; flex-direction: column; }
+.exc-why { display: grid; grid-template-columns: 12em minmax(0, 1fr); gap: var(--sp-sm); padding: var(--sp-2xs) 0; font-size: var(--fs-sm); line-height: var(--lh-sm); }
+@media screen and (max-width: 640px) { .exc-stu, .exc-why { grid-template-columns: minmax(0, 1fr); gap: 0; } .exc-who { flex-direction: row; gap: var(--sp-sm); } .exc-why { padding: var(--sp-xs) 0; } }
+/* 很矮的視窗（手機橫放）：整個抽屜一起捲 */
+@media screen and (max-height: 520px) { .drawer.exc-drawer { overflow: auto; } .drawer > .exc-scroll { flex: none; overflow: visible; } }
 @media print { .drawer, .drawer-back { display: none !important; } }
 
 /* 學生頁摘要（清單 28）：兩欄條列；手機單欄 */
@@ -1420,8 +1474,17 @@ table.mx td .c.none { color: var(--muted); }
 .exam-banner { display: flex; flex-direction: column; gap: var(--sp-sm); }
 .exam-banner .actions { flex-wrap: wrap; align-items: center; }
 .enroll summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
-.dash-excluded summary { cursor: pointer; min-height: 32px; }
-.dash-excluded details { padding-left: var(--sp-md); }
+/* 缺曠「計入／不計入」（Issue 261 定案 1b）：頁面放摘要，明細在右側抽屜裡捲動 */
+.exc { display: flex; flex-direction: column; gap: var(--sp-md); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
+.exc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-md); }
+.exc-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-xs) var(--sp-md); }
+.exc-nums small { display: block; font-size: var(--fs-xs); line-height: var(--lh-xs); color: var(--muted); }
+.exc-nums b { font-size: var(--fs-lg); line-height: var(--lh-lg); }
+.exc-op { color: var(--muted); }
+.exc-chips { display: flex; flex-wrap: wrap; gap: var(--sp-sm); }
+.exc-chip { font: inherit; font-size: var(--fs-sm); line-height: var(--lh-sm); min-height: 44px; padding: var(--sp-1h) var(--sp-3h); color: var(--ink); background: var(--surface); border: 1px solid var(--control-border); border-radius: var(--radius-pill); cursor: pointer; }
+.exc-chip[aria-pressed="true"] { background: var(--select); border-color: transparent; color: var(--on-select); font-weight: 700; }
+.exc-chip[aria-pressed="true"]:not(:focus-visible) { outline: none; }
 .pend-help { flex-basis: 100%; }
 .field select.short { width: auto; align-self: flex-start; }
 .problem { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); flex-basis: 100%; }
@@ -1576,7 +1639,13 @@ td.cal-all { text-align: start; }
 /* 頁首：標題＋一句話；右邊主要按鈕、次要按鈕、「這頁怎麼用」 */
 .page-head .ph-main { min-width: 0; }
 .page-head .sub { color: var(--muted); }
+.scope-trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
+.scope-trail a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-xs); }
 .help-btn { color: var(--muted); }
+/* 「這頁怎麼用」固定在最右邊（Issue 257）：按鈕列換到標題下一行時撐滿整行，說明鈕靠右；和標題同一行時多出的寬度給標題 */
+.page-head > .ph-main:first-child { flex-grow: 999; }
+.page-head > .actions { flex: 1 1 auto; min-width: 0; }
+.page-head > .actions > .help-btn { margin-left: auto; }
 .help-btn:hover { color: var(--ink); }
 /* 狀態列（說明第二層）：✓ 已完成／! 還差／● 還沒開始，旁邊直接放處理按鈕 */
 .status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm) var(--sp-md); margin: 0 0 var(--sp-lg); padding: var(--sp-sm) var(--sp-lg); border-radius: var(--radius-md); border: 1px solid transparent; }
@@ -1620,7 +1689,6 @@ table td.frz.absent-alert { background: var(--danger-soft); }
 /* 下載列（設計稿 P02）：按鈕攤開，不收下拉 */
 .dash-pills { display: flex; flex-wrap: wrap; gap: var(--sp-xs); }
 .dash-pick.dash-off { border-style: dashed; background: transparent; box-shadow: none; }
-.dash-excluded > summary .link { margin-left: var(--sp-xs); }
 div.manage { border-top: 1px solid var(--line); padding-top: var(--sp-md); display: flex; flex-direction: column; gap: var(--sp-sm); }
 div.manage h3 { margin: 0; color: var(--muted); }
 .field-inline input { min-height: 36px; width: min(280px, 60vw); padding: 0 var(--sp-sm); border: 1px solid var(--control-border); border-radius: var(--radius-md); font: inherit; }
@@ -1741,6 +1809,11 @@ div.manage h3 { margin: 0; color: var(--muted); }
 .zip-note summary { cursor: pointer; }
 .zip-note ul { margin: var(--sp-sm) 0 0; padding-left: var(--sp-5); max-height: 12rem; overflow: auto; }
 
+/* 匯入課表：和前一版不同的地方（DESIGN.md §34） */
+.tt-diff > summary { flex-wrap: wrap; }
+.tt-diff > * + * { margin-top: var(--sp-sm); }
+.tt-diff ul { margin: var(--sp-1h) 0; padding-left: var(--sp-5); }
+
 /* 可編輯的格子（使用者 2026-12-28「1 加 2 一起做」；DESIGN-SYSTEM.md〈可編輯的格子〉）
    點了會打開編輯的格子、卡片：整格是 button；右上角固定顯示鉛筆＋「編輯」（觸控裝置也看得到）；
    滑鼠移入或鍵盤聚焦：手指游標、底色加深、邊框加粗，title 說明點了改什麼。 */
@@ -1767,6 +1840,14 @@ div.manage h3 { margin: 0; color: var(--muted); }
 .sticky-list > .card-head { position: sticky; top: var(--nav-h); z-index: 6; background: var(--surface); flex-wrap: nowrap; align-items: center; margin: calc(-1 * var(--sp-sm)) 0; padding-block: var(--sp-sm); box-shadow: 0 1px 0 var(--line); }
 .sticky-list > .card-head > :is(h2, h3, span:first-child) { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sticky-list > .card-head > :not(:first-child) { flex: none; }
+/* 手機：缺曠名單卡頭分兩行，人數寫完整，排序下拉佔滿下一行、不超出卡片 */
+@media screen and (max-width: 719px) {
+  .leave-card.sticky-list > .card-head { flex-wrap: wrap; }
+  .leave-card.sticky-list > .card-head > h2 { flex: 1 0 100%; }
+  .leave-card.sticky-list > .card-head > .spacer { display: none; }
+  .leave-card.sticky-list > .card-head > .field-inline { flex: 1 0 100%; display: flex; align-items: center; gap: var(--sp-sm); }
+  .leave-card.sticky-list > .card-head > .field-inline select { flex: 1; min-width: 0; }
+}
 .sticky-list table { --sl-thead-h: 0px; }
 .sticky-list tr.month-row > :is(th, td) { position: sticky; top: calc(var(--nav-h) + var(--sl-title-h) + var(--sl-thead-h) - 1px); z-index: 4; background: var(--surface-sunk); color: var(--ink); text-align: left; font-size: var(--fs-sm); line-height: var(--lh-sm); font-weight: 700; padding: var(--sp-2xs) var(--sp-md); border-top: 1px solid var(--line-strong); box-shadow: 0 -2px 0 var(--surface-sunk); /* 欄名列下緣與月份列上緣都落在小數像素時，中間會透出捲過去的內容；往上補 2px 底色蓋住（欄名列 z-index 較高，蓋在這 2px 上面） */ }
 @media screen and (max-height: 700px) {   /* 矮畫面只黏欄名 */
@@ -1874,3 +1955,39 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .reset-extra { display: flex; }
 .sem-credits { display: grid; grid-template-columns: repeat(3, max-content); align-items: center; gap: var(--sp-sm) var(--sp-md); }
 @media screen and (max-width: 719px) { .reset-bar .btn { width: 100%; justify-content: center; } }
+
+/* 列印的名單版面：要放在檔尾，才蓋得過上面名單的螢幕格線 */
+@media print {
+  /* 名單：一人一列、用滿紙寬；區塊標題做成表頭群組，換頁時重印 */
+  .ov-cards { display: block; }
+  .ov-cards > * + * { margin-top: var(--sp-2h); }
+  .page .card.ov-card, .page .card.ov-absent { display: table; width: 100%; table-layout: fixed; }
+  .page .card.ov-card > .card-head, .page .card.ov-absent > .card-head { display: table-header-group; break-inside: avoid; }
+  .page .card.ov-card > .card-head > *, .page .card.ov-absent > .card-head > * { margin-right: var(--sp-sm); }
+  .ov-card > * + *, .ov-absent > * + * { margin-top: 0; }
+  .ov-person { display: grid; grid-template-columns: 12em minmax(0, 1fr); column-gap: var(--sp-sm); row-gap: 0; align-items: start; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 2px 0; break-inside: avoid; }
+  .ov-person > .row { grid-column: 1; grid-row: 1 / span 20; justify-content: flex-start; gap: var(--sp-xs); }
+  .ov-person .ov-name { min-height: 0; text-decoration: none; }
+  .ov-person > a.ov-line { grid-column: 2; display: grid; grid-template-columns: 8em 11em minmax(0, 1fr); gap: var(--sp-sm); min-height: 0; padding: 0; border: 0; }
+  .ov-person > a.ov-line .ov-top { display: contents; }
+  .ov-person > a.ov-line .ov-key { margin: 0; }
+  .ov-person > a.ov-line .ov-detail { grid-column: 3; grid-row: 1; }
+  .ov-bar { min-height: 0; padding: 2px 0; break-inside: avoid; }
+  .page .note { padding: 2px var(--sp-sm); font-size: 9pt; line-height: 13pt; }
+  .page .note + .note { margin-top: 2px; }
+  /* 寬表一律收進紙寬：超寬時瀏覽器會把整份文件縮小，字就低於 9pt */
+  .scroll > table.t .minw240, table.t th.minw240 { min-width: 0 !important; }
+  .page .mx { width: 100% !important; min-width: 0 !important; }
+  .page .mx th, .page .mx td { min-width: 0 !important; width: auto !important; white-space: normal !important; overflow-wrap: anywhere; padding-left: 1px; padding-right: 1px; }
+  .page .mx .c { min-width: 0 !important; width: auto !important; margin: 0; padding-left: 0; padding-right: 0; }
+  .page .mx .h2, .page .mx .s { white-space: normal; letter-spacing: 0; }
+  .page .mx td.seat, .page .mx th:first-child { width: 28px !important; }
+  .page table.t:has(.chips) { font-size: 9pt; line-height: 13pt; }
+  .page table.t:has(.chips) th { white-space: normal; min-width: 0 !important; font-size: 9pt; line-height: 13pt; padding: 2px; }
+  .page table.t:has(.chips) td { padding: 2px; }
+  .page table.t:has(.chips) th:last-child { width: 32%; }
+  .page .mx .c b, .page .mx .c span { white-space: normal !important; }
+  .page .mx th.name, .page .mx th.name-col { white-space: nowrap !important; overflow-wrap: normal; padding: 0 3px; }
+  .page .ov-matrix > p:last-child, .page .ov-matrix .small:last-child, .page .mx-wrap + * { break-before: avoid; }
+  .page .ov-matrix:not(:has(.mx)) { display: none; }
+}

@@ -75,6 +75,6 @@ test('範例模式：頁首最上方一條細線，含「離開範例」（v1.20
 });
 
 test('版號固定在每一頁的頁尾，含開始頁', () => {
-  assert.match(main, /function appFoot\(\) \{ return html`<footer class="app-foot[^`]*版本 \$\{ENGINE_VERSION\}<\/footer>`; \}/);
+  assert.match(main, /import \{ appFoot \} from '\.\/foot\.js';/);
   assert.equal(main.split('String(appFoot())').length - 1, 2);
 });

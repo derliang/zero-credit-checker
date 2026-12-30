@@ -18,6 +18,10 @@ const SUBJECT_SUFFIX = /(語|語文|學群|科學|探究|彈性|活動|教育|�
 const TITLE_RE = /(\d{2,3}|[〇零一二三四五六七八九十]{2,3})學年度\s*第\s*(\S)\s*學期.*?課程表\s*(\S+?班)\s*(?:導師\s*[:：]\s*(\S+))?\s*$/;
 const TITLE_LOOSE_RE = /課程表|課表/;
 const SEPARATOR_RE = /^[／/＼\\]$/;
+/** 午餐、朝會等不是課的列（或整列合併的格子） */
+const BREAK_ROW_RE = /午餐|午休|午膳|用餐|打掃|整潔|清掃|休息|朝會|升旗|放學/;
+/** 預覽用哪幾節算「錯誤」；存下來之後要不要暫停判定，看設定裡計入的節次（app/model.js） */
+const COUNTED_RE = /^[1-7]$/;
 
 function cleanTokens(paragraphs) {
   const raw = [];
@@ -84,6 +88,28 @@ function parsePeriodLabel(text) {
   }
   for (const s of SPECIAL_PERIOD_ROWS) if (s.re.test(t)) return { period: s.period, label: s.label };
   return null;
+}
+
+/**
+ * 節次欄的儲存格：先看第一段；認不出來時，把分成兩段的「課後／(輔)」「課後／輔導」接起來再認（時間不算）。
+ * 只接「課」「輔」開頭的，只寫「課後」仍不猜。
+ */
+function periodLabelOf(cell) {
+  const first = parsePeriodLabel(cell.paragraphs[0] ?? cell.text);
+  if (first) return first;
+  const joined = cell.paragraphs.join('\n').split('\n').map((x) => toHalfWidth(x).replace(/\s/g, '')).filter((x) => !/\d{1,2}:\d{2}/.test(x)).join('');
+  return /^[課輔]/.test(joined) ? parsePeriodLabel(joined) : null;
+}
+
+/** 一格的詞；內容在儲存格裡的小表格時連小表格一起讀（src/import/docx.js 的 nested） */
+const cellTokens = (cell) => cleanTokens(cell.nested ? cell.nested.kept ?? cell.nested.paragraphs : cell.kept ?? cell.paragraphs);
+
+/** 小表格裡的內容排得出單一科目嗎（排不出就不讀，不猜） */
+function nestedReadable(cell, tokens, vocab) {
+  if (cell.nested.matrix) return false;
+  const { entries, separator } = splitCellEntries(tokens, vocab);
+  return !separator && entries.length === 1
+    && !tokens.slice(1).some((t) => !vocab.teachers.has(t) && (vocab.subjects.has(t) || SUBJECT_SUFFIX.test(t)));
 }
 
 function parseTimes(text) {
@@ -154,7 +180,7 @@ function isTeacherTable(grid, homeroom) {
     for (const cell of row) {
       if (!cell || seen.has(cell)) continue;
       seen.add(cell);
-      const toks = cleanTokens(cell.kept ?? cell.paragraphs);
+      const toks = cellTokens(cell);
       if (toks.length < 2 || toks.some((t) => /\d{1,2}:\d{2}/.test(t))) continue;
       filled++;
       if (toks.slice(1).some((t) => CLASS_TOKEN_RE.test(t.replace(/\s/g, '')))) classes++;
@@ -242,6 +268,8 @@ export function parseTimetableBlocks(blocks, options = {}) {
       return;
     }
     const cls = parseClassTable(grid, {
+      // 每一列占的格線欄數；PDF 的表格格子都是滿的，沒有另外記
+      widths: grid.map((row, r) => f.table.widths?.[r] ?? row.length),
       className, homeroom: tm?.[4] ?? null, academicYear: ay ?? academicYear, term: tr ?? term,
       remarks: f.remarks, vocab, pairMode, semester, tableIndex: idx + 1, fileName: options.fileName,
     });
@@ -259,7 +287,10 @@ export function parseTimetableBlocks(blocks, options = {}) {
   for (const c of classes) {
     const same = classes.filter((x) => x.classKey === c.classKey && x.version.id === c.version.id);
     if (same.length > 1 && new Set(same.map((x) => JSON.stringify(x.version.cells))).size > 1) {
-      warn(c.warnings, 'error', 'timetable_duplicate_class', `${c.className}：這個檔案裡有 ${same.length} 張內容不同的課表（第 ${same.map((x) => x.source.tableIndex).join('、')} 張表），請確認要用哪一張`);
+      const tables = `這個檔案裡有 ${same.length} 張內容不同的課表（第 ${same.map((x) => x.source.tableIndex).join('、')} 張表）`;
+      warn(c.warnings, 'error', 'timetable_duplicate_class', `${c.className}：${tables}，請確認要用哪一張`);
+      c.version.readIssues = [...(c.version.readIssues ?? []), ...differingPeriods(same.map((x) => x.version.cells))
+        .map((period) => ({ code: 'timetable_duplicate_class', period, message: `${tables}，第${period}節內容不同` }))];
     }
   }
   for (const c of classes) warnings.push(...c.warnings.map((w) => ({ ...w, className: c.className })));
@@ -280,6 +311,18 @@ export function parseTimetableBlocks(blocks, options = {}) {
       reviews: warnings.filter((w) => w.severity === 'warning').length,
     },
   };
+}
+
+/** 幾份課表格子裡，內容不一樣的節次 */
+function differingPeriods(list) {
+  const at = (cells, wd, p) => JSON.stringify(cells[wd]?.[p] ?? null);
+  const out = new Set();
+  for (const cells of list) {
+    for (const [wd, row] of Object.entries(cells)) {
+      for (const p of Object.keys(row)) if (list.some((other) => at(other, wd, p) !== at(cells, wd, p))) out.add(p);
+    }
+  }
+  return [...out].sort((a, b) => Number(a) - Number(b));
 }
 
 /** 標頭列（含週一～週五）與各星期的欄位；找不到時 headerRow＝-1 */
@@ -309,17 +352,31 @@ function missingWeekdays(grid) {
 
 function parseClassTable(grid, ctx) {
   const warnings = [];
+  const issues = [];   // 沒讀對的地方：跟著課表版本保存，影響計入節次的要暫停判定（#269）
+  const problem = (code, message, { period = null, weekday = null } = {}) => {
+    const at = { ...(weekday ? { weekday } : {}), ...(period != null ? { period } : {}) };
+    issues.push({ code, message, ...at });
+    warn(warnings, period == null || COUNTED_RE.test(period) ? 'error' : 'info', code, `${ctx.className}：${message}`, at);
+  };
+  const wdName = (wd) => `週${'一二三四五六日'[wd - 1]}`;
   const { headerRow, dayCols } = weekdayHeader(grid);
   const cells = {};
   const periodTimes = {};
   const cellNotes = [];
   let cellCount = 0;
   let reviewCells = 0;
+  const addNote = (note) => {
+    if (!COUNTED_RE.test(note.period) && note.severity === 'warning') note.severity = 'info';
+    cellNotes.push(note);
+    if (note.severity !== 'info') reviewCells++;
+  };
   if (headerRow < 0) {
-    warn(warnings, 'error', 'timetable_no_header', `${ctx.className}：找不到「週一～週五」標頭列`);
+    problem('timetable_no_header', '找不到「週一～週五」標頭列');
   } else {
     // 節次欄：第一個星期欄左邊、能判讀成節次的格子（左邊可能還有合併的「上午／下午」欄）
     const firstDayCol = Math.min(...dayCols.keys());
+    const weekdays = [...new Set(dayCols.values())];
+    const headerWidth = ctx.widths[headerRow];
     for (let r = headerRow + 1; r < grid.length; r++) {
       const row = grid[r];
       let first = null;
@@ -328,41 +385,62 @@ function parseClassTable(grid, ctx) {
         const cell = row[c];
         if (!cell || cell === first) continue;
         first = cell;
-        pl = parsePeriodLabel(cell.paragraphs[0] ?? cell.text);
+        pl = periodLabelOf(cell);
       }
       if (!pl) {
         // 有課、卻看不出第幾節的列不可以默默略過（午餐、打掃等列除外）
-        const busy = [...new Set(row.filter((cell, c) => cell && dayCols.has(c)))].filter((cell) => cleanTokens(cell.paragraphs).length);
-        const whole = toHalfWidth([...new Set(row.filter(Boolean))].map((c) => c.text).join('')).replace(/\s/g, '');
-        if (busy.length && !/午餐|午休|午膳|用餐|打掃|整潔|清掃|休息|朝會|升旗|放學/.test(whole)) {
-          warn(warnings, 'error', 'timetable_row_unread', `${ctx.className}：第 ${ctx.tableIndex} 張表第 ${r + 1} 列有內容（「${busy.slice(0, 2).map((c) => cleanTokens(c.paragraphs).join('/')).join('」「')}」），但看不出是第幾節，這一列沒有讀入`);
+        const busy = [...new Set(row.filter((cell, c) => cell && dayCols.has(c)))].filter((cell) => cellTokens(cell).length);
+        const whole = toHalfWidth([...new Set(row.filter(Boolean))].map((c) => (c.nested ? c.nested.paragraphs.join('') : c.text)).join('')).replace(/\s/g, '');
+        if (busy.length && !BREAK_ROW_RE.test(whole)) {
+          problem('timetable_row_unread', `第 ${ctx.tableIndex} 張表第 ${r + 1} 列有內容（「${busy.slice(0, 2).map((c) => cellTokens(c).join('/')).join('」「')}」），但看不出是第幾節，這一列沒有讀入`);
         }
         continue;
       }
       const times = parseTimes(first.text);
       if (times) periodTimes[pl.period] = times;
-      // 同一天可能有多個儲存格（例如課後輔導分兩組）
-      const perDay = new Map();
-      const seenCells = new Set();
+      // 這一列比標頭少（或多）儲存格：看不出是哪一天，後面的格子可能整排移位，整列不讀
+      if (ctx.widths[r] !== headerWidth) {
+        problem('timetable_row_width', `第 ${ctx.tableIndex} 張表第 ${r + 1} 列（第${pl.period}節）的儲存格和星期標頭對不上，看不出${ctx.widths[r] < headerWidth ? '少' : '多'}的是哪一格，這一列沒有讀入`, { period: pl.period });
+        continue;
+      }
+      // 沒有儲存格和空白儲存格不一樣：空白＝那節沒課；沒有儲存格＝讀不到
+      const missing = new Set([...dayCols].filter(([c]) => !row[c]).map(([, wd]) => wd));
+      for (const wd of missing) problem('timetable_cell_missing', `${wdName(wd)}第${pl.period}節：這一列沒有這一格，讀不到有沒有課`, { period: pl.period, weekday: wd });
+      // 每個儲存格蓋到哪幾個星期（同一個星期占兩欄只算一個）：橫跨兩天以上的，每一天都讀
+      const daysOf = new Map();
       row.forEach((cell, c) => {
         const wd = dayCols.get(c);
-        if (!wd || !cell || seenCells.has(cell)) return;
-        seenCells.add(cell);
-        if (!perDay.has(wd)) perDay.set(wd, []);
-        perDay.get(wd).push(cell);
+        if (!wd || !cell) return;
+        if (!daysOf.has(cell)) daysOf.set(cell, new Set());
+        daysOf.get(cell).add(wd);
       });
+      // 同一天可能有多個儲存格（例如課後輔導分兩組）
+      const perDay = new Map();
+      const spans = [];
+      for (const [cell, days] of daysOf) {
+        const tokens = cellTokens(cell);
+        if (days.size === weekdays.length && BREAK_ROW_RE.test(tokens.join(''))) continue;   // 整列合併的午餐、朝會等照舊不讀
+        for (const wd of days) {
+          if (missing.has(wd)) continue;
+          if (!perDay.has(wd)) perDay.set(wd, []);
+          perDay.get(wd).push(cell);
+        }
+        if (days.size > 1 && tokens.length && (!cell.nested || nestedReadable(cell, tokens, ctx.vocab))) spans.push({ tokens, days: [...days] });
+      }
       for (const [wd, list] of perDay) {
-        const all = list.map((cell) => ({ cell, tokens: cleanTokens(cell.kept ?? cell.paragraphs) }));
+        const all = list.map((cell) => ({ cell, tokens: cellTokens(cell) }));
         const parsed = all.filter((x) => x.tokens.length);
         for (const cell of list) {
-          if (!cell.struck) continue;
-          const n = { weekday: wd, period: pl.period, raw: cell.struck, interpretation: 'struck', severity: /^[1-7]$/.test(pl.period) ? 'warning' : 'info', message: `有刪除線的文字「${cell.struck}」當作已刪掉、沒有讀，請確認` };
-          cellNotes.push(n);
-          if (n.severity !== 'info') reviewCells++;
+          const struck = cell.nested ? cell.nested.struck : cell.struck;
+          if (struck) addNote({ weekday: wd, period: pl.period, raw: struck, interpretation: 'struck', severity: 'warning', message: `有刪除線的文字「${struck}」當作已刪掉、沒有讀，請確認` });
         }
         if (!parsed.length) continue;
-        cellCount++;
         const raw = parsed.map((x) => x.tokens.join('/')).join(' | ');
+        if (parsed.some((x) => x.cell.nested && !nestedReadable(x.cell, x.tokens, ctx.vocab))) {
+          problem('timetable_nested_unread', `${wdName(wd)}第${pl.period}節：內容在儲存格裡的小表格中（「${raw}」），排不出單一科目，這一格沒有讀入`, { period: pl.period, weekday: wd });
+          continue;
+        }
+        cellCount++;
         const where = { weekday: wd, period: pl.period, raw };
         let value;
         let note = null;
@@ -414,20 +492,27 @@ function parseClassTable(grid, ctx) {
         }
         if (!cells[wd]) cells[wd] = {};
         const had = cells[wd][pl.period];
-        if (had !== undefined && JSON.stringify(had) !== JSON.stringify(value) && /^[1-7]$/.test(pl.period)) {
-          warn(warnings, 'error', 'timetable_period_twice', `${ctx.className}：第 ${ctx.tableIndex} 張表有兩列都是第${pl.period}節，週${'一二三四五六日'[wd - 1]}內容不同（「${raw}」那一列沒有採用），請確認節次欄`);
-          continue;
+        if (had !== undefined && JSON.stringify(had) !== JSON.stringify(value)) {
+          const kept = COUNTED_RE.test(pl.period);   // 第1～7節保留先讀到的；其他節照舊由後面那一列蓋掉
+          problem('timetable_period_twice', `第 ${ctx.tableIndex} 張表有兩列都是第${pl.period}節，${wdName(wd)}內容不同（「${raw}」那一列${kept ? '沒有' : '有'}採用），請確認節次欄`, { period: pl.period, weekday: wd });
+          if (kept) continue;
         }
         cells[wd][pl.period] = value;
         if (note) {
-          const counted = /^[1-7]$/.test(pl.period);
-          if (!counted && note.severity === 'warning') note.severity = 'info';
-          cellNotes.push(note);
-          if (note.severity !== 'info') reviewCells++;
+          addNote(note);
+          if (entriesOverflow(note)) issues.push({ code: 'cell_parity', message: `${wdName(wd)}第${pl.period}節：${note.message}`, period: pl.period, weekday: wd });
+        }
+        if (parsed.some((x) => x.cell.nested)) {
+          addNote({ ...where, interpretation: 'nested', severity: 'warning', message: `內容在儲存格裡的小表格中，讀成「${value.subject ?? raw}」${value.teacher ? `（${value.teacher}）` : ''}，請確認` });
         }
       }
+      for (const { tokens, days } of spans) {
+        const read = days.filter((wd) => cells[wd]?.[pl.period] !== undefined);
+        if (!read.length) continue;
+        addNote({ weekday: days[0], days, period: pl.period, raw: tokens.join('/'), interpretation: 'span', severity: 'warning', message: `一格橫跨${days.map(wdName).join('、')}，每一天都讀入「${tokens.join('/')}」，請確認` });
+      }
     }
-    if (!cellCount) warn(warnings, 'error', 'timetable_no_cells', `${ctx.className}：有「週一～週五」標頭列，但一格課都沒讀到，請確認節次欄（第1節、第2節…）的格式`);
+    if (!cellCount) problem('timetable_no_cells', '有「週一～週五」標頭列，但一格課都沒讀到，請確認節次欄（第1節、第2節…）的格式');
     else if (!Object.keys(periodTimes).length) warn(warnings, 'info', 'timetable_no_times', `${ctx.className}：沒有讀到各節時間`);
   }
 
@@ -439,7 +524,7 @@ function parseClassTable(grid, ctx) {
     if (/單週|雙週/.test(rm)) continue;
     const v = parseVersionRemark(rm, ctx);
     if (v && !v.startDate) {
-      warn(warnings, 'error', 'timetable_remark_bad_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」有生效日期，但推不出正確的年月日（日期不存在，或缺學年度且尚未設定學期起訖），請確認這份課表的生效期間`);
+      problem('timetable_remark_bad_date', `備註「${rm.replace(/^※/, '')}」有生效日期，但推不出正確的年月日（日期不存在，或缺學年度且尚未設定學期起訖），請確認這份課表的生效期間`);
     } else if (v) {
       effective = v;
       if (v.startDate) startDate = v.startDate;
@@ -448,7 +533,7 @@ function parseClassTable(grid, ctx) {
         `${ctx.className}：備註「${rm.replace(/^※/, '')}」→ 這份課表自 ${v.startDate ?? '?'} 起生效${v.endDate ? `至 ${v.endDate}` : '至學期末'}。${v.startDate && ctx.semester && v.startDate > ctx.semester.startDate ? `${ctx.semester.startDate}～${addDaysIso(v.startDate, -1)} 需要另一份（調整前的）課表。` : ''}`,
         { startDate: v.startDate });
     } else if (/調課|調整|異動|更動|變更/.test(rm) && /\d{1,2}[/月]\d{1,2}/.test(toHalfWidth(rm))) {
-      warn(warnings, 'error', 'timetable_remark_bad_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」有日期，但看不出生效期間（需要「自○/○起」或「○/○…至期末」），請確認這份課表的生效期間`);
+      problem('timetable_remark_bad_date', `備註「${rm.replace(/^※/, '')}」有日期，但看不出生效期間（需要「自○/○起」或「○/○…至期末」），請確認這份課表的生效期間`);
     } else if (/調課|調整|異動|更動|變更/.test(rm)) {
       warn(warnings, 'warning', 'timetable_remark_no_date', `${ctx.className}：備註「${rm.replace(/^※/, '')}」提到調整但沒有日期，請確認這份課表的生效期間`);
     }
@@ -456,7 +541,7 @@ function parseClassTable(grid, ctx) {
   if (!startDate || !endDate) {
     warn(warnings, 'info', 'timetable_dates_pending', `${ctx.className}：尚未設定學期起訖，版本起訖待行事曆匯入後補上`);
   }
-  for (const n of cellNotes) if (n.severity !== 'info') warnings.push({ severity: n.severity, code: `cell_${n.interpretation}`, message: `${ctx.className} 週${'一二三四五六日'[n.weekday - 1]}第${n.period}節：${n.message}`, weekday: n.weekday, period: n.period });
+  for (const n of cellNotes) if (n.severity !== 'info') warnings.push({ severity: n.severity, code: `cell_${n.interpretation}`, message: `${ctx.className} ${(n.days ?? [n.weekday]).map(wdName).join('、')}第${n.period}節：${n.message}`, weekday: n.weekday, period: n.period });
 
   const label = `${ctx.className}${effective?.startDate ? `（${effective.startDate.slice(5).replace('-', '/')}起）` : ''}`;
   return {
@@ -474,6 +559,7 @@ function parseClassTable(grid, ctx) {
       startsFromRemark: !!effective?.startDate,
       endsAtSemesterEnd: effective ? effective.toSemesterEnd : true,
       cells,
+      ...(issues.length ? { readIssues: issues } : {}),
     },
     periodTimes,
     remarks: ctx.remarks,
@@ -483,6 +569,9 @@ function parseClassTable(grid, ctx) {
     stats: { cells: cellCount, reviewCells },
   };
 }
+
+/** 單雙週格子讀到三門以上：後面的沒有地方放，屬於沒讀對 */
+const entriesOverflow = (note) => note.interpretation === 'parity' && note.severity === 'error';
 
 function combineGroup(entries) {
   const uniq = [];

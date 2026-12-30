@@ -21,7 +21,7 @@ function row(app, item, focus, names) {
     <div class="issue-head"><b>${item.status === 'done' ? '✓ ' : '! '}${item.title}</b>${app.data.demo ? html` <span class="pill info">範例示範</span>` : ''}<span class="small">${issueState(item)}</span></div>
     ${item.detail ? html`<div class="small">${item.detail}</div>` : ''}
     ${item.anomalies && item.status === 'open' ? html`<details class="small" ${open || item.anomalies.length <= 3 ? 'open' : ''}><summary>逐筆修改、確認、刪除（${item.anomalies.length}）</summary><ul class="issue-sub">${item.anomalies.map((a) => pendRow(app, a))}</ul></details>` : ''}
-    ${item.lines.length > 1 ? html`<details class="small" ${open ? 'open' : ''}><summary>連帶影響 ${item.lines.length} 筆</summary><ul class="issue-sub">${item.lines.map((l) => html`<li>${l}</li>`)}</ul></details>` : ''}
+    ${item.lines.length > 1 || item.linesTitle ? html`<details class="small" ${open || (item.linesTitle && item.lines.length <= 3) ? 'open' : ''}><summary>${item.linesTitle ?? '連帶影響'} ${item.lines.length} ${item.linesTitle ? '處' : '筆'}</summary><ul class="issue-sub">${item.lines.map((l) => html`<li>${l}</li>`)}</ul></details>` : ''}
     ${item.group === 'slip' && item.status === 'open' ? sheetEvidence(app, item, open) : ''}
     ${item.links?.length ? html`<div class="small">${item.links.slice(0, 12).map((l) => html`<a class="fix-link" href="#/subject/${encodeURIComponent(l.studentId)}/${encodeURIComponent(l.subject)}">${names.get(l.studentId) ?? l.studentId}・${l.subject} 逐週明細 ›</a> `)}</div>` : ''}
     ${item.affected?.size && !item.students.size ? html`<details class="small"><summary>影響到的學生（結論不變）</summary><div>${[...item.affected].join('、')}</div></details>` : ''}

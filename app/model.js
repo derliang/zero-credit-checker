@@ -376,6 +376,23 @@ export function timetableOf(data, cls) {
   return schoolClassOf(data, cls)?.timetableVersions ?? [];
 }
 
+/**
+ * 這一版課表匯入時沒讀對、而且落在計入節次（或看不出是哪一節）的地方（#269）。
+ * 第 0、8、9 節沒有勾選計入時只提醒。
+ */
+export function countedReadIssues(data, version) {
+  const counted = new Set(countedPeriodsOf(data.settings).map(String));
+  return (version.readIssues ?? []).filter((i) => i.period == null || counted.has(String(i.period)));
+}
+
+/** 讓這班暫停正式判定的課表版本：有上面那種問題、還沒按「確認無誤」、期間在本學期內 */
+export function unreadVersions(data, cls) {
+  const { startDate, endDate } = data.semester;
+  return timetableOf(data, cls).filter((v) => !v.readIssuesOk
+    && !(v.startDate && endDate && v.startDate > endDate) && !(v.endDate && startDate && v.endDate < startDate)
+    && countedReadIssues(data, v).length);
+}
+
 /** 調課：預設排除「待確認」的（pending），引擎不套用；withPending 給檢視用 */
 export function movesOf(data, cls, { withPending = false } = {}) {
   const list = autoSupersededOf(data, schoolClassOf(data, cls)).moves;
@@ -766,6 +783,10 @@ export function readinessChecks(data, cls, result) {
   // 課表缺漏不暫停判定（2026-12-29 第五批第 3 項）：照算、標「暫定」、不出正式文件（見 docBlock）
   item('timetable', '課表涵蓋整學期', versions.length > 0 && gaps.length === 0, false,
     versions.length ? `${gaps.length} 個上課日沒有課表（例如 ${gaps[0]?.date}）` : '這班還沒有課表', versions.length ? '課表還沒涵蓋整學期' : '還沒匯入課表');
+
+  // 課表沒讀對（#269，使用者 2026-12-30）：整班暫停正式判定，直到重新匯入或按「確認無誤」
+  const unread = unreadVersions(data, cls).flatMap((v) => countedReadIssues(data, v));
+  if (unread.length) item('timetable_errors', '課表沒有讀取錯誤', false, true, `有 ${unread.length} 處沒有讀對；核對後按「確認無誤」，或重新匯入並取代這一版`, '課表有讀取錯誤');
 
   const marks = marksOf(data, cls);
   const offDays = [...marks.dayMarks, ...marks.periodMarks].filter((m) => (m.type ?? m.kind) !== 'makeup');

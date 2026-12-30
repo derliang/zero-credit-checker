@@ -7,7 +7,10 @@ import assert from 'node:assert/strict';
 import { computeClass, weeklyBreakdown } from '../src/index.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { buildSubjectReport } from '../src/report/model.js';
-import { splitByMonth } from '../app/views/subject.js';
+import { splitByMonth, subjectView } from '../app/views/subject.js';
+import { compute } from '../app/model.js';
+import { MOVED_IN_NOTE } from '../src/wording.js';
+import { demoData } from './helpers/demo-fixture.js';
 import { rowEffect } from '../app/leavepaste.js';
 import { attachOtherRecords } from '../app/attendance.js';
 import { buildWarningSlip } from '../src/report/warning.js';
@@ -270,5 +273,15 @@ test('說明文字不得寫回已否決的「反方向加 1」', async () => {
   const { readFile } = await import('node:fs/promises');
   const view = await readFile(new URL('../app/views/subject.js', import.meta.url), 'utf8');
   assert.ok(!view.includes('調進來的加上'));
-  assert.ok(view.includes('${MOVED_IN_NOTE}'));
+});
+
+// 只看原始碼有沒有寫 MOVED_IN_NOTE 抓不到「寫在單引號字串裡、沒內插」，要看實際畫出來的內容
+test('單科明細畫出來的內容沒有未內插的 ${，逐週表下方印出調進來的課那句', () => {
+  const data = demoData();
+  const cls = data.classes[0];
+  const app = { data, rev: 1, ui: { variant: 'noExclusion', selAbs: null } };
+  const result = compute(data, cls, 1);
+  const pages = result.students.flatMap((st) => st.subjects.map((sr) => String(subjectView(app, cls, result, st.student.id, sr.subject))));
+  for (const p of pages) assert.ok(!p.includes('${'), p.match(/.{0,60}\$\{.{0,60}/)?.[0]);
+  assert.ok(pages.some((p) => p.includes(`週末補課加回；${MOVED_IN_NOTE}）`)), '示範資料要有照學分算的科目');
 });

@@ -59,7 +59,8 @@ export function splitByMonth(weeks, s, student, semester, shown) {
       return Object.entries(n).map(([k, v]) => `${k} ${v}`).join('、');
     };
     return [build(months[0], { ...head, ded: dedOf(months[0]), moved: movedIn(months[0]) }, w.absences.filter((a) => a.date.startsWith(months[0]))),
-      build(months[1], { ...tail, ded: dedOf(months[1]), moved: movedIn(months[1]) }, w.absences.filter((a) => a.date.startsWith(months[1])))];
+      // 跨週調課的附註是整週的，跨月拆列時寫在後半列（節數的差額也算在那一列）
+      build(months[1], { ...tail, ded: [dedOf(months[1]), w.shiftNote].filter(Boolean).join('、'), moved: movedIn(months[1]) }, w.absences.filter((a) => a.date.startsWith(months[1])))];
   });
 }
 
@@ -113,14 +114,15 @@ export function subjectView(app, cls, result, studentId, subject) {
       const k = `${d.label || markNames[d.type] || d.type}${isDeducted(d, shown, rules) ? '' : '（照常上課）'}`;
       dedNotes[k] = (dedNotes[k] ?? 0) + 1;
     }
-    const away = bd[shown].rows.find((x) => x.week === w.week)?.notEnrolled;
+    const { notEnrolled: away, shifted } = bd[shown].rows.find((x) => x.week === w.week) ?? {};
+    const shiftNote = shifted ? `跨週調課${shifted > 0 ? '移入' : '移出'} ${Math.abs(shifted)}` : '';
     if (away) dedNotes['轉入前／休學期間'] = away;
     const counted = w.absences.filter((a) => a.countsTowardThird);
     return {
       week: w.week, monday: w.monday, allotted: w.allotted, ...per,
       moved: movedNotes(s, (x) => x.week === w.week, shortDay),
       a: counted.filter((a) => a.type === 'absent').length, p: counted.filter((a) => a.type === 'personal').length, m: counted.filter((a) => a.type === 'missing').length,
-      cum: w.cumulativeCounted, ded: Object.entries(dedNotes).map(([k, n]) => `${k} ${n}`).join('、'), absences: w.absences,
+      cum: w.cumulativeCounted, ded: [shiftNote, ...Object.entries(dedNotes).map(([k, n]) => `${k} ${n}`)].filter(Boolean).join('、'), shiftNote, absences: w.absences,
     };
   });
   const today = todayIso();
@@ -203,7 +205,7 @@ export function subjectView(app, cls, result, studentId, subject) {
                 <td class="num">${sum(weeks, 'a')}</td><td class="num">${sum(weeks, 'p')}</td><td class="num">${sum(weeks, 'm')}</td><td class="num">${weeks.at(-1)?.cum ?? 0}</td><td class="small">計入「${modeLabel(shown)}」的缺課</td></tr>
             </tbody>
           </table>
-          <p class="mt8 small muted">每週「${MODES.map(modeLabel).join('／')}」為該週計入該算法應出席節數的節數${s.basis === 'credits' ? '（該週原定節數減去該週不上課的節數；調到第 8 節等不計節次的課再減掉，週末補課加回；${MOVED_IN_NOTE}）' : ''}。曠課、事假、缺、累計以${basis}的「${modeLabel(shown)}」計（累計＝曠課＋事假＋缺）；某節若只在部分算法被扣除，該節缺席只計入其餘算法。灰字週次尚未發生。月小計依每一堂的上課日期歸月，跨月的週拆成兩列。</p>
+          <p class="mt8 small muted">每週「${MODES.map(modeLabel).join('／')}」為該週計入該算法應出席節數的節數${s.basis === 'credits' ? `（該週原定節數減去該週不上課的節數；調到第 8 節等不計節次的課再減掉，週末補課加回；${MOVED_IN_NOTE}）` : ''}。曠課、事假、缺、累計以${basis}的「${modeLabel(shown)}」計（累計＝曠課＋事假＋缺）；某節若只在部分算法被扣除，該節缺席只計入其餘算法。灰字週次尚未發生。月小計依每一堂的上課日期歸月，跨月的週拆成兩列。</p>
         </div>
         ${sel ? html`<aside class="pop trace-pop no-print" aria-label="缺席追溯">${trace(app, cls, result, s, sel, markNames)}</aside>` : ''}
       </div>

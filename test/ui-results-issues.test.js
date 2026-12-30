@@ -7,13 +7,13 @@ import { stepHead } from '../app/views/shell.js';
 import { overviewView } from '../app/views/overview.js';
 import { freshUi, html } from '../app/ui.js';
 import { emptyData, normalizeData } from '../app/model.js';
-import { applyTimetableImport, periodTimesOf } from '../app/school.js';
+import { applyTimetableImport, periodTimesOf, periodTimeNote } from '../app/school.js';
 import { periodsFromTime, DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
 import { parseTimetableDocx } from '../src/import/index.js';
 import { docx, p, timetableTable } from './helpers/docx-builder.js';
 import { fixedRows } from '../app/fixed.js';
 import { fixedTable } from '../app/views/fixedtable.js';
-import { wipeSummary } from '../app/wipe.js';
+import { wipe, wipeSummary } from '../app/wipe.js';
 import { schoolDeductions, entryBreakdown, refKey } from '../app/views/deductions.js';
 import { entriesForClass } from '../app/calendar-list.js';
 import { wipeCards } from '../app/views/wipe.js';
@@ -101,12 +101,82 @@ test('課表讀到的各節時間存進全校資料，匯入行事曆照它換�
   assert.deepEqual(periodTimesOf(data), { ...DEFAULT_PERIOD_TIMES });
   assert.deepEqual(periodsFromTime('09:00', '09:15', periodTimesOf(data)), [2]);
   const tt = await parseTimetableDocx(docx('<w:p/>'.repeat(0) + p('虛構高級中學 115學年度第1學期 高一甲班 課表') + timetableTable([['1', '數學|虛構師', '', '', '', '']])));
-  tt.classes[0].periodTimes = { 1: { start: '08:20', end: '09:10' }, 輔: { start: '16:00', end: '17:00' } };
+  tt.classes[0].periodTimes = { 1: { start: '08:05', end: '09:00' }, 輔: { start: '16:00', end: '17:00' } };
   applyTimetableImport(data, tt, []);
-  assert.deepEqual(periodTimesOf(data)[1], { start: '08:20', end: '09:10' });
+  assert.deepEqual(periodTimesOf(data)[1], { start: '08:05', end: '09:00' });
   assert.equal(periodTimesOf(data)['輔'], undefined);
-  assert.deepEqual(periodsFromTime('09:00', '09:15', periodTimesOf(data)), [1, 2]);
-  assert.deepEqual(normalizeData(JSON.parse(JSON.stringify(data))).school.periodTimes[1], { start: '08:20', end: '09:10' });
+  assert.deepEqual(periodsFromTime('08:50', '09:15', periodTimesOf(data)), [1, 2]);
+  assert.deepEqual(periodTimesOf(normalizeData(JSON.parse(JSON.stringify(data))))[1], { start: '08:05', end: '09:00' });
+});
+
+/** 全校幾班，各自讀到的節次時間：starts＝第 1 節起每節的開始時間（都是 50 分鐘） */
+const schoolWith = (...rows) => {
+  const data = emptyData();
+  rows.forEach((starts, i) => {
+    data.school.classes[`k${i}`] = {
+      className: `高一${'甲乙丙'[i]}班`, moves: [], timetableVersions: [{ id: `v${i}` }],
+      periodTimes: Object.fromEntries(starts.map((t, p) => [p + 1, { start: t, end: `${t.slice(0, 3)}50` }])),
+    };
+  });
+  return data;
+};
+const DAY = ['08:10', '09:10', '10:10', '11:10', '13:10'];
+const HALF = ['08:00', '09:00', '10:00', '11:00', '01:00'];
+
+test('課表各節時間不是逐節往後（下午寫成 01:00）：那一班不採用、用預設，並寫出來', () => {
+  const data = schoolWith(HALF);
+  assert.deepEqual(periodTimesOf(data), { ...DEFAULT_PERIOD_TIMES });
+  assert.match(periodTimeNote(data), /高一甲班課表上的各節時間不是逐節往後.*沒有採用/);
+  // 結束早於開始的也一樣
+  const bad = schoolWith(DAY);
+  bad.school.classes.k0.periodTimes[2] = { start: '09:50', end: '09:10' };
+  assert.deepEqual(periodTimesOf(bad), { ...DEFAULT_PERIOD_TIMES });
+  // 另一班是好的就照用好的那一班
+  assert.equal(periodTimesOf(schoolWith(DAY, HALF))[5].start, '13:10');
+});
+
+test('各班時間不一致：用最多班的，一樣多用預設；都寫出是哪幾節', () => {
+  const other = ['08:00', ...DAY.slice(1)];
+  const most = schoolWith(DAY, DAY, other);
+  assert.equal(periodTimesOf(most)[1].start, '08:10');
+  assert.match(periodTimeNote(most), /第 1 節的時間不一樣/);
+  const tie = schoolWith(DAY, other);
+  assert.equal(periodTimesOf(tie)[1].start, DEFAULT_PERIOD_TIMES[1].start);
+  assert.equal(periodTimesOf(tie)[2].start, '09:10');
+  assert.equal(periodTimeNote(schoolWith(DAY, DAY)), '');
+});
+
+test('刪除課表時各節時間一併清掉', () => {
+  const data = schoolWith(DAY);
+  wipe(data, 'timetable');
+  assert.deepEqual(periodTimesOf(data), { ...DEFAULT_PERIOD_TIMES });
+  assert.equal(data.school.classes.k0.periodTimes, undefined);
+});
+
+test('#258 同一人一科已達、另一科預警：預警的人數和人次算同一群人，那一科另外列出', () => {
+  const { data, app, cls } = setup();
+  const result = compute(data, cls, 1);
+  const st = result.students.find((s) => s.subjects.some((x) => x.verdict.noExclusion.status !== 'reached' && Object.values(x.modes).some((m) => m.noExclusion.level === 'near')));
+  const other = st.subjects.find((x) => Object.values(x.modes).every((m) => m.noExclusion.level !== 'near'));
+  other.verdict.noExclusion.status = 'reached';
+  for (const m of Object.values(other.modes)) Object.assign(m.noExclusion, { reached: true, level: 'reached' });
+  const out = String(overviewView(app, classView(data, cls), result));
+  const tile = out.match(/<button type="button" class="ov-tile warn[\s\S]*?<\/button>/)[0];
+  const head = out.match(/id="ov-near"[\s\S]*?<\/div>/)[0];
+  const [, people, times] = tile.match(/<span>(\d+) 人<\/span>・<span>(\d+) 人次/);
+  assert.ok(!(people === '0' && times !== '0'), tile);
+  assert.ok(head.includes(`${people} 人`), head);
+  assert.match(out, /已達的人，另有這些科要預警<\/h3><span class="small muted">1 人/);
+});
+
+test('#204 篩到沒有檢核班級的年級時寫明，扣節欄不寫「不適用」', () => {
+  const data = demoData();
+  const app = { data, rev: 1, ui: { ...freshUi(), cross: true, calView: 'list', calGrade: '3' } };
+  for (const c of data.classes) c.grade = 10;
+  for (const c of Object.values(data.school.classes)) c.grade = 1;
+  const out = String(schoolDeductions(app, null, { cross: true }));
+  assert.match(out, /這個年級沒有檢核班級/);
+  assert.doesNotMatch(out, />不適用</);
 });
 
 test('固定行事：只有會扣節的缺日期才寫「還缺」，不扣節的寫成提醒', () => {

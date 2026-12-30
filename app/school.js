@@ -19,6 +19,19 @@ const sameCells = (a, b) => JSON.stringify(a.cells ?? {}) === JSON.stringify(b.c
 const endNoted = (v) => (v.endsAtSemesterEnd === false ? v.endDate ?? '' : '');
 const sameVersion = (a, b) => sameCells(a, b) && endNoted(a) === endNoted(b);
 
+/** 這次匯入的檔裡，同一班、格子相同的表沒讀對的地方（併在一起，不重複） */
+function readIssuesOf(tt, tc) {
+  const all = tt.classes.filter((c) => c.classKey === tc.classKey && sameVersion(c.version, tc.version)).flatMap((c) => c.version.readIssues ?? []);
+  return [...new Map(all.map((i) => [JSON.stringify(i), i])).values()];
+}
+
+/** 重新匯入：版本的讀取問題換成這次讀到的；和原本不同時，之前按過的「確認無誤」不算數 */
+function setReadIssues(v, issues) {
+  if (JSON.stringify(v.readIssues ?? []) === JSON.stringify(issues)) return;
+  delete v.readIssuesOk;
+  if (issues.length) v.readIssues = issues; else delete v.readIssues;
+}
+
 /**
  * 只排起訖日期，不合併、不刪掉任何版本：使用者另外指定生效日的版本，內容可能和前一版完全相同。
  * assembleVersions 會併掉內容相同的相鄰版本，所以暫時在 cells 裡放各版的序號，讓每一版都不一樣。
@@ -157,8 +170,61 @@ export function sameDateVersions(data, tt, semester = null, from = '') {
     .map((p) => ({ classKey: p.tc.classKey, className: p.tc.className, startDate: p.at, old: p.old }));
 }
 
-/** 匯入行事曆用的各節時間：預設值上蓋掉課表讀到的（只取數字節次）。沒匯過課表就是預設值 */
-export const periodTimesOf = (data) => ({ ...DEFAULT_PERIOD_TIMES, ...Object.fromEntries(Object.entries(data.school?.periodTimes ?? {}).filter(([p]) => /^\d+$/.test(p))) });
+/** 各節時間照節次遞增：每一節結束晚於開始，且不早於前一節結束。下午寫成 01:00（12 小時制）會在這裡擋下 */
+function risingTimes(times) {
+  let last = '';
+  return Object.keys(times).sort((a, b) => Number(a) - Number(b)).every((p) => {
+    const { start, end } = times[p];
+    const ok = start < end && start >= last;
+    last = end;
+    return ok;
+  });
+}
+
+/**
+ * 匯入行事曆用的各節時間（只取數字節次），由全校各班課表讀到的時間算出，沒讀到的用預設值。
+ * 某班的時間（沒讀到的節次補預設後）不是逐節遞增：那一班整班不採用，unread 列班名。
+ * 各班不一致：那一節用最多班的時間，一樣多就用預設，differ 列節次。合起來仍不遞增就全部用預設。
+ * 課表版本刪光的班不算。
+ * @returns {{ times: object, unread: string[], differ: string[] }}
+ */
+export function periodTimeReport(data) {
+  const votes = new Map(); // 節次 → Map(時間 → 班數)
+  const unread = [];
+  for (const c of Object.values(data.school?.classes ?? {})) {
+    if (!(c.timetableVersions ?? []).length) continue;
+    const read = Object.entries(c.periodTimes ?? {}).filter(([p, t]) => /^\d+$/.test(p) && t?.start && t?.end);
+    if (!read.length) continue;
+    if (!risingTimes({ ...DEFAULT_PERIOD_TIMES, ...Object.fromEntries(read) })) { unread.push(c.className); continue; }
+    for (const [p, t] of read) {
+      const at = votes.get(p) ?? new Map();
+      const key = `${t.start}-${t.end}`;
+      votes.set(p, at.set(key, (at.get(key) ?? 0) + 1));
+    }
+  }
+  const chosen = {};
+  const differ = [];
+  for (const [p, at] of votes) {
+    const [first, second] = [...at].sort((a, b) => b[1] - a[1]);
+    if (second) differ.push(p);
+    if (second && second[1] === first[1]) continue;
+    const [start, end] = first[0].split('-');
+    chosen[p] = { start, end };
+  }
+  const times = { ...DEFAULT_PERIOD_TIMES, ...chosen };
+  return { times: risingTimes(times) ? times : { ...DEFAULT_PERIOD_TIMES }, unread, differ: differ.sort((a, b) => Number(a) - Number(b)) };
+}
+
+export const periodTimesOf = (data) => periodTimeReport(data).times;
+
+/** 課表的各節時間有沒採用的地方時，接在匯入訊息後面的話；都採用了回傳空字串 */
+export function periodTimeNote(data) {
+  const { unread, differ } = periodTimeReport(data);
+  return [
+    unread.length ? `${unread.join('、')}課表上的各節時間不是逐節往後（下午要寫 13:00 這種 24 小時制），沒有採用` : '',
+    differ.length ? `各班課表第 ${differ.join('、')} 節的時間不一樣，用最多班的時間（一樣多就用預設時間）` : '',
+  ].filter(Boolean).join('；');
+}
 
 /**
  * 套用課表匯入：檔案裡每一班的課表都存進全校資料（不論有沒有勾「檢核」）；
@@ -186,6 +252,8 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     sc.className = tc.className;
     if (tc.grade != null) sc.grade = tc.grade;
     if (tc.homeroomTeacher) sc.homeroomTeacher = tc.homeroomTeacher;
+    // 課表讀到的各節上下課時間跟著這一班存；匯入行事曆時由 periodTimesOf 彙整
+    if (Object.keys(tc.periodTimes ?? {}).length) sc.periodTimes = tc.periodTimes;
     const drop = new Set(replaceSameDate && p.status === 'conflict' ? p.old.map((v) => v.id) : []);
     if (drop.size) replaced++;
     const list = sc.timetableVersions.filter((x) => !drop.has(x.id)).map((x) => ({ ...x }));
@@ -197,20 +265,25 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
       if (!(v.endsAtSemesterEnd === false && v.endDate >= m.to)) { v.endDate = ''; delete v.endsAtSemesterEnd; }
       if (v.label === tc.className || /（\d\d\/\d\d起）$/.test(v.label ?? '')) v.label = datedLabel(tc.className, m.to);
     }
+    const issues = readIssuesOf(tt, tc);
     if (p.status === 'needdate') needDate++;
-    else if (p.duplicate) unchanged++;
-    else {
+    else if (p.duplicate) {
+      unchanged++;
+      const like = list.find((x) => x.id === p.like.id);
+      if (like) setReadIssues(like, issues);
+    } else {
       versionsAdded++;
       // 改用發布日的版本，檔案備註的起訖不沿用
       const v = p.usedFrom
         ? { id: uid('v'), label: datedLabel(tc.className, p.startDate), cells: tc.version.cells, source: tt.fileName }
         : { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
-      list.push({ ...v, startDate: p.startDate, ...(issued ? { published: issued } : {}) });
+      delete v.readIssues;
+      list.push({ ...v, ...(issues.length ? { readIssues: issues } : {}), startDate: p.startDate, ...(issued ? { published: issued } : {}) });
     }
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}) }));
+    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {
@@ -221,9 +294,6 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
       added++;
     } else if (c.scope === 'none') c.scope = 'class';
   }
-  // 課表讀到的各節上下課時間：之後匯入行事曆用它把事件時間換成節次
-  const times = Object.assign({}, ...tt.classes.map((c) => c.periodTimes ?? {}));
-  if (Object.keys(times).length) data.school.periodTimes = { ...data.school.periodTimes, ...times };
   data.school.sources = [...(data.school.sources ?? []), { kind: 'timetable', fileName: tt.fileName ?? '', importedAt: new Date().toISOString() }];
   if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
   return { added, stored: tt.classes.length, versions: versionsAdded, unchanged, ...(replaced ? { replaced } : {}), ...(movedClasses ? { moved: movedClasses } : {}), ...(needDate ? { needDate } : {}) };

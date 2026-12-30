@@ -47,6 +47,7 @@ function hasDiagonal(tcPr) {
 
 function parseTable(tbl) {
   const rows = [];
+  const widths = [];   // 每一列占的格線欄數（含 gridBefore、gridAfter）：比標頭短或長＝這列少了或多了儲存格
   for (const tr of kids(tbl, 'w:tr')) {
     let col = 0;
     const cells = [];
@@ -63,7 +64,9 @@ function parseTable(tbl) {
       // 刪除線：原文照留，另外記下哪些字被劃掉（kept＝拿掉刪除線後的段落），由解析器提醒使用者
       const strikes = found.map(struckTexts);
       const struck = strikes.flatMap((set) => [...set].map(textOf)).filter((t) => t.trim());
+      const nested = nestedOf(tc);
       cells.push({
+        ...(nested ? { nested } : {}),
         gridStart: col, span, vMerge, diagonal: hasDiagonal(tcPr),
         paragraphs, text: paragraphs.join('\n'),
         ...(struck.length ? { struck: struck.join(''), kept: found.map((x, i) => paragraphText(x, strikes[i])) } : {}),
@@ -71,8 +74,9 @@ function parseTable(tbl) {
       col += span;
     }
     rows.push(cells);
+    widths.push(col + Number(kid(trPr, 'w:gridAfter')?.attrs['w:val'] ?? 0));
   }
-  return { type: 'table', rows };
+  return { type: 'table', rows, widths };
 }
 
 /** 一列中的儲存格（穿透 w:sdt 等包裝） */
@@ -99,6 +103,37 @@ function paragraphsOf(tc) {
   };
   visit(tc);
   return out;
+}
+
+/**
+ * 儲存格裡又放了表格、而且裡面有字時（paragraphsOf 不讀那些字）：另外記下連小表格在內、照文件順序的段落。
+ * 只給課表解析用；paragraphs、text 維持原樣，名冊與調課單的結果不變。
+ * matrix＝小表格有兩列以上有字、且某一列有兩格以上有字：照順序讀可能配錯科目和老師。
+ */
+function nestedOf(tc) {
+  const out = [];
+  let inner = false;   // 小表格裡有字
+  let matrix = false;
+  const textIn = (el) => [...walk(el, isFallback)].some((x) => x.name === 'w:t' && textOf(x).trim());
+  const visit = (el, inTable) => {
+    for (const c of el.children ?? []) {
+      if (!c.name || c.name === 'w:tcPr' || isFallback(c)) continue;
+      if (c.name === 'w:p') { out.push(c); inner ||= inTable && textIn(c); continue; }
+      if (c.name === 'w:tbl') {
+        const filled = kids(c, 'w:tr').map((tr) => cellsOf(tr).filter(textIn).length).filter(Boolean);
+        matrix ||= filled.length >= 2 && filled.some((n) => n >= 2);
+      }
+      visit(c, inTable || c.name === 'w:tbl');
+    }
+  };
+  visit(tc, false);
+  if (!inner) return null;
+  const strikes = out.map(struckTexts);
+  const struck = strikes.flatMap((set) => [...set].map(textOf)).filter((t) => t.trim());
+  return {
+    paragraphs: out.map((x) => paragraphText(x)), matrix,
+    ...(struck.length ? { struck: struck.join(''), kept: out.map((x, i) => paragraphText(x, strikes[i])) } : {}),
+  };
 }
 
 /** document.xml 字串 → blocks */

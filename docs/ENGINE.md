@@ -143,7 +143,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
   periodMarks: [{ date, periods: [5,6,7], kind: 'activity'|'holiday'|'typhoon'|'exam'|'mock'|'opening'|自訂, label }],
   markTypes?: { fieldtrip: '校外教學' },
   subjectSettings: { '國文彈性': { credited: true }, '地理': { credits: 2 } },
-  countedPeriods?: [1,2,3,4,5,6,7],
+  countedPeriods?: [1,2,3,4,5,6,7],   // 第 8 節固定不計（帶了也略過，兩套算法與缺曠解析相同）
   modeRules?: { broad: [...], loose: [...] },
   near?: { numerator: 1, denominator: 4 },
   students: [{ id, studentNo, seat, name }],

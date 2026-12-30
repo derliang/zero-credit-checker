@@ -81,7 +81,7 @@ export function recompute(input) {
 
   const monday0 = sem.weekOneMonday ? dayNo(sem.weekOneMonday) : s0 - (isoWeekday(s0) - 1);
   const weekOf = (n) => Math.floor((n - (isoWeekday(n) - 1) - monday0) / 7) + 1;
-  const counted = new Set((input.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]).map(pk));
+  const counted = new Set((input.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]).map(pk).filter((p) => p !== pk(8)));   // 第 8 節固定不計
   const settings = input.subjectSettings ?? {};
   const versions = input.timetableVersions ?? [];
   const credited = creditOf(settings, versions, counted, input.creditRules);

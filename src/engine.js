@@ -2,7 +2,7 @@
 import { eachDay, isValidDate, weekIndex, addDays, weekdayOf } from './date.js';
 import { creditJudge } from './credit-rules.js';
 import {
-  LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS,
+  LEAVE_TYPES, COUNTED_LEAVE_TYPES, normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods,
   DEFAULT_NON_CREDIT_KEYWORDS, MODES, MODE_LABELS, DEFAULT_MODE_RULES, DEFAULT_NEAR, absentAlertOf, MARK_TYPES as BUILTIN_MARK_TYPES,
   DEFAULT_OPENING_PERIODS, DEFAULT_OFFICIAL_MODE, remindFor, electiveKind,
   halfDayPeriods, CLOSING_PM_LABEL, CLOSING_PM_SOURCE,
@@ -248,9 +248,9 @@ export function computeClass(rawInput) {
   const officialMode = input.officialMode ?? DEFAULT_OFFICIAL_MODE;
   const absentAlert = absentAlertOf(input.absentAlert);
   if (!MODES.includes(officialMode)) throw new Error(`officialMode 只能是 ${MODES.join('、')}：${officialMode}`);
-  const countedPeriods = new Set((input.countedPeriods ?? DEFAULT_COUNTED_PERIODS).map(periodKey));
+  const countedPeriods = new Set(countablePeriods((input.countedPeriods ?? DEFAULT_COUNTED_PERIODS).map(periodKey)));
   const subjectSettings = input.subjectSettings ?? {};
-  const credited = creditJudge(subjectSettings, input.timetableVersions ?? [], input.creditRules, new Set((input.countedPeriods ?? DEFAULT_COUNTED_PERIODS).map(periodKey)));
+  const credited = creditJudge(subjectSettings, input.timetableVersions ?? [], input.creditRules, countedPeriods);
 
   const schedule = buildActualSchedule(input);
   anomalies.push(...schedule.anomalies);

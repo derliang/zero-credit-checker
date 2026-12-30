@@ -198,7 +198,7 @@ attendanceDetails(a.attendance, s.student.key, 'absent');   // 點假別 → 明
 ### 6.3 兩套數字
 
 - **全部**：第 0～9 節、所有假別，完整記錄、完整呈現。
-- **計入 1/3**：`DEFAULT_ATTENDANCE_RULES.countedPeriods`（第 1～7 節）且假別 ∈ `countedTypes`（曠、事、缺）。規則只在這一處設定，可傳入 `analyzeAttendance(parsed, rules)` 覆寫。
+- **計入 1/3**：`DEFAULT_ATTENDANCE_RULES.countedPeriods`（第 1～7 節；第 8 節固定不計，傳入或設定裡有也略過）且假別 ∈ `countedTypes`（曠、事、缺）。規則只在這一處設定，可傳入 `analyzeAttendance(parsed, rules)` 覆寫。
 - 每筆記錄附 `counted`、`reason`（counted／period_not_counted／type_not_counted／unknown_code／duplicate）與 `reasonText`（例「第9節不計入 1/3」「病假不計入 1/3」）。
 
 ### 6.4 異常（`preview.anomalies`）

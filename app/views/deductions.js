@@ -1,7 +1,7 @@
 // 扣除日期清單（使用者 2026-12-23；稿 docs/design/drafts/扣除日期清單-草稿.html）：
 // 單科明細的算式與清單、第 3 步的全校版清單、新增／修改／刪除對話框、匯入預覽的「日期改了要不要帶過去」。
 // 清單只有一份資料（app/calendar-list.js）；這裡只負責畫面。
-import { computeClass, entryImpact, halfDayPeriods, judge } from '../../src/index.js';
+import { computeClass, entryImpact, halfDayPeriods, judge, daySlots, dates, periodKey, creditRulesOf } from '../../src/index.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { isEnrolled } from '../../src/enrollment.js';
 import { scopeOf } from '../../src/import/calendar.js';
@@ -314,6 +314,59 @@ function crossImpact(app, classes) {
   return out;
 }
 
+/** 一個班在一筆行事曆項目上：哪些節扣掉、哪些節不計與原因（#207，只在展開時算） */
+export function entryBreakdown(data, cls, result, e) {
+  const hit = new Map();   // 日期#節次 → 扣在哪一筆
+  for (const s of result.subjects) {
+    const p = entryImpact(s, e, modeRulesOf(data), ruleModeOf(data));
+    for (const kind of ['deducted', 'covered', 'free']) for (const x of p[kind]) hit.set(`${x.date}#${x.period}`, kind);
+  }
+  const counted = new Set(countedPeriodsOf(data.settings).map(periodKey));
+  const { keywords } = creditRulesOf(data.settings.creditRules);
+  const why = (slot) => {
+    if (!counted.has(slot.period)) return `第 ${slot.period} 節不列入計算`;
+    if (cls.subjectSettings?.[slot.subject]?.credited === false) return '手動設為不算學分';
+    const word = keywords.find((k) => slot.subject.includes(k));
+    return word ? `課名含「${word}」` : '這節不在應出席節數裡';
+  };
+  const periods = e.periods?.length ? new Set(e.periods.map(periodKey)) : null;
+  const deducted = [];
+  const skipped = [];
+  for (const date of dates.eachDay(e.date, e.endDate ?? e.date)) {
+    for (const slot of daySlots(result.schedule, date)) {
+      if (periods && !periods.has(slot.period)) continue;
+      const kind = hit.get(`${date}#${slot.period}`);
+      const row = { date, period: slot.period, subject: slot.subject };
+      if (kind === 'deducted') deducted.push(row);
+      else skipped.push({ ...row, why: kind === 'covered' ? '另一筆已扣' : kind === 'free' ? '照常上課' : why(slot) });
+    }
+  }
+  return { deducted, skipped };
+}
+
+function breakdownRow(app, classes, e) {
+  const data = app.data;
+  const list = classes.flatMap((c) => {
+    if (!canCompute(data, c) || !entriesForClass(data, c).some((x) => refKey(x.ref) === refKey(e.ref))) return [];
+    const result = compute(data, c, app.rev);
+    return !result || result.error ? [] : [{ c, ...entryBreakdown(data, c, result, e) }];
+  });
+  // 一天一行；跨多天才寫日期
+  const lines = (rows, text) => {
+    if (!rows.length) return html`<span class="muted">—</span>`;
+    const days = new Map();
+    for (const r of rows) { if (!days.has(r.date)) days.set(r.date, []); days.get(r.date).push(r); }
+    return [...days].map(([d, xs]) => html`<div>${e.endDate && e.endDate !== e.date ? `${fmtDate(d, false)} ` : ''}${xs.map(text).join('、')}</div>`);
+  };
+  return html`<tr class="ded-detail"><td class="td-full l" colspan="8"><div class="ded-detail-in">
+    <p class="small">不算學分的課（彈性、自治活動、社團等）和不列入計算的節次，本來就不在應出席節數裡，所以不扣。<a class="link no-print" href="#/settings?tab=rules#credit-rules">改不計學分關鍵字 ›</a></p>
+    ${list.length ? list.map((x) => html`<details class="ded-class" ${list.length === 1 ? raw('open') : ''}><summary><b>${x.c.name}</b>　扣 ${x.deducted.length} 節・不計 ${x.skipped.length} 節</summary>
+      <dl class="ded-class-body"><dt>扣掉的節次</dt><dd>${lines(x.deducted, (r) => `第${r.period}節 ${r.subject}`)}</dd>
+      <dt>不計的節次（原因）</dt><dd>${lines(x.skipped, (r) => `第${r.period}節 ${r.subject}（${r.why}）`)}</dd></dl></details>`)
+      : html`<p class="small muted">沒有班級適用這一筆。</p>`}
+  </div></td></tr>`;
+}
+
 export function schoolDeductions(app, cls, scoped = {}) {
   if (scoped.cross) cls = null;   // 第 8 項：全校／年級時顯示全部項目，不篩班
   const data = app.data;
@@ -344,7 +397,9 @@ export function schoolDeductions(app, cls, scoped = {}) {
   const usedTypes = [...new Set(all.map((e) => e.type))];
   // 每一筆影響幾班
   const classCount = new Map();
-  for (const c of data.classes) for (const e of entriesForClass(data, c)) classCount.set(refKey(e.ref), (classCount.get(refKey(e.ref)) ?? 0) + 1);
+  // 只看某一年級時，班數、扣節數、節次明細都只算那個年級（Issue #204）
+  const inGrade = (c) => !g || gradeOfClass(data, c) === g;
+  for (const c of data.classes.filter(inGrade)) for (const e of entriesForClass(data, c)) classCount.set(refKey(e.ref), (classCount.get(refKey(e.ref)) ?? 0) + 1);
   const affects = (e) => (switchable(e) ? html` <span class="small muted nw">影響 ${classCount.get(refKey(e.ref)) ?? 0} 班</span>` : '');
   const view = app.ui.calView ?? 'list';
   // 只看一個年級時沒有「並排」可言：同一種呈現改叫「每天一列」（使用者 2026-12-28 審稿：按鈕語意要跟範圍一致）
@@ -356,19 +411,24 @@ export function schoolDeductions(app, cls, scoped = {}) {
   const mine = new Set(real ? entriesForClass(data, real).map((e) => refKey(e.ref)) : []);
   const perSubject = (e) => result.subjects.map((s) => [s.subject, entryImpact(s, e, modeRulesOf(data), ruleModeOf(data)).deducted.length]).filter(([, n]) => n);
   // 全校／年級：每一筆依年級寫出各班共扣幾節（同年級節數不同時寫範圍，單班調整過的也看得出來），不拿一班代表全校
-  const crossCells = !real ? crossImpact(app, scoped.members?.length ? scoped.members : trackedClasses(data)) : null;
+  const crossMembers = (scoped.members?.length ? scoped.members : trackedClasses(data)).filter(inGrade);
+  const crossCells = !real ? crossImpact(app, crossMembers) : null;
+  // 只看某一年級、而那個年級沒有任何檢核班級時：扣節欄沒有東西可算，要講明白
+  const noGradeClass = !real && g > 0 && !crossMembers.length;
+  const opened = (e) => app.ui.dedOpen === refKey(e.ref);
+  const openButton = (e) => html` <button type="button" class="link no-print" data-action="ded-open" data-key="${refKey(e.ref)}" aria-expanded="${opened(e)}">${opened(e) ? '收起節次 ▴' : '看哪些節 ▾'}</button>`;
   const classCell = (e) => {
     const whole = entryPeriods(data, e) === '整天';
     if (crossCells) {
-      if (!counts(e)) return html`<span class="muted">—</span>`;
+      if (!counts(e) || noGradeClass) return html`<span class="muted">—</span>`;
       const cell = crossCells.get(refKey(e.ref));
-      return cell ? (whole ? html`<span class="small">整天＝當天全部：</span>${cell}` : cell) : html`<span class="muted">不適用</span>`;
+      return cell ? html`${whole ? html`<span class="small">整天＝當天全部：</span>` : ''}${cell}${openButton(e)}` : html`<span class="muted">不適用</span>`;
     }
     if (!counts(e) || !ok) return html`<span class="muted">—</span>`;
     if (!mine.has(refKey(e.ref))) return html`<span class="muted">不適用</span>`;
     const by = perSubject(e);
-    if (!by.length) return '0 節';
-    return html`<details class="ded-by"><summary>${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</summary><span class="small">${by.map(([s, n]) => `${s} ${n}`).join('、')}</span></details>`;
+    if (!by.length) return html`0 節${openButton(e)}`;
+    return html`<details class="ded-by"><summary>${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</summary><span class="small">${by.map(([s, n]) => `${s} ${n}`).join('、')}</span></details>${openButton(e)}`;
   };
   const picked = new Set(app.ui.calPicked ?? []);
   const shownPending = rows.filter((e) => e.pending);
@@ -384,6 +444,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
   return html`${ruleBanner(app)}<section class="card sticky-list" id="ded-school">
     <div class="card-head"><h2>不上課的節次（不算進應出席節數）・${g ? GRADE[g] : '全校'}</h2><button class="btn" data-action="cal-new">＋ 新增行事曆項目</button></div>
     <p class="small muted">全校共用一份，依「適用」欄套到各班；改一筆會影響所有適用的班級（在課表頁對單一班級調整過的除外）。${ok ? `「扣掉幾節」欄是${real.name}那天扣掉的有學分課節數；要看別班，在頁首「目前查看」換班。` : crossCells ? '「各班扣掉幾節」依年級列出各班那天扣掉幾節有學分的課（第 8、9 節與沒有學分的課不算）；同年級各班不同時寫出範圍。整天的項目＝那班當天全部有學分的課。' : ''}</p>
+    ${noGradeClass ? html`<div class="note info">這個年級沒有檢核班級，所以「各班扣掉幾節」欄沒有數字。</div>` : ''}
     ${waiting ? html`<div class="note warn">! ${waiting} 筆待確認，按「採用」前不會計入。</div>` : ''}
     <div class="toolbar">
       ${headGrade ? html`<span class="small">年級：${GRADE[headGrade]}（跟著頁首「目前查看」）</span>` : html`<label class="field">年級<select data-action="cal-filter" data-key="calGrade">${opt('', '全部', g || '')}${[1, 2, 3].map((n) => opt(n, GRADE[n], g))}</select></label>`}
@@ -431,7 +492,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
           <td class="col-scope" data-label="適用">${scopeTag(e)}${affects(e)}</td>
           <td class="nw" data-label="扣掉幾節">${classCell(e)}</td>
           <td data-label="上不上課">${switchButton(data, e)}</td>
-          <td class="td-full no-print">${actions(e)}</td></tr>`)}</tbody></table></div>`;
+          <td class="td-full no-print">${actions(e)}</td></tr>${opened(e) && counts(e) ? breakdownRow(app, real ? [real] : crossMembers, e) : ''}`)}</tbody></table></div>`;
   }
 }
 

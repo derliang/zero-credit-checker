@@ -69,16 +69,20 @@ const keep = (f) => (r) => !f || (f === 'filled' ? r.dates.length > 0 : f === 'm
 /** 卡片內一行結論 */
 function statusLine(app, rows, c) {
   const imported = (app.data.school?.sources ?? []).some((s) => s.kind === 'calendar');
-  if (c.missing) {
+  // 和步驟的完成條件一致：只有會扣節的缺日期才算沒做完，不扣節的只是提醒
+  const soft = rows.filter((r) => r.source === 'miss' && r.item.deduct === 'none').length;
+  const hard = c.missing - soft;
+  const softText = soft ? `${soft} 項不扣節的固定行事沒有日期（只是提醒，不影響應出席節數）` : '';
+  if (hard) {
     const why = imported ? '行事曆裡找不到這些項目；按「填日期」補上，本學期沒有的就刪掉。'
       : '考試日期要等行事曆。開學日、休業式、國定假日已依規定先推算，匯入行事曆後自動換成行事曆的日期。';
-    return html`<div class="note warn fx-status"><span><b>! 還缺 ${c.missing} 項日期</b>　${why}</span>
+    return html`<div class="note warn fx-status"><span><b>! 還缺 ${hard} 項日期</b>　${why}${softText ? `另有 ${softText}。` : ''}</span>
       ${imported ? '' : fileButton('ics', '匯入行事曆檔…', ICS)}</div>`;
   }
   const srcs = [...new Set(rows.filter((r) => r.dates.length).map((r) => r.source))];
   const how = ['cal', 'rule', 'manual'].filter((s) => srcs.includes(s)).map((s) => ({ cal: '從行事曆讀到', rule: '依規則推算', manual: '手動填' }[s]));
   const howText = how.length > 1 ? `${how.slice(0, -1).join('、')}或${how.at(-1)}` : how[0] ?? '';
-  return html`<div class="note ok fx-status"><span><b>✓ 固定行事都對到了</b>　${c.filled} 項${howText}${c.unsure ? '；停課日、補行上課日請確認本學期有沒有。' : '。'}</span></div>`;
+  return html`<div class="note ok fx-status"><span><b>✓ ${soft ? '會扣節的固定行事' : '固定行事'}都對到了</b>　${c.filled} 項${howText}${c.unsure ? '；停課日、補行上課日請確認本學期有沒有。' : '。'}${softText ? `另有 ${softText}。` : ''}</span></div>`;
 }
 
 export function fixedTable(app) {

@@ -12,6 +12,7 @@ import { classPicker } from './scope.js';
 import { ROSTER_FILES } from './classes.js';
 import { stepHead, fileButton, themeSwitch } from './shell.js';
 import { wipeCards } from './wipe.js';
+import { homeroomOf } from '../homeroom.js';
 import { dataPlaceCard } from './folderview.js';
 import { attFileButton } from './attendance.js';
 import { REPORT_SECTIONS } from '../../src/report/model.js';
@@ -120,7 +121,7 @@ function subjectCard(app, cls, result) {
           : line('ok', r.source === 'settings' ? '✓ 手動設定' : '✓ 由課表推算'));
   const v = stats.version;
   return html`<section class="card" id="credit-stats">
-    <div class="card-head"><h2>科目與學分（${cls.name}）</h2>${creditBadge(stats)}</div>
+    <div class="card-head"><h2>科目與學分（${cls.name}${homeroomOf(app.data, cls) ? `・導師${homeroomOf(app.data, cls)}` : ''}）</h2>${creditBadge(stats)}</div>
     <div class="toolbar">${pickAll('credited', { what: '納入檢核的科目', unit: '科', lead: '納入檢核' })}</div>
     <p class="small muted">${v ? `每週節數看的是課表版本 ${versionNo(stats.versions, v.id)}（${fmtDate(v.startDate, false)} 起）。` : ''}學分由課表每週節數推算，可直接改；不計學分的科目是 0（灰底），填大於 0 就會納入檢核。${stats.expected == null ? html`<a href="#/classes">到第 1 步設定年級</a>後才能核對應有學分。` : ''}</p>
     <div class="scroll" data-pick="credited"><table class="t stack stats-credit">

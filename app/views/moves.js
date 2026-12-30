@@ -14,6 +14,7 @@ import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots }
 import { noticeKey, subjectWord } from '../../src/move-notices.js';
 import { dates } from '../../src/index.js';
 import { compareClassName } from '../dashboard.js';
+import { homeroomOf } from '../homeroom.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -188,7 +189,7 @@ const manualButton = html`<button type="button" class="btn ghost" data-action="m
 
 /** 手動新增用視窗：整張表單一個畫面做完，不用捲動（第四批第 5 項）；新增後不關，方便接著填下一筆 */
 const manualDialog = (app, cls) => (app.ui.mvOpen ? html`<div class="dialog-back no-print" data-action="mv-backdrop"><section class="dialog mv-manual" role="dialog" aria-modal="true" aria-labelledby="mv-title">
-    <header><h2 id="mv-title" tabindex="-1">手動新增調課（${cls.name}）</h2></header>
+    <header><h2 id="mv-title" tabindex="-1">手動新增調課（${cls.name}${homeroomOf(app.data, cls) ? `・導師${homeroomOf(app.data, cls)}` : ''}）</h2></header>
     <div class="body">${manualForm(app, cls)}</div>
     <footer><button type="button" class="btn" data-action="mv-close">關閉</button></footer>
   </section></div>` : '');

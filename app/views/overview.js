@@ -22,6 +22,7 @@ import { hasAbsenceData } from '../flow.js';
 import { issuesFor, issueState, finalStatus } from '../issues.js';
 import { classLacks, lackingClasses } from '../lack.js';
 import { drawerView } from './drawer.js';
+import { homeroomTag } from '../homeroom.js';
 
 /** 標題與清單裡的學生寫法：「1 號 林一帆」（DESIGN.md §6） */
 export const seatName = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name}`;
@@ -233,7 +234,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
   return html`
   <div class="page ov">
-    ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : cls.name}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
+    ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : `${cls.name}${homeroomTag(app.data, cls)}`}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
     ${scopeTrail(app, cls, cross)}
     <section class="card ov-verdict" aria-labelledby="ov-verdict-h">
       <div class="ov-verdict-main">
@@ -358,7 +359,7 @@ function classTables(app, pseudo, students, opts) {
     if (own.error) return '';
     const view = classView(app.data, c);
     return html`<details class="ov-class" ${closed.has(c.id) ? '' : raw('open')}>
-      <summary data-action="ov-class" data-id="${c.id}"><b>${c.name}</b> <span class="small muted">${mine.length} 人・${classSubjects(view, own, mine).length} 科</span></summary>
+      <summary data-action="ov-class" data-id="${c.id}"><b>${c.name}</b>${homeroomTag(app.data, c)} <span class="small muted">${mine.length} 人・${classSubjects(view, own, mine).length} 科</span></summary>
       ${classTable(app, view, own, mine, opts)}</details>`;
   }).filter(Boolean);
   return groups.length ? groups : null;

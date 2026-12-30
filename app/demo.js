@@ -45,14 +45,14 @@ export function demoData() {
   ];
   d.school.classes = {
     高一甲: newSchoolClass('高一甲班', {
-      grade: 1, homeroomTeacher: '導師', moves,
+      grade: 1, homeroomTeacher: '王大明', moves,
       timetableVersions: [
         { id: 'v1', label: '開學課表', startDate: '2026-08-31', endDate: '2026-11-22', cells: cellsA() },
         { id: 'v2', label: '11/23 起新課表', startDate: '2026-11-23', endDate: '2027-01-20', cells: cellsB() },
       ],
     }),
     高一乙: newSchoolClass('高一乙班', {
-      grade: 1, homeroomTeacher: '乙班導師',
+      grade: 1, homeroomTeacher: '李小華',
       timetableVersions: [{ id: 'v3', label: '開學課表', startDate: '2026-08-31', endDate: '2027-01-20', cells: cellsC() }],
       moves: [
         // 11/3（二）第 2 節國文與第 4 節英文互換
@@ -64,7 +64,7 @@ export function demoData() {
       ],
     }),
     高一丙: newSchoolClass('高一丙班', {
-      grade: 1, homeroomTeacher: '丙班導師',
+      grade: 1, homeroomTeacher: '陳美玲',
       timetableVersions: [{ id: 'v4', label: '開學課表', startDate: '2026-08-31', endDate: '2027-01-20', cells: cellsC() }],
     }),
   };
@@ -95,11 +95,11 @@ export function demoData() {
 
   // 高一甲班：整班檢核
   const a = newClass('高一甲班', 'class');
-  a.grade = 10; a.homeroomTeacher = '導師';
+  a.grade = 10; a.homeroomTeacher = '王大明';
   a.students = NAMES.map((name, i) => ({ id: `s${i + 1}`, seat: i + 1, studentNo: `9150${String(i + 1).padStart(2, '0')}`, name }));
   // 高一乙班：名單只放兩位（有名單的就檢核）
   const b = newClass('高一乙班');
-  b.grade = 10; b.homeroomTeacher = '乙班導師';
+  b.grade = 10; b.homeroomTeacher = '李小華';
   b.students = [
     { id: 'b1', seat: 5, studentNo: '915205', name: '何小青' },
     { id: 'b2', seat: 18, studentNo: '915218', name: '呂大同' },

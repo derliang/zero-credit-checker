@@ -5,6 +5,7 @@ import { trackedStudents, trackedClasses } from '../model.js';
 import { STATUS } from './student.js';
 import { seatName } from './overview.js';
 import { rangeName } from './rangecard.js';
+import { homeroomTag } from '../homeroom.js';
 
 const enc = encodeURIComponent;
 export const gradeHref = (g) => `#/overview?range=grade:${g}`;
@@ -61,14 +62,17 @@ function grades(classes) {
   })}</div>`;
 }
 
-function classes(list, off = []) {
+/** 班卡上的班名＋導師 */
+const classTitle = (data, c) => html`<b>${c.name}${homeroomTag(data, c.cls ?? c)}</b>`;
+
+function classes(data, list, off = []) {
   return html`<div class="dash-grid">${list.map((c) => {
     const x = tally([c]);
     return html`<a class="dash-pick" href="${classHref(c.id)}">
-      <span class="dash-stu-head"><b>${c.name}</b><span class="small muted">${x.n} 人</span></span>
+      <span class="dash-stu-head">${classTitle(data, c)}<span class="small muted">${x.n} 人</span></span>
       ${c.hasData ? html`<span class="dash-pills"><span class="pill ${x.reached ? 'danger' : 'ok'}">✕ 已達 ${x.reached}</span><span class="pill warn">! 預警 ${x.near}</span>${x.remind ? html`<span class="pill info">提醒 ${x.remind}</span>` : ''}</span>` : html`<span class="small muted">沒有缺曠資料</span>`}${c.blocked ? html`<span class="small st-warn">! ${c.blocked === '還沒匯入課表' ? c.blocked : '暫定：課表不完整'}</span>` : ''}</a>`;
   })}${off.map((c) => html`<div class="dash-pick dash-off">
-      <span class="dash-stu-head"><b>${c.name}</b><span class="small muted">名單是空的</span></span>
+      <span class="dash-stu-head">${classTitle(data, c)}<span class="small muted">名單是空的</span></span>
       <a class="small" href="#/classes">到第 1 步匯入名單</a></div>`)}</div>`;
 }
 
@@ -102,7 +106,7 @@ export function crossPanel(app, members, grade = null) {
     <div class="card-head"><h2>${byGrade ? '各年級' : '各班'}</h2>
       <label class="field-inline no-print"><span class="sr-only">找學生</span><input type="search" id="dash-q" data-action="dash-search" placeholder="找學生：姓名、學號或座號" value="${app.ui.dashQuery ?? ''}"></label></div>
     ${hits(app, list)}
-    ${byGrade ? grades(list) : classes(list, offClasses(app.data, grade, new Set(list.map((c) => c.id))))}
+    ${byGrade ? grades(list) : classes(app.data, list, offClasses(app.data, grade, new Set(list.map((c) => c.id))))}
     ${excludedNote(list)}
   </section>`;
 }

@@ -11,7 +11,10 @@ import { enrollmentError, enrollmentText, hasEnrollment } from '../../src/enroll
 import { missingNote } from '../../src/pending-leave.js';
 import { uncertainNote } from '../../src/uncertainty.js';
 import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportGate, blockedNote, splitText, countTypes, gapCell, GAP_HEAD } from '../ui.js';
-import { subjectOrder, attendanceOf, movesConfirmed } from '../model.js';
+import { subjectOrder, attendanceOf, movesConfirmed, countedPeriodsOf } from '../model.js';
+import { periodsText, ratioText } from '../../src/wording.js';
+import { remindFor } from '../../src/index.js';
+import { hasAbsenceData } from '../flow.js';
 import { variantSeg, seatName } from './overview.js';
 import { attendanceTab } from './attendance.js';
 import { coverageNote, moveAlerts, dataAsOf } from './movenote.js';
@@ -58,17 +61,29 @@ function gapBar(m, level) {
   return html`<div class="gap-bar ${tone}" aria-hidden="true"><i style="width:${w}%"></i><b class="gap-third"></b></div>`;
 }
 
-/** 設計稿 P08：結論放大在姓名下（已達／預警／都未達） */
-function verdictBar(st, mode, variant, pend) {
+/**
+ * 設計稿 P08：結論放大在姓名下。缺資料、暫停判定、只是提醒都不能寫成「沒事」（#245）：
+ * 綠色只用在「有缺曠資料、每一科都判得出來、也沒有任何一科達提醒門檻」。
+ */
+export function verdictBar(st, { mode, variant, pend, noData, near: nearAt }) {
   if (pend) return '';
   const live = st.subjects.filter((s) => !s.hold?.length);
+  const held = st.subjects.length - live.length;
   const at = (lv) => live.filter((s) => s.modes[mode][variant].level === lv);
   const reached = at('reached');
   const near = at('near');
+  const remind = at('remind');
   const nums = (list) => list.map((s) => `${s.subject} ${s.modes[mode][variant].numerator}／${s.modes[mode][variant].total}`).join('、');
-  if (reached.length) return html`<div class="status-bar danger" role="status"><b>✕ ${reached.length} 科已達 1/3（要 0 分）</b><span>${nums(reached)}</span><span class="small status-tail">${near.length ? `另有 ${near.length} 科預警` : '沒有其他科預警'}</span></div>`;
-  if (near.length) return html`<div class="status-bar warn" role="status"><b>! ${near.length} 科要預警（缺課達 1/4）</b><span>${nums(near)}</span></div>`;
-  return html`<div class="status-bar ok" role="status"><b>✓ 各科都沒達預警</b><span>目前沒有要通知的科目。</span></div>`;
+  const bar = (tone, title, text, tail = '') => html`<div class="status-bar ${tone}" role="status"><b>${title}</b><span>${text}</span>${tail ? html`<span class="small status-tail">${tail}</span>` : ''}</div>`;
+  const heldText = held ? `另 ${held} 科暫停判定` : '';
+  if (reached.length) return bar('danger', `✕ ${reached.length} 科已達 1/3（要 0 分）`, nums(reached), [near.length ? `另有 ${near.length} 科預警` : '沒有其他科預警', heldText].filter(Boolean).join('；'));
+  if (near.length) return bar('warn', `! ${near.length} 科要預警（缺課達 ${ratioText(nearAt)}）`, nums(near), heldText);
+  if (held && !live.length) return bar('warn', '! 暫停判定', `${held} 科都還不能判定，請先到「待處理」處理資料問題。`);
+  if (noData) return bar('info', '● 還沒有缺曠資料', '不能確認有沒有缺課；匯入缺曠檔後才知道。', heldText);
+  if (!live.length) return bar('info', '● 沒有可判定的科目', '請先確認課表與學分。');
+  if (remind.length) return bar('warn', `△ ${remind.length} 科達提醒門檻（缺課達 ${ratioText(remindFor(nearAt))}）`, nums(remind), ['尚未達預警', heldText].filter(Boolean).join('；'));
+  if (held) return bar('warn', `! 另 ${held} 科暫停判定`, '判得出來的科目目前都沒達提醒門檻。');
+  return bar('ok', '✓ 各科都沒達提醒門檻', '依目前已匯入的資料計算。');
 }
 
 /** 學期中轉入、休學、復學（使用者 2026-12-26）：分母與分子都只算在校期間；都沒填＝全學期 */
@@ -124,8 +139,8 @@ export function studentView(app, cls, result, studentId) {
   const gate = reportGate(app, movesConfirmed(app.data));
   const on = (k) => (k === mode ? ' on' : '');
   const ref = () => ' ref-col';   // 設計稿 P08：預設只看長條；「看其他算法比較」才展開另一種算法
-  const TABS = [['subjects', '各科判定'], ['att', '缺曠檢核'], ['leave', `請假紀錄（${st.absences.length}）`]];
-  const tabName = { att: '缺曠檢核', leave: '請假紀錄' }[tab] ?? '各科判定';
+  const TABS = [['subjects', '各科判定'], ['att', '缺曠檢核'], ['leave', `缺曠紀錄（${st.absences.length}）`]];
+  const tabName = { att: '缺曠檢核', leave: '缺曠紀錄' }[tab] ?? '各科判定';
   const from = backTo(app);
   const asOf = dataAsOf(app.data, [cls]).date;
   const heldList = st.subjects.filter((s) => s.hold?.length);
@@ -142,8 +157,8 @@ export function studentView(app, cls, result, studentId) {
     <div class="page-head">
       <div class="ph-main"><h1><span class="muted">${cls.name}</span> ${seatName(st.student)}・${tabName}</h1><p class="sub">依「${modeLabel(mode)}」${trial ? '（參考試算）' : '（正式）'}${asOf ? `・資料截至 ${fmtDate(asOf, false)}` : ''}</p></div>
       <div class="actions no-print">
-        ${tab === 'subjects' ? html`<button type="button" class="btn" data-action="slip-dl" data-kind="docx" data-student="${studentId}" ${slipOff ? 'disabled' : ''} title="${slipOff ? `現在不能下載：${slipOff}` : 'Word 檔；Excel 與證據報告在頁面下方'}">${icon('download', 18)}下載預警單</button>
-        <button type="button" class="btn" data-action="report-summary" data-scope="student" data-kind="docx" data-student="${studentId}" ${sumOff ? 'disabled' : ''} title="${sumOff ? `現在不能下載：${sumOff}` : 'Word 檔；Excel 與證據報告在頁面下方'}">${icon('download', 18)}下載各科總表</button>
+        ${tab === 'subjects' ? html`<button type="button" class="btn" data-action="slip-dl" data-kind="docx" data-student="${studentId}" ${slipOff ? 'disabled' : ''} title="${slipOff ? `現在不能下載：${slipOff}` : 'Word 檔；Excel 與證據報告在頁面下方'}">${icon('download', 18)}下載預警單（Word）</button>
+        <button type="button" class="btn" data-action="report-summary" data-scope="student" data-kind="docx" data-student="${studentId}" ${sumOff ? 'disabled' : ''} title="${sumOff ? `現在不能下載：${sumOff}` : 'Word 檔；Excel 與證據報告在頁面下方'}">${icon('download', 18)}下載各科總表（Word）</button>
         <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${cls.id}" data-student="${studentId}" title="挑科目、報表與格式，或加同班其他學生">自訂下載…</button>
         <button type="button" class="btn ghost export-jump" data-action="export-jump">更多下載</button>` : ''}
       </div>
@@ -151,7 +166,7 @@ export function studentView(app, cls, result, studentId) {
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
     ${tab === 'subjects' ? html`
-    ${verdictBar(st, mode, variant, pend)}
+    ${verdictBar(st, { mode, variant, pend, noData: !st.absences.length && !hasAbsenceData(app.data, [cls]), near: result.meta.near })}
     ${blockedNote(st.blocked)}
     ${gate.note}
     ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠檢核</button></div>` : ''}
@@ -178,7 +193,7 @@ export function studentView(app, cls, result, studentId) {
         <div><dt>學號</dt><dd>${st.student.studentNo || '—'}</dd></div>
         <div><dt>事假・曠課</dt><dd>事假 ${st.leaveAbsentTotal - st.absentTotal} 節・曠課 ${st.absentTotal} 節・合計 ${st.leaveAbsentTotal} 節${st.absentAlert ? html` <span class="pill danger">曠課已達 ${result.meta.absentAlert} 節</span>` : ''}</dd></div>
         ${arow ? html`<div class="wide"><dt>各假別節數</dt><dd>${countsText(leaveCounts({ row: att.students.find((r) => r.student.id === studentId), student: st.student, cls }))}</dd></div>
-        <div class="wide"><dt>第 1～7 節曠事缺</dt><dd>${pend ? html`<b class="st-danger">✕ 無法確定</b>` : html`${arow.counted} 節${arow.counted ? html`<span class="small">（${splitText(countTypes((arow.records ?? []).filter((x) => x.counted)), true)}）</span>` : ''}${row ? html` <span class="pill ok">✓ 驗算通過</span>` : ''}`}</dd></div>
+        <div class="wide"><dt>符合缺課條件<span class="small muted">（${periodsText(countedPeriodsOf(app.data.settings))}的曠課、事假、缺）</span></dt><dd>${pend ? html`<b class="st-danger">✕ 無法確定</b>` : html`${arow.counted} 節${arow.counted ? html`<span class="small">（${splitText(countTypes((arow.records ?? []).filter((x) => x.counted)), true)}）</span>` : ''}${row ? html` <span class="pill ok">✓ 驗算通過</span>` : ''}`}</dd></div>
         ${pend ? '' : html`<div class="sub-row"><dt>列入各科</dt><dd>${listed} 節</dd></div>
         <div class="sub-row"><dt>未列入</dt><dd>${Math.max(0, arow.counted - listed)} 節${listed < arow.counted ? html`<span class="small muted">（無學分科目、停課或該節沒課）</span>` : ''}</dd></div>`}` : ''}
       </dl>
@@ -191,7 +206,7 @@ export function studentView(app, cls, result, studentId) {
     ${tab === 'leave' ? html`<section class="cols">
       <div class="card side no-print">
         <h2>逐筆登記</h2>
-        <p class="small muted">知道日期與節次時用這裡；要一次補登多天，按右邊「新增請假」在週課表上點。</p>
+        <p class="small muted">知道日期與節次時用這裡；要一次補登多天，按右邊「週課表補登」在週課表上點。</p>
         <label class="field">日期<input type="date" value="${date}" data-action="ui-input" data-key="absDate" min="${app.data.semester.startDate}" max="${app.data.semester.endDate}"></label>
         <div class="field">節次（勾選；科目依當天實際課表自動對應）
           ${slots.length > 1 ? html`<div class="toolbar">${pickAll('abs-period', { what: '要登記的節次', unit: '節' })}</div>` : ''}
@@ -203,12 +218,12 @@ export function studentView(app, cls, result, studentId) {
         <label class="field">假別<select name="absType">${Object.entries(LEAVE_TYPES).map(([k, l]) => html`<option value="${k}">${l}</option>`)}</select></label>
         <label class="check"><input type="checkbox" name="absMajor"> 重大變故事假（經會議通過）</label>
         <label class="field">備註<input type="text" name="absNote" placeholder="例如：假單編號"></label>
-        <button class="btn primary" data-action="add-absence" data-student="${studentId}" ${slots.length ? '' : 'disabled'}>加入請假紀錄</button>
+        <button class="btn primary" data-action="add-absence" data-student="${studentId}" ${slots.length ? '' : 'disabled'}>加入缺曠紀錄</button>
       </div>
       <div class="card main sticky-list">
-        <div class="card-head"><h2>請假紀錄（${absences.length}）</h2><a class="btn primary no-print" href="#/roll?class=${encodeURIComponent(cls.id)}&student=${encodeURIComponent(studentId)}">新增請假</a></div>
-        <p class="small muted">計入 1/3 的假別：曠課、事假、缺。「新增請假」會打開週課表補登，已選好${seatName(st.student)}、停在最近一週。</p>
-        ${absences.length ? leaveList(app, studentId, absences, result) : html`<div class="empty-state">還沒有請假紀錄。</div>`}
+        <div class="card-head"><h2>缺曠紀錄（${absences.length}）</h2><a class="btn primary no-print" href="#/roll?class=${encodeURIComponent(cls.id)}&student=${encodeURIComponent(studentId)}">週課表補登</a></div>
+        <p class="small muted">計入缺課的假別：曠課、事假、缺；其他假別只記錄。「週課表補登」會打開週課表，已選好${seatName(st.student)}、停在最近一週。</p>
+        ${absences.length ? leaveList(app, studentId, absences, result) : html`<div class="empty-state">還沒有缺曠紀錄。</div>`}
       </div>
     </section>` : ''}
   </div>`;

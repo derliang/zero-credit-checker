@@ -53,7 +53,7 @@ const groupText = (g, sel) => {
   const picked = g.students.filter((s) => sel.has(s.key)).length;
   const over = g.students.filter((s) => s.over.length);
   const isDefault = picked === over.length && over.every((s) => sel.has(s.key));
-  return isDefault ? `（${over.length} 位超標・${g.students.length} 人）` : `（已選 ${picked}／${g.students.length}）`;
+  return isDefault ? `（${over.length} 位達提醒・${g.students.length} 人）` : `（已選 ${picked}／${g.students.length}）`;
 };
 
 /**
@@ -80,8 +80,8 @@ export function downloadDialog(dl, m) {
         ${i === 0 && !v.collapsedAll ? html`<span class="dl-sp"></span><span class="small muted dl-hint">勾班名＝本班全選</span>` : ''}</div>
       ${v.shown.map(student)}
       ${v.collapsedAll && v.hidden ? html`<button type="button" class="link dl-more" data-action="dl-others">其他學生收合，要加人再展開</button>`
-        : v.hidden ? html`<button type="button" class="link dl-more" data-action="dl-open" data-cls="${g.cls.id}">＋ 顯示其他 ${v.hidden} 位未超標學生</button>`
-          : v.opened ? html`<button type="button" class="link dl-more" data-action="dl-open" data-cls="${g.cls.id}">－ 收起未超標學生</button>` : ''}`;
+        : v.hidden ? html`<button type="button" class="link dl-more" data-action="dl-open" data-cls="${g.cls.id}">＋ 顯示其他 ${v.hidden} 位未達提醒的學生</button>`
+          : v.opened ? html`<button type="button" class="link dl-more" data-action="dl-open" data-cls="${g.cls.id}">－ 收起未達提醒的學生</button>` : ''}`;
   });
   const noMatch = dl.q?.trim() && !m.roster.some((g) => g.students.some((s) => matchStudent(s.st, dl.q)));
   return html`<div class="dialog-back no-print" data-action="dl-backdrop">
@@ -97,13 +97,14 @@ export function downloadDialog(dl, m) {
       </div></div>
       <div class="dl-sec"><div class="dl-lab">2 學生<small>已選 ${sel.size} 位</small></div><div class="dl-body">
         <div class="dl-line"><input type="search" class="dl-q" data-action="dl-q" value="${dl.q ?? ''}" placeholder="找學生：姓名、學號或座號" aria-label="找學生：姓名、學號或座號">
-          ${pickToggle('dl-all', sel.size, m.roster.reduce((n, g) => n + g.students.length, 0), { unit: '位', what: '要下載的學生' })}<button type="button" class="btn sm" data-action="dl-over">只選已超標</button></div>
+          ${pickToggle('dl-all', sel.size, m.roster.reduce((n, g) => n + g.students.length, 0), { unit: '位', what: '要下載的學生' })}<button type="button" class="btn sm" data-action="dl-over" title="提醒、預警、已達 1/3 都算">只選達提醒門檻的</button></div>
         <div class="dl-list">${noMatch ? html`<p class="small muted dl-empty">找不到「${dl.q.trim()}」</p>` : groups}${m.roster.length ? '' : html`<p class="small muted dl-empty">這個範圍還沒有可以計算的班級</p>`}</div>
       </div></div>
       <div class="dl-sec"><div class="dl-lab">3 科目${pick ? html`<small>已選 ${prefs.subjects.length} 科</small>` : ''}</div><div class="dl-body">
-        <div class="dl-line" role="radiogroup" aria-label="科目"><label class="dl-chk"><input type="radio" name="dl-smode" data-action="dl-smode" value="all" ${pick ? '' : 'checked'}> 全部科目（只輸出有超標的）</label><label class="dl-chk"><input type="radio" name="dl-smode" data-action="dl-smode" value="pick" ${pick ? 'checked' : ''}> 指定科目</label></div>
+        <div class="dl-line" role="radiogroup" aria-label="科目"><label class="dl-chk"><input type="radio" name="dl-smode" data-action="dl-smode" value="all" ${pick ? '' : 'checked'}> 達提醒門檻的所有科目</label><label class="dl-chk"><input type="radio" name="dl-smode" data-action="dl-smode" value="pick" ${pick ? 'checked' : ''}> 指定科目</label></div>
+        <p class="small muted">達提醒門檻包含提醒、預警與已達 1/3。${pick ? '各科總表另外列出指定科目中有缺課、但還沒達提醒門檻的。' : ''}</p>
         ${pick ? html`<div class="dl-line">${pickToggle('dl-sall', prefs.subjects.length, m.stats.length, { unit: '科', what: '要下載的科目' })}</div>
-        <div class="dl-list dl-2">${subj.shown.map((x) => html`<label class="dl-row${x.over ? '' : ' quiet'}"><input type="checkbox" data-action="dl-subj" data-subj="${x.subject}" ${on(prefs.subjects, x.subject)}><span>${x.subject}</span><span class="dl-sp"></span><span class="small muted">${x.over ? `${x.over} 位超標` : '無人超標'}</span></label>`)}
+        <div class="dl-list dl-2">${subj.shown.map((x) => html`<label class="dl-row${x.over ? '' : ' quiet'}"><input type="checkbox" data-action="dl-subj" data-subj="${x.subject}" ${on(prefs.subjects, x.subject)}><span>${x.subject}</span><span class="dl-sp"></span><span class="small muted">${x.over ? `${x.over} 位達提醒` : '無人達提醒'}</span></label>`)}
           ${subj.hidden ? html`<button type="button" class="link dl-more" data-action="dl-moresubj">＋ 其他 ${subj.hidden} 科</button>` : ''}</div>` : ''}
       </div></div>
       <div class="dl-sec"><div class="dl-lab">4 檔案怎麼分</div><div class="dl-body">

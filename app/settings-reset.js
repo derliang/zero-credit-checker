@@ -6,6 +6,7 @@ import { removeFixedItem, restoreFixedItems } from './fixed.js';
 import { semesterCreditsOf } from './credits.js';
 import { retentionOf, DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 import { modeLabel } from './ui.js';
+import { periodsText } from '../src/wording.js';
 import { creditRulesOf, officialModeOf } from '../src/index.js';
 import { CAL_RULES, calRulesOf } from '../src/calendar-rules.js';
 import { absentAlertOf, DELIVERY_MARKERS } from '../src/constants.js';
@@ -30,9 +31,9 @@ export function isChanged(s, key) {
   return norm(s) !== norm(DEFAULTS);
 }
 
-export const countedText = (s) => { const l = countedPeriodsOf(s); return l.length && l.every((p, i) => i === 0 || p === l[i - 1] + 1) ? `第 ${l[0]}～${l.at(-1)} 節` : l.map((p) => `第 ${p} 節`).join('、'); };
+export const countedText = (s) => periodsText(countedPeriodsOf(s));
 
-const SORT = { seat: '座號', counted: '計入 1/3 多的在前', near: '最接近 1/3 的在前' };
+const SORT = { seat: '座號', counted: '列入各科節數多的在前', near: '最接近 1/3 的在前' };
 /** 每個設定的名稱與「現在是什麼」的寫法（確認視窗的「目前 → 改回」） */
 const FIELDS = {
   officialMode: ['正式判定算法', (s) => modeLabel(officialModeOf(s.officialMode))],

@@ -41,13 +41,13 @@ export function timetableView(app, cls, result, scoped = {}) {
   // 課表已匯入但還沒選任何班：不能再顯示「匯入」空白頁，看起來像沒匯進去
   if (!cls && anySchool) {
     return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
-      <div class="card empty-state">要看某一班的課表，從上方「目前班級」選單挑；要檢核哪些班，到第 1 步勾選。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步挑要檢核的班</a></div></div>
+      <div class="card empty-state">要看某一班的課表，從上方「目前查看」選單挑；有學生名冊的班都會自動檢核。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步匯入名冊</a></div></div>
     </div>`;
   }
   if (!cls || (!cls.timetableVersions.length && !anySchool)) {
     return html`<div class="page">${stepHead('timetable', '建立課表', '匯入全校課表，系統才知道每科哪天上哪一節。', '', [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
       ${choiceCards(
-        { title: '匯入全校課表', desc: '課表的 Word 檔（.docx）、文字型 PDF 或壓縮檔（.zip），一班一張表。整份讀入，建立全校每天的正式課表，再勾選要檢核的班級。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
+        { title: '匯入全校課表', desc: '課表的 Word 檔（.docx）、文字型 PDF 或壓縮檔（.zip），一班一張表。整份讀入，建立全校每天的正式課表；有學生名冊的班都會自動檢核。', action: fileButton('tt', '匯入課表檔…', '.docx', true) },
         { title: '手動建立空白課表', desc: cls ? `為「${cls.name}」建立一份空白課表，再逐格填科目與教師。` : '先到第 1 步新增班級，再回來手動建立課表。', action: cls ? html`<button class="btn" data-action="ver-add">建立空白課表</button>` : html`<a class="btn" href="#/classes">到第 1 步新增班級</a>` },
       )}
     </div>`;

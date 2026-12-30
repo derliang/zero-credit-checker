@@ -19,14 +19,14 @@ export function wipeZone(app, route) {
 export function wipeButton(app, kind) {
   const n = wipeCounts(app.data, kind);
   if (!n.imported && !n.manual) return '';
-  return html`<button type="button" class="btn row-del" data-action="wipe-open" data-kind="${kind}">${icon('trash', 16)}刪除全部${WIPE_KINDS[kind].name}</button>`;
+  return html`<button type="button" class="btn row-del" data-action="wipe-open" data-kind="${kind}">${icon('trash', 16)}刪除全校${WIPE_KINDS[kind].name}…</button>`;
 }
 
 /** 刪完後在該頁頁首下方提示，下一步之前可以復原 */
 export function wipeUndoNote(app, kind) {
   const u = app.ui.wipeUndo;
   if (u?.kind !== kind || u.rev !== app.rev) return '';
-  return html`<div class="note info no-print" role="status">● 已刪除全部${WIPE_KINDS[kind].name}。<button type="button" class="btn sm" data-action="wipe-undo">復原</button></div>`;
+  return html`<div class="note info no-print" role="status">● 已刪除全校${WIPE_KINDS[kind].name}。<button type="button" class="btn sm" data-action="wipe-undo">復原</button></div>`;
 }
 
 /** 第 15 項：設定 → 資料與備份：各類資料的整批刪除與重新匯入。匯入、刪除各一欄，按鈕同高同寬、刪除在最右 */
@@ -40,14 +40,14 @@ export function wipeCards(app, importButtons = {}) {
   const rosterUndo = app.ui.rosterUndo && app.ui.rosterUndo.rev === app.rev;
   return html`<section class="card" id="bulk" tabindex="-1">
     <h2>整批刪除與重新匯入</h2>
-    <p class="small muted">匯入的資料有錯、要整批重來時使用。範圍是全校所有班級；刪除前會先出現確認視窗，刪除後可以復原。</p>
+    <p class="small muted">匯入的資料有錯、要整批重來時使用。範圍是全校所有班級；刪除前會先出現確認視窗。刪除後可以馬上按「復原刪除」，做了其他修改就不能復原。</p>
     <div class="scroll"><table class="t stack bulk-t"><thead><tr><th>資料</th><th>目前</th><th>匯入</th><th>刪除</th></tr></thead><tbody>
-      ${row('學生名冊', html`${students ? `${students} 人` : none}${rosterUndo ? undoBtn('roster-wipe-undo') : ''}`, importButtons.roster ?? '', del('刪除全部學生名冊', raw('data-action="roster-wipe-open" data-all="1"'), !students))}
+      ${row('學生名冊', html`${students ? `${students} 人` : none}${rosterUndo ? undoBtn('roster-wipe-undo') : ''}`, importButtons.roster ?? '', del('刪除全校學生名冊…', raw('data-action="roster-wipe-open" data-all="1"'), !students))}
       ${Object.entries(WIPE_KINDS).map(([kind, { name }]) => {
         const n = wipeCounts(app.data, kind);
         const canUndo = undo?.kind === kind && undo.rev === app.rev;
         return row(name, html`${n.imported || n.manual ? `匯入 ${n.imported} 筆${n.manual ? `、手動 ${n.manual} 筆` : ''}` : none}${canUndo ? undoBtn('wipe-undo') : ''}`, importButtons[kind] ?? '',
-          del(kind === 'attendance' ? '刪除所有缺曠' : `刪除全部${name}`, html`data-action="wipe-open" data-kind="${kind}"`, !n.imported && !n.manual));
+          del(`刪除全校${name}…`, html`data-action="wipe-open" data-kind="${kind}"`, !n.imported && !n.manual));
       })}
     </tbody></table></div>
   </section>`;
@@ -60,7 +60,7 @@ export function wipeDialog(app) {
   const n = wipeCounts(app.data, w.kind);
   const total = n.imported + (w.manual ? n.manual : 0);
   return html`<div class="dialog-back no-print"><section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="wipe-title">
-    <header><h2 id="wipe-title">刪除全部${name}？</h2></header>
+    <header><h2 id="wipe-title">刪除全校${name}？</h2></header>
     <div class="body">
       <p>範圍：<b>全校所有班級</b>，不只目前這一班。</p>
       <p>匯入的資料：<b>${n.imported} ${n.unit}</b>${manual && n.manual ? html`；${manual}：<b>${n.manual} 筆</b>` : ''}。</p>
@@ -69,7 +69,7 @@ export function wipeDialog(app) {
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="wipe-cancel">取消</button>
-      <button type="button" class="btn danger" data-action="wipe-confirm" ${total ? '' : raw('disabled')}>確定刪除</button></footer>
+      <button type="button" class="btn danger" data-action="wipe-confirm" ${total ? '' : raw('disabled')}>確定刪除 ${total} ${n.unit}</button></footer>
   </section></div>`;
 }
 
@@ -96,7 +96,7 @@ export function rosterWipeDialog(app) {
     <div class="body">
       <p>範圍：<b>${one ? name : `${name} ${n.classes} 班`}，共 ${n.students} 人</b>（${all ? '全校所有班級' : '跟著上方「目前查看」'}）。</p>
       <p>一起刪除：這些學生的請假與缺曠紀錄 <b>${n.records} 筆</b>。</p>
-      <p class="small muted">課表、行事曆、調課單不受影響。刪除後可以復原。</p>
+      <p class="small muted">課表、行事曆、調課單不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="roster-wipe-cancel">取消</button>
@@ -109,7 +109,7 @@ export function attendanceWipeDialog(app) {
   if (!app.ui.attWipe) return '';
   const n = attendanceWipeCounts(app.data);
   return html`<div class="dialog-back no-print"><section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="aw-title">
-    <header><h2 id="aw-title">刪除全部缺曠紀錄？</h2></header>
+    <header><h2 id="aw-title">刪除全校缺曠紀錄？</h2></header>
     <div class="body">
       <p>範圍：<b>全校所有班級</b>，不只目前這一班。</p>
       <ul>
@@ -118,10 +118,10 @@ export function attendanceWipeDialog(app) {
         <li>手動登記 <b>${n.manual} 筆</b></li>
         <li>週課表補登 <b>${n.roll} 筆</b></li>
       </ul>
-      <p class="small muted">名單、課表、調課單、行事曆不受影響。刪除後可以復原。</p>
+      <p class="small muted">名單、課表、調課單、行事曆不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="att-wipe-cancel">取消</button>
-      <button type="button" class="btn row-del confirm" data-action="att-wipe-confirm" ${n.total || n.files ? '' : raw('disabled')}>確定刪除</button></footer>
+      <button type="button" class="btn row-del confirm" data-action="att-wipe-confirm" ${n.total || n.files ? '' : raw('disabled')}>確定刪除全校缺曠紀錄</button></footer>
   </section></div>`;
 }

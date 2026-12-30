@@ -7,14 +7,14 @@ import { normalizeTitle } from './import/calendar.js';
 
 export const CAL_RULES = Object.freeze([
   { key: 'activity', label: '學校活動一律照常上課', desc: '整天或幾節、全校或單班（戶外教學、教育旅行）、報名制、暫定、標題寫「停課」、開學典禮，都照常上課，請假照算。' },
-  { key: 'examWholeDay', label: '期中考、期末考整天不上課', desc: '有考的年級當天第 1～7 節都不上課；沒考的年級照常上課。' },
+  { key: 'examWholeDay', label: '期中考、期末考整天不上課', desc: '有考的年級當天整天不上課；沒考的年級照常上課。' },
   { key: 'finalDismiss', label: '學期最後一場期末考的最後一天：沒考的年級下午不上課', desc: '那天全校中午放學，沒考的年級上午照常上課，下午不上課。' },
 ]);
 export const DEFAULT_CAL_RULES = Object.freeze(Object.fromEntries(CAL_RULES.map((r) => [r.key, true])));
 export const FIXED_CAL_PRINCIPLES = Object.freeze([
   '只看開學日～休業式，學期外的事件一律忽略。',
   '行事曆上每一天預設都是正式上課日，請假照常統計。',
-  '休業式上午照常上課，只有下午第 5～7 節不列入。',
+  '休業式上午照常上課，只有下午的節次不列入。',
   '彈性、自主學習、社團、自治活動等沒有學分的課，請假照常統計，但不影響有學分科目的 1/3 判定。',
   '標題截斷、缺結束時間、同一活動拆成多筆、年度寫錯，都照常上課，不會出錯。',
 ]);

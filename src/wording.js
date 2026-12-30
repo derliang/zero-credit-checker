@@ -1,4 +1,5 @@
 // 全站共用的用詞。網頁、報表、預警單都從這裡取，不各寫一份。
+import { halfDayPeriods } from './constants.js';
 //
 // 「還差幾節達 0 學分」（使用者 2026-12-29）：再缺幾節就達到 1/3、這科 0 學分。引擎的 remaining 是再缺幾節仍不達，
 // 門檻＝ceil(應出席節數/3)，remaining＝門檻−1−已缺，所以還差幾節＝remaining＋1。
@@ -7,6 +8,32 @@
 export const GAP_HEAD = '還差幾節達 0 學分';
 /** 再缺 1 節就達時的格子寫法 */
 export const LAST_ONE = '還差 1 節';
+
+/** 計入節次 → 「第 1～7 節」（連續數字）或「第 1、2、4 節」「第 1～7、午休 節」 */
+export function periodsText(periods) {
+  const list = [...new Set((periods ?? []).map((p) => String(p).trim()).filter(Boolean))];
+  if (!list.length) return '第 1～7 節';
+  const nums = list.filter((p) => /^\d+$/.test(p)).map(Number).sort((x, y) => x - y);
+  const others = list.filter((p) => !/^\d+$/.test(p));
+  const runs = [];
+  for (const n of nums) {
+    const last = runs[runs.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  const parts = [
+    ...runs.flatMap(([a, b]) => (b - a >= 2 ? [`${a}～${b}`] : a === b ? [String(a)] : [String(a), String(b)])),
+    ...others,
+  ];
+  return `第 ${parts.join('、')} 節`;
+}
+
+/** 休業式（停課半天）的下午是哪幾節：依「上午到第幾節」設定 → 「第 5～7 節」 */
+export const pmText = (amLast) => periodsText(halfDayPeriods(amLast).pm);
+/** 門檻分數：{numerator:1, denominator:4} → 「1/4」 */
+export const ratioText = (f) => `${f.numerator}/${f.denominator}`;
+/** 「缺」是本校缺曠系統的暫記代碼，不是法定假別（#246） */
+export const MISSING_RULE = '「缺」是暫記、還沒完成請假或轉曠的紀錄，依本校規定先算缺課；完成請假或轉曠後結果可能改變';
 
 /** 再缺幾節就達 1/3（remaining＋1）；沒有數字回 null */
 export const gapOf = (remaining) => (Number.isInteger(remaining) && remaining >= 0 ? remaining + 1 : null);

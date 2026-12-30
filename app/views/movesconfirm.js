@@ -31,7 +31,7 @@ export function movesStatus(data) {
     return html`<div class="note ok moves-status">✓ 已確認本學期的調課單都已匯入${at ? `（${at} 確認）` : ''}。<button type="button" class="btn sm ghost no-print" data-action="moves-revoke">撤銷確認</button></div>`;
   }
   // 還沒確認不算待處理（2026-12-29 第五批第 3 項）：灰字，不用警示色
-  return html`<p class="small muted moves-status no-print">調課單是否都匯入了，下載報告時會再問一次。<button type="button" class="btn sm" data-action="moves-confirm">現在確認…</button></p>`;
+  return html`<p class="small muted moves-status no-print">調課單是否都匯入了，下載報告時會再問一次。<button type="button" class="btn sm" data-action="moves-confirm">確認都匯入了…</button></p>`;
 }
 
 export function movesAskDialog(app) {

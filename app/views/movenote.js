@@ -34,7 +34,7 @@ export function dataAsOf(data, classes, today) {
 export function coverageNote(app, classes, today) {
   const list = coverageThrough(app.data, classes, today);
   if (!list.length) return '';
-  const tail = '之後的節次尚未發生或尚未匯入，不是定案。';
+  const tail = '之後的節次尚未發生或尚未匯入，這不是全學期的最終結果。';
   if (list.every((x) => !x.through)) return html`<p class="note info">● 還沒有匯入缺曠檔；目前只計算手動登記、貼上與補登的缺曠。</p>`;
   const same = list.every((x) => x.through === list[0].through);
   const stale = list.some((x) => x.stale);
@@ -75,11 +75,11 @@ export function moveAlerts(notices, { showSubjects = true } = {}) {
   const item = (n) => html`<li class="note warn move-alert">
     <span class="move-alert-text"><b>! ${n.className ? `${n.className} ` : ''}${showSubjects && n.subjects.length ? `${n.subjects.join('、')}：` : ''}${n.title}</b><span class="small">${n.detail}</span></span>
     ${n.moveIds?.length ? html`<a class="fix-link no-print" href="#/moves?move=${n.moveIds.map(encodeURIComponent).join(',')}">看調課單 ›</a>` : ''}
-    <button type="button" class="btn sm no-print" data-action="movenote-ok" data-key="${n.key}">確認，解除提示</button>
+    <button type="button" class="btn sm no-print" data-action="movenote-ok" data-key="${n.key}">確認無誤</button>
   </li>`;
   const head = notices.slice(0, 3), rest = notices.slice(3);
   return html`<section class="card move-alerts" aria-label="調課待處理">
-    <div class="card-head"><h2>調課待處理（${notices.length}）</h2><span class="small muted no-print">判定照常顯示；核對過就按「確認」，不會改動任何節數。</span></div>
+    <div class="card-head"><h2>調課待處理（${notices.length}）</h2><span class="small muted no-print">判定照常顯示；核對過就按「確認無誤」，只收起提示，不改任何節數。</span></div>
     <ul>${head.map(item)}</ul>
     ${rest.length ? html`<details><summary class="strong">其餘 ${rest.length} 則</summary><ul>${rest.map(item)}</ul></details>` : ''}
   </section>`;

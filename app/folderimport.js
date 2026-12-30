@@ -9,7 +9,7 @@ const JUNK = /^(~\$|\._|\.DS_Store$|desktop\.ini$|Thumbs\.db$)/i;
 const extOf = (name) => (/\.([^.\\/]+)$/.exec(name)?.[1] ?? '').toLowerCase();
 const WHY_EXT = {
   doc: '舊版 Word 檔（.doc）。請用 Word「另存新檔」成 .docx',
-  json: '存檔檔案不跟著資料夾匯入，請用「開啟存檔檔案」',
+  json: '資料檔不跟著資料夾匯入，請用「開啟資料檔…」',
 };
 for (const e of ['jpg', 'jpeg', 'png', 'heic', 'gif', 'bmp', 'webp', 'tif', 'tiff']) WHY_EXT[e] = '圖片。本工具不做文字辨識（OCR）';
 
@@ -34,7 +34,7 @@ async function describe(kind, file, blocks, semester) {
   }
   if (kind === 'roster') {
     const r = blocks ? importers.parseRosterBlocks(blocks) : await importers.parseRosterFile(await file.arrayBuffer());
-    return { detail: `名單 ${r.classes.length} 班 ${r.classes.reduce((n, c) => n + c.students.length, 0)} 人${r.problems.length ? `，另有 ${r.problems.length} 列讀不準` : ''}` };
+    return { detail: `名單 ${r.classes.length} 班 ${r.classes.reduce((n, c) => n + c.students.length, 0)} 人${r.problems.length ? `，另有 ${r.problems.length} 列無法辨識` : ''}` };
   }
   return { detail: '學校系統的缺曠紀錄' };
 }

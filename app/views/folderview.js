@@ -48,8 +48,8 @@ export function folderDialog(ask) {
   const cancel = html`<button class="btn" data-action="folder-cancel">取消</button>`;
   if (ask.kind === 'empty') {
     return dialog(`「${ask.name}」是空的資料夾`, choiceCards({
-      title: '把目前的資料搬過去', desc: `複製到「${ask.name}」，之後都存在那裡。原資料夾「${ask.from}」保留一份。`,
-      action: html`<button class="btn primary" data-action="folder-apply" data-how="move">搬過去</button>`,
+      title: '把目前的資料複製過去', desc: `複製到「${ask.name}」，之後都存在那裡。原資料夾「${ask.from}」保留一份。`,
+      action: html`<button class="btn primary" data-action="folder-apply" data-how="move">複製並改用這個資料夾</button>`,
     }, {
       title: '在那裡建立新資料', desc: `從空白開始。目前的資料留在原資料夾「${ask.from}」。`,
       action: html`<button class="btn" data-action="folder-apply" data-how="blank">建立空白資料</button>`,
@@ -65,7 +65,7 @@ export function folderDialog(ask) {
       ${row('缺曠紀錄到', throughText(here.through), throughText(there.through))}
     </tbody></table></div>
     <div class="note warn">! 資料放在雲端硬碟時：另一台電腦請先關掉，等同步完再載入。</div>`,
-  html`<span class="small muted">沒選中的那份不會刪除。</span><span class="spacer"></span>${cancel}
-    <button class="btn" data-action="folder-apply" data-how="overwrite">用目前的覆蓋那裡（原檔進備份）</button>
-    <button class="btn primary" data-action="folder-apply" data-how="load">載入那裡的資料</button>`);
+  html`<span class="small muted">兩個資料夾都不會刪除；選「覆蓋」時，那裡原本的資料檔會先存進備份再換掉。</span><span class="spacer"></span>${cancel}
+    <button class="btn" data-action="folder-apply" data-how="overwrite">用目前資料覆蓋「${ask.name}」（原檔存入備份）</button>
+    <button class="btn primary" data-action="folder-apply" data-how="load">改用「${ask.name}」裡的資料</button>`);
 }

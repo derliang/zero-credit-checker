@@ -139,7 +139,7 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
     item.ackFacts = list.filter((f) => f.anomaly && !(f.anomaly.severity === 'error' && !isMoveProblem(f.anomaly))).map((f) => ({ anomaly: f.anomaly, moveIds: f.moveIds, text: f.text }));
     item.acks = item.ackFacts.map((f) => f.anomaly);
     if (pending.length) item.actions.push({ label: '整張確認套用', action: 'move-confirm', data: { ck: real.classKey, id: pending[0].pending.id }, primary: true }, { label: '整張不套用', action: 'issue-move-cancel', data: { ck: real.classKey, ids: pending.map((f) => f.pending.id).join(',') } });
-    else if (item.acks.length) item.actions.push({ label: '全部解除提示', action: 'issue-ack', data: { id: item.id }, primary: true });
+    else if (item.acks.length) item.actions.push({ label: '全部確認無誤', action: 'issue-ack', data: { id: item.id }, primary: true });
     // 影響到誰：區間判定、受影響科目的提示
     const mine = new Set(keys);
     for (const st of students) for (const sr of st.subjects) {

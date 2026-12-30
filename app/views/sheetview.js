@@ -35,5 +35,5 @@ export function sheetEvidence(app, item, open) {
     <tbody>${rows.map(({ m, tag, from, to }) => html`<tr class="${tag === '有問題' ? 'row-warn' : ''}">
       <td data-label="單號">${sheetLabel(m)}<div class="small muted">${tag}${m.pending ? '・待確認' : m.cancelled ? '・已取消' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>
       <td class="td-full" data-label="原訂">${slot(from)}</td><td class="td-full" data-label="改訂">${slot(to)}</td>
-      <td class="td-end no-print"><button type="button" class="btn sm" data-action="move-cancel" data-ck="${cls.classKey}" data-id="${m.id}">${m.cancelled ? '恢復' : '取消這筆'}</button></td></tr>`)}</tbody></table></div></details>`;
+      <td class="td-end no-print"><button type="button" class="btn sm" data-action="move-cancel" data-ck="${cls.classKey}" data-id="${m.id}">${m.cancelled ? '恢復這筆' : '取消這筆'}</button></td></tr>`)}</tbody></table></div></details>`;
 }

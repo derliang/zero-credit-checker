@@ -27,7 +27,7 @@ export function movesView(app, cls, result, scoped = {}) {
   const noMoves = app.data.settings.noMoves;
   const schoolRows = moveRows(app, null, scoped, result);
   if (!schoolRows.length) {
-    return html`<div class="page">${stepHead('moves', noMoves ? '調課單' : '還沒有調課單', '選學校的 Word 調課單，有問題的會列出來讓你確認。', '', [], wipeButton(app, 'moves'))}${wipeUndoNote(app, 'moves')}
+    return html`<div class="page">${stepHead('moves', noMoves ? '調課單' : '還沒有調課單', '選學校的調課單（Word .docx、文字型 PDF 或 ZIP 壓縮檔），有問題的會列出來讓你確認。', '', [], wipeButton(app, 'moves'))}${wipeUndoNote(app, 'moves')}
       ${noMoves ? html`<div class="note ok">✓ 已標記「本學期沒有調課」，這一步算完成。之後有調課單隨時可以匯入。</div>` : ''}
       ${choiceCards(
         { title: '匯入調課單', desc: '調課單的 Word 檔（.docx）、文字型 PDF，或整包壓縮檔（.zip）。可以一次選多個檔，系統會整份讀入全校調課。', action: fileButton('mv', '匯入調課單…', '.docx', true) },
@@ -57,7 +57,7 @@ export function movesView(app, cls, result, scoped = {}) {
     ${noteStack(scoped.cross ? '' : moveNote(app))}
     ${count && confirmed ? '' : movesStatus(app.data)}
     ${only}
-    ${auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：後發的調課單和先前的不一致，以後發的為準；被取代的那筆標「已由…取代」，按「恢復」可改回。</div>` : ''}
+    ${auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：後發的調課單和先前的不一致，以後發的為準；被取代的那筆標「已由…取代」，按「恢復這筆」可改回。</div>` : ''}
     ${leftoverNotes(app, keys)}
     ${moveIssueCard(app, list, (r) => pendRow(app, r, rows))}
     ${uncountedCard(app, extra, rows, !!issues)}
@@ -71,7 +71,7 @@ export function leftoverNotes(app, keys) {
   const slot = (x) => `${fmtDate(x.date)} ${periodLabel(x.period)}`;
   return keys.flatMap((k) => leftoverMovesOf(app.data, k).map((g) => html`<div class="note warn leftover">! ${app.data.school.classes[k].className ?? k} ${slot(g)} 同節多課（${g.subjects.join('、')}）：可能是學校重發調課單時沒有一併作廢的舊調課。
     <ul>${g.moves.map((m) => html`<li>${issuedDateOf(m) ? `${fmtDate(issuedDateOf(m), false)} 發的舊單：` : ''}${m.subject ?? ''} ${slot(m.from)} → ${slot(m.to)}</li>`)}</ul>
-    <span class="small">請先向學校確認；取消後可在調課紀錄按「恢復」。</span>
+    <span class="small">請先向學校確認；取消後可在調課紀錄按「恢復這筆」。</span>
     <button class="btn sm" data-action="move-cancel-leftover" data-ck="${k}" data-ids="${JSON.stringify(g.moves.map((m) => m.id))}">取消這 ${g.moves.length} 筆舊調課</button></div>`));
 }
 
@@ -86,7 +86,7 @@ function replacedNote(by, status) {
   return `以 ${sheetLabel(by) || '後發的單'}為準：${by.cancelled ? '取消調課' : `改訂 ${fmtDate(by.to.date)} ${periodLabel(by.to.period)}`}`;
 }
 
-/** 這筆調課的問題：撞課時寫出另一筆並可一起看；附「確認，解除提示」。已解除的不再列 */
+/** 這筆調課的問題：撞課時寫出另一筆並可一起看；附「確認無誤」。已確認的不再列 */
 export function problemNotes(app, cls, result, m) {
   const open = new Set((result?.moveNotices ?? []).map((n) => n.key));
   return (result?.anomalies ?? []).filter((a) => a.severity === 'error' && (a.moveId === m.id || a.moveIds?.includes(m.id) || a.relatedIds?.includes(m.id)))
@@ -97,7 +97,7 @@ export function problemNotes(app, cls, result, m) {
       if (anchor && anchor.id !== m.id) return html`同一節的提示寫在另一筆（${sheetLabel(anchor) || '另一張單'}，原訂 ${fmtDate(anchor.from.date)} ${periodLabel(anchor.from.period)} ${subjectWord(anchor.subject)}）<span class="move-msg-acts no-print"><a class="btn sm" href="#/moves?move=${anchor.id}">看那一筆</a></span>`;
       const others = (cls.moves ?? []).filter((x) => x.id !== m.id && a.relatedIds?.includes(x.id));
       return html`${a.message}${others.map((x) => html`<span class="move-other">　另一筆：${sheetLabel(x)}，原訂 ${fmtDate(x.from.date)} ${periodLabel(x.from.period)} ${subjectWord(x.subject)} → 改訂 ${fmtDate(x.to.date)} ${periodLabel(x.to.period)}</span>`)}
-        <span class="move-msg-acts no-print">${others.length ? html`<a class="btn sm" href="#/moves?move=${a.relatedIds.join(',')}">兩筆一起看</a>` : ''}<button type="button" class="btn sm" data-action="movenote-ok" data-key="${key}">確認，解除提示</button></span>`;
+        <span class="move-msg-acts no-print">${others.length ? html`<a class="btn sm" href="#/moves?move=${a.relatedIds.join(',')}">兩筆一起看</a>` : ''}<button type="button" class="btn sm" data-action="movenote-ok" data-key="${key}">確認無誤</button></span>`;
     });
 }
 
@@ -194,7 +194,7 @@ const manualDialog = (app, cls) => (app.ui.mvOpen ? html`<div class="dialog-back
   </section></div>` : '');
 
 // ---- 調課紀錄（第 6、7、9 項） ----
-const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'], superseded: ['info', '● 被後發單取代'], duplicate: ['info', '● 重複，只算一次'], corrected: ['info', '● 已被更正'], withdrawn: ['info', '● 已被取消單取消'], notice: ['info', '● 取消單'] };
+export const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'], superseded: ['info', '● 被後發單取代'], duplicate: ['info', '● 重複，只算一次'], corrected: ['info', '● 已被更正'], withdrawn: ['info', '● 已被取消單取消'], notice: ['info', '● 取消單'] };
 const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被更正', withdrawn: '● 已被取消單取消', notice: '● 取消單', duplicate: '● 重複，只算一次' };
 const STATE_NAMES = { applied: '已套用', pending: '待確認', conflict: '同節多課', cancelled: '已取消', replaced: '被取代或重複' };
 /** 待確認的問題分類（第 7 項）：科目不符／課表版本不同／同一張單連帶待確認 */
@@ -287,8 +287,8 @@ function stateCell(app, r) {
 function rowActions(app, r, i) {
   const { k, m, a } = r;
   const ck = html`data-ck="${k}" data-id="${m.id}"`;
-  if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck}>恢復</button>`;
-  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由後發的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button>`;
+  if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck} title="不再由後發的單自動取代；同一節若有兩筆會列為同節多課">恢復這筆</button>`;
+  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由後發的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button>`;
 }
 
 /** 明細表（逐筆、某一張單、某一天共用）：有班級、老師欄 */

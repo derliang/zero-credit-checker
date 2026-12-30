@@ -289,7 +289,7 @@ export function buildActualSchedule(input) {
           code: 'move_subject_mismatch', severity: trusted ? 'warning' : 'error', moveId: mv.id, date: mv.from.date, period: fromP,
           ...(!trusted && named.length ? { subjects: [...new Set([src.subject, ...named])] } : {}),
           ...(mv.confirmed ? { acked: true } : {}),   // 使用者按過確認：留在證據紀錄，不再列入待人工確認
-          message: `${moveName(mv)}：單據科目「${mv.subject}」與課表「${src.subject}」不符（${mv.confirmed ? '你已確認，依日期節次套用' : `已依日期節次套用，${trusted ? '請確認' : '請到「調課單」按「確認套用」或取消這筆'}`}）`,
+          message: `${moveName(mv)}：單據科目「${mv.subject}」與課表「${src.subject}」不符（${mv.confirmed ? '你已確認，依日期節次套用' : `已依日期節次套用，${trusted ? '請確認' : '請到「調課單」的調課紀錄按「確認套用」或取消這筆'}`}）`,
         });
       }
       if (!info.get(mv.to.date)?.schoolDay) {

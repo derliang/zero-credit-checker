@@ -5,9 +5,9 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../app/views/student.js', import.meta.url), 'utf8');
 
 test('學生頁照設計稿 P08：結論列放在姓名下，已達用紅色狀態列寫科數與分數', () => {
-  assert.match(src, /status-bar danger[\s\S]*科已達 1\/3（要 0 分）/);
-  assert.match(src, /status-bar warn[\s\S]*科要預警/);
-  assert.match(src, /各科都沒達預警/);
+  assert.match(src, /bar\('danger'[\s\S]*科已達 1\/3（要 0 分）/);
+  assert.match(src, /bar\('warn'[\s\S]*科要預警/);
+  assert.match(src, /各科都沒達提醒門檻/);
 });
 
 test('學生頁照設計稿 P08：右上兩顆下載按鈕，各科有缺課長條和 1/3 虛線', () => {

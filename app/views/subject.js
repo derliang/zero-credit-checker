@@ -16,7 +16,8 @@ import { variantSeg, seatName } from './overview.js';
 import { coverageNote, moveAlerts } from './movenote.js';
 import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions } from './deductions.js';
-import { movedText, movedNotes, MOVED_IN_NOTE } from '../../src/wording.js';
+import { movedText, movedNotes, MOVED_IN_NOTE, MISSING_RULE } from '../../src/wording.js';
+import { ST } from './moves.js';
 
 const shortDay = (d) => fmtDate(d, false);
 
@@ -211,11 +212,12 @@ export function subjectView(app, cls, result, studentId, subject) {
     <section class="cols">
       <div class="card main">
         <h2>本科調課紀錄</h2>
-        ${moves.length ? html`<ul class="plain-list">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `${sheetLabel(m)}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.status === 'cancelled' ? '　已取消，不套用' : m.status !== 'applied' ? `　未套用（${m.status}）` : ''}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
+        ${moves.length ? html`<ul class="plain-list">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `${sheetLabel(m)}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.pending ? '　● 待確認，未套用' : m.status === 'applied' ? '' : `　${ST[m.status]?.[1] ?? '● 狀態不明，請核對調課單'}`}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
       </div>
       <div class="card side small">
         <h2>規定依據與資料版本</h2>
-        <div>《高級中等學校學生學習評量辦法》第 25 條：曠課＋事假達全學期應出席節數 1/3，學期成績以零分計（缺曠紀錄的「缺」視同曠課計入）；第 5 條：每週 1 節為 1 學分。</div>
+        <div>《高級中等學校學生學習評量辦法》第 25 條條文：曠課與事假合計達該科目全學期總修習節數三分之一者，該科目學期學業成績以零分計算（條文的總修習節數，本頁稱「應出席節數」）；第 5 條：每週 1 節為 1 學分。</div>
+        <div>本校規定：${MISSING_RULE}。</div>
         <div>課表：${cls.timetableVersions.map((v) => `${v.label}（${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}）`).join('、') || '無'}</div>
         <div>調課 ${cls.moves.filter((m) => !m.pending).length} 筆${cls.moves.some((m) => m.pending) ? `（另有 ${cls.moves.filter((m) => m.pending).length} 筆待確認，未套用）` : ''}・行事曆標記 ${cls.dayMarks.length + cls.periodMarks.length} 筆・${absenceCounts(st)}</div>
         <div>不上課的類別：${MODES.map((m) => `${modeLabel(m)}＝${deductionText(rules, markNames, m)}`).join('；')}。正式判定依「${modeLabel(official)}」。</div>

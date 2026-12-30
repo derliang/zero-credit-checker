@@ -55,7 +55,7 @@ test('全校檢核結果：下載區照設計稿 P02 攤開預警單、班級總
   const dl = out.slice(out.indexOf('class="ov-dl'), out.indexOf('</section>', out.indexOf('class="ov-dl')));
   assert.match(dl, /證據報告（每班一個資料夾）/);
   // 2026-12-30 重新設計：一種報表一列（名稱＋說明｜按鈕）
-  assert.match(dl, /<b>預警單<\/b><span class="small muted">依班分開<\/span>[\s\S]*data-action="slip-school"[^>]*>下載</);
+  assert.match(dl, /<b>預警單<\/b><span class="small muted">依班分開・Word（ZIP）<\/span>[\s\S]*data-action="slip-school"[^>]*>下載</);
   assert.match(dl, /<b>班級總表<\/b><span class="small muted">依班分開<\/span>[\s\S]*data-action="summary-school"[^>]*>下載</);
   assert.match(dl, /<b>待處理清單<\/b>[\s\S]*data-action="todo-export"[^>]*>下載</);
   assert.match(dl, /<b>全校總表<\/b>[\s\S]*data-kind="docx"[^>]*>Word<[\s\S]*data-kind="pdf"[^>]*>PDF</);

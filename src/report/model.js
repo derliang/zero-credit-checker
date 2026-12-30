@@ -7,7 +7,7 @@ import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
 import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE, CLOSING_PM_LABEL, CLOSING_PM_SOURCE, ABSENT_ALERT_THRESHOLD, typeCounts } from '../constants.js';
 import { enrollmentText } from '../enrollment.js';
 import { missingNote } from '../pending-leave.js';
-import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE } from '../wording.js';
+import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE, MISSING_RULE } from '../wording.js';
 
 /** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
 export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
@@ -482,8 +482,8 @@ export function buildSubjectReport(result, opts) {
     absentAlertText: absentAlertText(st.absentAlert, meta.absentAlert),
     regulations: REGULATIONS,
     regulationNote: subj.basis === 'credits'
-      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算基準節數，本報告依「' + MODE_LABELS[mode] + '」' + ((meta.modeRules[mode] ?? []).length ? '再減去依設定不上課的節數（' + meta.modeRules[mode].map(typeLabel).join('、') + '）' : '不另扣不上課類別') + '。調到第 8 節等不計節次的課不列入；' + MOVED_IN_NOTE + '。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。'
-      : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期應出席節數，請核對學分設定。缺曠紀錄的「缺」視同曠課，一併計入缺課節數。',
+      ? '本報表依第5條第2項「每學期每週修習一節……為一學分」，以「學分 × 週數」推算基準節數，本報告依「' + MODE_LABELS[mode] + '」' + ((meta.modeRules[mode] ?? []).length ? '再減去依設定不上課的節數（' + meta.modeRules[mode].map(typeLabel).join('、') + '）' : '不另扣不上課類別') + '。調到第 8 節等不計節次的課不列入；' + MOVED_IN_NOTE + '。本校規定：' + MISSING_RULE + '。'
+      : '本科學分數無法由課表確定，本報表暫以實際課表逐節計數作為全學期應出席節數，請核對學分設定。本校規定：' + MISSING_RULE + '。',
     settings: {
       modeRules: { [mode]: (meta.modeRules[mode] ?? []).map(typeLabel) },
       near: meta.near, countedPeriods: meta.countedPeriods,
@@ -500,7 +500,7 @@ export function buildSubjectReport(result, opts) {
  * 改成別的節數是學校自己的提示，另外附上法規的節數。
  */
 function absentAlertText(alert, threshold) {
-  if (threshold === ABSENT_ALERT_THRESHOLD) return alert ? `已達 ${threshold} 節，依規定應進行適性輔導` : `未達 ${threshold} 節`;
+  if (threshold === ABSENT_ALERT_THRESHOLD) return alert ? `已達 ${threshold} 節（含暫記的「缺」，請先核對是否已轉曠）；曠課累積達 ${threshold} 節者，依第26條經會議後應進行適性輔導` : `未達 ${threshold} 節`;
   return `${alert ? '已達' : '未達'}設定的提示節數 ${threshold} 節；法規要求適性輔導的節數是 ${ABSENT_ALERT_THRESHOLD} 節（進修部 36 節）`;
 }
 

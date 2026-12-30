@@ -3,7 +3,8 @@
 import { setListOrder } from '../listorder.js';
 import { html, raw, officialResult, fmtDate, icon } from '../ui.js';
 import { seatName } from './overview.js';
-import { trackedStudents, attendanceOf, compute } from '../model.js';
+import { trackedStudents, attendanceOf, compute, countedPeriodsOf } from '../model.js';
+import { periodsText } from '../../src/wording.js';
 import { stepHead } from './shell.js';
 import { classLacks } from '../lack.js';
 import { hasAttendanceToWipe } from '../wipe.js';
@@ -24,12 +25,12 @@ export function leaveView(app, cls, result, scoped = {}) {
   // 第 12、13 項：匯入缺曠、週課表補登、從 Excel 貼上都是看得到的按鈕，不收在下拉裡
   const rollHref = scoped.cross ? '#/roll' : `#/roll?class=${encodeURIComponent(cls?.id ?? '')}`;
   const acts = html`${attFileButton(!emptyShown)}<a class="btn" href="${rollHref}">週課表補登</a><button type="button" class="btn ghost" data-action="ui-toggle" data-key="leavePaste" aria-expanded="${pasteOpen}">從 Excel 貼上…</button>`;
-  const wipeAll = hasAttendanceToWipe(app.data) ? html`<button type="button" class="btn row-del" data-action="att-wipe-open">${icon('trash', 16)}刪除所有缺曠</button>` : '';
+  const wipeAll = hasAttendanceToWipe(app.data) ? html`<button type="button" class="btn row-del" data-action="att-wipe-open">${icon('trash', 16)}刪除全校缺曠紀錄…</button>` : '';
   const undo = app.ui.attUndo;
-  const head = stepHead('leave', html`請假與缺曠 ${scopeTag(scopeLabel(app, cls, scoped))}`, '匯入學校系統的缺曠檔，看每位學生計入 1/3 的節數。', classes.length ? acts : '', [], classes.length ? wipeAll : '');
+  const head = stepHead('leave', html`請假與缺曠 ${scopeTag(scopeLabel(app, cls, scoped))}`, '匯入學校系統的缺曠檔，看每位學生的缺曠節數。', classes.length ? acts : '', [], classes.length ? wipeAll : '');
   if (!classes.length) return html`<div class="page">${head}<div class="card empty-state">請先到第 1 步匯入名冊。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
   return html`<div class="page">${head}
-    ${undo && undo.rev === app.rev ? html`<div class="note info no-print" role="status">● 已刪除全部缺曠紀錄。<button type="button" class="btn sm" data-action="att-wipe-undo">復原</button></div>` : ''}${wipeUndoNote(app, 'attendance')}
+    ${undo && undo.rev === app.rev ? html`<div class="note info no-print" role="status">● 已刪除全校缺曠紀錄。<button type="button" class="btn sm" data-action="att-wipe-undo">復原</button></div>` : ''}${wipeUndoNote(app, 'attendance')}
     ${scoped.cross ? '' : classLacks(app.data, cls, result).map((x) => html`<div class="note warn no-print">! ${x.banner}${x.href === '#/leave' ? '' : html` <a class="fix-link" href="${x.href}">${x.go} ›</a>`}</div>`)}
     ${emptyShown ? attendanceEmpty() : ''}
     ${pasteOpen ? pasteCard(app, cls, result, scoped) : ''}
@@ -73,9 +74,9 @@ export function checkCell(st) {
 }
 
 const COUNTED_TYPES = new Set(['absent', 'personal', 'missing']);
-const SORTS = { seat: '座號', counted: '計入 1/3', near: '接近 1/3' };
+const SORTS = { seat: '座號', counted: '列入各科', near: '接近 1/3' };
 // 設計稿 P07：排序用一個下拉選單，預設最需要注意的在前
-const SORT_PICKS = [['near', '最需要注意的在前'], ['seat', '依座號'], ['counted', '計入節數多的在前']];
+const SORT_PICKS = [['near', '最需要注意的在前'], ['seat', '依座號'], ['counted', '列入各科節數多的在前']];
 
 /**
  * 第 11 項：請假與缺曠只留一張名單（原本上方缺曠清單＋下方「全部檢核對象」兩張表合併）。
@@ -128,7 +129,7 @@ function countedCell(r, v) {
   const tone = level === 'reached' ? 'danger' : level === 'near' ? 'warn' : level === 'remind' ? 'info' : '';
   const pill = level === 'reached' ? html`<span class="pill danger">✕ ${v.reached} 科</span>` : level === 'near' ? html`<span class="pill warn">! 預警</span>` : level === 'remind' ? html`<span class="pill info">提醒</span>` : '';
   const w = Math.min(100, Math.round((r.near ?? 0) * 100));
-  return html`<span class="cnt-cell"><b class="cnt-num ${tone ? `t-${tone}` : ''}">${r.counted}</b><span class="cnt-bar ${tone}" aria-hidden="true"><i style="width:${w}%"></i></span>${pill}</span>`;
+  return html`<span class="cnt-cell"><b class="cnt-num ${tone ? `t-${tone}` : ''}">${r.counted}</b>${r.st ? '' : html`<span class="small muted">待對應科目</span>`}<span class="cnt-bar ${tone}" aria-hidden="true"><i style="width:${w}%"></i></span>${pill}</span>`;
 }
 
 function leaveTable(app, classes, multi) {
@@ -160,11 +161,11 @@ function leaveTable(app, classes, multi) {
         <tbody>${rows.map((r, i) => html`<tr class="${r.pend ? 'row-danger' : ''}${!showAll && i >= size ? ' att-more' : ''}">
           ${multi ? html`<td class="nw" data-label="班級">${r.c.name}</td>` : ''}<td data-label="座號">${r.s.seat ?? ''}</td><td class="td-head"><a class="strong" href="${go(r, 'subjects')}">${r.s.name}</a></td>
           ${types.map((t) => html`<td class="num td-type ${num(r, t) ? '' : 'zero'}" data-label="${typeLabel(t)}">${num(r, t)}</td>`)}
-          <td class="td-counted" data-label="計入 1/3">${r.pend ? html`<span class="t-danger strong">✕ 不一致</span>` : countedCell(r, lv.get(r.s.id))}</td>
+          <td class="td-counted" data-label="列入各科">${r.pend ? html`<span class="t-danger strong">✕ 不一致</span>` : countedCell(r, lv.get(r.s.id))}</td>
           <td data-label="核對">${checkCell(r.st)}</td>
           <td class="td-end no-print"><div class="actions"><a class="btn sm" href="${go(r, 'att')}" aria-label="${seatName(r.s)} 缺曠明細">明細</a><a class="btn sm" href="#/roll?class=${encodeURIComponent(r.c.id)}&student=${encodeURIComponent(r.s.id)}" aria-label="${seatName(r.s)} 週課表補登">補登</a></div></td></tr>`)}
         ${showAll ? '' : html`<tr class="no-print"><td colspan="${types.length + (multi ? 6 : 5)}" class="small muted td-all">⋯ 另外 ${rows.length - size} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
-      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　計入 1/3 的假別：曠課、事假、缺；節數含缺曠檔、貼上、手動登記與週課表補登，不含第 8、9 節。</p>
+      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　列入各科＝曠課、事假、缺之中，依課表實際列入某一科缺課的節數（計入節次：${periodsText(countedPeriodsOf(app.data.settings))}）。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含第 8、9 節。</p>
     </section>`;
 }

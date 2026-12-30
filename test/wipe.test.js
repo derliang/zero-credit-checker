@@ -156,13 +156,13 @@ test('請假與缺曠頁有「刪除所有缺曠」；確認窗分開寫筆數�
   const data = attData();
   data.currentClassId = 'a';
   const app = { data, rev: 1, ui: { cross: false, attWipe: true } };
-  assert.match(String(leaveView(app, data.classes[0], null, {})), /class="btn row-del" data-action="att-wipe-open">[\s\S]*?刪除所有缺曠/);
+  assert.match(String(leaveView(app, data.classes[0], null, {})), /class="btn row-del" data-action="att-wipe-open">[\s\S]*?刪除全校缺曠紀錄…/);
   const one = String(attendanceWipeDialog(app));
-  assert.match(one, /role="alertdialog"[\s\S]*刪除全部缺曠紀錄？[\s\S]*全校所有班級/);
+  assert.match(one, /role="alertdialog"[\s\S]*刪除全校缺曠紀錄？[\s\S]*全校所有班級/);
   assert.match(one, /缺曠檔匯入 <b>3 筆[\s\S]*從 Excel 貼上 <b>1 筆[\s\S]*手動登記 <b>2 筆[\s\S]*週課表補登 <b>1 筆/);
   assert.match(one, /data-action="export-backup"[\s\S]*data-action="att-wipe-cancel"[\s\S]*data-action="att-wipe-confirm"/);
   app.ui.attUndo = { rev: 1 };
-  assert.match(String(leaveView(app, data.classes[0], null, {})), /已刪除全部缺曠紀錄。[\s\S]*data-action="att-wipe-undo"/);
+  assert.match(String(leaveView(app, data.classes[0], null, {})), /已刪除全校缺曠紀錄。[\s\S]*data-action="att-wipe-undo"/);
   const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
   assert.match(main, /case 'att-wipe-confirm'[\s\S]{0,400}JSON\.stringify\(app\.data\)[\s\S]{0,300}wipe\(data, 'attendance', \{ includeManual: true \}\)/);
 });
@@ -174,12 +174,12 @@ test('課表、調課單、行事曆頁首有「刪除全部」鈕（和設定�
   const app = { data, rev: 1, ui: { ttTab: 'actual' } };
   const views = { timetable: ['課表', () => timetableView(app, classView(data, cls), null, {})], moves: ['調課單', () => movesView(app, classView(data, cls), null, {})], calendar: ['行事曆', () => calendarView(app, classView(data, cls))] };
   for (const [kind, [name, view]] of Object.entries(views)) {
-    assert.match(String(view()), new RegExp(`class="btn row-del" data-action="wipe-open" data-kind="${kind}">[\\s\\S]*?刪除全部${name}`), name);
+    assert.match(String(view()), new RegExp(`class="btn row-del" data-action="wipe-open" data-kind="${kind}">[\\s\\S]*?刪除全校${name}`), name);
     app.ui.wipeUndo = { kind, rev: 1 };
-    assert.match(String(view()), new RegExp(`已刪除全部${name}。[\\s\\S]*?data-action="wipe-undo"`), name);
+    assert.match(String(view()), new RegExp(`已刪除全校${name}。[\\s\\S]*?data-action="wipe-undo"`), name);
     delete app.ui.wipeUndo;
     app.ui.wipe = { kind, manual: false };
-    assert.match(String(wipeDialog(app)), new RegExp(`刪除全部${name}？[\\s\\S]*全校所有班級`), name);
+    assert.match(String(wipeDialog(app)), new RegExp(`刪除全校${name}？[\\s\\S]*全校所有班級`), name);
     delete app.ui.wipe;
   }
   const empty = { data: emptyData(), rev: 1, ui: {} };

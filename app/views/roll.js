@@ -66,7 +66,7 @@ function worstSubject(st, variant) {
 }
 
 function badge(w) {
-  if (!w) return html`<span class="small muted">沒有缺課</span>`;
+  if (!w) return html`<span class="small muted">沒有缺課紀錄</span>`;
   const cls = w.level === 'reached' ? 'danger' : w.level === 'near' || w.level === 'remind' ? 'warn' : 'info';
   const mark = w.level === 'reached' ? '✕ ' : w.level === 'near' ? '! ' : w.level === 'remind' ? '△ ' : '';
   return html`<span class="pill ${cls}" title="${w.subject}：已缺 ${w.n} 節，1/3 門檻 ${w.th} 節">${mark}${w.subject} ${w.n} 節（門檻 ${w.th}）</span>`;
@@ -77,14 +77,14 @@ export function rollView(app, cls, result, scoped = {}) {
   // 第 1 項：全校時先選班（補登是在一班的週課表上點）
   if (scoped.cross) {
     const list = (scoped.members ?? []).filter((c) => trackedStudents(c).length);
-    return html`<div class="page">${head()}${classPicker(list, { title: '要補登哪一班？', hint: '週課表補登一次看一班的課表；也可以從「請假與缺曠」名單上每位學生的「補登」直接進來。' }) || html`<div class="card empty-state">還沒有 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div>`}</div>`;
+    return html`<div class="page">${head()}${classPicker(list, { title: '要補登哪一班？', hint: '週課表補登一次看一班的課表；也可以從「請假與缺曠」名單上每位學生的「補登」直接進來。' }) || html`<div class="card empty-state">還沒有 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步匯入名冊</a></div></div>`}</div>`;
   }
-  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步建立班級、設定 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;
+  if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步匯入學生名冊。<div class="actions"><a class="btn" href="#/classes">到第 1 步匯入名冊</a></div></div></div>`;
   if (!result || result.error || !result.schedule) {
     return html`<div class="page">${head()}<div class="card empty-state">還不能排出實際課表：需要學期日期與課表。<div class="actions"><a class="btn" href="#/calendar">設定學期與行事曆</a><a class="btn" href="#/timetable">匯入課表</a></div></div></div>`;
   }
   const students = [...trackedStudents(cls)].sort(bySeat);
-  if (!students.length) return html`<div class="page">${head()}<div class="card empty-state">這班目前沒有 0 學分檢核對象，沒有學生可以補登。<div class="actions"><a class="btn" href="#/classes">到第 1 步設定 0 學分檢核對象</a></div></div></div>`;
+  if (!students.length) return html`<div class="page">${head()}<div class="card empty-state">這班目前沒有 0 學分檢核對象，沒有學生可以補登。<div class="actions"><a class="btn" href="#/classes">到第 1 步匯入名冊</a></div></div></div>`;
 
   const mode = app.ui.rollMode === 'period' ? 'period' : 'student';
   const brush = app.ui.rollBrush ?? '曠';
@@ -169,11 +169,11 @@ export function rollView(app, cls, result, scoped = {}) {
           ${menu ? rollMenu(menu, wk, overlay, base) : ''}
           <div class="roll-legend small muted">
             <span class="lg"><i class="sw c-absent"></i>曠</span><span class="lg"><i class="sw c-personal"></i>事</span><span class="lg"><i class="sw c-sick"></i>病</span><span class="lg"><i class="sw c-official"></i>公</span><span class="lg"><i class="sw c-late"></i>遲／早</span><span class="lg"><i class="sw c-menstrual"></i>理</span><span class="lg"><i class="sw c-bereavement"></i>喪</span><span class="lg"><i class="sw c-wellbeing"></i>調</span>
-            <span class="lg">缺視同曠（按「曠」即取消）</span><span class="lg"><i class="sw ed"></i>粗框＋「補登」＝和學務處底稿不同</span><span class="lg">灰字＝學務處底稿</span>
+            <span class="lg">缺和曠一樣先算缺課（本校規定；按「曠」即取消）</span><span class="lg"><i class="sw ed"></i>粗框＋「補登」＝和學務處底稿不同</span><span class="lg">灰字＝學務處底稿</span>
           </div>
           ${copyBar}
-          ${mode === 'student' ? html`<details class="roll-help-m small"><summary>操作說明</summary><p class="muted">${tool === 'menu' ? '點格子→選類別；點日期標題＝整天（第 1～7 節），點節次標題＝這一週的這一節；要框選多格開「多選模式」；選到格子現有的同一類別＝擦掉。' : '先選筆刷再點格子；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}</p></details>
-          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子→選類別；拖曳框選多格→選類別；點日期標題＝整天（第 1～7 節）、點節次標題＝這一週的這一節；選到格子現有的同一類別＝擦掉。停在格子上按 1～8 直接套用。' : '操作：先選筆刷再點格子；拖曳可連續刷；點日期標題刷整天、點節次標題刷整週同一節；同一支筆刷再點一次＝擦掉。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
+          ${mode === 'student' ? html`<details class="roll-help-m small"><summary>操作說明</summary><p class="muted">${tool === 'menu' ? '點格子，再選類別。點日期標題＝整天（第 1～7 節）；點節次標題＝這一週的這一節。要一次選多格，先開「多選模式」。選到格子原有的同一類別＝取消。' : '先選筆刷（類別），再點格子。點日期標題＝整天；點節次標題＝這一週的這一節。同一支筆刷再點一次＝取消。'}</p></details>
+          <p class="small muted m-long">${tool === 'menu' ? '操作：點格子或拖曳框選多格，再選類別。點日期標題＝整天（第 1～7 節）；點節次標題＝這一週的這一節。選到格子原有的同一類別＝取消。停在格子上按 1～8 直接套用。' : '操作：先選筆刷（類別），再點格子；拖曳可連續套用。點日期標題＝整天；點節次標題＝這一週的這一節。同一支筆刷再點一次＝取消。'}鍵盤：↑↓ 換學生、←→ 換週、Ctrl+Z 復原。</p>` : ''}
         </div>
         ${mode === 'period' ? html`<div class="roll-side">${side}</div>` : ''}
       </div>

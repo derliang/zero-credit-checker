@@ -4,7 +4,7 @@ import { unsavedCount } from '../storage.js';
 
 // 要先準備的檔案（#145）：名稱、格式、第幾步、多久一次（設計稿 P01：5 張小卡，不收在摺疊裡）
 const FILES = [
-  ['學生名單', '第 1 步', '每學期', 'info', html`Excel、CSV、Word、PDF，或貼上「學號、座號、姓名」`],
+  ['學生名冊', '第 1 步', '每學期', 'info', html`Excel、CSV、Word、PDF，或貼上「學號、座號、姓名」`],
   ['全校課表', '第 2 步', '每學期', 'info', html`Word <code>.docx</code>、文字型 PDF，或整包 <code>.zip</code>`],
   ['學校行事曆', '第 3 步', '每學期', 'info', html`Google 日曆匯出 <code>.ics</code>`],
   ['調課單', '第 4 步', '每週', 'warn', html`Word <code>.docx</code>、文字型 PDF，或整包 <code>.zip</code>`],
@@ -31,8 +31,8 @@ export function setupView(app, { folderAccess }) {
   const danger = (kind) => (unsaved && ask === kind ? 'danger' : '');
   // 手動開檔是選檔按鈕：有未存的修改時先換成一般按鈕，按一次後才出現選檔
   const openBtn = unsaved && ask !== 'manual-open'
-    ? html`<button class="btn" data-action="confirm-source" data-value="manual-open">${icon('upload')} 開啟存檔檔案</button>`
-    : html`<label class="btn ${unsaved ? 'danger' : ''}">${icon('upload')} ${unsaved ? `再按一次選擇存檔檔案（${lose}）` : '開啟存檔檔案'}<input type="file" accept=".json,application/json" data-action="manual-open" class="hidden"></label>`;
+    ? html`<button class="btn" data-action="confirm-source" data-value="manual-open">${icon('upload')} 開啟資料檔…</button>`
+    : html`<label class="btn ${unsaved ? 'danger' : ''}">${icon('upload')} ${unsaved ? `再按一次選擇資料檔（${lose}）` : '開啟資料檔…'}<input type="file" accept=".json,application/json" data-action="manual-open" class="hidden"></label>`;
   const recalled = fs && app.recalled;
   const newBtn = fs
     ? html`<button class="btn ${recalled ? '' : 'primary'}" data-action="pick-folder" data-intent="new">${icon('folder')} 開始建立…</button>`

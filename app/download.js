@@ -168,23 +168,23 @@ export function planSummary(plan, prefs) {
   if (!prefs.reports.length) return { line: '還沒有勾報表', note: '' };
   if (!prefs.formats.length) return { line: '還沒有勾格式', note: '' };
   if (prefs.subjectMode === 'pick' && !prefs.subjects.length) return { line: '還沒有勾科目', note: '' };
-  const subj = plan.chosen ? joinShort(plan.chosen) : '全部超標科目';
+  const subj = plan.chosen ? joinShort(plan.chosen) : '達提醒門檻的科目';
   const kinds = prefs.reports.map((k) => `${KIND_NAME[k]} ${plan.byKind[k]} 份`).join('＋');
   const fmt = prefs.formats.map((f) => FORMAT_NAME[f]).join('＋');
   const line = `${n} 位學生・${subj}・${kinds}（${fmt}）`;
   const notes = [];
   if (plan.blocked?.length) notes.push(`${joinShort(plan.blocked, 3).replace(/ 科$/, ' 班')}的結果是暫定的，不會放進檔案，補齊課表後再下載。`);
-  if (!plan.files.length) { if (!plan.blocked?.length) notes.push('勾選的學生和科目沒有超標或缺課紀錄，不會產生檔案。'); }
+  if (!plan.files.length) { if (!plan.blocked?.length) notes.push('勾選的學生和科目沒有達提醒門檻，也沒有缺課紀錄，不會產生檔案。'); }
   else {
     if (plan.chosen && plan.people.length >= 2 && plan.people.length <= 6) notes.push(plan.people.map((p) => `${p.entry.st.student.name ?? ''}：${[...new Set(Object.values(p.per).flat())].join('、')}`).join('　') + '。');
-    if (plan.skipped > 0) notes.push(`勾了但沒有超標的組合不會產生空白檔${plan.skipExample ? `，例如${plan.skipExample.name}的${plan.skipExample.subject}` : ''}。`);
+    if (plan.skipped > 0) notes.push(`勾了但沒達提醒門檻的組合不會產生空白檔${plan.skipExample ? `，例如${plan.skipExample.name}的${plan.skipExample.subject}` : ''}。`);
     if (plan.held.length) notes.push(`${joinShort(plan.held, 3).replace(/ 科$/, ' 項')}暫停判定，不會放進檔案，處理後再下載。`);
     notes.push(plan.files.length === 1 ? `只有一份時直接下載 ${FORMAT_NAME[plan.files[0].format]} 檔，不壓縮。` : `共 ${plan.files.length} 個檔，下載一個 zip${plan.files.some((f) => f.folder) ? '，每班一個資料夾' : ''}。`);
     // 各科總表：勾了但沒有人超標的科目也照實列出（設計稿改進 C，接在份數後面）
     if (plan.chosen && prefs.reports.includes('summary')) {
       const overAny = new Set(plan.people.flatMap((p) => p.entry.over));
       const quiet = [...new Set(plan.people.flatMap((p) => p.per.summary ?? []))].filter((x) => !overAny.has(x));
-      if (quiet.length) notes.push(`${joinShort(quiet, 3)}沒有超標也可以勾，總表會照實列出缺課節數。`);
+      if (quiet.length) notes.push(`${joinShort(quiet, 3)}沒達提醒門檻也可以勾，總表會照實列出缺課節數。`);
     }
   }
   return { line, note: notes.join('') };

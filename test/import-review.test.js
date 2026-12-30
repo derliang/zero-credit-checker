@@ -25,7 +25,7 @@ test('要看的列依原因分組，寫出自動判斷幾筆；新舊單並排',
   const pairs = [{ key: '0|S9', sheetId: 'S9', className: '虛構班', kind: 'correct', ambiguous: true, oldRows: [move('o1', '甲')], newRows: [move('n1', '乙')], stopped: ['o1'], applied: ['n1'] }];
   const out = String(reviewBlock(mv(rows, pairs), rows, 10, new Set()));
   assert.match(out, /程式已自動判斷 7 筆，真正需要你看的 3 筆/);
-  for (const t of ['科目與課表不符', '課表版本', '其他', '改用前一版課表比對', '新單取代舊單', '停用', '請看一眼']) assert.ok(out.includes(t), t);
+  for (const t of ['科目與課表不符', '課表版本', '其他', '改用前一版課表比對', '新單取代舊單', '停用', '請核對原調課單']) assert.ok(out.includes(t), t);
 });
 
 test('姓名確認：記住缺曠檔的寫法；輸入別的姓名時名單一併改', () => {

@@ -37,10 +37,10 @@ export function reportPickView(app, subjects = []) {
   return html`<div class="pick-layer no-print" role="dialog" aria-modal="false" aria-labelledby="pick-title">
     <div class="pick-dim" data-action="pick-close"></div>
     <section class="pick">
-      <div class="pick-row"><h3 id="pick-title" tabindex="-1">匯出項目<span class="small muted">・${SCOPE_TITLE[p.scope] ?? ''}</span></h3>
+      <div class="pick-row"><h3 id="pick-title" tabindex="-1">報告內容<span class="small muted">・${SCOPE_TITLE[p.scope] ?? ''}</span></h3>
         <div class="seg" role="group" aria-label="版本">
           <button data-action="pick-mode" data-value="full" aria-pressed="${!custom}">完整版</button>
-          <button data-action="pick-mode" data-value="custom" aria-pressed="${custom}">自選</button>
+          <button data-action="pick-mode" data-value="custom" aria-pressed="${custom}">自訂內容</button>
         </div></div>
       <p class="small muted">依「${modeLabel(officialOf(app.data))}」（正式）。要改算法，到「設定」。</p>
       ${subjects.length ? html`<h4 class="pick-h">科目</h4>

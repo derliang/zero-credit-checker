@@ -24,7 +24,7 @@ export function suggestedKeys(mv) {
   return [...bySheet.values()].filter((rows) => rows.some((r) => r.suggested) && rows.every((r) => r.suggested || (r.sheetHeld && r.hold && r.cause === 'subject'))).flatMap((rows) => rows.map((r) => r.key));
 }
 
-export const CAUSES = [['pair', '取消／更改配對'], ['copies', '兩聯寫的不一樣（教師聯和班級通知單）'], ['subject', '科目與課表不符'], ['version', '課表版本'], ['other', '其他']];
+export const CAUSES = [['pair', '取消／更改配對'], ['copies', '教師聯與班級通知單內容不一致'], ['subject', '科目與課表不符'], ['version', '課表版本'], ['other', '其他']];
 export const causeOf = (r) => (CAUSES.some(([k]) => k === r.cause) ? r.cause : 'other');
 const rank = (c) => CAUSES.findIndex(([k]) => k === c);
 
@@ -70,7 +70,7 @@ export function reviewBlock(mv, need, total, confirmed, previous = []) {
     return html`<section class="mv-group" aria-label="${title}">
       <div class="mv-group-head"><h3>${title}（${rows.length} 筆）</h3>${can.length ? pickToggle('mv-group', can.filter((r) => confirmed.has(r.key)).length, can.length, { unit: '筆', what: `${title}這組套用`, lead: '這組套用', data: { cause } }) : ''}</div>
       <ul>${bySheet(rows).map((list) => { const keys = list.filter(askable).map((r) => r.key); const on = keys.length && keys.every((k) => confirmed.has(k)); return html`<li class="note ${keys.length ? 'warn' : 'danger'}">
-        <b>${mv.many ? `${list[0].fileName}：` : ''}${nameOf(list[0])}</b>（${list.length} 列${keys.length ? on ? '，已勾套用' : '，未勾＝存成待確認' : '，無法套用'}）
+        <b>${mv.many ? `${list[0].fileName}：` : ''}${nameOf(list[0])}</b>（${list.length} 列${keys.length ? on ? '，已勾套用' : '，未勾＝存成待確認，先不算進節數' : '，無法套用'}）
         ${keys.length ? html`<label class="check small"><input type="checkbox" data-action="mv-confirm" data-id="${keys.join(',')}" ${on ? 'checked' : ''}> 這張套用</label>` : ''}
         <div class="small">${[...new Set(list.map((r) => r.message).filter(Boolean))].slice(0, 4).map((m) => html`<div>${readableDates(m)}</div>`)}</div>
         ${list.some((r) => r.versionHint) ? html`<button type="button" class="btn sm" data-action="mv-prev" data-sheet="${list[0].sheetId}">改用前一版課表比對</button>` : ''}
@@ -95,7 +95,7 @@ function pairBlock(mv, confirmed) {
     const done = keys.every((k) => confirmed.has(k));
     return html`<section class="note ${p.ambiguous ? 'warn' : 'info'} mv-pair">
       <b>${mv.many ? `${p.fileName}：` : ''}${p.className}：${p.kind === 'cancel' ? '取消單取消舊單' : '新單取代舊單'}</b>
-      ${p.ambiguous ? html`<div class="small">! 標題同時寫「更改」和「取消」，先照新單處理，請看一眼。</div>` : ''}
+      ${p.ambiguous ? html`<div class="small">! 標題同時寫「更改」和「取消」，先照新單處理，請核對原調課單。</div>` : ''}
       <div class="mv-pair-cols">
         <div><h4>舊單 ${sheetLabel(p.oldRows[0] ?? {})}</h4><ul>${p.oldRows.map((m) => line(m, stopped.has(m.id) ? '停用' : '照舊', stopped.has(m.id)))}</ul></div>
         <div><h4>新單 ${sheetLabel(p.newRows[0] ?? {})}</h4><ul>${p.newRows.map((m) => (p.kind === 'cancel' ? line(m, '指認要取消的列', false) : line(m, p.oldRows.some((o) => same(o, m)) ? '' : '和舊單不同', false)))}</ul></div>

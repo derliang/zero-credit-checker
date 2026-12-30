@@ -118,13 +118,13 @@ test('對話框試算：新增一天會寫出各科應出席節數的變化；�
   const snapshot = JSON.stringify(engineInput(s.data, s.cls));
   const out = String(formPreview(s.app, s.cls, values, null, s.st.student));
   assert.match(out, /存檔後 高一甲班 各科「到校都算」應出席節數：.*\d+→\d+/);
-  assert.match(out, /「跟類別」目前是不上課/);
+  assert.match(out, /「依類別設定」目前是不上課/);
   assert.equal(JSON.stringify(engineInput(s.data, s.cls)), snapshot);
   assert.match(String(formPreview(s.app, s.cls, { ...values, actual: false }, null)), /應出席節數不變/);
   assert.equal(formPreview(s.app, s.cls, { ...values, date: '' }, null), '');
   // 「學校活動一律不扣」開著：活動跟類別就是列為上課，兩種算法都不扣
   const act = String(formPreview(s.app, s.cls, { ...values, type: 'activity', label: '虛構校外教學' }, null));
-  assert.match(act, /「跟類別」目前是照常上課/);
+  assert.match(act, /「依類別設定」目前是照常上課/);
   assert.match(act, /應出席節數不變/);
 });
 

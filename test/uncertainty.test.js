@@ -54,7 +54,7 @@ test('最好也已達：判定已達，不暫停', () => {
   assert.match(uncertainNote(s, 'broad'), /最好的情況也已達 1\/3/);
 });
 
-test('按過「確認，解除提示」的同節多課不再算待確認', () => {
+test('按過「確認無誤」的同節多課不再算待確認', () => {
   const first = run([MON, LATER[0], LATER[1]]);
   const keys = new Set(moveNotices(first.result).map((n) => n.key));
   const { sr } = run([MON, LATER[0], LATER[1]], { dismissed: keys });

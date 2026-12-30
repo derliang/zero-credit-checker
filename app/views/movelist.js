@@ -1,6 +1,6 @@
 // 調課單頁的「待處理的調課單問題」清單（2026-12-29 第五批第 1、2 項，定案 2A）：
 // 項目＝步驟列「④ 調課單」算的每一件（app/issues.js 同一份），所以步驟列、提示、清單三處件數相同。
-// 班級膠囊＋類型膠囊，一次列 5 件，點「前往修正」就地展開。
+// 班級膠囊＋類型膠囊，一次列 5 件，點「展開處理」就地展開。
 import { html, raw } from '../ui.js';
 import { issueStep } from '../issues.js';
 import { sheetEvidence } from './sheetview.js';
@@ -41,7 +41,7 @@ function openId(app, shown) {
 
 const action = (a) => html`<button type="button" class="btn sm ${a.primary ? 'primary' : ''}" data-action="${a.action}" ${Object.entries(a.data).map(([k, v]) => html`data-${k}="${v}" `)}>${a.label}</button>`;
 
-/** 展開的內容：有待確認或同節多課的逐筆處理；其他寫原因、解除提示 */
+/** 展開的內容：有待確認或同節多課的逐筆處理；其他寫原因、按「確認無誤」 */
 function body(app, d, renderRow) {
   const { item, kind } = d;
   const fix = d.rows.filter((r) => r.m.pending || r.state === 'conflict');
@@ -64,15 +64,15 @@ function ackRows(app, d) {
   const picked = new Set(app.ui.ackPick ?? []);
   const keyOf = (r) => `${item.id}|${r.m.id}`;
   const n = rows.filter((r) => picked.has(keyOf(r))).length;
-  return html`<div class="toolbar no-print">${pickToggle('ack-pick-all', n, rows.length, { unit: '筆', what: '要解除提示的調課', data: { keys: rows.map(keyOf).join('\n') } })}</div>
+  return html`<div class="toolbar no-print">${pickToggle('ack-pick-all', n, rows.length, { unit: '筆', what: '要確認無誤的調課', data: { keys: rows.map(keyOf).join('\n') } })}</div>
     <ul class="ack-rows">${rows.map((r) => {
       const subject = subjectWord(r.log?.resolvedSubject || r.m.subject);
       return html`<li>
         <label class="check"><input type="checkbox" data-action="ack-pick" data-key="${keyOf(r)}" ${picked.has(keyOf(r)) ? 'checked' : ''}><b>${fmtDate(r.m.from?.date)} ${periodLabel(r.m.from?.period)}${subject ? ` ${subject}` : ''} → ${fmtDate(r.m.to?.date)} ${periodLabel(r.m.to?.period)}</b></label>
         <div class="small">${facts.filter((f) => f.moveIds.includes(r.m.id)).map((f) => html`<div>${f.text}</div>`)}</div>
-        <button type="button" class="btn sm no-print" data-action="issue-ack" data-id="${item.id}" data-moves="${r.m.id}">解除這筆</button></li>`;
+        <button type="button" class="btn sm no-print" data-action="issue-ack" data-id="${item.id}" data-moves="${r.m.id}">確認無誤</button></li>`;
     })}</ul>
-    <div class="actions no-print"><button type="button" class="btn sm" data-action="issue-ack" data-id="${item.id}" data-moves="${rows.filter((r) => picked.has(keyOf(r))).map((r) => r.m.id).join(',')}" ${n ? '' : raw('disabled')}>解除勾選的 ${n} 筆</button></div>`;
+    <div class="actions no-print"><button type="button" class="btn sm" data-action="issue-ack" data-id="${item.id}" data-moves="${rows.filter((r) => picked.has(keyOf(r))).map((r) => r.m.id).join(',')}" ${n ? '' : raw('disabled')}>勾選的 ${n} 筆確認無誤</button></div>`;
 }
 
 const cap = (key, value, label, n, pressed) => html`<button type="button" class="cap" aria-pressed="${pressed}" data-action="ui" data-key="${key}" data-value="${value}">${label} ${n}</button>`;
@@ -99,7 +99,7 @@ export function moveIssueCard(app, list, renderRow) {
       const [, label, tone] = KINDS.find(([k]) => k === d.kind);
       return html`<li class="mv-issue${on ? ' open' : ''}">
         <div class="row">${d.name ? html`<span class="mv-tag">${d.name}</span>` : ''}<span class="pill ${tone}">${label}</span><b>${d.title}</b></div>
-        ${on ? body(app, d, renderRow) : html`<div class="row between"><span class="small muted">${d.item.detail}</span><button type="button" class="btn sm no-print" data-action="ui" data-key="mvIssue" data-value="${d.item.id}">前往修正</button></div>`}
+        ${on ? body(app, d, renderRow) : html`<div class="row between"><span class="small muted">${d.item.detail}</span><button type="button" class="btn sm no-print" data-action="ui" data-key="mvIssue" data-value="${d.item.id}">展開處理</button></div>`}
       </li>`;
     })}</ul>
     ${rest ? html`<div class="row no-print"><button type="button" class="btn sm" data-action="ui" data-key="mvMore" data-value="${limit + PAGE_SIZE}">再看 ${Math.min(PAGE_SIZE, rest)} 件</button><span class="small muted">一次列 ${PAGE_SIZE} 件，還有 ${rest} 件。</span></div>` : ''}

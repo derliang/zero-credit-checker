@@ -3,7 +3,7 @@ import { unlockCard } from './termview.js';
 import { remindFor, absentAlertOf } from '../../src/constants.js';
 import { MARK_TYPES, ENGINE_VERSION, MODES, deductionText } from '../../src/index.js';
 import { deductedLabels } from '../../src/constants.js';
-import { denominatorFormula, MOVED_IN_NOTE } from '../../src/wording.js';
+import { denominatorFormula, MOVED_IN_NOTE, pmText, MISSING_RULE } from '../../src/wording.js';
 import { html, modeLabel, fmtDate, officialOf } from '../ui.js';
 import { allMarkTypes, countedPeriodsOf, modeRulesOf, compute } from '../model.js';
 import { CAL_RULES, FIXED_CAL_PRINCIPLES, calRulesOf } from '../../src/calendar-rules.js';
@@ -49,7 +49,7 @@ function rulesTab(app) {
   return html`<section class="card">
     <div class="card-head"><h2>不上課的類別 ${isChanged(s, 'modeRules') ? html`<span class="pill info">● 已改過</span>` : ''}</h2><button type="button" class="btn sm" data-action="rules-default">還原預設值</button></div>
     <p class="small">「${modeLabel('broad')}」應出席節數 ＝ ${denominatorFormula(deductedLabels(effective, types, 'broad'))}。</p>
-    <p class="small muted">${WEEK_NOTE}休業式上午照常上課，只有下午第 5～7 節固定不列入。調到第 8 節等不計節次的課扣掉；${MOVED_IN_NOTE}。</p>
+    <p class="small muted">${WEEK_NOTE}休業式上午照常上課，只有下午${pmText(s.amLast)}固定不列入。調到第 8 節等不計節次的課扣掉；${MOVED_IN_NOTE}。</p>
     <div class="toolbar">${cols.map((m) => pickAll('mode-rules', { what: `${modeLabel(m)}不上課的類別`, unit: '類', only: `[data-mode="${m}"]`, lead: modeLabel(m) }))}</div>
     <div class="scroll" data-pick="mode-rules"><table class="t stack"><thead><tr><th>不上課的類別</th>${cols.map((m) => html`<th>${modeLabel(m)}</th>`)}${custom ? html`<th>操作</th>` : ''}</tr></thead>
       <tbody>${Object.entries(types).map(([k, l]) => html`<tr><td class="td-head td-full l"><div class="strong">${l}</div><div class="small muted">${DESC[k] ?? '自訂類別'}</div>${ruleNote(cal, k)}</td>
@@ -88,7 +88,8 @@ function officialCard(app) {
   const rules = modeRulesOf(app.data);   // 含判讀規則決定的（學校活動不扣）
   const official = officialOf(app.data);
   const types = allMarkTypes(app.data);
-  const SPAN = ['應出席節數較少、較嚴格', '應出席節數較多、較寬鬆'];
+  // 一類都沒勾時兩種算法沒有寬嚴之分可講
+  const SPAN = deductedLabels(rules, types, 'broad').length ? ['應出席節數較少、較嚴格', '應出席節數較多、較寬鬆'] : ['目前沒有勾選任何不上課類別', '固定不扣行事曆類別'];
   // 設計稿 P09：兩種算法並排卡片，扣除項目用 ✓／— 對照（照目前勾選，改勾選跟著變）
   return html`<section class="card">
       <h2>正式判定用哪一種算法 ${changed(app.data.settings, 'officialMode')}</h2>
@@ -179,7 +180,7 @@ function periodsCard(app) {
       <div class="period-pick" role="group" aria-label="計入的節次" data-pick="counted">${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => html`<label class="check"><input type="checkbox" data-action="counted-period" data-p="${p}" ${on.has(p) ? 'checked' : ''}> 第 ${p} 節</label>`)}</div>
       <label class="field">停課半天與休業式的「上午」到第幾節<select class="short" data-action="am-last">${[1, 2, 3, 4, 5, 6].map((n) => html`<option value="${n}" ${s.amLast === n ? 'selected' : ''}>${n === 1 ? '只有第 1 節' : `第 1～${n} 節`}（下午＝第 ${n + 1}～7 節）</option>`)}</select></label>
       ${changed(s, 'amLast')}
-      <p class="small muted">計入 1/3 的假別固定是曠課、事假、缺，依學校規定，不能改。</p>
+      <p class="small muted">計入缺課的假別固定是曠課、事假（評量辦法第25條）與缺（本校規定），不能改。${MISSING_RULE}。</p>
     </section>`;
 }
 
@@ -210,7 +211,7 @@ export function creditState(app, c) {
 
 function remindTab(app) {
   const s = app.data.settings;
-  const sorts = [['seat', '座號'], ['counted', '計入 1/3 多的在前'], ['near', '最接近 1/3 的在前']];
+  const sorts = [['seat', '座號'], ['counted', '列入各科節數多的在前'], ['near', '最接近 1/3 的在前']];
   return html`<section class="card">
       <h2>提醒</h2>
       <label class="field">「預警」門檻<select class="short" data-action="near">${[[1, 4], [1, 5], [1, 6]].map(([n, d]) => html`<option value="${n}/${d}" ${s.near.numerator === n && s.near.denominator === d ? 'selected' : ''}>≥ ${n}/${d}</option>`)}</select></label>
@@ -218,7 +219,7 @@ function remindTab(app) {
       <p class="small muted">缺課（曠課＋事假＋缺）達應出席節數 ${remindFor(s.near).numerator}/${remindFor(s.near).denominator} 為「提醒」、達 ${s.near.numerator}/${s.near.denominator} 為「預警」、達 1/3 為零分。「提醒」固定比「預警」低一級。</p>
       <label class="field">曠課（含缺）達幾節提示<input class="w100" type="number" min="1" value="${absentAlertOf(s.absentAlert)}" data-action="set-num" data-key="absentAlert"></label>
       ${changed(s, 'absentAlert')}
-      <p class="small muted">預設 42 節，是法規要求適性輔導的節數（進修部是 36 節）。改這裡會改名單、紅底與報告的提示，不影響 1/3 判定。</p>
+      <p class="small muted">預設 42 節，是評量辦法第26條「曠課累積達 42 節」應進行適性輔導的節數（進修部是 36 節）。本工具的累計含本校暫記的「缺」，是否達法定條件以轉曠後的紀錄為準。改這裡只改名單、紅底與報告的提示，不影響 1/3 判定。</p>
     </section>
     <section class="card">
       <h2>打開時先看什麼</h2>
@@ -252,7 +253,7 @@ function schoolTab(app) {
     </section>
     <section class="card">
       <h2>證據報告預設內容</h2>
-      <p class="small muted">按「證據報告：選擇項目…」時預先勾好的項目；沒有設定就是完整版。</p>
+      <p class="small muted">按「挑選證據報告項目…」時預先勾好的項目；沒有設定就是完整版。</p>
       <div class="pick-grid">${REPORT_SECTIONS.map((x) => html`<label class="check"><input type="checkbox" data-action="pick-sec" data-key="${x.key}" ${!Array.isArray(s.reportSections) || s.reportSections.includes(x.key) ? 'checked' : ''}>${x.label}</label>`)}</div>
       <div class="toolbar">${pickToggle('pick-all', Array.isArray(s.reportSections) ? REPORT_SECTIONS.filter((x) => s.reportSections.includes(x.key)).length : REPORT_SECTIONS.length, REPORT_SECTIONS.length, { what: '證據報告預設內容' })}</div>
       ${changed(s, 'reportSections')}
@@ -312,7 +313,7 @@ function backupTab(app) {
   return html`<section class="card" id="backup" tabindex="-1">
     <h2>備份與還原</h2>
     <p class="small muted">${app.mode === 'folder' ? `資料自動存在資料夾「${app.store?.name ?? ''}」，並在「備份」子資料夾保留最近 ${retentionOf(app.data).keep} 份。` : app.mode === 'demo' ? '範例資料不會存檔。' : '手動存檔模式：修改後請下載存檔。'}</p>
-    <div class="actions"><button class="btn" data-action="export-backup" ${app.mode === 'demo' ? 'disabled' : ''}>匯出備份</button>${fileButton('backup', '從備份還原…', '.json,application/json')}</div>
+    <div class="actions"><button class="btn" data-action="export-backup" ${app.mode === 'demo' ? 'disabled' : ''}>下載備份</button>${fileButton('backup', '從備份還原…', '.json,application/json')}</div>
     <p class="small muted">學期日期在「第 3 步 學期與行事曆」設定。還原時先出預覽，確認後才取代目前資料。</p>
   </section>`;
 }
@@ -374,7 +375,7 @@ export function settingsView(app, cls, result, scoped = {}) {
       roster: fileButton('roster', '匯入名冊…', ROSTER_FILES),
     })}`;
   return html`<div class="page">
-    ${stepHead(null, '設定', '改了會立即重算，報表會記下用的規則；每一頁都可以還原預設值。')}
+    ${stepHead(null, '設定', '改了會立即重算，報表會記下用的規則；每個設定分頁都可以還原預設值。')}
     <div class="set-layout">
     <div class="set-nav no-print" role="tablist" aria-label="設定" aria-orientation="vertical">${SETTINGS_TABS.map(([k, l]) => { const c = changedCount(s, k); return html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="setTab" data-value="${k}"><b>${l}${c ? html` <span class="pill info" title="這區有 ${c} 項改過">● ${c}</span>` : ''}</b><span class="small">${TAB_DESC[k]}</span></button>`; })}</div>
     <div class="set-body">

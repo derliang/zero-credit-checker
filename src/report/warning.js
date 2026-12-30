@@ -5,10 +5,11 @@ import { para, table, buildDocx } from './docx-writer.js';
 import { HEAD, LINE, MUTE, STATUS, SZ, NOTE_BG } from './palette.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
 import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE } from '../constants.js';
-import { GAP_HEAD, LAST_ONE } from '../wording.js';
+import { GAP_HEAD, LAST_ONE, periodsText, MISSING_RULE } from '../wording.js';
 import { enrollmentText } from '../enrollment.js';
 import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
 
+export { periodsText };
 const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
 const STATUS_TEXT = { reached: '✕ 已達', near: '! 預警', remind: '△ 提醒', safe: '未達', no_sessions: '無上課節數' };
 const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4 };
@@ -41,25 +42,6 @@ export function fractionText(near) {
   if (a && b && num < den) return `${b}分之${a}`;
   if (Number.isFinite(num) && Number.isFinite(den) && den > 0) return `${num}/${den}`;
   return '四分之一';
-}
-
-/** 計入節次 → 「第 1～7 節」（連續數字）或「第 1、2、4 節」「第 1～7、午休 節」 */
-export function periodsText(periods) {
-  const list = [...new Set((periods ?? []).map((p) => String(p).trim()).filter(Boolean))];
-  if (!list.length) return '第 1～7 節';
-  const nums = list.filter((p) => /^\d+$/.test(p)).map(Number).sort((x, y) => x - y);
-  const others = list.filter((p) => !/^\d+$/.test(p));
-  const runs = [];
-  for (const n of nums) {
-    const last = runs[runs.length - 1];
-    if (last && n === last[1] + 1) last[1] = n;
-    else runs.push([n, n]);
-  }
-  const parts = [
-    ...runs.flatMap(([a, b]) => (b - a >= 2 ? [`${a}～${b}`] : a === b ? [String(a)] : [String(a), String(b)])),
-    ...others,
-  ];
-  return `第 ${parts.join('、')} 節`;
 }
 
 /** [{date, period}] → ['9/3(2,3)', '9/10(2)']（依日期、節次） */
@@ -191,7 +173,7 @@ export function buildWarningSlip(result, opts) {
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
       ...mySubjects.filter((s) => s.notices?.length).map((s) => `「${s.subject}」${noticeSummary(s.notices)}；確認前節數可能再調整。`),
-      `節數算法：${MODE_LABELS[mode]}${trial ? `（參考試算，非正式判定；本校正式判定依「${MODE_LABELS[officialMode]}」）` : ''}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
+      `節數算法：${MODE_LABELS[mode]}${trial ? `（參考試算，非正式判定；本校正式判定依「${MODE_LABELS[officialMode]}」）` : ''}。計入${COUNTED_TEXT}，只算${periodText}${excludeMajor ? '；重大變故事假經學生事務相關會議通過者不計' : ''}${pins.size ? `；扣除事項有 ${pins.size} 筆由使用者指定扣除與否` : ''}。`,
       ...(pendingMissing ? [`上表含暫定的「缺」${pendingMissing} 節：返校日起超過一個月仍未請假才轉曠課（本校學生請假規則第十三點），完成請假後節數會減少。`] : []),
       ...(enrolledText ? [`在校期間：${enrolledText}；應出席節數與缺課只算在校期間。`] : []),
       ...(electives.length ? [`${electives.map((s) => `${s.subject}（${ELECTIVE_NAMES[s.elective]}）`).join('、')}：${ELECTIVE_NOTE}。`] : []),

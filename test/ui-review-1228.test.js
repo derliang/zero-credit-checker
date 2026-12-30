@@ -259,7 +259,7 @@ test('調課單預覽：同一張單各列原因不同時整張歸在最前面�
   assert.equal(groupOf(causes, rows[2]), 'version');
   assert.ok(CAUSES.findIndex(([k]) => k === 'copies') < CAUSES.findIndex(([k]) => k === 'subject'));
   const out = String(reviewBlock({ rows, pairs: [], many: false }, rows, 5, new Set()));
-  assert.match(out, /兩聯寫的不一樣（教師聯和班級通知單）（2 筆）/);
+  assert.match(out, /教師聯與班級通知單內容不一致（2 筆）/);
   assert.doesNotMatch(out, /科目與課表不符/);
   assert.equal(out.match(/data-id="0\|m1,0\|m2"/g)?.length, 1, 'S1 整張只出現一次');
 });

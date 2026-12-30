@@ -100,12 +100,12 @@ test('預覽對話框：列出讀不準的列與重複的人，有全選', async
   assert.match(html, /data-action="roster-all" data-value=""/);
   // 讀不準只算勾選的班（設計稿第二份第 26 項）：一班都不勾時不列
   app.ui.impRoster = [];
-  assert.doesNotMatch(String(importDialog(app)), /讀不準、沒有匯入的列/);
+  assert.doesNotMatch(String(importDialog(app)), /無法辨識、沒有匯入的列/);
   assert.match(String(importDialog(app)), /data-action="roster-apply" disabled/);
   app.ui.impRoster = ['高一甲'];
   assert.match(String(importDialog(app)), /加入 3 位學生/);
   app.ui.impRoster = ['高一乙'];
-  assert.match(String(importDialog(app)), /讀不準、沒有匯入的列/);
+  assert.match(String(importDialog(app)), /無法辨識、沒有匯入的列/);
 });
 
 test('檔案檢查與分類：名單收 Excel、文字檔；圖片說明不做 OCR；認不出的 .xlsx 不當成缺曠檔', async () => {

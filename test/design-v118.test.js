@@ -105,9 +105,9 @@ test('調課單匯入說明：檢核的班列出來，其他班的收起來（�
 
 test('缺曠預覽寫「有紀錄幾人」，名單上其他人是沒有缺曠，不是對不到（第 30 項）', () => {
   const cls = { name: '甲', students: Array.from({ length: 35 }, (_, i) => ({ id: `s${i}` })) };
-  assert.equal(recordCount({ matched: 33, classes: [cls] }), '有紀錄 33 人（全班 35 人，另 2 人沒有缺曠）');
+  assert.equal(recordCount({ matched: 33, classes: [cls] }), '有紀錄 33 人（全班 35 人，另 2 人在這份檔案沒有缺曠紀錄）');
   assert.equal(recordCount({ matched: 35, classes: [cls] }), '有紀錄 35 人');
-  assert.equal(recordCount({ matched: 60, classes: [cls, { ...cls, name: '乙' }] }), '有紀錄 60 人（名單 70 人，另 10 人沒有缺曠）');
+  assert.equal(recordCount({ matched: 60, classes: [cls, { ...cls, name: '乙' }] }), '有紀錄 60 人（名單 70 人，另 10 人在這份檔案沒有缺曠紀錄）');
 });
 
 test('檢核結果：結論句的「要預警」不含已達的人，卡片寫已達的人列在左邊（第 31 項）', () => {

@@ -1,7 +1,8 @@
 // 外框（DESIGN.md §3、§4）：頂部第一列、流程導覽列、手機步驟選單、步驟頁首、空白狀態選擇卡
 import { html, icon, raw, modeLabel, officialOf } from '../ui.js';
 import { STEPS, canGoNext } from '../flow.js';
-import { trackedStudents, trackedClasses, normGrade } from '../model.js';
+import { trackedStudents, trackedClasses, normGrade, countedPeriodsOf } from '../model.js';
+import { periodsText, pmText, MISSING_RULE } from '../../src/wording.js';
 import { gradeOfClass, GRADE_NAMES, compareClassName } from '../dashboard.js';
 import { gradeOfName } from '../calendar-list.js';
 import { scopeSummary, scopeDetail } from './classes.js';
@@ -152,19 +153,19 @@ export const helpButton = (key) => (HELP[key] ? html`<button type="button" class
  */
 export const HELP = {
   classes: { items: [['名冊', '匯入全校學生名冊後，有名單的班全部檢核。名單可從 Excel 或 Word 複製貼上。'], ['範圍由頁首決定', '要看哪一班或全校，一律在頁首「目前查看」切換。']] },
-  timetable: { items: [['全校課表', '匯入學校的 Word 或文字型 PDF 課表，一次就有全校各班。'], ['課表版本', '學期中換課表時再匯入新的一份，系統依起用日期分成不同版本。'], ['學分合計', '各科每週節數和學分要相符；不符的在「設定」的科目學分修正。']] },
-  calendar: { items: [['學期日期', '開學日與休業式決定應出席節數的範圍。'], ['不上課的節次', '假日、考試、停課等不上課的節次，不算進應出席節數；各類別上不上課，在「設定」調整。'], ['考試那天', '自動套用：整天考整天不上課；只考上午、考完就放學，下午也不上課。只有只考上午、考完照常上課，才在那一筆按「考完照常上課」改成只有考試節次不上課。'], ['休業式', '上午照常上課，只有下午第 5～7 節不列入。'], ['待確認', '從行事曆檔匯入但看不出那天上不上課的項目，按「採用」前都算照常上課。']] },
-  moves: { items: [['匯入調課單', '每週把學校的 Word 調課單匯入，系統依日期節次核對全校課表；後發的單自動取代先前的單。電腦上也可以把檔案直接拖進視窗。'], ['待確認', '調課單和課表對不上的會列出來，確認前照原課表計算。'], ['問題清單', '調課單的問題逐條列在本頁上方，按「前往修正」就地處理。'], ['都匯入了', '本學期調課單都匯入後按「現在確認…」，下載正式報告時才不會再問。']] },
-  leave: { items: [['缺曠紀錄', '匯入學務處系統匯出的缺曠檔（.xls、.xlsx）；同一段日期重複匯入會自動合併。'], ['計入 1/3', '曠課、事假、缺計入缺課；病假、公假等不計入。'], ['週課表補登', '點名不確實時，在週課表直接補登學生出缺，補登疊在匯入的紀錄上。']] },
+  timetable: { items: [['全校課表', '匯入學校的課表檔（Word .docx、文字型 PDF 或 ZIP 壓縮檔），一次就有全校各班。'], ['課表版本', '學期中換課表時再匯入新的一份，系統依起用日期分成不同版本。'], ['學分合計', '各科每週節數和學分要相符；不符的在「設定」的科目學分修正。']] },
+  calendar: { items: [['學期日期', '開學日與休業式決定應出席節數的範圍。'], ['不上課的節次', '假日、考試、停課等不上課的節次，不算進應出席節數；各類別上不上課，在「設定」調整。'], ['考試那天', '自動套用：整天考整天不上課；只考上午、考完就放學，下午也不上課。只有只考上午、考完照常上課，才在那一筆按「考完照常上課」改成只有考試節次不上課。'], ['休業式', (s) => `上午照常上課，只有下午${pmText(s.amLast)}不列入。`], ['待確認', '從行事曆檔匯入但看不出那天上不上課的項目，按「採用」前都算照常上課。']] },
+  moves: { items: [['匯入調課單', '每週把學校的調課單（Word .docx、文字型 PDF 或 ZIP 壓縮檔）匯入，系統依日期節次核對全校課表；後發的單自動取代先前的單。電腦上也可以把檔案直接拖進視窗。'], ['待確認', '調課單和課表對不上的會列出來，確認前照原課表計算。'], ['問題清單', '調課單的問題逐條列在本頁上方，按「展開處理」就地處理。'], ['都匯入了', '本學期調課單都匯入後按「確認都匯入了…」，下載正式報告時才不會再問。']] },
+  leave: { items: [['缺曠紀錄', '匯入學務處系統匯出的缺曠檔（.xls、.xlsx）；同一段日期重複匯入會自動合併。'], ['缺課怎麼算', (s) => `曠課、事假（評量辦法第25條）與缺（本校規定），在${periodsText(countedPeriodsOf(s))}才計入缺課；病假、公假等不計入。${MISSING_RULE}。`], ['週課表補登', '點名不確實時，在週課表直接補登學生出缺，補登疊在匯入的紀錄上。']] },
   overview: { items: [['能不能定案', '影響結論的事都處理完才能定案；只是可再核對的事不影響結論。'], ['算法', '正式判定依設定裡選的算法，其他算法只供參考試算。'], ['下載', '證據報告、預警單、班級總表以班為單位；全校時每班一個資料夾。'], ['符號', '✓ 沒問題，! 要注意或預警，✕ 已達 1/3（要 0 分）。']] },
   roll: { items: [['補登', '點一格切換出缺；補登的紀錄疊在學務處的缺曠檔上，不會改到匯入的原始資料，可隨時改回。'], ['範圍', '要補登哪一班，在頁首「目前查看」切換。']] },
-  settings: { items: [['立即重算', '改了設定所有判定立即重算，報表會記下用的規則。'], ['還原', '每一頁最上方有「本頁還原預設值」；改過的項目標「已改過」，也可以單項還原。']] },
-  student: { items: [['還差幾節達 0 學分', '再缺幾節就達到全學期 1/3，這科 0 學分。'], ['算法', '正式判定依設定裡選的算法；其他算法的數字只供參考。'], ['回到原頁', '左上角「回」會回到你點進來的那一頁。']] },
+  settings: { items: [['立即重算', '改了設定所有判定立即重算，報表會記下用的規則。'], ['還原', '每個設定分頁最上方有「本頁還原預設值」；改過的項目標「已改過」，也可以單項還原。']] },
+  student: { items: [['還差幾節達 0 學分', '再缺幾節就達到全學期應出席節數的 1/3。達到者依評量辦法第25條，該科目學期學業成績以零分計算，因此拿不到學分；實際成績與學分由學校核定。'], ['算法', '正式判定依設定裡選的算法；其他算法的數字只供參考。'], ['回到原頁', '左上角「回」會回到你點進來的那一頁。']] },
 };
 HELP.subject = HELP.student;
 
 /** 右側說明欄 */
-export function helpSide(key) {
+export function helpSide(key, data) {
   const h = HELP[key];
   if (!h) return '';
   return html`<div class="side-back no-print" data-action="help-close"></div>
@@ -172,7 +173,7 @@ export function helpSide(key) {
     <header class="todo-side-head"><h2 id="help-side-title" tabindex="-1">這頁怎麼用</h2>
       <button type="button" class="btn sm ghost" data-action="help-close" aria-label="關閉說明">✕</button></header>
     ${DONE_WHEN[key] ? html`<section class="help-item"><h3>這一步要做到</h3><p>${DONE_WHEN[key]}。</p></section>` : ''}
-    ${h.items.map(([t, d]) => html`<section class="help-item"><h3>${t}</h3><p>${d}</p></section>`)}
+    ${h.items.map(([t, d]) => html`<section class="help-item"><h3>${t}</h3><p>${typeof d === 'function' ? d(data?.settings ?? {}) : d}</p></section>`)}
     <p class="small muted">這裡只放說明，所有功能都在頁面上。</p>
   </aside>`;
 }
@@ -201,21 +202,21 @@ export function fileButton(kind, label, accept, primary = false) {
 }
 
 /** 還沒開始時缺的是什麼 */
-const TODO_NEED = { classes: '選要檢核的班級或學生', timetable: '匯入全校課表', calendar: '設定學期日期', moves: '匯入調課單，或確認本學期沒有調課', leave: '匯入缺曠紀錄' };
+const TODO_NEED = { classes: '匯入學生名冊', timetable: '匯入全校課表', calendar: '設定學期日期', moves: '匯入調課單，或確認本學期沒有調課', leave: '匯入缺曠紀錄' };
 /** 「還差」要連到哪裡；沒有列的就是本頁上方 */
 // 調課單的問題清單就在調課單頁（2026-12-29 第五批第 2 項），不再跳到「待處理」
 const fixRoute = (s) => (s.state !== 'attn' ? s.route : s.summary === '學分合計不符' ? '#/settings' : s.key === 'leave' && s.summary.endsWith('件待處理') ? '#/todo' : s.route);
 
 /** 每一步要做到什麼（免學習方案第 2 點） */
 const DONE_WHEN = {
-  classes: '選好要檢核的班級或學生，名單裡有人', timetable: '每班都有課表，學分合計符合規定', calendar: '開學日、休業式都填好，固定行事都有日期，行事曆項目沒有待確認',
+  classes: '要檢核的班都匯入了學生名冊', timetable: '每班都有課表，學分合計符合規定', calendar: '開學日、休業式都填好，固定行事都有日期，行事曆項目沒有待確認',
   moves: '沒有待處理的調課單問題', leave: '缺曠紀錄已匯入，而且驗算一致', overview: '影響結論的事都處理完，結果才能定案',
 };
 /** 有資料但還沒完成時，狀態列的標題 */
 const INFO_TITLE = { leave: '還沒匯入缺曠檔', timetable: '課表還不齊' };
 /** 還沒開始時，「現在該做什麼」寫的那一句 */
 const NOT_YET = {
-  classes: ['還沒選要檢核的班級或學生', '選班級或學生'], timetable: ['還沒有課表', '匯入全校課表'], calendar: ['還沒設定學期日期', '設定學期與行事曆'],
+  classes: ['還沒有學生名冊', '匯入學生名冊'], timetable: ['還沒有課表', '匯入全校課表'], calendar: ['還沒設定學期日期', '設定學期與行事曆'],
   moves: ['還沒匯入調課單', '匯入調課單，或確認沒有調課'], leave: ['還沒有缺曠紀錄', '匯入缺曠紀錄'],
 };
 const complete = (s) => s.state === 'done' || s.state === 'info';

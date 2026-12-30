@@ -6,7 +6,7 @@
 
 import { Sheet, buildXlsx, colName, quoteSheet } from './xlsx-writer.js';
 import { MODE_LABELS } from '../constants.js';
-import { LAST_ONE, MOVED_OUT_LABEL } from '../wording.js';
+import { LAST_ONE, MOVED_OUT_LABEL, periodsText } from '../wording.js';
 import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT, confidenceText } from './model.js';
 
 const q = quoteSheet;
@@ -245,7 +245,7 @@ export function renderXlsx(model) {
     for (const t of model.movedNotes) sum.merge(++r, 1, r, NC, { v: t, s: 'note' });
     r += 2;
   }
-  sum.merge(r, 1, r, NC, { v: `全部科目事曠累計（事假＋曠課＋缺，第 1～7 節）：${model.leaveAbsentTotal} 節，其中曠課（含缺）${model.absentTotal} 節（${model.absentAlertText}）`, s: model.absentAlert ? 'badL' : 'note' });
+  sum.merge(r, 1, r, NC, { v: `全部科目事曠累計（事假＋曠課＋缺，${periodsText(model.settings.countedPeriods)}）：${model.leaveAbsentTotal} 節，其中曠課（含缺）${model.absentTotal} 節（${model.absentAlertText}）`, s: model.absentAlert ? 'badL' : 'note' });
   r++;
   if (SEC.anomalies && model.anomalies.length) {
     r++;

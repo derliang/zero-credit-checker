@@ -31,7 +31,7 @@ test('學生頁：匯出只在各科判定；三個分頁的標題各不相同',
   assert.match(subjects, /匯出這位學生的資料/);
   assert.match(subjects, /data-action="export-jump"/);
   assert.match(subjects, /・各科判定/);
-  for (const [tab, name] of [['att', '缺曠檢核'], ['leave', '請假紀錄']]) {
+  for (const [tab, name] of [['att', '缺曠檢核'], ['leave', '缺曠紀錄']]) {
     const other = page({ stuTab: tab });
     assert.ok(other.includes(`・${name}`));
     assert.doesNotMatch(other, /匯出這位學生的資料|data-action="export-jump"/);

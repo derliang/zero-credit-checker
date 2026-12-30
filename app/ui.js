@@ -110,7 +110,7 @@ export function reportGate(app, confirmed) {
     return { reason: '參考試算不能下載證據報告', note };
   }
   // 沒確認不停用下載鈕：按下去會開確認框（第三批回饋第 28 項）
-  if (!confirmed) return { reason: '', note: html`<p class="small muted no-print">調課單是否都匯入了，下載時會再問一次。<button type="button" class="btn sm" data-action="moves-confirm">現在確認…</button></p>` };
+  if (!confirmed) return { reason: '', note: html`<p class="small muted no-print">調課單是否都匯入了，下載時會再問一次。<button type="button" class="btn sm" data-action="moves-confirm">確認都匯入了…</button></p>` };
   return { reason: '', note: '' };
 }
 

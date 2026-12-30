@@ -1,0 +1,55 @@
+// 介面文字第二階段（#244～#254）：文字要跟著設定與資料狀態走（虛構資料）。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { demoData } from './helpers/demo-fixture.js';
+import { compute, classView } from '../app/model.js';
+import { freshUi } from '../app/ui.js';
+import { studentView, verdictBar } from '../app/views/student.js';
+import { helpSide } from '../app/views/shell.js';
+import { settingsView } from '../app/views/settings.js';
+import { periodsText, pmText } from '../src/wording.js';
+
+const setup = (patch = {}) => {
+  const d = demoData();
+  Object.assign(d.settings, patch);
+  const c = classView(d, d.classes[0]);
+  const app = { data: d, ui: { ...freshUi() }, rev: 1 };
+  return { d, c, app, r: compute(d, c, 1) };
+};
+
+test('#244 預警文字跟著設定的門檻走（1/4、1/5、1/6）', () => {
+  for (const denominator of [4, 5, 6]) {
+    const { app, c, r } = setup({ near: { numerator: 1, denominator } });
+    const all = r.students.map((st) => String(studentView(app, c, r, st.student.id))).join('');
+    for (const other of [4, 5, 6].filter((n) => n !== denominator)) assert.ok(!all.includes(`缺課達 1/${other}）`) || other === denominator + 1, `門檻 1/${denominator} 不該寫 1/${other}`);
+  }
+});
+
+test('#244 計入節次與休業式下午依設定寫出', () => {
+  assert.equal(periodsText([1, 2, 3, 4, 5, 6, 7]), '第 1～7 節');
+  assert.equal(periodsText([1, 2, 4, 6]), '第 1、2、4、6 節');
+  assert.equal(pmText(4), '第 5～7 節');
+  assert.equal(pmText(3), '第 4～7 節');
+  const { app, c, r } = setup({ countedPeriods: [1, 2, 3, 4, 5, 6], amLast: 3 });
+  assert.ok(String(helpSide('leave', app.data)).includes('在第 1～6 節才計入缺課'));
+  const help = String(helpSide('calendar', app.data));
+  assert.ok(help.includes('下午第 4～7 節不列入'));
+  app.ui.setTab = 'rules';
+  assert.ok(!String(settingsView(app, c, r)).includes('下午第 5～7 節固定'));
+});
+
+const sub = (level, hold) => ({ subject: `科${level}`, hold: hold ? [{ message: '合成待確認' }] : [], modes: { broad: { noExclusion: { level, numerator: 3, total: 18 } } } });
+const bar = (subjects, extra = {}) => String(verdictBar({ subjects }, { mode: 'broad', variant: 'noExclusion', near: { numerator: 1, denominator: 4 }, ...extra }));
+
+test('#245 缺資料、暫停判定、只有提醒都不顯示綠色安心訊息', () => {
+  const held = bar([sub('safe', true), sub('safe', true)]);
+  assert.ok(held.includes('暫停判定') && !held.includes('status-bar ok'));
+  const partial = bar([sub('safe', true), sub('safe')]);
+  assert.ok(partial.includes('另 1 科暫停判定') && !partial.includes('status-bar ok'));
+  const none = bar([sub('safe')], { noData: true });
+  assert.ok(none.includes('還沒有缺曠資料') && !none.includes('status-bar ok'));
+  const remind = bar([sub('remind')]);
+  assert.ok(remind.includes('提醒門檻') && remind.includes('1/5') && !remind.includes('status-bar ok'));
+  assert.ok(bar([sub('safe')]).includes('status-bar ok'));
+  assert.ok(bar([sub('near'), sub('safe', true)]).includes('另 1 科暫停判定'));
+});

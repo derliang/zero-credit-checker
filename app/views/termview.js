@@ -105,7 +105,7 @@ export function termWizard(w, ctx) {
         <tr><td>固定行事表</td><td class="tw-how keep">換成${to.term === 2 ? '下' : '上'}學期那組</td><td class="small">你刪掉或新增的項目也一起套用</td></tr>
         <tr><td>開學日、休業式、國定假日</td><td class="tw-how keep">依規定推算</td><td class="small">開學日 ${wdDate(plan.startDate)}、休業式 ${wdDate(plan.endDate)}；匯入行事曆後換成行事曆的日期</td></tr>
         <tr><td>學生名冊</td><td class="tw-how"><label class="tw-check"><input type="checkbox" data-action="tw-roster" ${plan.roster ? 'checked' : ''}> 帶過去</label></td><td class="small">${plan.same ? '轉學、休學的學生之後再匯入新名冊更新' : `班級會重編，建議匯入 ${to.year} 學年度名冊；要沿用就勾選`}</td></tr>
-        <tr><td>課表、調課單、行事曆、缺曠、週課表補登</td><td class="tw-how clear">清空</td><td class="small">每學期都不同，要重新匯入</td></tr>
+        <tr><td>課表、調課單、行事曆、缺曠、週課表補登</td><td class="tw-how clear">不帶過去</td><td class="small">每學期都不同，新學期要重新匯入；舊學期的資料原樣保留</td></tr>
       </tbody></table>` : '';
   return html`<div class="dialog-back" data-action="tw-backdrop">
   <section class="dialog tw" role="dialog" aria-modal="true" aria-labelledby="tw-title">

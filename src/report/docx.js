@@ -2,7 +2,7 @@
 
 import { buildDocx, para, table, run } from './docx-writer.js';
 import { MODE_LABELS } from '../constants.js';
-import { GAP_HEAD, gapCell } from '../wording.js';
+import { GAP_HEAD, gapCell, periodsText } from '../wording.js';
 import { INK, MUTE, LINE, HEAD, ZEBRA, STATUS, SZ } from './palette.js';
 import { COUNTED_LEAVE_TEXT, TRIAL_TEXT, confidenceText } from './model.js';
 
@@ -97,7 +97,7 @@ export function renderDocx(model) {
       body.push(para(block.rows.map((r) => ({ text: `${r.modeLabel}：${r.formula}　` })), { after: 40, sz: 17, color: C.mute }));
     }
     if (!model.hasMajor) body.push(note('本科沒有勾選「重大變故」的事假，排除與不排除兩種結果相同。'));
-    body.push(note(`全部科目事曠累計（事假＋曠課＋缺，第 1～7 節）${model.leaveAbsentTotal} 節，其中曠課（含缺）${model.absentTotal} 節${model.absentAlert ? `，${model.absentAlertText}。` : `（${model.absentAlertText}）。`}`));
+    body.push(note(`全部科目事曠累計（事假＋曠課＋缺，${periodsText(model.settings.countedPeriods)}）${model.leaveAbsentTotal} 節，其中曠課（含缺）${model.absentTotal} 節${model.absentAlert ? `，${model.absentAlertText}。` : `（${model.absentAlertText}）。`}`));
   }
 
   // ---------- 二、達標時間點 ----------

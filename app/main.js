@@ -64,6 +64,7 @@ import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems,
 import { MODE_LABELS } from '../src/constants.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { formatShortDate } from '../src/report/model.js';
+import { pmText } from '../src/wording.js';
 import { reportPickView, customSections, pickedSections, pickedSubjects } from './views/reportpick.js';
 import { REPORT_SECTIONS } from '../src/report/index.js';
 import { downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart, createZip, renderTodoXlsx } from '../src/report/index.js';
@@ -197,7 +198,7 @@ async function backupBeforeReplace() {
     await app.store.backupCurrent();
     return true;
   } catch (err) {
-    problem(`無法先備份目前的資料（${err.message}），已取消。請先按「匯出備份」另存一份。`);
+    problem(`無法先備份目前的資料（${err.message}），已取消。請先按「下載備份」另存一份。`);
     return false;
   }
 }
@@ -303,7 +304,7 @@ async function useFolder(dir, { fresh = false, intent = '' } = {}) {
   let data = null;
   try { if (store) { data = await store.load(); if (data) data = loadData(data); } } catch (e) { problem(`讀取失敗：${e.message}`); return; }
   // 要接著做之前的工作卻選到空資料夾：不建立任何東西，請使用者重選
-  if (!data && intent === 'open') { problem(`資料夾「${dir.name}」裡沒有存檔（0學分資料-學期.json），請選放資料的那個資料夾。要建立新資料請按「選資料夾，建立新資料」。`); return; }
+  if (!data && intent === 'open') { problem(`資料夾「${dir.name}」裡沒有存檔（0學分資料-學期.json），請選放資料的那個資料夾。要建立新資料請按「開始建立…」。`); return; }
   await rememberFolder(dir).catch(() => {});
   if (data && intent === 'new') problem('這個資料夾裡已經有資料，已經載入，沒有覆蓋。');
   if (!data && (!app.data || fresh)) { app.data = emptyData(); app.ui = resetUi(app.ui); }   // 沿用目前資料（換到空資料夾）時畫面暫存不動
@@ -509,7 +510,7 @@ function nav(route, flow, issues) {
   ${app.data.settings.denomNotice ? html`<div class="banner note info no-print" role="status">● 應出席節數的算法已更新：「到校都算」只把假日、天災停課、考試節次算不上課（始業式、休業式上午改回照常上課），正式判定改依「到校都算」，應出席節數與判定會跟著變。可到<a href="#/settings">設定</a>查看或改選。<button class="u-ml8 btn sm" data-action="denom-notice-ok">知道了</button></div>` : ''}
   ${app.data.settings.weekNotice ? html`<div class="banner note info no-print" role="status">● 節數算法已更新：開學週、休業式週改按實際上課日算（不再算整週），休業式中午以後不列入。應出席節數通常變少、門檻跟著變嚴，判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="week-notice-ok">知道了</button></div>` : ''}
   ${app.data.settings.closingNotice ? html`<div class="banner note info no-print" role="status">● 休業式只上半天：休業式當天下午放學、沒有課，「到校都算」的應出席節數與缺課不再計入下午的節次，應出席節數與判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="closing-notice-ok">知道了</button></div>` : ''}
-  ${app.data.settings.morningNotice ? html`<div class="banner note info no-print" role="status">● 休業式上午改回照常上課：各算法都只有下午第 5～7 節不列入，原本的「休業式整天不上課」規則已拿掉。應出席節數可能增加、判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="morning-notice-ok">知道了</button></div>` : ''}
+  ${app.data.settings.morningNotice ? html`<div class="banner note info no-print" role="status">● 休業式上午改回照常上課：各算法都只有下午${pmText(app.data.settings.amLast)}不列入，原本的「休業式整天不上課」規則已拿掉。應出席節數可能增加、判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="morning-notice-ok">知道了</button></div>` : ''}
   ${narrowNotice(app.data.settings.narrowNotice)}
 `;
 }
@@ -750,7 +751,7 @@ function renderPage() {
   const pseudo = crossOn ? { id: '__all__', name: rangeName(app.data, app.ui, c), members, timetableVersions: members.flatMap((x) => classView(app.data, x).timetableVersions) } : null;
   let body;
   const needs = (what, head = '') => html`<div class="page">${head}<div class="card empty-state"><h2>${what}</h2>
-    <div class="actions">${!trackedClasses(app.data).length ? html`<a class="btn primary" href="#/classes">到第 1 步設定 0 學分檢核對象</a>` : ''}
+    <div class="actions">${!trackedClasses(app.data).length ? html`<a class="btn primary" href="#/classes">到第 1 步匯入學生名冊</a>` : ''}
     ${!canCompute(app.data, c) ? html`<a class="btn" href="#/calendar">到第 3 步設定學期</a>` : ''}</div></div></div>`;
   const ready = c && result && !result.error;
   let verdicts = null;
@@ -792,7 +793,7 @@ function renderPage() {
   root.innerHTML = slotSpacing(String(nav(r.name, flow, issues)) + String(body) + String(wipeZone(app, r.name)) + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
     + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app))
     + (app.ui.todoSide ? String(todoSide(issues, { stepOf: issueStep, hrefOf: issueHref })) : '')
-    + (app.ui.helpSide ? String(helpSide(app.ui.helpSide)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
+    + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, scopeText(app.data), app.theme, raw(String(termSheetRows({ cur: curTerm(), keys: termKeys() })) + String(menuExtra(r.name) ?? '')))) : '')
     + String(termWizard(app.ui.termWiz, app.ui.termWiz ? termWizCtx() : null)));
   root.classList.toggle('read-only', app.termInfo.readOnly);
@@ -1590,7 +1591,7 @@ root.addEventListener('click', async (e) => {
         const result = app.ui.cross ? computeAll(app.data, app.rev) : compute(app.data, c, app.rev);
         const all = [...(result?.moveNotices ?? []), ...trackedClasses(app.data).flatMap((k) => compute(app.data, k, app.rev)?.moveNotices ?? [])];
         const notice = all.find((n) => n.key === d.key) ?? { key: d.key, title: '調課提示' };
-        change((data) => dismissMoveNotice(data, notice)); toast('已解除提示，可在檢核結果下方取回'); break;
+        change((data) => dismissMoveNotice(data, notice)); toast('已確認無誤、收起提示；可在檢核結果下方取回'); break;
       }
       case 'pend-restore': change((data) => { restorePending(data, d.id); }); toast('已取回'); break;
       case 'pend-edit': {
@@ -1707,7 +1708,7 @@ root.addEventListener('click', async (e) => {
       case 'mv-backdrop': if (e.target === t) { app.ui.mvOpen = false; render(); } break;
       case 'move-add-no': app.ui.mv = { ...app.ui.mv, ask: false }; refreshMoveCheck(); break;
       case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
-      case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復」`); break; }
+      case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復這筆」`); break; }
       case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, d.ck ?? c.classKey, d.id); }); break;
       case 'mv-filter-clear': app.ui.mvf = {}; render(); break;
       case 'issue-ack': {
@@ -1719,10 +1720,10 @@ root.addEventListener('click', async (e) => {
         if (!acks.length) break;
         app.ui.ackPick = [];
         change((data) => { for (const a of acks) for (const x of a.members ?? [a]) ackPending(data, x); });
-        toast(only ? `已解除 ${only.size} 筆調課的提示，可在待處理頁取回` : '已解除這一項的提示，可在頁面下方取回');
+        toast(only ? `${only.size} 筆調課已確認無誤、收起提示；可在待處理頁取回` : '已確認無誤、收起這一項提示；可在頁面下方取回');
         break;
       }
-      case 'issue-move-cancel': { let n = 0; change((data) => { n = rejectPendingMoves(data, d.ck, d.ids.split(',')); }); toast(`已記成不套用 ${n} 筆；要改回來在調課紀錄按「恢復」`); break; }
+      case 'issue-move-cancel': { let n = 0; change((data) => { n = rejectPendingMoves(data, d.ck, d.ids.split(',')); }); toast(`已記成不套用 ${n} 筆；要改回來在調課紀錄按「恢復這筆」`); break; }
       case 'activity-legacy-ok': {
         // 第 5 項升級說明看過了：舊的活動決定留在存檔（相容），不再套用也不再提示
         change((data) => { const cls2 = data.classes.find((x) => x.id === d.class); if (cls2) cls2.activityDecisionsReviewed = true; });
@@ -1737,7 +1738,7 @@ root.addEventListener('click', async (e) => {
         let n = 0;
         if (d.do === 'confirm') change((data) => { confirmPendingMove(data, d.ck, d.id); });
         else change((data) => { n = cancelPendingSheet(data, d.ck, d.id); });
-        toast(d.do === 'confirm' ? '整張調課單已套用' : `整張取消 ${n} 筆；要改回來在調課紀錄按「恢復」`);
+        toast(d.do === 'confirm' ? '整張調課單已套用' : `整張取消 ${n} 筆；要改回來在調課紀錄按「恢復這筆」`);
         break;
       }
       case 'move-fix': {
@@ -3138,7 +3139,7 @@ function applyRoster() {
   undo.label = `名單加入 ${n} 位學生`;
   app.ui.imp = {};
   const { problems: bad, vacant } = rosterProblemsFor(roster, keys);
-  (bad.length ? problem : toast)(`名單加入 ${n} 位學生${bad.length ? `；注意：有 ${bad.length} 列讀不準、沒有匯入` : ''}${vacant.length ? `；${vacant.length} 個空號保留在名單上` : ''}`);
+  (bad.length ? problem : toast)(`名單加入 ${n} 位學生${bad.length ? `；注意：有 ${bad.length} 列無法辨識、沒有匯入` : ''}${vacant.length ? `；${vacant.length} 個空號保留在名單上` : ''}`);
   continueImport(next);
 }
 

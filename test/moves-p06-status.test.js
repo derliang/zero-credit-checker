@@ -24,6 +24,6 @@ test('有待確認：狀態列寫件數與「前往處理」，已確認匯入�
 test('有待確認但還沒確認匯入完整：另留一行灰字可以現在確認', () => {
   const page = render((d) => { d.settings.movesConfirmed = null; });
   assert.match(page, /page-status/);
-  assert.match(page, /<p class="small muted moves-status no-print">[^]*?現在確認…/);
+  assert.match(page, /<p class="small muted moves-status no-print">[^]*?確認都匯入了…/);
   assert.doesNotMatch(page, /本學期調課單都已匯入/);
 });

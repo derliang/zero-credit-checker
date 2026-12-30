@@ -54,7 +54,7 @@ test('每位學生一份：檔名「預警單_班_座號_姓名_科目等N科」
   const plan = planDownload(roster, overKeys(roster), prefs(), { mode, scopeName: '全校', day: '20261228' });
   assert.equal(plan.files.length, 4);
   assert.ok(plan.files.some((f) => f.name === '預警單_高一甲班_01_林一帆_數學等2科.docx'));
-  assert.equal(planSummary(plan, prefs()).line, '4 位學生・全部超標科目・預警單 4 份（Word）');
+  assert.equal(planSummary(plan, prefs()).line, '4 位學生・達提醒門檻的科目・預警單 4 份（Word）');
   const out = buildDownload(d, plan, { mode, variant: 'noExclusion', today: '2026-12-28', zipName: zipNameOf(d.semester.label, '全校', '20261228') });
   assert.equal(out.made, 4);
   assert.equal(out.file.mime, 'application/zip');
@@ -73,7 +73,7 @@ test('指定科目：只輸出勾了又超標的組合，不產生空白檔；�
   const s = planSummary(plan, p);
   assert.equal(s.line, '2 位學生・國文、數學・預警單 2 份（Word）');
   assert.match(s.note, /林一帆：數學　李四方：國文。/);
-  assert.match(s.note, /勾了但沒有超標的組合不會產生空白檔，例如林一帆的國文。/, '照設計稿 B 舉一個沒產生的組合');
+  assert.match(s.note, /勾了但沒達提醒門檻的組合不會產生空白檔，例如林一帆的國文。/, '照設計稿 B 舉一個沒產生的組合');
   const one = planDownload(roster, [sel[0]], p, { mode });
   const out = buildDownload(d, one, { mode, variant: 'noExclusion', today: '2026-12-28', zipName: 'x.zip' });
   assert.equal(out.file.fileName, '預警單_高一甲班_01_林一帆_數學.docx');
@@ -90,7 +90,7 @@ test('各科總表：勾了沒超標但有缺課的科目也照實列出，摘�
   const p = prefs({ reports: ['summary'], subjectMode: 'pick', subjects: ['數學', quiet.subject] });
   const plan = planDownload(roster, [lin.key], p, { mode });
   assert.deepEqual(plan.units[0].entries[0].subjects.sort(), ['數學', quiet.subject].sort());
-  assert.match(planSummary(plan, p).note, new RegExp(`${quiet.subject}沒有超標也可以勾`));
+  assert.match(planSummary(plan, p).note, new RegExp(`${quiet.subject}沒達提醒門檻也可以勾`));
 });
 
 test('檔案怎麼分：每位學生每科一份、全部合成一份（Word 分段、Excel 每人一張工作表）', () => {
@@ -117,7 +117,7 @@ test('證據報告每科一份；報表與格式可複選，份數分開算', ()
   const plan = planDownload(roster, overKeys(roster), p, { mode });
   assert.deepEqual(plan.byKind, { slip: 4, evidence: 4 });
   assert.equal(plan.files.length, 16);
-  assert.equal(planSummary(plan, p).line, '4 位學生・全部超標科目・預警單 4 份＋證據報告 4 份（Word＋Excel）');
+  assert.equal(planSummary(plan, p).line, '4 位學生・達提醒門檻的科目・預警單 4 份＋證據報告 4 份（Word＋Excel）');
 });
 
 test('沒勾學生、報表、格式或科目時，摘要直接說缺什麼，不產生檔案', () => {
@@ -137,8 +137,8 @@ test('視窗：四區、每個清單都有全選（全部勾了變全不選）�
   const dl = { scope: 'school', selected: overKeys(roster), prefs: prefs(), q: '', open: [] };
   const plan = planDownload(roster, dl.selected, dl.prefs, { mode });
   const out = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: planSummary(plan, dl.prefs), title: '下載報表・全校', trial: false }));
-  for (const s of ['1 報表', '2 學生', '3 科目', '4 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '只選已超標', '勾班名＝本班全選',
-    '（3 位超標・12 人）', '＋ 顯示其他 9 位未超標學生', '全部科目（只輸出有超標的）', '每位學生一份（多科合併）', '取消', '下載']) assert.ok(out.includes(s), s);
+  for (const s of ['1 報表', '2 學生', '3 科目', '4 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '只選達提醒門檻的', '勾班名＝本班全選',
+    '（3 位達提醒・12 人）', '＋ 顯示其他 9 位未達提醒的學生', '達提醒門檻的所有科目', '每位學生一份（多科合併）', '取消', '下載']) assert.ok(out.includes(s), s);
   // 全站原則（2026-12-28）：一顆「全選」，全部勾了變「全不選」，取代「全選」「取消選取」兩顆
   assert.equal((out.match(/data-action="dl-all"/g) ?? []).length, 1);
   assert.match(out, /data-action="dl-all" data-value="1"[^>]*>全選</);
@@ -148,7 +148,7 @@ test('視窗：四區、每個清單都有全選（全部勾了變全不選）�
   dl.prefs = prefs({ subjectMode: 'pick', subjects: ['數學'] });
   const out2 = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: { line: 'x', note: '' }, title: 't', trial: false }));
   assert.ok(out2.includes('data-action="dl-sall"') && !out2.includes('data-action="dl-snone"'));
-  assert.ok(out2.includes('無人超標') && out2.includes('1 位超標'));
+  assert.ok(out2.includes('無人達提醒') && out2.includes('1 位達提醒'));
   // 全部學生都勾了 → 按鈕變「全不選」
   const all = { ...dl, selected: roster.flatMap((g) => g.students.map((x) => x.key)) };
   const out3 = String(downloadDialog(all, { roster, stats: subjectStats(roster), plan, summary: { line: 'x', note: '' }, title: 't', trial: false }));
@@ -229,5 +229,5 @@ test('從學生頁打開（其他學生收合）：「每科幾位超標」只�
   const p = prefs({ reports: ['summary'], subjectMode: 'pick', subjects: ['數學', '歷史', '國文'] });
   const s = planSummary(planDownload(roster, [lin], p, { mode }), p);
   assert.equal(s.line, '1 位學生・數學、歷史、國文・各科總表 1 份（Word）');
-  assert.equal(s.note, '只有一份時直接下載 Word 檔，不壓縮。國文沒有超標也可以勾，總表會照實列出缺課節數。');
+  assert.equal(s.note, '只有一份時直接下載 Word 檔，不壓縮。國文沒達提醒門檻也可以勾，總表會照實列出缺課節數。');
 });

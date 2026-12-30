@@ -70,13 +70,13 @@ function rosterFilePreview(app, roster) {
   // 只算勾選班級的讀不準列；空號另列、預設收合（設計稿第二份第 26 項）
   const { problems, vacant } = rosterProblemsFor(roster, [...chosen]);
   return {
-    title: '匯入學生名單：先確認再套用',
+    title: '匯入學生名冊：先確認再套用',
     sub: roster.fileName ?? '',
-    pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班（已勾 ${picked.length} 班）</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${problems.length ? html`<span class="pill warn">! 讀不準 ${problems.length} 列</span>` : ''}`,
+    pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班（已勾 ${picked.length} 班）</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${problems.length ? html`<span class="pill warn">! ${problems.length} 列無法辨識</span>` : ''}`,
     body: html`
       <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會新增為「整班」檢核。</p>
       ${roster.notes.length ? html`<div class="note ${roster.notes.some((t) => t.includes('請')) ? 'warn' : 'info'}">${roster.notes.some((t) => t.includes('請')) ? '!' : '●'} ${roster.notes.join('；')}。</div>` : ''}
-      ${problems.length ? html`<h3>讀不準、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
+      ${problems.length ? html`<h3>無法辨識、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
         <tbody>${problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}
       ${vacant.length ? html`<details><summary class="pick-row small">${vacant.length} 個空號（只有座號、沒有姓名）：會在名單上保留座號，不算人數、不判定</summary><ul class="plain-list small">${vacant.map((p) => html`<li>${p.where}</li>`)}</ul></details>` : ''}
       ${groups.length ? html`<div class="toolbar">${pickToggle('roster-all', picked.length, groups.length, { unit: '班', what: '要加入名單的班級' })}${groups.length < 2 ? html`<span class="small muted">已勾 ${picked.length}／${groups.length} 班</span>` : ''}</div>` : html`<div class="note info">● 沒有可以加入的學生。</div>`}
@@ -189,7 +189,7 @@ function icsPreview(app, cal) {
       <details ${review.length ? '' : 'open'}><summary class="pick-row strong">自動採用的項目（${auto.length}）</summary>
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>判讀</th><th>名稱</th><th>適用</th><th>節次</th></tr></thead>
         <tbody>${auto.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${DEC[i.decision] ?? i.decision}</td><td>${i.event.summary}</td><td class="small">${scope(i)}</td><td class="small">${i.periods?.length ? i.periods.join('、') : '整天'}</td></tr>`)}</tbody></table></div></details>
-      ${ignored.length ? html`<details><summary class="pick-row strong">略過的項目（${ignored.length}）：都算照常上課</summary>
+      ${ignored.length ? html`<details><summary class="pick-row strong">略過的項目（${ignored.length}）：不列為不上課</summary>
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>名稱</th><th>略過理由</th></tr></thead>
         <tbody>${ignored.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td></tr>`)}</tbody></table></div></details>` : ''}
       ${outside > 0 ? html`<p class="small muted">另有 ${outside} 個事件不在學期起訖內，沒有列出。</p>` : ''}`,
@@ -493,7 +493,7 @@ export function leavePreviewView(pv) {
       <td class="nw" data-label="假別">${typeCell(r)}</td><td class="small" data-label="影響">${r.level === 'skip' ? r.message : r.effect ? html`${r.effect.warn ? '! ' : ''}${r.effect.text}` : r.message}</td>
       <td class="small" data-label="${extra ? '原紀錄' : '備註'}">${extra ? html`原為${r.before}<label class="check"><input type="checkbox" data-action="leave-replace" data-key="${r.key}" ${r.replaceId ? raw('checked') : ''}>取代（不勾就保留原紀錄）</label>` : r.note}</td></tr>`)}</tbody></table></div>`;
   return html`<div class="actions"><span class="pill ok">✓ 可套用 ${n} 節</span>${badLines ? html`<span class="pill danger">✕ 要修正 ${badLines} 列</span>` : ''}${pv.skip ? html`<span class="pill info">● 略過 ${pv.skip} 節</span>` : ''}${pv.conflict ? html`<span class="pill warn">! ${pv.conflict} 節已有別的假別</span>` : ''}</div>
-    ${major.length ? html`<div class="note warn">! 備註提到「重大變故」的事假 ${major.length} 節，先照事假計入：${majorWho.slice(0, 8).join('、')}${majorWho.length > 8 ? `等 ${majorWho.length} 人` : ''}。經學生事務相關會議通過後，請到學生頁的請假紀錄按「標為重大變故」。</div>` : ''}
+    ${major.length ? html`<div class="note warn">! 備註提到「重大變故」的事假 ${major.length} 節，先照事假計入：${majorWho.slice(0, 8).join('、')}${majorWho.length > 8 ? `等 ${majorWho.length} 人` : ''}。經學生事務相關會議通過後，請到學生頁的「缺曠紀錄」分頁按「標為重大變故」。</div>` : ''}
     ${plain.length ? html`<h3>可套用（${n} 節${pv.skip ? `，另略過 ${pv.skip} 節` : ''}）</h3>${fulls.length ? html`<p class="small">${fulls.map((t) => html`<span class="block">${t}</span>`)}</p>` : ''}${table(plain, false)}` : ''}
     ${conflicts.length ? html`<h3>同一節已有紀錄（${conflicts.length} 節）</h3>${table(conflicts, true)}` : ''}
     ${bad.length ? html`<h3>要修正（${badLines} 列）</h3><p class="small muted">套用後這幾列會留在貼上框裡，改好再套用一次。</p>

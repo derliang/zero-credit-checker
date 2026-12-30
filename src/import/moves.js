@@ -493,7 +493,7 @@ function parseSheet(grid, ctx) {
   if (!anchor) warn(warnings, 'error', 'moves_no_year', `${label0}：單據沒有年份，請先設定學期起訖`);
   const titleCorrect = /更改|更正/.test(titleLine);
   const titleCancel = CANCEL_RE.test(titleLine);
-  if (titleCorrect && titleCancel) warn(warnings, 'warning', 'moves_title_ambiguous', `${label0}：標題「${titleLine}」同時寫更改與取消，已照新單處理，請看一眼`);
+  if (titleCorrect && titleCancel) warn(warnings, 'warning', 'moves_title_ambiguous', `${label0}：標題「${titleLine}」同時寫更改與取消，已照新單處理，請核對原調課單`);
   else if (titleCancel) warn(warnings, 'info', 'moves_cancel_notice', `${label0}：取消調課通知單，用來取消先前的單`);
   if (footerRemark) warn(warnings, 'info', 'moves_footer_remark', `${label0}：表尾備註「${footerRemark.replace(/^※/, '')}」，請留意先前匯入的調課`);
 

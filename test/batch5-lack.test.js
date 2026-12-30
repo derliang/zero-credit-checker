@@ -174,7 +174,7 @@ test('調課單頁：步驟列、提示、清單三處件數相同；一次列 5
   assert.match(page, new RegExp(`待處理的調課單問題 <span class="small muted">（${n} 件）`));
   assert.equal(count(page, /<li class="mv-issue[ "]/g), PAGE_SIZE);
   assert.equal(count(page, /<li class="mv-issue open"/g), 1);
-  assert.equal(count(page, />前往修正<\/button>/g), PAGE_SIZE - 1);
+  assert.equal(count(page, />展開處理<\/button>/g), PAGE_SIZE - 1);
   assert.match(page, new RegExp(`再看 ${Math.min(PAGE_SIZE, n - PAGE_SIZE)} 件`));
   assert.match(page, /全部班級 \d+/);
   assert.match(page, /data-action="move-fix"/);   // 展開的那一件可以就地處理
@@ -189,7 +189,7 @@ test('調課單頁：班級膠囊篩選；從別處指過來的那一筆自動�
   app.ui.moveAt = ['b1-3'];
   const page = String(movesView(app, classView(d, c), r, {}));
   const open = page.slice(page.indexOf('<li class="mv-issue open"'));
-  assert.match(open.slice(0, open.indexOf('前往修正') > 0 ? open.indexOf('前往修正') : undefined), /data-id="b1-3"/);
+  assert.match(open.slice(0, open.indexOf('展開處理') > 0 ? open.indexOf('展開處理') : undefined), /data-id="b1-3"/);
 });
 
 test('課表不完整：學生頁、科目頁寫暫定並停用下載；請假與缺曠頁一行提醒', () => {

@@ -37,7 +37,7 @@ test('第一次準備頁：有未存的修改時提醒並提供下載，按過�
   app.ui.confirmSource = 'manual-open';
   out = String(setupView(app, { folderAccess: false }));
   assert.match(out, /data-action="manual-open"/);
-  assert.match(out, /再按一次選擇存檔檔案/);
+  assert.match(out, /再按一次選擇資料檔/);
   // 沒有未存的修改：照常顯示
   out = String(setupView({ data: emptyData(), mode: 'manual', manualDirty: 0, ui: {} }, { folderAccess: false }));
   assert.doesNotMatch(out, /還沒下載|再按一次|confirm-source/);

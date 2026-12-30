@@ -1,6 +1,7 @@
 // 每週節數與學分表（課表頁、計算設定共用；DESIGN.md §5 第 25 輪頁面規則）
 import { html, fmtDate } from '../ui.js';
-import { subjectOrder } from '../model.js';
+import { subjectOrder, countedPeriodsOf } from '../model.js';
+import { periodsText } from '../../src/wording.js';
 import { creditStats, creditCheck, creditDoubt, weeklyText, versionNo } from '../credits.js';
 import { pickAll } from '../pickall.js';
 
@@ -36,7 +37,7 @@ export function creditStatsCard(app, cls, version) {
   const rows = sortedRows(cls, stats.rows);
   return html`<section class="card" id="credit-stats">
     <div class="card-head"><h2>每週節數與學分</h2>${creditBadge(stats)}<a class="small" href="#/settings?tab=rules">到設定看學分 ›</a></div>
-    <p class="small muted">節數看的是版本 ${versionNo(stats.versions, v.id)}（${fmtDate(v.startDate, false)} 起），只算第 1～7 節。學分可直接改；不計學分的科目是 0（灰底），填大於 0 就會納入檢核。${stats.expected == null ? html`<a href="#/classes">到第 1 步設定年級</a>後才能核對應有學分。` : '應有學分：高一每學期 31、高二高三每學期 30，三年 182。'}</p>
+    <p class="small muted">節數看的是版本 ${versionNo(stats.versions, v.id)}（${fmtDate(v.startDate, false)} 起），只算${periodsText(countedPeriodsOf(app.data.settings))}。學分可直接改；不計學分的科目是 0（灰底），填大於 0 就會納入檢核。${stats.expected == null ? html`<a href="#/classes">到第 1 步設定年級</a>後才能核對應有學分。` : '應有學分：高一每學期 31、高二高三每學期 30，三年 182。'}</p>
     <div class="toolbar">${pickAll('credited', { what: '納入檢核的科目', unit: '科', lead: '納入檢核' })}</div>
     <div class="scroll" data-pick="credited"><table class="t stack stats-credit">
       <thead><tr><th>科目</th><th>每週節數</th><th>學分</th><th>納入檢核</th></tr></thead>

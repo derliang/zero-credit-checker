@@ -400,7 +400,7 @@ export function attendanceFor(data, cls, trackedIds) {
 
   // 每份檔案自己能不能用
   const blockOf = sources.map(({ analysis }) => {
-    if (!analysis.verification.ok) return analysis.verification.source[0] ?? '缺曠驗算兩條路徑不一致';
+    if (!analysis.verification.ok) return analysis.verification.source[0] ?? '缺曠節數驗算不一致';
     try { toEngineAbsences(analysis); return null; } catch (e) { return e.message; }
   });
 
@@ -466,7 +466,7 @@ export function attendanceFor(data, cls, trackedIds) {
       ...check.mismatches.filter((x) => x.sid === sid || x.sid == null),
       ...[...live].flatMap((i) => sources[i].analysis.verification.mismatches.filter((x) => sources[i].who.get(x.studentKey)?.sid === sid)),
     ];
-    if (!reason && (check.studentOk.get(sid) === false || check.mismatches.some((x) => x.sid == null))) reason = '缺曠合併後兩條路徑不一致';
+    if (!reason && (check.studentOk.get(sid) === false || check.mismatches.some((x) => x.sid == null))) reason = '缺曠合併後驗算不一致';
     let sendable = [];
     if (!reason) {
       try { sendable = toEngineAbsences({ verification: { ok: true }, attendance: { rules, students: [att] } }, { studentIdOf: () => sid }); } catch (e) { reason = e.message; }

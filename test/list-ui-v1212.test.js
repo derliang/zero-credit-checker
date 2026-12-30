@@ -45,7 +45,7 @@ test('行事曆：全校清單是長清單（標題、欄名會黏住），逐�
 test('需要上下捲動多頁的清單都標 sticky-list：學生頁兩張、請假與缺曠、缺曠明細、調課紀錄、全班每科細節、單科不上課清單', () => {
   const has = (file, re) => assert.match(src(file), re, file);
   has('views/student.js', /class="card stu-judge sticky-list"/);
-  has('views/student.js', /class="card main sticky-list">\s*<div class="card-head"><h2>請假紀錄/);
+  has('views/student.js', /class="card main sticky-list">\s*<div class="card-head"><h2>缺曠紀錄/);
   has('views/student.js', /<tr class="month-row"><td colspan="\$\{cols\}"/);
   has('views/leave.js', /class="card flush leave-card sticky-list"/);
   has('views/attendance.js', /<section class="card sticky-list">\s*<div class="card-head"><span class="small muted">0 學分檢核對象/);

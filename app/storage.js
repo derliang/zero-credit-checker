@@ -147,7 +147,7 @@ export class FolderStore {
     await writeText(this.dir, this.file, text);
     const back = await readText(this.dir, this.file);
     this.lastText = back;
-    if (back !== text) throw new Error('存檔後讀回的內容不一致，請改用「匯出備份檔」。');
+    if (back !== text) throw new Error('存檔後讀回的內容不一致，請改用「下載備份」。');
     return { savedAt: now, ...(changed ? { conflict: name } : {}) };
   }
 

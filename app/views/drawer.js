@@ -5,6 +5,7 @@ import { doubtMark } from './doubt.js';
 import { gapSentence } from '../../src/wording.js';
 import { html, fmtDate, periodLabel, modeLabel, officialOf, splitText, countTypes } from '../ui.js';
 import { groupByDay, shortType } from './daygrid.js';
+import { subjectRecords, countNote } from '../records.js';
 import { weeklyBreakdown, LEAVE_TYPES } from '../../src/index.js';
 import { MOVED_OUT_LABEL } from '../../src/wording.js';
 import { DEFAULT_NEAR, absentAlertOf } from '../../src/constants.js';
@@ -21,7 +22,7 @@ const lines = (result, st, subject, mode, variant, doubt) => {
   const weeks = (bd?.rows ?? []).filter((w) => w.counted || w.absences.length);
   const max = Math.max(1, ...weeks.map((w) => w.counted));
   const crossed = (w, n) => w.cumulativeCounted >= n && w.cumulativeCounted - w.counted < n;
-  const absences = (bd?.rows ?? []).flatMap((w) => w.absences);
+  const absences = subjectRecords(st, subject, r.absenceIds);   // 全部假別，不計入的淡色
   const sessions = result.subjects.find((x) => x.subject === subject)?.sessions ?? [];
   const off = sessions.filter((x) => !x.inMode[mode]);
   const moved = result.subjects.find((x) => x.subject === subject)?.movedOut ?? [];   // 調到第 8 節等不計節次
@@ -34,12 +35,13 @@ const lines = (result, st, subject, mode, variant, doubt) => {
     <h3>每週缺課</h3>
     ${weeks.length ? html`<ul class="dr-weeks">${weeks.map((w) => { const c = crossed(w, third) ? 'third' : crossed(w, warnAt) ? 'quarter' : ''; return html`<li class="${c}">
       <span>第 ${w.week} 週</span><span class="dr-bar"><i style="width:${(w.counted / max * 100).toFixed(0)}%"></i></span><span>${w.counted} 節${w.counted ? `（${splitText(countTypes(w.absences.filter((a) => a.countsTowardThird)))}）` : ''}${c === 'third' ? '　✕ 這週達 1/3' : c === 'quarter' ? `　! 這週達 ${frac(near)}` : ''}</span></li>`; })}</ul>` : html`<p class="small muted">沒有缺課。</p>`}
-    <h3>每次缺席</h3>
+    <h3>缺曠紀錄</h3>
+    ${absences.length ? html`<p class="small muted">${countNote(absences.length, absences.filter((a) => a.countsTowardThird).length)}</p>` : ''}
     ${absences.length ? html`<div class="scroll"><table class="t dr-days"><thead><tr><th scope="col">日期</th><th scope="col">節次・假別</th><th scope="col">算不算</th></tr></thead>
       <tbody>${groupByDay(absences).map(({ date, list }) => {
         const n = list.filter((a) => a.countsTowardThird).length;
-        return html`<tr><td class="nw">${fmtDate(date)}</td><td class="l">${list.map((a) => html`<span class="dr-slot ${a.countsTowardThird ? '' : 'nc'}" title="${periodLabel(a.period)} ${LEAVE_TYPES[a.type] ?? a.typeLabel ?? a.type}">${a.period}${shortType(a.type, a.typeLabel ?? a.type)}</span>`)}</td><td class="nw">${n === list.length ? '算' : n === 0 ? '不算' : `算 ${n}・不算 ${list.length - n}`}</td></tr>`;
-      })}</tbody></table></div><p class="small muted">數字是節次；灰底＝不算。</p>` : html`<p class="small muted">沒有缺席紀錄。</p>`}
+        return html`<tr><td class="nw">${fmtDate(date)}</td><td class="l">${list.map((a) => html`<span class="dr-slot ${a.countsTowardThird ? 'strong' : 'nc'}" title="${periodLabel(a.period)} ${LEAVE_TYPES[a.type] ?? a.typeLabel ?? a.type}">${a.period}${shortType(a.type, a.typeLabel ?? a.type)}</span>`)}</td><td class="nw">${n === list.length ? '算' : n === 0 ? '不算' : `算 ${n}・不算 ${list.length - n}`}</td></tr>`;
+      })}</tbody></table></div><p class="small muted">數字是節次；灰底＝不算。</p>` : html`<p class="small muted">沒有缺曠紀錄。</p>`}
     <details><summary>不算進應出席節數的節次（${off.length + moved.length}）：依「${modeLabel(mode)}」</summary>
       <ul class="small">${off.map((x) => html`<li>${fmtDate(x.date)} ${periodLabel(x.period)}：${(x.deductions ?? []).map((d) => d.label || d.type).join('、') || '不列入'}</li>`)}${moved.map((m) => html`<li>${fmtDate(m.toDate)} ${periodLabel(m.toPeriod)}：${MOVED_OUT_LABEL}（原 ${fmtDate(m.date)} ${periodLabel(m.period)}）</li>`)}</ul></details>`;
 };

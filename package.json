@@ -8,5 +8,5 @@
     "test": "node --test test/*.test.js",
     "prepare": "git config core.hooksPath .githooks"
   },
-  "license": "MIT"
+  "license": "SEE LICENSE IN LICENSE"
 }

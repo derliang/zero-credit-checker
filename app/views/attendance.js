@@ -9,6 +9,7 @@ import { ATTENDANCE_TYPE_LABELS, attendanceDetails, isStatPeriod, statRecords, s
 import { subjectOrder, countedPeriodsOf } from '../model.js';
 import { periodsText } from '../../src/wording.js';
 import { fileButton } from './shell.js';
+import { countNote } from '../records.js';
 import { effectiveAttendance } from '../roll.js';
 import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES } from '../leavecounts.js';
 import { localDate } from '../dashboard.js';
@@ -355,7 +356,7 @@ export function attendanceTab(app, cls, st, att) {
     </section>
     ${sel && selType ? html`<section class="card sticky-list">
       <div class="card-head"><h2>明細：${ATTENDANCE_TYPE_LABELS[selType.type] ?? typeName(selType)}${sel.period != null ? `・第 ${sel.period} 節` : ''}</h2>
-        <span class="actions"><span class="small muted">共 ${details.length} 筆・依日期排序</span>
+        <span class="actions"><span class="small muted">${pend ? `共 ${details.length} 筆` : countNote(details.length, details.filter((r) => r.counted).length)}・依日期排序</span>
           ${sel.period != null ? html`<button class="btn ghost sm" data-action="att-sel" data-type="${selType.key}" data-period="">看${ATTENDANCE_TYPE_LABELS[selType.type] ?? selType.code}全部 ${selType.total} 筆</button>` : ''}
           <button class="btn ghost sm" data-action="att-sel" data-type="" aria-label="關閉明細">✕</button></span></div>
       <p class="small muted">${DAY_GRID_HINT}</p>

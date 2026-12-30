@@ -118,6 +118,10 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .toolbar .field.grow { flex: 1 1 320px; }
 .toolbar .field.grow input { width: 100%; }
 .app-foot { padding: var(--sp-md) var(--sp-xl) var(--sp-lg); text-align: center; }
+.app-foot p { margin: 0 0 var(--sp-2xs); }
+/* 缺曠清單：不計入的假別欄淡色，計入的曠、事、缺深色（使用者 2026-12-30） */
+.leave-t td.td-type:not(.nc):not(.zero) { font-weight: 700; }
+.leave-t td.td-type.nc, .leave-t th.nc .btn { color: var(--muted); font-weight: 400; }
 .btn.leave-demo { border: 2px solid var(--select); color: var(--select); background: var(--select-soft); font-weight: 700; white-space: nowrap; }
 
 /* 主選單 */

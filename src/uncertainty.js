@@ -14,7 +14,7 @@ import { weekdayOf } from './date.js';
 const VARIANTS = ['noExclusion', 'majorExcluded'];
 const WD = '日一二三四五六';
 const dayText = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}（${WD[weekdayOf(d) % 7]}）`;
-const sheetKey = (m) => m.sheetId ?? m.id;
+const sheetKey = (m) => (m.held ? `${m.source ?? ''}|${m.sheetId}` : m.sheetId ?? m.id);
 const movesHref = (ids) => `#/moves?move=${ids.map(encodeURIComponent).join(',')}`;
 
 /**
@@ -45,9 +45,17 @@ export function moveItems(input, result, { classId = '', pending = [], dismissed
     const { cancelled, ...rest } = m;
     return rest;
   });
+  // 只失效一部分的舊單（held）沒有存成待確認，是每次算出來的：重算時要連其他扣下的列一起給，才和按下去的結果相同
+  const partial = pending.filter((m) => m.held);
+  const free = ({ held, heldBecause, pendingReason, ...m }) => ({ ...m, pending: false });
+  const judgedAs = (rows) => ({ ...input, moves: autoSupersede({ ...input, moves: [...raw, ...rows] }).moves.filter((m) => !m.pending) });
+  const confirm = (m) => ({ ...free(m), confirmed: true, ...(m.held ? { partialOk: true } : {}) });
   for (const { n, list } of sheets.values()) {
-    const added = list.map((m) => ({ ...m, pending: false, confirmed: true }));
-    items.push({ key: n.key, title: n.title.replace(/^請再確認 /, ''), detail: n.detail, href: movesHref(list.map((m) => m.id)), alts: [{ ...input, moves: autoSupersede({ ...input, moves: [...raw, ...added] }).moves }] });
+    // 另一種可能＝使用者按了確認（held 的單另外算「整張不套用」和「扣下的全部確認」）
+    const others = partial.filter((m) => !list.includes(m));
+    const alts = [judgedAs([...others.map(free), ...list.map(confirm)])];
+    if (list.some((m) => m.held)) alts.push(judgedAs([...others.map(free), ...list.map((m) => ({ ...free(m), cancelled: true }))]), judgedAs(partial.map(confirm)));
+    items.push({ key: n.key, title: n.title.replace(/^請再確認 /, ''), detail: n.detail, href: movesHref(list.map((m) => m.id)), alts });
   }
   for (const [date, day] of result.schedule?.days ?? []) {
     for (const [period, slot] of day) {

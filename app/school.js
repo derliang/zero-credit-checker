@@ -726,9 +726,23 @@ export function movesContext(data) {
 }
 
 /** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
+/** 只失效一部分的舊單剩下的列（autoSupersede 的 held，沒有存進資料）：同一張單的那幾列；moveId 不是這種列時回傳空陣列 */
+function heldSheetRows(data, sc, moveId) {
+  const held = autoSupersededOf(data, sc).moves.filter((m) => m.held);
+  const target = held.find((m) => m.id === moveId);
+  return target ? held.filter((m) => m.sheetId === target.sheetId && m.source === target.source) : [];
+}
+
 export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
+  const held = heldSheetRows(data, sc, moveId);
+  if (held.length) {
+    // 記下確認當時已失效的列；之後又有別的列失效才重問
+    const why = new Map(held.filter((m) => !only || m.id === moveId).map((m) => [m.id, m.heldBecause]));
+    sc.moves = sc.moves.map((m) => (why.has(m.id) ? { ...m, partialOk: why.get(m.id), confirmed: true } : m));
+    return true;
+  }
   let hit = false;
   const target = sc.moves.find((m) => m.id === moveId);
   // 一張單是一個整體：確認其中一筆待確認的，同一張其他待確認的一起套用；only＝只放行這一筆（第 7 項）
@@ -762,9 +776,10 @@ export function rejectPendingMoves(data, ck, ids) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return 0;
   const set = new Set(ids);
+  const held = new Set(autoSupersededOf(data, sc).moves.filter((m) => m.held).map((m) => m.id));
   let n = 0;
   sc.moves = sc.moves.map((m) => {
-    if (!set.has(m.id) || !m.pending) return m;
+    if (!set.has(m.id) || !(m.pending || held.has(m.id))) return m;
     n++;
     const { pending, pendingReason, seen, ...rest } = m;
     return { ...rest, cancelled: true };
@@ -778,7 +793,9 @@ export function cancelPendingSheet(data, ck, moveId) {
   const sc = data.school?.classes?.[ck];
   const target = sc?.moves.find((m) => m.id === moveId);
   if (!target) return 0;
-  const ids = sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
+  const held = heldSheetRows(data, sc, moveId);
+  const ids = held.length ? held.map((m) => m.id)
+    : sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
   sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true }; });
   return ids.length;
 }
@@ -787,12 +804,13 @@ export function cancelPendingSheet(data, ck, moveId) {
 export function fixPendingMove(data, ck, moveId, { subject, from, to }) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
+  const partial = heldSheetRows(data, sc, moveId).find((m) => m.id === moveId)?.heldBecause;
   let hit = false;
   sc.moves = sc.moves.map((m) => {
     if (m.id !== moveId) return m;
     hit = true;
     const { pending, pendingReason, seen, ...rest } = m;
-    return { ...rest, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true };
+    return { ...rest, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}) };
   });
   return hit;
 }

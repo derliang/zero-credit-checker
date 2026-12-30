@@ -1,4 +1,4 @@
-// 列印版面（另存 PDF，#260、DESIGN.md §31）：把 Word 版面規格（captureDocx 拿到的 body／頁首頁尾／邊界）
+// 列印版面（另存 PDF，#260、DESIGN.md §35）：把 Word 版面規格（captureDocx 拿到的 body／頁首頁尾／邊界）
 // 轉成可列印的 HTML。內容、條項勾選、版型都沿用 Word 那一份，不另寫第二套。
 // 只認得 docx-writer.js 寫得出來的那些標籤；全校總表有自己的列印版面（school-summary-render.js）。
 

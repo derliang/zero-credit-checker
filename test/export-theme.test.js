@@ -1,4 +1,4 @@
-// 匯出檔版型系統（DESIGN.md §31）：字型、字級下限、不拆頁、重印標題列、網頁列印
+// 匯出檔版型系統（DESIGN.md §35）：字型、字級下限、不拆頁、重印標題列、網頁列印
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

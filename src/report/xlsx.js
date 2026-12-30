@@ -200,7 +200,7 @@ export function renderXlsx(model) {
       for (const row of block.rows) {
         const colAbs = absCol[block.variant];
         const [B, C, D, E, F] = ['total', 'absent', 'personal', 'missing', 'numerator'].map((key) => (col(key) ? `${col(key)}${r}` : null));
-        const ratio = B && F;   // 判定類公式要總節數和合計兩欄都在
+        const ratio = B && F;   // 判定類公式要應出席節數和合計兩欄都在
         const sessionsF = wkTotal('sessions');
         resRow(r, {
           mode: { v: row.modeLabel, s: 'label' },

@@ -791,6 +791,8 @@ table.ded-list .btn { white-space: nowrap; }
 
 .credit-sum { font-weight: 700; }
 input.credit { width: 84px; text-align: center; }
+.actual-course { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-sm); margin-top: var(--sp-xs, 4px); }
+.actual-course input { width: 14em; max-width: 100%; }
 table.stats-credit { min-width: 420px; }
 
 .dash-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-lg); }

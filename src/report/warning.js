@@ -5,7 +5,7 @@ import { para, table, buildDocx, docHead, docSection, pageFooter } from './docx-
 import { SZ, PAGE, fitWidths } from './theme.js';
 import { HEAD, LINE, STATUS, NOTE_BG } from './palette.js';
 import { Sheet, buildXlsx } from './xlsx-writer.js';
-import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE } from '../constants.js';
+import { MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE, electiveMark, actualCourseOf } from '../constants.js';
 import { GAP_HEAD, LAST_ONE, periodsText, MISSING_RULE } from '../wording.js';
 import { enrollmentText } from '../enrollment.js';
 import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
@@ -117,6 +117,10 @@ export function buildWarningSlip(result, opts) {
   const subjects = [];
   const detail = [];
   const creditsOf = new Map(result.subjects.map((x) => [x.subject, x.credits]));   // 學分在全班科目表上
+  const electiveField = (subject, reached) => {
+    const kind = result.subjects.find((x) => x.subject === subject)?.elective;
+    return kind ? { mark: electiveMark(kind, reached, actualCourseOf(opts.actualCourses, st.student.id, subject)) } : {};
+  };
   for (const s of mySubjects) {
     if (s.hold?.length) continue;
     const m = s.modes[mode][variant];
@@ -132,6 +136,7 @@ export function buildWarningSlip(result, opts) {
       left: threshold == null ? null : m.reached ? 0 : (m.remaining ?? threshold - m.numerator - 1) + 1,
       ratio: m.total > 0 ? `${((m.numerator / m.total) * 100).toFixed(1)}%` : '—',
       level, status: STATUS_TEXT[level],
+      ...electiveField(s.subject, m.reached),
     });
   }
   subjects.sort((a, b) => RANK[a.level] - RANK[b.level] || (a.left ?? 0) - (b.left ?? 0));
@@ -208,7 +213,7 @@ const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　
 const SUMMARY_HEAD = ['科目', '學分', '學期應出席節數', '1/3 門檻', '已累計', GAP_HEAD, '缺課比例', '狀態'];
 // 預警單上已達的科目「還差幾節達 0 學分」寫「—」（狀態欄已寫已達，不重複）；網頁與缺課明細表照 canMiss
 const slipCanMiss = (s) => (s.level === 'reached' ? '—' : canMiss(s));
-const summaryRow = (s) => [s.subject, s.credits ?? '—', s.total, s.threshold ?? '—', s.counted, slipCanMiss(s), s.ratio, s.status];
+const summaryRow = (s) => [s.mark ? `${s.subject}（${s.mark}）` : s.subject, s.credits ?? '—', s.total, s.threshold ?? '—', s.counted, slipCanMiss(s), s.ratio, s.status];
 /** 狀態格的色（只有狀態格上色，其他格不上底色）：已達紅、預警橘、提醒黃、其他不上色 */
 const STATUS_TONE = { reached: STATUS.reached, near: STATUS.near, remind: STATUS.remind };
 const XLSX_TONE = { reached: 'bad', near: 'warn', remind: 'warn' };

@@ -7,7 +7,7 @@ import { SZ, PAGE, fitWidths } from './theme.js';
 import { cleanOmit, picker } from './items.js';
 import { INK, MUTE, HEAD, STATUS } from './palette.js';
 import { Sheet, buildXlsx, colName } from './xlsx-writer.js';
-import { MODES, MODE_LABELS, officialModeOf, deductionText, ELECTIVE_NOTE, ELECTIVE_REACHED } from '../constants.js';
+import { MODES, MODE_LABELS, officialModeOf, deductionText, ELECTIVE_NOTE, electiveMark, actualCourseOf } from '../constants.js';
 import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerprint } from './model.js';
 import { dateItems } from './warning.js';
 import { enrollmentText } from '../enrollment.js';
@@ -50,10 +50,12 @@ export function buildSummary(result, opts = {}) {
       const chosenOther = pick && !r.reached && r.level !== 'near' && r.numerator > 0;
       if (!r.reached && r.level !== 'near' && !chosenOther) continue;
       const used = new Set(r.absenceIds);
+      const elective = result.subjects.find((s) => s.subject === sr.subject)?.elective;
+      const mark = elective ? electiveMark(elective, r.reached, actualCourseOf(opts.actualCourses, st.student.id, sr.subject)) : '';
       const marks = [
         r.provisionalMissing ? `含${r.awaitingLeave ? '待補假' : '暫定'}的缺 ${r.provisionalMissing} 節` : '',
         enrollmentText(st.student),
-        result.subjects.find((s) => s.subject === sr.subject)?.elective ? (r.reached ? `${ELECTIVE_REACHED}，${ELECTIVE_NOTE}` : ELECTIVE_NOTE) : '',
+        mark,
         noticeSummary(sr.notices),
       ].filter(Boolean).join('；');
       details.push({
@@ -70,7 +72,7 @@ export function buildSummary(result, opts = {}) {
       const ex = sr.modes[mode].majorExcluded;
       const threshold = Math.ceil(r.total / 3);
       rows.push({
-        ...who, subject: sr.subject,
+        ...who, subject: sr.subject, ...(mark ? { mark } : {}),
         teachers: (result.subjects.find((s) => s.subject === sr.subject)?.teachers ?? []).join('、'),
         total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator,
         ratio: r.numerator / r.total, ratioText: `${((r.numerator * 100) / r.total).toFixed(1)}%`,
@@ -103,6 +105,7 @@ export function buildSummary(result, opts = {}) {
       `算法：「${MODE_LABELS[mode]}」（${ruleText}）${trial ? `。${TRIAL_TEXT}；本校正式判定依「${MODE_LABELS[officialMode]}」` : ''}。`,
       `上表只列缺課已達該科應出席節數三分之一的科目；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。缺席明細另含預警（達預警門檻、未達 1/3）。`,
       ...(hasMajor ? ['本表含勾選「重大變故」的事假；是否排除須經學生事務相關會議通過（評量辦法第25條第1項但書）。'] : []),
+      ...(rows.some((r) => r.mark) || details.some((d) => d.marks.includes('實際課名')) ? [`多元選修、分組課程：${ELECTIVE_NOTE}。`] : []),
       ...(scope === 'class' ? [CLASS_WARNING] : []),
     ],
   };
@@ -129,7 +132,8 @@ function columns(m) {
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
   ].filter((c) => ['seat', 'name', 'subject'].includes(c.key) || has(`list.${c.key}`));
 }
-const cellOf = (r, key) => (key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
+const cellOf = (r, key) => (key === 'subject' && r.mark ? `${r.subject}（${r.mark}）`
+  : key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
 /** 名單下方的缺席明細：先列已達 1/3，再列預警 */
 const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
   ({ reached: '已達 1/3', near: '預警', remind: '提醒', other: '未達預警' })[list],

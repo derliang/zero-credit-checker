@@ -1,13 +1,14 @@
 // 匯入缺曠預覽的修正規則（#319，DESIGN.md §43 第 1～3 點）：要確認的規則、看不懂的班名、疑似打錯的學號。
 // 純函式，畫面與測試共用。使用者的選擇放在一份 choices 裡，按套用前不寫進資料：
 //   { on: [確認的學生對應 ruleStamp], off: [這次不要用的班名對應 ruleStamp],
-//     cls: { 班級寫法: { to, keep } }, same: { 鍵: { classKey, match, to, keep } } }
+//     cls: { 班級寫法: { to, keep } }, same: { 鍵: { classKey, match, to, keep } }, code: { 'classKey|代碼': { classKey, match, to, keep } } }
+import { classCodeHits, unknownCodes } from './classcodes.js';
 import { classFinder, classRuleHits, fixedName, matchStudents, noOf, studentRuleHits, withFixes } from './attendance.js';
 import { classRulesOf, classWriting, ruleConflict, ruleStamp, saveRule } from './rules.js';
 import { cellCounts, classCells, surgeOf } from './ruleuse.js';
 import { rosterWarnings } from '../src/import/clean.js';
 
-export const noChoices = () => ({ on: [], off: [], cls: {}, same: {} });
+export const noChoices = () => ({ on: [], off: [], cls: {}, same: {}, code: {} });
 
 const without = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
 const flip = (list, value, has) => (has ? [...new Set([...list, value])] : list.filter((x) => x !== value));
@@ -20,11 +21,17 @@ export const toggleRule = (c, stamp, level, checked) => (String(level) === '3'
 export const pickClass = (c, writing, to) => ({ ...c, cls: to ? { ...c.cls, [writing]: { to, keep: c.cls[writing]?.keep ?? true } } : without(c.cls, writing) });
 /** 「記成同一位」／取消。改「是誰」，預設不記到以後 */
 export const pickSame = (c, key, pick) => ({ ...c, same: pick ? { ...c.same, [key]: { ...pick, keep: c.same[key]?.keep ?? false } } : without(c.same, key) });
+/** 看不懂的代碼指定假別。改「算不算」，預設不記到以後 */
+export const pickCode = (c, key, to) => {
+  const [classKey, ...rest] = key.split('|');
+  return { ...c, code: to ? { ...c.code, [key]: { classKey, match: rest.join('|'), to, keep: c.code?.[key]?.keep ?? false } } : without(c.code ?? {}, key) };
+};
 export const keepPick = (c, group, key, keep) => (c[group][key] ? { ...c, [group]: { ...c[group], [key]: { ...c[group][key], keep } } } : c);
 
 const picksOf = (c) => [
   ...Object.entries(c.cls).map(([match, x]) => ({ kind: 'class', match, to: x.to })),
   ...Object.values(c.same).map((x) => ({ kind: 'student', classKey: x.classKey, match: x.match, to: x.to })),
+  ...Object.values(c.code ?? {}).map((x) => ({ kind: 'code', classKey: x.classKey, match: x.match, to: x.to })),
 ];
 
 /** 一份檔案要帶給 withFixes 的 { ruleOk, picks } */
@@ -36,13 +43,13 @@ export function ruleChoices(data, analysis, c = noChoices()) {
   const saved = (map) => [...map.values()].map((x) => x.rule).filter((r) => !r.once);
   const count = cellCounts(analysis);
   const usualHits = (r) => surgeOf(data, r.id, classCells(analysis, r.match, count)) == null;
-  return {
-    picks,
-    ruleOk: [...new Set([
-      ...saved(classRuleHits(data, view)).filter((r) => !off.has(ruleStamp(r)) && (on.has(ruleStamp(r)) || usualHits(r))).map(ruleStamp),
-      ...saved(studentRuleHits(data, view)).map(ruleStamp).filter((s) => on.has(s)),
-    ])].sort(),
-  };
+  const who = [
+    ...saved(classRuleHits(data, view)).filter((r) => !off.has(ruleStamp(r)) && (on.has(ruleStamp(r)) || usualHits(r))).map(ruleStamp),
+    ...saved(studentRuleHits(data, view)).map(ruleStamp).filter((s) => on.has(s)),
+  ];
+  // 限班代碼要先知道誰在哪一班
+  const codes = saved(classCodeHits(data, { ...(view.base ?? view), picks, ruleOk: who })).map(ruleStamp).filter((s) => on.has(s));
+  return { picks, ruleOk: [...new Set([...who, ...codes])].sort() };
 }
 
 const writingOf = (st) => classWriting(st.className || st.classCode || '');
@@ -55,6 +62,7 @@ const writingOf = (st) => classWriting(st.className || st.classCode || '');
  *   applied: Array<{ rule, cls, cells, on, surge }>,              // 班名對應（依你的規則整理）；surge＝這次格數比平常多很多
  *   unknown: Array<{ writing, cells, pick }>,                     // 看不懂的班名
  *   similar: Array<{ key, st, cls, student, cells, pick, taken }>, // 名單沒有這個學號、同班有同名的人；taken＝不能記到以後的原因
+ *   codes: Array<{ key, cls, code, cells, pick }>,                // 看不懂的代碼（限那一班）
  * }}
  */
 export function ruleReview(data, items, c = noChoices()) {
@@ -63,6 +71,7 @@ export function ruleReview(data, items, c = noChoices()) {
   const applied = new Map();
   const unknown = new Map();
   const similar = new Map();
+  const codes = new Map();
   const on = new Set(c.on);
   const off = new Set(c.off);
   const add = (map, key, entry, cells) => {
@@ -89,6 +98,13 @@ export function ruleReview(data, items, c = noChoices()) {
       const usual = surgeOf(data, x.rule.id, cells);
       if (usual != null) applied.get(stamp).surge = { cells, usual };
     }
+    const noCodePicks = { ...(analysis.base ?? analysis), picks: (analysis.picks ?? []).filter((p) => p.kind !== 'code'), ruleOk: analysis.ruleOk };
+    for (const x of classCodeHits(data, noCodePicks).values()) {
+      const stamp = ruleStamp(x.rule);
+      if (x.why === 'offday') add(blocked, `${stamp}|${x.why}`, x, x.records.length);
+      else add(confirm, stamp, { rule: x.rule, cls: x.cls, checked: on.has(stamp) }, x.records.length);
+    }
+    for (const x of unknownCodes(data, noCodePicks)) add(codes, x.key, { key: x.key, cls: x.cls, code: x.code, pick: c.code?.[x.key] ?? null }, x.cells);
     // 底下兩項用「還沒做本次指定」的狀態算，選過的才不會從清單消失
     const bare = { ...analysis, picks: [] };
     const matched = matchStudents(data, bare);
@@ -122,7 +138,7 @@ export function ruleReview(data, items, c = noChoices()) {
     }
   }
   for (const [stamp, x] of applied) x.on = !off.has(stamp) && (!x.surge || on.has(stamp));
-  return { confirm: [...confirm.values()], blocked: [...blocked.values()], applied: [...applied.values()], unknown: [...unknown.values()], similar: [...similar.values()] };
+  return { confirm: [...confirm.values()], blocked: [...blocked.values()], applied: [...applied.values()], unknown: [...unknown.values()], similar: [...similar.values()], codes: [...codes.values()] };
 }
 
 /**
@@ -133,6 +149,7 @@ export function rememberPicks(data, items, c = noChoices()) {
   const keep = [
     ...Object.entries(c.cls).filter(([, x]) => x.keep).map(([match, x]) => ({ kind: 'class', match, to: x.to })),
     ...Object.values(c.same).filter((x) => x.keep).map((x) => ({ kind: 'student', classKey: x.classKey, match: x.match, to: x.to })),
+    ...Object.values(c.code ?? {}).filter((x) => x.keep).map((x) => ({ kind: 'code', classKey: x.classKey, match: x.match, to: x.to })),
   ];
   if (!keep.length) return items;
   const same = (a, b) => a.kind === b.kind && a.match === b.match && a.to === b.to && (a.classKey ?? '') === (b.classKey ?? '');
@@ -164,7 +181,7 @@ export function rememberPicks(data, items, c = noChoices()) {
 
 /** 這份檔案真的用得到這個指定（沒出現那個寫法或學號的檔案不記成規則來源） */
 function usedBy(data, analysis, p) {
-  const hits = p.kind === 'class' ? classRuleHits(data, analysis) : studentRuleHits(data, analysis);
+  const hits = p.kind === 'class' ? classRuleHits(data, analysis) : p.kind === 'code' ? classCodeHits(data, analysis) : studentRuleHits(data, analysis);
   return [...hits.values()].some((x) => x.rule.once && x.rule.match === p.match && x.rule.to === p.to && !x.why);
 }
 

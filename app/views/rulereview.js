@@ -2,22 +2,28 @@
 import { html } from '../ui.js';
 import { noChoices, ruleReview } from '../rulepicks.js';
 import { ruleStamp } from '../rules.js';
+import { ATTENDANCE_TYPE_LABELS } from '../../src/attendance/engine.js';
 
 const BLOCKED = {
   name: '檔案的姓名和名單不同', class: '檔案的班級和規則不同', owned: '這個學號現在是名單上另一位的',
   many: '有一個以上的學號指到同一位', target: '規則指的對象不在名單上',
-  seatover: '檔案的座號超過那班人數', known: '這個班級寫法名單上是別班',
+  seatover: '檔案的座號超過那班人數', known: '這個班級寫法名單上是別班', offday: '這個代碼出現在假日或週末',
 };
 const who = (cls, s) => `${cls.name}${s.seat ? ` ${s.seat} 號` : ''} ${s.name ?? ''}`;
 const code = (r) => r.id.toUpperCase();
 const ruleText = (data, r, cls) => (r.kind === 'class'
   ? html`班名 <code>${r.match}</code> → ${cls?.name ?? data.classes.find((c) => c.classKey === r.to)?.name ?? r.to}`
-  : html`學號 <code>${r.match}</code> ＝ <code>${r.to}</code>`);
+  : r.kind === 'code' ? html`代碼 <code>${r.match}</code> ＝${ATTENDANCE_TYPE_LABELS[r.to]}`
+    : html`學號 <code>${r.match}</code> ＝ <code>${r.to}</code>`);
 
 function confirmList(list) {
   if (!list.length) return '';
-  return html`<div class="note warn rule-confirm"><span class="strong">這 ${list.length} 條規則會改到「是誰」，確認後這份檔案才套用</span>
-    ${list.map((x) => html`<label class="check"><input type="checkbox" data-action="att-rule" data-level="3" data-stamp="${ruleStamp(x.rule)}" ${x.checked ? 'checked' : ''}> <span>${code(x.rule)}　學號 <code>${x.rule.match}</code>＝${who(x.cls, x.student)}　${x.cells} 格<br><span class="small muted">姓名相同才套用。沒確認前，${x.student.name ?? '這位學生'}各科暫停判定。</span></span></label>`)}</div>`;
+  const counts = list.some((x) => x.rule.kind === 'code');
+  const text = (x) => (x.rule.kind === 'code'
+    ? html`${code(x.rule)}　代碼 <code>${x.rule.match}</code>＝${ATTENDANCE_TYPE_LABELS[x.rule.to]}（限${x.cls.name}）　${x.cells} 格<br><span class="small muted">沒確認前，這 ${x.cells} 格算「看不懂」，相關學生暫停判定。</span>`
+    : html`${code(x.rule)}　學號 <code>${x.rule.match}</code>＝${who(x.cls, x.student)}　${x.cells} 格<br><span class="small muted">姓名相同才套用。沒確認前，${x.student.name ?? '這位學生'}各科暫停判定。</span>`);
+  return html`<div class="note warn rule-confirm"><span class="strong">這 ${list.length} 條規則會改到「是誰」${counts ? '或「算不算」' : ''}，確認後這份檔案才套用</span>
+    ${list.map((x) => html`<label class="check"><input type="checkbox" data-action="att-rule" data-level="3" data-stamp="${ruleStamp(x.rule)}" ${x.checked ? 'checked' : ''}> <span>${text(x)}</span></label>`)}</div>`;
 }
 
 function blockedList(data, list) {
@@ -57,8 +63,14 @@ function similarList(list) {
       ${!x.pick ? '' : x.taken ? html`<span class="small muted">${x.taken}這次只用在這份匯入。</span>` : html`<label class="check"><input type="checkbox" data-action="att-same-keep" data-key="${x.key}" ${x.pick.keep ? 'checked' : ''}> 以後都這樣</label>`}</span></div>`);
 }
 
+function codeList(list) {
+  return list.map((x) => html`<div class="rule-pick"><span class="strong">看不懂的代碼 <code>${x.code}</code>（${x.cls.name}）　${x.cells} 格</span>
+    <span class="rule-pick-do"><select class="btn" data-action="att-code-as" data-key="${x.key}" aria-label="${x.cls.name}的代碼 ${x.code} 是哪一種假別"><option value="">不指定</option>${Object.entries(ATTENDANCE_TYPE_LABELS).map(([v, l]) => html`<option value="${v}" ${x.pick?.to === v ? 'selected' : ''}>${l}</option>`)}</select>
+      ${x.pick ? html`<label class="check"><input type="checkbox" data-action="att-code-keep" data-key="${x.key}" ${x.pick.keep ? 'checked' : ''}> 以後都這樣</label>` : ''}</span></div>`);
+}
+
 export function ruleBlock(app, items) {
   const r = ruleReview(app.data, items, app.ui.impAttRules ?? noChoices());
   if (!Object.values(r).some((x) => x.length)) return '';
-  return html`<div class="rule-review">${confirmList(r.confirm)}${blockedList(app.data, r.blocked)}${appliedList(app.data, r.applied)}${unknownList(app.data.classes, r.unknown)}${similarList(r.similar)}</div>`;
+  return html`<div class="rule-review">${confirmList(r.confirm)}${blockedList(app.data, r.blocked)}${appliedList(app.data, r.applied)}${unknownList(app.data.classes, r.unknown)}${similarList(r.similar)}${codeList(r.codes)}</div>`;
 }

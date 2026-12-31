@@ -4,6 +4,7 @@
 
 import { classRuleHits, nameKey, studentRuleHits, writingsOf } from './attendance.js';
 import { nameRuleOf, ruleLevel, rulesLogOf, rulesOf } from './rules.js';
+import { classCodeHits } from './classcodes.js';
 
 /** 連續幾次缺曠匯入沒用到就標「最近沒用到」 */
 export const UNUSED_AFTER = 3;
@@ -32,7 +33,9 @@ export function ruleCells(data, analysis) {
   const add = (id, cells) => { if (cells) out.set(id, (out.get(id) ?? 0) + cells); };
   for (const x of studentRuleHits(data, analysis).values()) if (!x.why && !x.rule.once) add(x.rule.id, count.get(x.st.key) ?? 0);
   for (const x of classRuleHits(data, analysis).values()) if (!x.why && !x.rule.once) add(x.rule.id, classCells(analysis, x.rule.match, count));
-  for (const rule of rulesOf(data).filter((r) => r.kind === 'code' && r.on !== false)) {
+  // 全校代碼看解析出的紀錄；限班代碼只算實際套用到的那一班
+  for (const x of classCodeHits(data, analysis).values()) if (!x.why && !x.rule.once) add(x.rule.id, x.records.length);
+  for (const rule of rulesOf(data).filter((r) => r.kind === 'code' && r.on !== false && !r.scope?.classKey)) {
     add(rule.id, analysis.preview.records.filter((r) => !r.duplicate && r.code === rule.match).length);
   }
   for (const { student: st } of analysis.attendance.students) {

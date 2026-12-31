@@ -1,6 +1,7 @@
 // 修正規則清單（#319）：使用者改過一次就記住的對應，集中放在 data.rules，跟著資料檔與備份走。
 // 一條規則：{ id, kind, scope: { file, classKey?, studentKey? }, match, to, from: { at, file?, row?, by? }, on }
 // kind：subject＝調課單科目寫法、name＝缺曠檔姓名改正、code＝缺曠代碼對照、
+//   scope 有 classKey 的 code 規則只算在那一班，每份檔案確認過才套用（app/classcodes.js）；沒有的是全校代碼對照、
 //   student＝缺曠檔學號 match 就是名單上學號 to 的那位（改「是誰」：限一班，每份檔案確認過才套用）、
 //   class＝缺曠檔的班級寫法 match 是 classKey 為 to 的那一班（改「哪一班」：match 存 classWriting 後的形式，每份檔案確認過才套用）。
 // 新增、修改、停用、刪除都記在 data.rulesLog：{ at, act, rule, note? }。只換掉陣列，不改原物件。
@@ -33,6 +34,11 @@ export function ruleConflict(data, { kind, scope, match, to }) {
   if (kind === 'class') {
     const taken = (data.classes ?? []).find((c) => c.classKey !== to && (classWriting(c.name) === match || classWriting(c.classKey) === match));
     return taken ? `「${match}」已經是${taken.name}的班名。` : null;
+  }
+  if (kind === 'code') {
+    // 同一個代碼，全校和限班指到不同假別：不知道要聽誰的，新增時就擋下
+    const other = active(data, 'code').find((r) => r.match === match && r.to !== to && !r.scope.classKey !== !scope?.classKey);
+    return other ? `代碼「${match}」在規則 ${other.id.toUpperCase()} 指到不同的假別。` : null;
   }
   if (kind !== 'student') return null;
   if (!scope?.classKey) return '學生對應要限定在一個班。';
@@ -67,7 +73,9 @@ export function removeRule(data, id, note) {
 // ---- 各判讀路徑取用的形狀
 
 export const aliasesOf = (data) => active(data, 'subject').map((r) => ({ id: r.id, classKey: r.scope.classKey, hint: r.match, subject: r.to }));
-export const codesOf = (data) => Object.fromEntries(active(data, 'code').map((r) => [r.match, r.to]));
+/** 全校代碼對照（不含限班的） */
+export const codesOf = (data) => Object.fromEntries(active(data, 'code').filter((r) => !r.scope.classKey).map((r) => [r.match, r.to]));
+export const classCodeRulesOf = (data) => active(data, 'code').filter((r) => r.scope.classKey);
 export const nameRuleOf = (data, studentKey) => active(data, 'name').find((r) => r.scope.studentKey === studentKey);
 export const nameRulesOf = (data) => active(data, 'name');
 export const studentRulesOf = (data) => active(data, 'student');

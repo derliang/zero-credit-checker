@@ -84,3 +84,16 @@ test('導師姓名照確認過的班名對應抓', () => {
   applyAttendanceBatch(d, prepare(d, r, c));
   assert.equal(homeroomOf(d, cls), '趙虛構');
 });
+
+test('限班代碼只算實際套用到的那一班；沒確認的、別班的不記', () => {
+  const d = demoData();
+  const codeRule = (i) => saveRule(d, { kind: 'code', scope: { file: 'attendance', classKey: d.classes[i].classKey }, match: 'Ｘ', to: 'absent' });
+  const mine = codeRule(0);
+  codeRule(1);
+  const who = { cls: '101', clsName: '高一甲班', seat: 1, no: '915001', name: '林一帆', cells: { 1: 'Ｘ', 2: 'Ｘ' } };
+  const r = read(who);
+  applyAttendanceBatch(d, prepare(d, r));
+  assert.deepEqual(applied(d), []);
+  applyAttendanceBatch(d, prepare(d, r, toggleRule(noChoices(), ruleStamp(mine), 3, true)));
+  assert.deepEqual(applied(d), [[mine.id, 2, true]]);
+});

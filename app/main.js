@@ -21,7 +21,7 @@ import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords,
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
-import { classRulesOf, exportRules, importRules, removeRule, ruleStamp, rulesOf, saveRule } from './rules.js';
+import { classRulesOf, exportRules, importRules, removeRule, ruleConflict, ruleStamp, rulesOf, saveRule } from './rules.js';
 import { trackDecisions } from './decisions.js';
 import { applyRuleChange, ruleImpact } from './views/myrules.js';
 import { demoData } from './demo.js';
@@ -78,7 +78,7 @@ import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, 
 import { verdictLogDialog } from './views/verdictcard.js';
 import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
 import { rememberName, rememberNameEdit, confirmSameName, withFixes } from './attendance.js';
-import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, keepPick, rosterAliases, rememberRosterPicks } from './rulepicks.js';
+import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, pickCode, keepPick, rosterAliases, rememberRosterPicks } from './rulepicks.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
@@ -2278,6 +2278,8 @@ root.addEventListener('click', async (e) => {
         const code = document.getElementById('new-attcode')?.value.trim();
         const type = document.getElementById('new-atttype')?.value;
         if (!code) { toast('請先填代碼'); break; }
+        const clash = ruleConflict(app.data, { kind: 'code', scope: { file: 'attendance' }, match: code, to: type });
+        if (clash) { toast(clash); break; }
         change((data) => { saveRule(data, { kind: 'code', scope: { file: 'attendance' }, match: code, to: type }); });
         toast(`已加入：${code}`); break;
       }
@@ -2299,7 +2301,7 @@ root.addEventListener('click', async (e) => {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         break;
       }
-      case 'attcode-del': change((data) => { removeRule(data, rulesOf(data).find((r) => r.kind === 'code' && r.match === d.code)?.id); }); break;
+      case 'attcode-del': change((data) => { removeRule(data, rulesOf(data).find((r) => r.kind === 'code' && !r.scope.classKey && r.match === d.code)?.id); }); break;
       case 'settings-reset': if (!armed('settings-reset')) break; change((data) => { data.settings.modeRules = { broad: [...DEFAULT_MODE_RULES.broad], loose: [] }; }); break;
       case 'marktype-add': {
         const name = val('new-marktype').trim();
@@ -3265,6 +3267,8 @@ async function applyChange(t) {
       case 'att-class-as': { app.ui.impAttRules = pickClass(app.ui.impAttRules, d.key, t.value); later(reprepareAttendance); render(); break; }
       case 'roster-class-as': { app.ui.impRosterRules = pickClass(app.ui.impRosterRules ?? noChoices(), d.key, t.value); chooseRosterClass(t.value); render(); break; }
       case 'roster-class-keep': { app.ui.impRosterRules = keepPick(app.ui.impRosterRules, 'cls', d.key, t.checked); render(); break; }
+      case 'att-code-as': { app.ui.impAttRules = pickCode(app.ui.impAttRules, d.key, t.value); later(reprepareAttendance); render(); break; }
+      case 'att-code-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'code', d.key, t.checked); render(); break; }
       case 'att-class-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'cls', d.key, t.checked); render(); break; }
       case 'att-same-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'same', d.key, t.checked); render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; later(reprepareAttendance); render(); break; }

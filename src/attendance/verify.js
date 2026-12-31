@@ -144,7 +144,7 @@ export function countLeaveCells(rows) {
 }
 
 /** 路徑 B：逐格重算。回傳每生 { cells: Map('類別鍵|節次' → 數), total, counted } 與全檔格數 */
-export function recountFromRows(rows, preview, rules, date1904 = false, fillDown = false) {
+export function recountFromRows(rows, preview, rules, date1904 = false, fillDown = false, codes = null) {
   const loc = locateColumns(rows);
   if (!loc) return null;
   const { pcols, twins } = loc;
@@ -172,7 +172,8 @@ export function recountFromRows(rows, preview, rules, date1904 = false, fillDown
       if (seen.has(k)) { dupCells++; continue; }
       seen.add(k);
       const code = txt(row[idx]);
-      const { type } = classifyCode(code);
+      // codes＝限班代碼規則（學生鍵 → { 代碼: 假別 }），只補認不得的字
+      const type = classifyCode(code).type ?? codes?.[key]?.[code] ?? null;
       const tk = type ?? `?${code}`;
       const ck = `${tk}|${p}`;
       s.cells.set(ck, (s.cells.get(ck) ?? 0) + 1);
@@ -189,13 +190,13 @@ export function recountFromRows(rows, preview, rules, date1904 = false, fillDown
  * @param {{ sheetCells?: number|null }} [opts] sheetCells＝各工作表原本的格數總和（多張接成一張時）
  * @returns {{ ok: boolean, source: string[], checks: Array<{name, expected, actual, ok}>, mismatches: Array<{studentKey, item, expected, actual}>, studentOk: Record<string, boolean> }}
  */
-export function verifyAttendance(rows, preview, attendance, rules, date1904 = false, { sheetCells = null, fillDown = false } = {}) {
+export function verifyAttendance(rows, preview, attendance, rules, date1904 = false, { sheetCells = null, fillDown = false, codes = null } = {}) {
   const source = [];
   const checks = [];
   const mismatches = [];
   const studentOk = {};
   const check = (name, expected, actual) => { const ok = expected === actual; checks.push({ name, expected, actual, ok }); return ok; };
-  const B = recountFromRows(rows, preview, rules, date1904, fillDown);
+  const B = recountFromRows(rows, preview, rules, date1904, fillDown, codes);
   if (!B) {
     check('驗算路徑找得到標頭列', true, false);
     return { ok: false, source, checks, mismatches, studentOk };

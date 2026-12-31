@@ -3,7 +3,7 @@
 // 班級膠囊＋類型膠囊，一次列 5 件，點「展開處理」就地展開。
 import { html, raw } from '../ui.js';
 import { issueStep } from '../issues.js';
-import { sheetEvidence } from './sheetview.js';
+import { sheetEvidence, sheetsOfMoves } from './sheetview.js';
 import { pickToggle } from '../pickall.js';
 import { fmtDate, periodLabel } from '../ui.js';
 import { subjectWord } from '../../src/move-notices.js';
@@ -31,18 +31,33 @@ export function uncountedRows(app, list, rows, pendingOf) {
   return pendingOf(rows).filter((r) => !seen.has(`${r.k}|${r.m.id}`) && (r.m.pending || !r.t));
 }
 
-/** 目前展開哪一件：使用者點的 → 從別處指過來的那幾筆 → 第一件 */
-function openId(app, shown) {
+/**
+ * 正在看整張調課單時取消或恢復了一筆（app.ui.sheetPin，#256）：那張單還有要處理的事就停在那一件；
+ * 沒有了就在原位置留一格，表格照樣展開。
+ */
+function pinned(app, list) {
+  const pin = app.ui.sheetPin;
+  const cls = pin && app.data.classes.find((c) => c.id === pin.classId);
+  if (!cls) return null;
+  const sheets = new Set(sheetsOfMoves(app, cls, pin.ids));
+  if (!sheets.size) return null;
+  const hit = list.find((d) => d.item.classId === cls.id && sheetsOfMoves(app, cls, d.item.moveIds ?? []).some((k) => sheets.has(k)));
+  return { pin, cls, hit };
+}
+
+/** 目前展開哪一件：剛取消那一筆的那張單 → 使用者點的 → 從別處指過來的那幾筆 → 第一件 */
+function openId(app, shown, keep) {
+  if (keep?.hit) return keep.hit.item.id;
   const at = app.ui.moveAt;
   const pointed = at && shown.find((d) => d.rows.some((r) => (at === 'pending' ? r.m.pending : at.includes(r.m.id))));
   if (app.ui.mvIssue && shown.some((d) => d.item.id === app.ui.mvIssue)) return app.ui.mvIssue;
-  return (pointed ?? shown[0])?.item.id ?? '';
+  return keep ? '' : (pointed ?? shown[0])?.item.id ?? '';
 }
 
 const action = (a) => html`<button type="button" class="btn sm ${a.primary ? 'primary' : ''}" data-action="${a.action}" ${Object.entries(a.data).map(([k, v]) => html`data-${k}="${v}" `)}>${a.label}</button>`;
 
 /** 展開的內容：有待確認或同節多課的逐筆處理；其他寫原因、按「確認無誤」 */
-function body(app, d, renderRow) {
+function body(app, d, renderRow, keepOpen) {
   const { item, kind } = d;
   const fix = d.rows.filter((r) => r.m.pending || r.state === 'conflict');
   const lines = [...new Set(item.lines ?? [])];
@@ -50,7 +65,7 @@ function body(app, d, renderRow) {
   const why = kind === 'check' && !perMove ? (lines.length ? lines : [item.detail].filter(Boolean)) : [];
   return html`${why.map((l) => html`<p class="small">${l}</p>`)}${perMove}
     ${fix.length ? html`<ul class="pend-items">${fix.map(renderRow)}</ul>` : ''}
-    ${item.moveIds?.length ? sheetEvidence(app, item, false) : ''}
+    ${item.moveIds?.length ? sheetEvidence(app, item, keepOpen) : ''}
     <div class="actions no-print">${item.actions.map(action)}
       ${item.moveIds?.length ? html`<a class="btn sm" href="#/moves?move=${item.moveIds.map(encodeURIComponent).join(',')}">在調課紀錄看這${item.moveIds.length > 1 ? '幾' : '一'}筆</a>` : item.href && !item.href.startsWith('#/moves') ? html`<a class="btn sm" href="${item.href}">前往處理</a>` : ''}</div>`;
 }
@@ -75,33 +90,47 @@ function ackRows(app, d) {
     <div class="actions no-print"><button type="button" class="btn sm" data-action="issue-ack" data-id="${item.id}" data-moves="${rows.filter((r) => picked.has(keyOf(r))).map((r) => r.m.id).join(',')}" ${n ? '' : raw('disabled')}>勾選的 ${n} 筆確認無誤</button></div>`;
 }
 
+/** 剛取消或恢復完、已經沒有要處理的那張單：表格留著讓人接著做 */
+function restingCard(app, { pin, cls }) {
+  const item = { classId: cls.id, moveIds: pin.ids };
+  return html`<li class="mv-issue open mv-resting">
+    <div class="row"><span class="mv-tag">${cls.name}</span><span class="pill ok">✓ 這張單目前沒有要處理的事</span></div>
+    <p class="small muted">下表可以接著取消或恢復；處理完按「收起這張單」。</p>
+    ${sheetEvidence(app, item, true, { marked: false })}
+    <div class="actions no-print"><button type="button" class="btn sm" data-action="sheet-pin-close">收起這張單</button></div></li>`;
+}
+
 const cap = (key, value, label, n, pressed) => html`<button type="button" class="cap" aria-pressed="${pressed}" data-action="ui" data-key="${key}" data-value="${value}">${label} ${n}</button>`;
 
 /** @param list describe() 的結果；renderRow＝一筆待確認調課的處理列（app/views/moves.js） */
 export function moveIssueCard(app, list, renderRow) {
-  if (!list.length) return '';
+  const keep = pinned(app, list);
+  if (!list.length && !keep) return '';
   const classes = [...new Set(list.map((d) => d.name))];
   const cls = classes.includes(app.ui.mvCls) ? app.ui.mvCls : '';
   const inClass = list.filter((d) => !cls || d.name === cls);
   const kinds = KINDS.filter(([k]) => inClass.some((d) => d.kind === k));
   const kind = kinds.some(([k]) => k === app.ui.mvKind) ? app.ui.mvKind : '';
-  const picked = inClass.filter((d) => !kind || d.kind === kind);
-  const open = openId(app, picked);
+  // 正在處理的那一件就算類型變了（待確認 → 要核對）也不能被篩掉
+  const picked = inClass.filter((d) => !kind || d.kind === kind || d === keep?.hit);
+  const open = openId(app, picked, keep);
   // 指過來或點開的那一件要看得到
   const limit = Math.max(Number(app.ui.mvMore) || PAGE_SIZE, picked.findIndex((d) => d.item.id === open) + 1);
   const rest = picked.length - Math.min(limit, picked.length);
+  const cards = picked.slice(0, limit).map((d) => {
+    const on = d.item.id === open;
+    const [, label, tone] = KINDS.find(([k]) => k === d.kind);
+    return html`<li class="mv-issue${on ? ' open' : ''}">
+        <div class="row">${d.name ? html`<span class="mv-tag">${d.name}</span>` : ''}<span class="pill ${tone}">${label}</span><b>${d.title}</b></div>
+        ${on ? body(app, d, renderRow, d === keep?.hit) : html`<div class="row between"><span class="small muted">${d.item.detail}</span><button type="button" class="btn sm no-print" data-action="ui" data-key="mvIssue" data-value="${d.item.id}">展開處理</button></div>`}
+      </li>`;
+  });
+  if (keep && !keep.hit) cards.splice(Math.max(0, keep.pin.at), 0, restingCard(app, keep));
   return html`<section class="card mv-issues" id="mv-issues" aria-label="待處理的調課單問題">
     <div class="card-head"><h2 class="title-bar">待處理的調課單問題 <span class="small muted">（${picked.length === list.length ? `${list.length} 件` : `${picked.length}／${list.length} 件`}）</span></h2></div>
     ${classes.length > 1 ? html`<div class="caps no-print" role="group" aria-label="依班級篩選">${cap('mvCls', '', '全部班級', list.length, !cls)}${classes.map((n) => cap('mvCls', n, n, list.filter((d) => d.name === n).length, cls === n))}</div>` : ''}
     ${kinds.length > 1 ? html`<div class="caps no-print" role="group" aria-label="依問題類型篩選">${cap('mvKind', '', '全部類型', inClass.length, !kind)}${kinds.map(([k, label]) => cap('mvKind', k, label, inClass.filter((d) => d.kind === k).length, kind === k))}</div>` : ''}
-    <ul class="mv-issue-list">${picked.slice(0, limit).map((d) => {
-      const on = d.item.id === open;
-      const [, label, tone] = KINDS.find(([k]) => k === d.kind);
-      return html`<li class="mv-issue${on ? ' open' : ''}">
-        <div class="row">${d.name ? html`<span class="mv-tag">${d.name}</span>` : ''}<span class="pill ${tone}">${label}</span><b>${d.title}</b></div>
-        ${on ? body(app, d, renderRow) : html`<div class="row between"><span class="small muted">${d.item.detail}</span><button type="button" class="btn sm no-print" data-action="ui" data-key="mvIssue" data-value="${d.item.id}">展開處理</button></div>`}
-      </li>`;
-    })}</ul>
+    <ul class="mv-issue-list">${cards}</ul>
     ${rest ? html`<div class="row no-print"><button type="button" class="btn sm" data-action="ui" data-key="mvMore" data-value="${limit + PAGE_SIZE}">再看 ${Math.min(PAGE_SIZE, rest)} 件</button><span class="small muted">一次列 ${PAGE_SIZE} 件，還有 ${rest} 件。</span></div>` : ''}
   </section>`;
 }

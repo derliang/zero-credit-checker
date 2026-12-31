@@ -330,8 +330,13 @@ export function attendanceTab(app, cls, st, att) {
       </section>` : '';
 
   const details = sel ? attendanceDetails({ students: [a] }, a.student.key, sel.type, { period: sel.period }).filter((r) => isStatPeriod(r.period)) : [];
-  // 各假別的合計不含第 8、9 節；只出現在那兩節的假別不列
-  const types = a.types.map((t) => ({ ...t, total: statRecords(a).filter((r) => (r.type ?? `?${r.code}`) === t.key).length })).filter((t) => t.total);
+  // 九種假別固定列出（0 也列）；合計不含第 8、9 節。其他假別只出現在那兩節就不列
+  const countedTypes = att.imports[0]?.analysis.rules.countedTypes ?? ['absent', 'personal', 'missing'];
+  const own = new Map(a.types.map((t) => [t.key, t]));
+  const types = sortTypes([...FIXED_TYPES, ...own.keys()])
+    .map((key) => own.get(key) ?? { key, type: key, label: typeLabel(key), code: '', countedType: countedTypes.includes(key), periods: {}, countedTotal: 0 })
+    .map((t) => ({ ...t, total: statRecords(a).filter((r) => (r.type ?? `?${r.code}`) === t.key).length }))
+    .filter((t) => t.total || FIXED_TYPES.includes(t.key));
   
   const selType = sel ? types.find((t) => t.key === sel.type) : null;
   const order = subjectOrder(cls);

@@ -168,7 +168,7 @@ export function renderXlsx(model) {
     ['週數規則', model.weekRuleText],
     ...(h.dataDates && has('info.dataDates') ? [['資料更新', h.dataDates]] : []),
     ...(h.note ? [['備註', h.note]] : []),
-    ...(has('info.generated') ? [['產生時間', `${h.generatedAtText}　資料指紋：${h.fingerprintShort || '（未提供原始資料）'}`]] : []),
+    ['產生時間', `${h.generatedAtText}　資料指紋：${h.fingerprintShort || '（未提供原始資料）'}`],
     ['報告內容', model.edition.text],
   ];
   info.forEach(([k, v], i) => {

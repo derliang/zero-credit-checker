@@ -4,17 +4,23 @@
 import {
   buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSubjectReport, renderDocx, renderXlsx,
   buildSummary, renderSummaryDocx, renderSummaryXlsx, captureDocx, buildDocxSections, captureXlsx, mergeXlsx,
-  createZip, fileNamePart, uniqueFileNames, dataFingerprint, MIME,
+  createZip, fileNamePart, uniqueFileNames, dataFingerprint, printDocument, MIME,
 } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput } from './model.js';
 import { reportOptions } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
+import { homeroomOf } from './homeroom.js';
 
-export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '缺課明細表'], ['summary', '各科總表']];
-export const FORMATS = [['docx', 'Word'], ['xlsx', 'Excel']];
-export const SPLITS = [['student', '每位學生一份（多科合併）'], ['student-subject', '每位學生每科一份'], ['one', '全部合成一份']];
+export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '缺課明細表'], ['summary', '各科總表'], ['class', '班級總表'], ['school', '全校總表'], ['todo', '待處理清單']];
+export const FORMATS = [['docx', 'Word'], ['xlsx', 'Excel'], ['pdf', 'PDF']];
+export const SPLITS = [['student', '一人一檔（多科合併）'], ['student-subject', '一人一科一檔'], ['one', '合併成一檔']];
+/** 依勾選的學生與科目產生的；其餘（班級總表、全校總表、待處理清單）不受學生、科目、分法影響 */
+export const PER_STUDENT = ['slip', 'evidence', 'summary'];
+/** 沒有的格式：全校總表沒有 Excel，待處理清單沒有 Word */
+const NO_FORMAT = { school: ['xlsx'], todo: ['docx'] };
+export const hasFormat = (kind, format) => !NO_FORMAT[kind]?.includes(format);
 const KIND_NAME = Object.fromEntries(REPORT_KINDS);
 const FORMAT_NAME = Object.fromEntries(FORMATS);
 /** 「超標」＝已達 1/3、預警、提醒（設計稿：周八德只到提醒也算） */
@@ -107,11 +113,13 @@ const joinShort = (list, max = 4) => (list.length <= max ? list.join('、') : `$
  * @param {ReturnType<typeof dialogRoster>} roster
  * @param {Set<string>|string[]} selected 勾選的學生 key
  * @param {object} prefs reports, formats, subjectMode, subjects, split
- * @param {{ mode, scopeName?, day?, trial? }} ctx
+ * @param {{ mode, scopeName?, day?, trial?, term?, classes?: {cls, result}[], todoName? }} ctx
+ *   classes＝可以出班級總表的班（有缺曠紀錄、結果不是暫定的）
  */
 export function planDownload(roster, selected, prefs, ctx) {
   const sel = new Set(selected);
-  const { mode, scopeName = '', day = '', trial = false } = ctx;
+  const { mode, scopeName = '', day = '', trial = false, term = '', classes = [], todoName = scopeName } = ctx;
+  const perStudent = prefs.reports.filter((k) => PER_STUDENT.includes(k));
   const units = [];
   const people = [];
   const held = [];
@@ -126,7 +134,7 @@ export function planDownload(roster, selected, prefs, ctx) {
       if (s.st.blocked) { blocked.add(`${g.cls.name}（${s.st.blocked}）`); continue; }
       for (const sr of s.st.subjects) if (sr.hold?.length && (!chosen || chosen.includes(sr.subject))) held.push(`${s.st.student.name ?? ''} ${sr.subject}`);
       const per = {};
-      for (const kind of prefs.reports) per[kind] = subjectsFor(s, kind, prefs, mode);
+      for (const kind of perStudent) per[kind] = subjectsFor(s, kind, prefs, mode);
       const any = Object.values(per).some((x) => x.length);
       people.push({ entry: s, cls: g.cls, result: g.result, per, any });
       if (chosen) {
@@ -139,6 +147,8 @@ export function planDownload(roster, selected, prefs, ctx) {
   }
   const byClass = byClassOf(prefs);
   for (const kind of prefs.reports) {
+    if (kind === 'class') { for (const g of classes) units.push({ kind, cls: g.cls, result: g.result, entries: [] }); continue; }
+    if (kind === 'school' || kind === 'todo') { units.push({ kind, cls: null, entries: [] }); continue; }
     if (prefs.split === 'one') {
       // 合併成一檔：依班分開＝每班一個合併檔；不分班＝全部一個檔
       const entries = people.filter((p) => p.per[kind].length).map((p) => ({ ...p, subjects: p.per[kind] }));
@@ -157,8 +167,13 @@ export function planDownload(roster, selected, prefs, ctx) {
   const files = [];
   for (const u of units) {
     for (const format of prefs.formats) {
+      if (!hasFormat(u.kind, format)) continue;
       let name;
-      if (!u.merged) {
+      const stamp = day ? `_${day}` : '';
+      if (u.kind === 'class') name = `${KIND_NAME.class}${mark}_${fileNamePart(u.cls.name)}${stamp}.${format}`;
+      else if (u.kind === 'school') name = `${KIND_NAME.school}_${fileNamePart(term)}${stamp}.${format}`;
+      else if (u.kind === 'todo') name = `${KIND_NAME.todo}_${fileNamePart(todoName)}${stamp}.${format}`;
+      else if (!u.merged) {
         const { st } = u.entries[0].entry;
         name = `${KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls.name)}_${seat2(st.student.seat)}_${fileNamePart(st.student.name)}_${fileNamePart(subjText(u.entries[0].subjects))}.${format}`;
       } else {
@@ -174,22 +189,34 @@ export function planDownload(roster, selected, prefs, ctx) {
 /** 視窗下方的一句話：會產生幾份 */
 export function planSummary(plan, prefs) {
   const n = plan.selectedCount;
-  if (!n) return { line: '還沒有勾學生', note: '' };
+  const perStudent = prefs.reports.filter((k) => PER_STUDENT.includes(k));
+  const rest = prefs.reports.filter((k) => !PER_STUDENT.includes(k));
   if (!prefs.reports.length) return { line: '還沒有勾報表', note: '' };
+  if (!n && !rest.length) return { line: '還沒有勾學生', note: '' };
   if (!prefs.formats.length) return { line: '還沒有勾格式', note: '' };
-  if (prefs.subjectMode === 'pick' && !prefs.subjects.length) return { line: '還沒有勾科目', note: '' };
+  if (perStudent.length && prefs.subjectMode === 'pick' && !prefs.subjects.length) return { line: '還沒有勾科目', note: '' };
   const subj = plan.chosen ? joinShort(plan.chosen) : '達提醒門檻的科目';
   const kinds = prefs.reports.map((k) => `${KIND_NAME[k]} ${plan.byKind[k]} 份`).join('＋');
   const fmt = prefs.formats.map((f) => FORMAT_NAME[f]).join('＋');
-  const line = `${n} 位學生・${subj}・${kinds}（${fmt}）`;
+  const line = perStudent.length ? `${n} 位學生・${subj}・${kinds}（${fmt}）` : `${kinds}（${fmt}）`;
   const notes = [];
+  const files = plan.files.filter((f) => f.format !== 'pdf');
+  const pdf = plan.files.filter((f) => f.format === 'pdf');
+  for (const k of rest) {
+    const none = prefs.formats.filter((f) => !hasFormat(k, f));
+    if (none.length) notes.push(`${KIND_NAME[k]}沒有 ${none.map((f) => FORMAT_NAME[f]).join('、')}${prefs.formats.length === none.length ? '，這次不會產生' : ''}。`);
+  }
+  if (rest.includes('class') && !plan.byKind.class) notes.push('沒有缺曠紀錄或結果暫定的班不出班級總表。');
+  if (perStudent.length && !n) notes.push('沒有勾學生，依學生的報表不會產生。');
   if (plan.blocked?.length) notes.push(`${joinShort(plan.blocked, 3).replace(/ 科$/, ' 班')}的結果是暫定的，不會放進檔案，補齊課表後再下載。`);
-  if (!plan.files.length) { if (!plan.blocked?.length) notes.push('勾選的學生和科目沒有達提醒門檻，也沒有缺課紀錄，不會產生檔案。'); }
+  if (!plan.files.length) { if (!plan.blocked?.length && n && perStudent.length) notes.push('勾選的學生和科目沒有達提醒門檻，也沒有缺課紀錄，不會產生檔案。'); }
   else {
     if (plan.chosen && plan.people.length >= 2 && plan.people.length <= 6) notes.push(plan.people.map((p) => `${p.entry.st.student.name ?? ''}：${[...new Set(Object.values(p.per).flat())].join('、')}`).join('　') + '。');
     if (plan.skipped > 0) notes.push(`勾了但沒達提醒門檻的組合不會產生空白檔${plan.skipExample ? `，例如${plan.skipExample.name}的${plan.skipExample.subject}` : ''}。`);
     if (plan.held.length) notes.push(`${joinShort(plan.held, 3).replace(/ 科$/, ' 項')}暫停判定，不會放進檔案，處理後再下載。`);
-    notes.push(plan.files.length === 1 ? `只有一份時直接下載 ${FORMAT_NAME[plan.files[0].format]} 檔，不壓縮。` : `共 ${plan.files.length} 個檔，下載一個 zip${plan.files.some((f) => f.folder) ? '，每班一個資料夾' : ''}。`);
+    if (files.length) notes.push(files.length === 1 ? `只有一份時直接下載 ${FORMAT_NAME[files[0].format]} 檔，不壓縮。` : `共 ${files.length} 個檔，下載一個 zip${files.some((f) => f.folder) ? '，每班一個資料夾' : ''}。`);
+    if (pdf.some((f) => f.unit.kind !== 'school')) notes.push('PDF 合併成一個檔，按下載後開列印視窗，選「另存為 PDF」。');
+    if (pdf.some((f) => f.unit.kind === 'school')) notes.push(`全校總表的 PDF ${pdf.some((f) => f.unit.kind !== 'school') ? '另開一次列印視窗' : '開列印視窗後選「另存為 PDF」'}。`);
     // 各科總表：勾了但沒有人超標的科目也照實列出（設計稿改進 C，接在份數後面）
     if (plan.chosen && prefs.reports.includes('summary')) {
       const overAny = new Set(plan.people.flatMap((p) => p.entry.over));
@@ -202,11 +229,12 @@ export function planSummary(plan, prefs) {
 
 /**
  * 依規劃產生檔案內容。回傳 { file: {bytes, fileName, mime} | null, made, failed: [{name, message}], prints }
- * prints＝格式 'pdf' 的部分：[{ name, specs }]（name 不含副檔名）。PDF 靠瀏覽器列印另存，
- * 用 report 的 printDocument(specs, { title: name }) 做出版面；要併成一個分頁檔就把多筆的 specs 接起來。
- * 這些不算在 file／made 裡。
+ * prints＝格式 'pdf' 的部分，不算在 file／made 裡。PDF 靠瀏覽器列印另存：
+ * [{ name, specs }] 是版面規格，全部接起來用 printDocument 併成一個分頁檔；[{ name, html }]（全校總表）是做好的列印頁。
  * @param {object} data 整份資料（報表抬頭、學校名稱、學期）
- * @param {{ mode, variant, now?: Date, today: string, scopeName, zipName }} ctx
+ * @param {{ mode, variant, now?: Date, today: string, scopeName, zipName,
+ *   school?: (format: 'docx'|'html') => Uint8Array|string, todo?: (format: 'xlsx'|'docx') => Uint8Array|object }} ctx
+ *   school、todo 由呼叫端提供（它們要整個畫面的狀態）
  */
 export function buildDownload(data, plan, ctx) {
   const now = ctx.now ?? new Date();
@@ -231,7 +259,7 @@ export function buildDownload(data, plan, ctx) {
       const model = buildWarningSlip(e.result, {
         studentId: st.student.id, mode: ctx.mode, variant: ctx.variant, subjects: e.subjects,
         className: e.cls.name, termLabel: data.semester?.label ?? '',
-        homeroom: data.school?.classes?.[e.cls.classKey]?.homeroomTeacher ?? e.cls.homeroomTeacher ?? '',
+        homeroom: homeroomOf(data, e.cls),
         through, generatedAt: ctx.today, dataDates: dd, schoolNote: data.settings?.warningNote, omit: plan.omit?.slip,
       });
       if (!model.subjects.length) return [];
@@ -254,8 +282,32 @@ export function buildDownload(data, plan, ctx) {
 
   const out = [];
   const prints = [];
+  /** 班級總表／全校總表／待處理清單：一份就是一個檔 */
+  const whole = (f) => {
+    const u = f.unit;
+    const name = f.name.replace(/\.[a-z]+$/, '');
+    if (u.kind === 'school') {
+      if (f.format === 'pdf') prints.push({ name, html: ctx.school('html') });
+      else out.push({ name: f.name, data: ctx.school('docx'), format: f.format, plain: f.name });
+      return;
+    }
+    if (u.kind === 'todo') {
+      if (f.format === 'pdf') prints.push({ name, specs: [captureDocx(() => ctx.todo('docx'))] });
+      else out.push({ name: f.name, data: ctx.todo('xlsx'), format: f.format, plain: f.name });
+      return;
+    }
+    const { subject: _j, sections: _x, studentId: _s, ...opts } = reportOptions(data, u.cls, undefined, undefined, undefined, shared(u.cls).input);
+    const model = buildSummary(u.result, { ...opts, ...shared(u.cls), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.class });
+    if (f.format === 'pdf') { prints.push({ name, specs: [captureDocx(() => renderSummaryDocx(model))] }); return; }
+    const path = f.folder ? `${f.folder}/${f.name}` : f.name;
+    out.push({ name: path, data: f.format === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model), format: f.format, plain: f.name });
+  };
   for (const f of plan.files) {
     const u = f.unit;
+    if (!PER_STUDENT.includes(u.kind)) {
+      try { whole(f); } catch (err) { failed.push({ name: f.name, message: err.message }); }
+      continue;
+    }
     const many = u.entries.length > 1;
     const list = [];
     for (const e of u.entries) {
@@ -285,4 +337,12 @@ export function buildDownload(data, plan, ctx) {
 }
 
 /** zip 名稱：報表_學期_範圍_日期.zip */
+/** 版面規格併成一個列印頁（一人一檔的 PDF 也併成一個分頁檔，使用者 2026-12-31 選 2A） */
+export function mergedPrint(prints, fileName) {
+  const list = prints.filter((p) => p.specs);
+  if (!list.length) return null;
+  const name = list.length === 1 ? list[0].name : fileName.replace(/\.zip$/, '');
+  return { name, html: printDocument(list.flatMap((p) => p.specs), { title: name }) };
+}
+
 export const zipNameOf = (termLabel, scopeName, day, trial) => `報表${trial ? '(參考試算)' : ''}_${fileNamePart(termLabel)}_${fileNamePart(scopeName)}_${day}.zip`;

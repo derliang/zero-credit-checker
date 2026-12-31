@@ -1,6 +1,6 @@
 // 下載時可勾選的條項（#260）：每種資料有哪些段落、哪些欄位。預設全部輸出，只記「取消了哪些」，
 // 之後新增的項目自然是勾選的。抬頭、「參考試算」標示、個資與不得給家長的警語，以及認出那一列用的欄
-// （科目、座號、姓名、日期、週次、事項）固定印出，不在這張清單裡。
+// （科目、座號、姓名、日期、週次、事項），以及缺課明細表的產生時間與資料指紋，固定印出，不在這張清單裡。
 // 段落的代碼是一個字（'detail'）；欄位是「表.欄」（'detail.type'）。
 
 import { GAP_HEAD } from '../wording.js';
@@ -41,7 +41,7 @@ export const ITEMS = Object.freeze({
   evidence: {
     sections: REPORT_SECTIONS.map(({ key, label }) => ({ key, label })),
     tables: [
-      cols('info', '基本資料', [['studentNo', '學號'], ['teachers', '任課教師'], ['semester', '學期期間'], ['dataDates', '資料更新'], ['generated', '產生時間與資料指紋']]),
+      cols('info', '基本資料', [['studentNo', '學號'], ['teachers', '任課教師'], ['semester', '學期期間'], ['dataDates', '資料更新']]),
       cols('result', '結論表', [['total', '應出席節數'], ['absent', '曠課'], ['personal', '事假'], ['missing', '缺'], ['numerator', '合計'], ['percent', '比例'], ['threshold', '1/3 門檻'], ['verdict', '判定'], ['gap', '還差幾節']]),
       cols('week', '週次表', [['range', '日期'], ['allotted', '原定'], ['sessions', '上課節數'], ['counted', '計入缺課'], ['cumulative', '累計缺課']]),
     ],

@@ -132,13 +132,13 @@ test('沒勾學生、報表、格式或科目時，摘要直接說缺什麼，�
   assert.equal(planSummary(plan, noSubj).line, '還沒有勾科目');
 });
 
-test('視窗：四區、每個清單都有全選（全部勾了變全不選），學生依班分組、沒超標的收起來', () => {
+test('視窗：五區、每個清單都有全選（全部勾了變全不選），學生依班分組、沒超標的收起來', () => {
   const { mode, roster } = setup();
   const dl = { scope: 'school', selected: overKeys(roster), prefs: prefs(), q: '', open: [] };
   const plan = planDownload(roster, dl.selected, dl.prefs, { mode });
   const out = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: planSummary(plan, dl.prefs), title: '下載報表・全校', trial: false }));
-  for (const s of ['1 報表', '2 學生', '3 科目', '4 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '只選達提醒門檻的', '勾班名＝本班全選',
-    '（3 位達提醒・12 人）', '＋ 顯示其他 9 位未達提醒的學生', '達提醒門檻的所有科目', '每位學生一份（多科合併）', '取消', '下載']) assert.ok(out.includes(s), s);
+  for (const s of ['1 報表', '2 學生', '3 科目', '4 條項', '5 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '只選達提醒門檻的', '勾班名＝本班全選',
+    '（3 位達提醒・12 人）', '＋ 顯示其他 9 位未達提醒的學生', '達提醒門檻的所有科目', '一人一檔（多科合併）', '取消', '下載']) assert.ok(out.includes(s), s);
   // 全站原則（2026-12-28）：一顆「全選」，全部勾了變「全不選」，取代「全選」「取消選取」兩顆
   assert.equal((out.match(/data-action="dl-all"/g) ?? []).length, 1);
   assert.match(out, /data-action="dl-all" data-value="1"[^>]*>全選</);

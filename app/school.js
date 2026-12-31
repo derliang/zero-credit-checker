@@ -245,13 +245,18 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
   let movedClasses = 0;
   let needDate = 0;
   const issued = from || timetablePublishDate(tt, semester);
+  // 已存版本的發布日；舊版網站匯入的沒記，退而看檔名、生效日
+  const issuedOf = (v) => v.published || (v.source ? fileNameDate(v.source, tt, semester) ?? (v.startDate > (semester?.startDate ?? '') ? v.startDate : '') : '');
   const datedLabel = (name, date) => `${name}（${date.slice(5).replace('-', '/')}起）`;
   for (const p of planTimetableImport(data, tt, semester, from)) {
     const { tc } = p;
     const sc = ensureSchoolClass(data, tc.classKey, tc.className);
     sc.className = tc.className;
     if (tc.grade != null) sc.grade = tc.grade;
-    if (tc.homeroomTeacher) {
+    // 補匯發布日較早的課表：導師照較新那一份，不換回舊的（沒寫日期的檔看它從哪天起用）
+    const when = issued || p.at;
+    const stale = !!sc.homeroomTeacher && !!when && sc.timetableVersions.some((v) => issuedOf(v) > when);
+    if (tc.homeroomTeacher && !stale) {
       // 班級紀錄上的導師還是上一份課表帶的（沒自己改過）就跟著換
       for (const c of data.classes) if (c.classKey === tc.classKey && (!c.homeroomTeacher || c.homeroomTeacher === sc.homeroomTeacher)) c.homeroomTeacher = tc.homeroomTeacher;
       sc.homeroomTeacher = tc.homeroomTeacher;
@@ -293,7 +298,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     if (!c) {
       const nc = newClass(tc.className, 'class');
       nc.grade = tc.grade != null ? tc.grade + 9 : null;   // 班級頁年級用 10～12
-      nc.homeroomTeacher = tc.homeroomTeacher ?? '';
+      nc.homeroomTeacher = sc.homeroomTeacher ?? '';
       data.classes = [...data.classes, nc];
       added++;
     } else if (c.scope === 'none') c.scope = 'class';

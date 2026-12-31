@@ -67,7 +67,7 @@ export function withClassCodes(data, imp, analysis) {
   });
   const preview = { ...base.preview, records, anomalies: base.preview.anomalies.filter((a) => !(a.code === 'unknown_code' && done.has(`${a.studentKey}|${a.date}|${a.period}`))) };
   const attendance = buildAttendance(preview, base.rules);
-  const verification = verifyAttendance(imp.rows, preview, attendance, base.rules, !!imp.date1904, { sheetCells: base.file?.sheetCells, fillDown: !!imp.fillDown, codes });
+  const verification = verifyAttendance(imp.rows, preview, attendance, base.rules, !!imp.date1904, { sheetCells: base.file?.sheetCells, fillDown: !!imp.fillDown, codes, headers: imp.headers, skips: imp.skips });
   for (const s of attendance.students) s.verified = verification.studentOk[s.student.key] === true;
   return { ...base, preview, attendance, verification, codes, base };
 }

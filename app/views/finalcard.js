@@ -2,6 +2,8 @@
 import { html, fmtDate } from '../ui.js';
 import { finalChecks, finalFacts, finalsOf, lockedFinal, canFinalize, waitOf, WAIT_UNITS } from '../final.js';
 import { taiwanDate } from '../../src/report/index.js';
+import { rulesOf } from '../rules.js';
+import { ruleUsage } from '../ruleuse.js';
 
 const waitText = (w) => (w.unit === 'month' ? `最後上課日起 ${w.n} 個月` : `最後上課日起 ${w.n} ${w.unit === 'school' ? '個上課日' : '天（日曆天）'}`);
 const md = (d) => (d ? fmtDate(d, false) : '沒有資料');
@@ -23,6 +25,14 @@ function freshList(facts, wait) {
     <p class="small muted">缺曠定案等待期：${waitText(wait)}（<a href="#/settings?tab=school">到設定改</a>）。最後一份缺曠檔要在期限之後匯出。</p>`;
 }
 
+/** 學期結束時提醒整理修正規則（#319 過期）：沒有規則就不寫 */
+function rulesReminder(data) {
+  const list = rulesOf(data);
+  if (!list.length) return '';
+  const unused = list.filter((r) => ruleUsage(data, r)?.unused).length;
+  return html`<p class="small muted no-print">學期結束了，整理一下修正規則：共 ${list.length} 條${unused ? `，${unused} 條最近沒用到` : ''}。<a href="#/settings?tab=import">到「我的規則」</a></p>`;
+}
+
 export function finalCard(app, term) {
   const data = app.data;
   const locked = lockedFinal(data);
@@ -33,6 +43,7 @@ export function finalCard(app, term) {
       <p>${fmtDate(taiwanDate(locked.at), false)} 定案。資料已鎖定，不能匯入或修改；下載的報表標「正式」。</p>
       <div class="toolbar no-print"><label class="field">解除原因（必填）<input type="text" value="${app.ui.finalReason ?? ''}" data-action="ui-input" data-key="finalReason" maxlength="60" placeholder="例如：學生補請假，假別改變"></label><button type="button" class="btn" data-action="final-unlock">解除定案</button></div>
       <p class="small muted">解除會記在人工決定紀錄。重新定案後的報表標下一版。</p>
+      ${rulesReminder(data)}
     </section>`;
   }
   if (!data.semester.startDate || !data.semester.endDate) return '';
@@ -49,6 +60,7 @@ export function finalCard(app, term) {
     ${good.length ? html`<div class="final-row"><span>✓</span><span class="muted">${good.map((c) => c.label).join('・')}</span></div>` : ''}
     <div class="actions"><button type="button" class="btn primary" data-action="final-do" ${canFinalize(checks) ? '' : 'disabled'}>${armed ? '再按一次確認定案（資料會鎖定）' : '最終定案'}</button></div>
     ${freshList(facts, waitOf(data.settings))}
+    ${checks.find((c) => c.code === 'coverage')?.ok ? rulesReminder(data) : ''}
   </section>`;
 }
 

@@ -2119,6 +2119,10 @@ td:has(> .row-pick) { white-space: nowrap; }
 .rule-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); padding: var(--sp-sm) 0; border-bottom: 1px solid var(--line); }
 .rule-pick-do { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
 .rule-pick code, .rule-pick > span { overflow-wrap: anywhere; }
+.rule-pick-do select, .col-pick select { max-width: 100%; }
+.col-pick { display: grid; justify-items: start; gap: var(--sp-xs); padding: var(--sp-sm) 0; border-top: 1px solid var(--line); }
+.col-pick .rule-pick-do { max-width: 100%; }
+.foot-form { display: grid; justify-items: start; gap: var(--sp-sm); padding-top: var(--sp-sm); }
 
 /* 人工決定紀錄 */
 .review-box { display: grid; gap: var(--sp-md, 12px); border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }

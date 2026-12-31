@@ -4,6 +4,7 @@
 // - 學生頁「缺曠檢核」分頁：假別 × 節次檢核表、點格看明細、驗算結果、計入的缺席交給各科。
 import { cleanBlock } from './cleanblock.js';
 import { ruleBlock } from './rulereview.js';
+import { skipCount, studentNoChoices } from '../rulepicks.js';
 import { rosterWarnings } from '../../src/import/clean.js';
 import { seatCandidates } from '../attendance.js';
 import { pickAll, pickToggle } from '../pickall.js';
@@ -127,7 +128,8 @@ function cleanOf(app, items) {
   const seats = items.flatMap((x) => seatCandidates(app.data, x.analysis));
   const who = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name || s.studentNo}`.trim();
   const classes = [...new Set(items.flatMap((x) => x.summary.classes))];
-  const fileWarnings = items.flatMap((x) => x.analysis.preview.anomalies.filter((a) => a.code === 'no_student_no_column')
+  // 有欄位可以指定時，這則提醒改由上面的選單顯示
+  const fileWarnings = studentNoChoices(items).length ? [] : items.flatMap((x) => x.analysis.preview.anomalies.filter((a) => a.code === 'no_student_no_column')
     .map((a) => `${items.length > 1 ? `「${x.imp.fileName}」` : ''}缺曠檔${a.message}。`));
   return cleanBlock({
     optIns: [
@@ -184,7 +186,7 @@ function attBatch(app, { items, failed, roster }) {
           <td class="small">${it.skip ? `✕ ${it.skip}，不會匯入` : html`<div class="actions">${v.pills}</div>`}</td></tr>`)}</tbody></table></div>
       ${conflicts ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts} 格（見下方各檔明細）。先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式，套用到全部檔案。</div>${conflictCheck(accept)}` : ''}
       ${asks ? html`<div class="note warn">! 有 ${asks} 項要先確認（見下方各檔明細標「請確認」的）。</div>${askCheck(seen)}` : ''}
-      ${views.map(({ it, v }) => html`<details><summary class="pick-row strong">${it.imp.fileName} 的明細</summary>${v.body}</details>`)}`,
+      ${views.map(({ it, v }) => html`<details ${app.ui.imp?.openFile === it.imp.fileName ? 'open' : ''}><summary class="pick-row strong">${it.imp.fileName} 的明細</summary>${v.body}</details>`)}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
     apply: html`<button class="btn primary" data-action="att-apply" ${!live.length || (conflicts && !accept) || (asks && !seen) ? 'disabled' : ''}>確定匯入 ${live.length} 個檔（${rows} 列、${periodsOf(live)} 節）</button>`,
   };
@@ -198,6 +200,18 @@ export function recordCount(summary) {
   const total = summary.classes.reduce((n, c) => n + (c.students ?? []).length, 0);
   const rest = total - summary.matched;
   return `有紀錄 ${summary.matched} 人${total > summary.matched ? `（${summary.classes.length > 1 ? '名單' : '全班'} ${total} 人，另 ${rest} 人在這份檔案沒有缺曠紀錄）` : ''}`;
+}
+
+/** 沒有假別的無法採用列：「這是頁尾，略過」，按下去展開開頭文字（模擬頁 ③） */
+function footerAsk(app, p, a) {
+  const id = `${p.imp.fileName}|${a.row}`;
+  const foot = app.ui.imp?.foot;
+  if (foot?.id !== id) return html`<div class="actions"><button class="btn" data-action="foot-open" data-key="${id}" data-file="${p.imp.fileName}" data-value="${a.footer}" aria-label="第 ${a.row} 列是頁尾，略過">這是頁尾，略過</button></div>`;
+  const n = skipCount(p.imp, foot.text);
+  return html`<div class="foot-form"><span class="strong">略過開頭是這些字的列</span>
+    <span class="rule-pick-do"><input type="text" value="${foot.text}" data-action="foot-text" aria-label="開頭文字"><label class="check"><input type="checkbox" data-action="foot-keep" ${foot.keep ? 'checked' : ''}> 以後都這樣</label></span>
+    <span class="small" id="foot-count" role="status">這份檔案有 ${n} 列符合。開頭文字可以改短（例如只留固定的部分，不含日期）。</span>
+    <span class="actions"><button class="btn primary" data-action="foot-apply" ${n ? '' : 'disabled'}>略過</button><button class="btn" data-action="foot-cancel">取消</button></span></div>`;
 }
 
 /** 一個檔案的預覽；batch＝放在多檔預覽裡（衝突的處理方式只在總表勾一次） */
@@ -248,7 +262,7 @@ function attOne(app, p, batch = false, roster = null) {
       ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。${batch ? '' : '先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。'}</div>
         <ul class="att-list">${conflicts.slice(0, 20).map((a) => html`<li class="small">${readableDates(a.message)}</li>`)}${conflicts.length > 20 ? html`<li class="small muted">⋯ 另外 ${conflicts.length - 20} 格</li>` : ''}</ul>
         ${batch ? '' : conflictCheck(accept)}` : ''}
-      ${[...errors, ...others].length ? html`<ul class="att-list">${[...errors, ...others].map((a) => { const sev = a.code === 'unknown_code' ? 'warning' : a.severity; return html`<li class="note ${SEV[sev] ?? 'info'}">${SEV_MARK[sev] ?? '●'} ${a.ask ? '請確認：' : ''}${readableDates(a.message)}</li>`; })}</ul>${asks.length && !batch ? askCheck(!!app.ui.impAttRows) : ''}` : ''}
+      ${[...errors, ...others].length ? html`<ul class="att-list">${[...errors, ...others].map((a) => { const sev = a.code === 'unknown_code' ? 'warning' : a.severity; return html`<li class="note ${SEV[sev] ?? 'info'}">${SEV_MARK[sev] ?? '●'} ${a.ask ? '請確認：' : ''}${readableDates(a.message)}${a.footer ? footerAsk(app, p, a) : ''}</li>`; })}</ul>${asks.length && !batch ? askCheck(!!app.ui.impAttRows) : ''}` : ''}
       <div><h3>對名單</h3>
         <p class="small">${who}・${summary.classes.map((c) => c.name).join('、') || '沒有對到班級'}。學號優先，其次班級＋座號。</p>
         ${summary.unmatched.length ? html`<div class="note warn">! 名單上找不到 ${summary.unmatched.length} 人，這些人的缺曠不會匯入：${summary.unmatched.slice(0, 12).map((s) => `${s.className || s.classCode || ''} ${s.seat ?? ''} ${s.name ?? ''}`.trim()).join('、')}${summary.unmatched.length > 12 ? '⋯' : ''}。要檢核他們，${roster?.groups.length ? '勾選上面的建名單，或' : ''}到第 1 步加入名單。</div>` : ''}

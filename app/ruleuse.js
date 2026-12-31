@@ -3,7 +3,7 @@
 // 科目寫法只帶入建議，不算套用，不記也不標「最近沒用到」。
 
 import { classRuleHits, nameKey, studentRuleHits, writingsOf } from './attendance.js';
-import { nameRuleOf, ruleLevel, rulesLogOf, rulesOf } from './rules.js';
+import { headerRulesOf, nameRuleOf, ruleLevel, rulesLogOf, rulesOf, skipRulesOf } from './rules.js';
 import { classCodeHits } from './classcodes.js';
 
 /** 連續幾次缺曠匯入沒用到就標「最近沒用到」 */
@@ -30,7 +30,7 @@ export function classCells(analysis, match, count = cellCounts(analysis)) {
 export function ruleCells(data, analysis) {
   const count = cellCounts(analysis);
   const out = new Map();
-  const add = (id, cells) => { if (cells) out.set(id, (out.get(id) ?? 0) + cells); };
+  const add = (id, cells) => { if (id && cells) out.set(id, (out.get(id) ?? 0) + cells); };
   for (const x of studentRuleHits(data, analysis).values()) if (!x.why && !x.rule.once) add(x.rule.id, count.get(x.st.key) ?? 0);
   for (const x of classRuleHits(data, analysis).values()) if (!x.why && !x.rule.once) add(x.rule.id, classCells(analysis, x.rule.match, count));
   // 全校代碼看解析出的紀錄；限班代碼只算實際套用到的那一班
@@ -42,15 +42,29 @@ export function ruleCells(data, analysis) {
     const rule = nameRuleOf(data, nameKey(st));
     if (rule && norm(rule.match) === norm(st.name)) add(rule.id, count.get(st.key) ?? 0);
   }
+  // 欄名規則算欄、略過列規則算列
+  for (const [title, field] of Object.entries(analysis.preview.usedHeaders ?? {})) add(headerRulesOf(data).find((r) => r.match === title && r.to === field)?.id, 1);
+  for (const rule of skipRulesOf(data)) add(rule.id, (analysis.preview.ruleSkipped ?? []).filter((x) => x.match === rule.match).length);
   return out;
 }
 
+/** 紀錄與清單上的單位；缺曠的格數是預設，不另外存 */
+export const UNIT_OF = { header: '欄', skip: '列' };
+
 /** 匯入時用到的規則寫進紀錄；一個檔一條規則一筆。整批算完才寫，同一批的檔案不會互相算成「沒用到」 */
 export function logRuleUse(data, analyses, now = new Date().toISOString()) {
-  const level = new Map(rulesOf(data).map((r) => [r.id, ruleLevel(r)]));
-  const entries = analyses.flatMap((analysis) => [...ruleCells(data, analysis)].map(([rule, cells]) => ({
-    at: now, act: 'apply', rule, cells, ...(level.get(rule) > 1 && (analysis.ruleOk ?? []).some((s) => s.startsWith(`${rule}|`)) ? { confirmed: true } : {}),
-  })));
+  const byId = new Map(rulesOf(data).map((r) => [r.id, r]));
+  const entries = analyses.flatMap((analysis) => [...ruleCells(data, analysis)].map(([rule, cells]) => {
+    const r = byId.get(rule);
+    const unit = UNIT_OF[r.kind];
+    return { at: now, act: 'apply', rule, cells, ...(unit ? { unit } : {}), ...(ruleLevel(r) > 1 && (analysis.ruleOk ?? []).some((s) => s.startsWith(`${rule}|`)) ? { confirmed: true } : {}) };
+  }));
+  if (entries.length) data.rulesLog = [...rulesLogOf(data), ...entries];
+}
+
+/** 名單匯入套用的紀錄（#319）：uses＝Map(規則編號 → { cells, unit }) */
+export function logRosterUse(data, uses, now = new Date().toISOString()) {
+  const entries = [...uses].map(([rule, { cells, unit }]) => ({ at: now, act: 'apply', rule, cells, unit }));
   if (entries.length) data.rulesLog = [...rulesLogOf(data), ...entries];
 }
 
@@ -58,7 +72,7 @@ const applies = (data, id) => rulesLogOf(data).filter((l) => l.act === 'apply' &
 
 /** 突然大量命中：比之前幾次的平均多很多就回傳平常的格數，否則 null（沒有紀錄的新規則不算） */
 export function surgeOf(data, id, cells) {
-  const past = applies(data, id).slice(-5);
+  const past = applies(data, id).filter((l) => !l.unit).slice(-5);   // 名單匯入算人數，不能拿來比格數
   if (!past.length || cells < SURGE_MIN) return null;
   const usual = past.reduce((n, l) => n + l.cells, 0) / past.length;
   return cells > usual * SURGE_TIMES ? Math.round(usual) : null;
@@ -70,5 +84,5 @@ export function ruleUsage(data, rule) {
   const last = applies(data, rule.id).at(-1);
   const since = last?.at ?? rule.from?.at ?? '';
   const later = (data.attendance?.imports ?? []).filter((i) => String(i.importedAt ?? '') > since).length;
-  return { last: last?.cells ?? null, unused: rule.on !== false && later >= UNUSED_AFTER };
+  return { last: last?.cells ?? null, unused: rule.on !== false && later >= UNUSED_AFTER, ...(last?.unit ? { unit: last.unit } : {}) };
 }

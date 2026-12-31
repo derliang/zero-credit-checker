@@ -9,7 +9,7 @@ import { readDocx, tableGrid } from './docx.js';
 import { readXls } from '../attendance/xls.js';
 import { isCfb } from '../attendance/cfb.js';
 import { classKey, toHalfWidth } from './common.js';
-import { HEADERS, cleanHeader, cleanStudentNo, cleanText, cleanClassName, isFooterRow, tally, noteClean, rosterWarnings } from './clean.js';
+import { HEADERS, cleanHeader, cleanStudentNo, cleanText, cleanClassName, isFooterRow, freeColumns, tally, noteClean, rosterWarnings } from './clean.js';
 
 const flat = (v) => cleanText(v).replace(/\s+/g, '');
 /** 班名用：「高１甲」→「高一甲」 */
@@ -24,17 +24,50 @@ const HEAD = { className: ['班級', ...HEADERS.className], seat: HEADERS.seat, 
 const HEADER_ROWS = 10;
 const nameLike = (v) => !!v && !/[0-9@]/.test(flat(v)) && flat(v).length <= 30;
 
+/** 使用者指定的欄（USER_FIELDS 的代號）→ 名單的欄；名單沒有日期欄 */
+const USER_COLUMN = { studentNo: 'studentNo', seat: 'seat', name: 'name', cls: 'className' };
+
+/** 一列標題認得哪些欄；headers＝欄名規則 { 欄名: 欄位代號 }（#319），內建名稱認不到的欄位才用 */
+function listColumns(row, headers) {
+  const cells = Array.from(row ?? [], cleanHeader);
+  const cols = {};
+  cells.forEach((t, c) => {
+    for (const [field, names] of Object.entries(HEAD)) if (cols[field] == null && names.includes(t)) cols[field] = c;
+  });
+  const used = {};
+  for (const [title, field] of Object.entries(headers)) {
+    const target = USER_COLUMN[field];
+    if (!target || cols[target] != null) continue;
+    const taken = new Set(Object.values(cols));
+    const c = cells.findIndex((t, i) => t === title && !taken.has(i));
+    if (c >= 0) { cols[target] = c; used[title] = field; }
+  }
+  return { cols, used };
+}
+
 /** 一般清單的標題列：找到「姓名」＋（學號或座號） */
-function listHeader(rows) {
+function listHeader(rows, headers) {
   for (let r = 0; r < Math.min(rows.length, HEADER_ROWS); r++) {
-    const cols = {};
-    (rows[r] ?? []).forEach((v, c) => {
-      const t = cleanHeader(v);
-      for (const [field, names] of Object.entries(HEAD)) if (cols[field] == null && names.includes(t)) cols[field] = c;
-    });
-    if (cols.name != null && (cols.studentNo != null || cols.seat != null)) return { row: r, cols };
+    const { cols, used } = listColumns(rows[r], headers);
+    if (cols.name != null && (cols.studentNo != null || cols.seat != null)) return { row: r, cols, used };
   }
   return null;
+}
+
+/**
+ * 看起來是名單、但有欄名認不出來（#319）：認得的欄最多的那一列（至少兩格有字、沒有純數字、底下有資料）。
+ * known＝內建認得幾欄。找不到回傳 null。
+ */
+function rosterCandidate(rows, headers) {
+  let best = null;
+  for (let r = 0; r < Math.min(rows.length - 1, HEADER_ROWS); r++) {
+    const texts = (rows[r] ?? []).map(flat).filter(Boolean);
+    if (texts.length < 2 || texts.some((t) => /^\d+$/.test(t)) || !(rows[r + 1] ?? []).some((v) => flat(v))) continue;
+    const { cols } = listColumns(rows[r], headers);
+    const known = Object.keys(cols).length;
+    if (!best || known > best.known) best = { headerRow: r, cols, known };
+  }
+  return best && { ...best, free: freeColumns(rows, best.headerRow, Object.values(best.cols)), sample: rows };
 }
 
 /** 各班並排的標題列：班名那一欄底下是學號 */
@@ -87,8 +120,11 @@ function readStudent(row, cols) {
  *             warnings: Array<{ classKey: string|null, text: string }>, cleaned: object,
  *             unknown: Array<{ writing: string, sheet: string, students: Array<{ studentNo, seat, name }> }> }}
  *   unknown＝班級欄認不出的班與那些列的學生：沒有算進 classes，要靠班名對應（#319）指到某一班才匯入
+ *   headers＝用到的欄名規則；unread＝看起來是名單、欄名認不出來而沒讀的工作表（給使用者指定欄位）
  */
-export function rosterFromSheets(sheets) {
+export function rosterFromSheets(sheets, { headers = {} } = {}) {
+  const usedHeaders = {};
+  const unread = [];
   const classes = new Map();
   const problems = [];
   const notes = [];
@@ -118,10 +154,13 @@ export function rosterFromSheets(sheets) {
     if (!rows.some((r) => r?.some((v) => flat(v)))) continue;
     const label = `「${sh.name}」`;
     if (sh.hidden) { notes.push(`${label}是隱藏的工作表，沒有讀`); continue; }
-    const list = listHeader(rows);
+    const list = listHeader(rows, headers);
     const block = list ? null : blockHeader(rows);
+    Object.assign(usedHeaders, list?.used);
     if (!list && !block) {
       const top = rows.slice(0, HEADER_ROWS).flatMap((r) => r ?? []).map(flat);
+      const candidate = top.some((v) => /異動/.test(v)) ? null : rosterCandidate(rows, headers);
+      if (candidate) unread.push({ sheet: sh.name, ...candidate });
       notes.push(top.some((v) => /異動/.test(v)) ? `${label}是異動紀錄，沒有讀；請對照後確認名單（轉出、轉入的學生）`
         : `${label}看不出名單欄位（需要「姓名」和「學號」或「座號」的標題列，或班名在學號欄上方），沒有讀`);
       continue;
@@ -133,7 +172,8 @@ export function rosterFromSheets(sheets) {
     const take = (r, cols, group, column = '', className = null) => {
       const row = rows[r] ?? [];
       // 頁尾（製表人、列印日期）與換頁重複的標題列不是學生
-      if (isFooterRow(row) || HEAD.name.includes(cleanHeader(row[cols.name]))) { if (row.some((v) => flat(v))) skip(label, r); return; }
+      const title = cleanHeader(head[cols.name]);
+      if (isFooterRow(row) || HEAD.name.includes(cleanHeader(row[cols.name])) || (list && title && cleanHeader(row[cols.name]) === title)) { if (row.some((v) => flat(v))) skip(label, r); return; }
       const got = readStudent(row, cols);
       if (!got) return;
       const where = `${label}第 ${r + 1} 列${column}`;
@@ -186,7 +226,8 @@ export function rosterFromSheets(sheets) {
     for (let r = list.row + 1; r < rows.length; r++) {
       const cell = list.cols.className != null ? klass(rows[r]?.[list.cols.className]) : '';
       if (list.cols.className != null) {
-        if (HEAD.className.includes(cleanHeader(cell))) { skip(label, r); continue; }   // 換頁重複的標題列
+        const title = cleanHeader(head[list.cols.className]);
+        if (HEAD.className.includes(cleanHeader(cell)) || (title && cleanHeader(cell) === title)) { skip(label, r); continue; }   // 換頁重複的標題列
         if (isFooterRow(rows[r])) { skip(label, r); continue; }
         if (cell) unknown = CLASS_RE.test(cell) ? null : cell;
         if (unknown != null) {
@@ -209,7 +250,7 @@ export function rosterFromSheets(sheets) {
   }
   if (junior) notes.push('國中部的班級沒有匯入（本工具只算高中部）');
   const list = [...classes.values()].filter((c) => c.students.length);
-  return { classes: list, problems, notes, warnings: rosterWarnings(list), cleaned, unknown: [...strangers.values()] };
+  return { classes: list, problems, notes, warnings: rosterWarnings(list), cleaned, unknown: [...strangers.values()], headers: usedHeaders, unread };
 }
 
 /** 逗號或定位字元分隔；支援引號。文字不是 UTF-8 就當 Big5（學校系統常見） */
@@ -261,15 +302,15 @@ function sheetsFromBlocks(blocks) {
 }
 
 /** Word、PDF 的名單：內容已經讀出（readDocx 的 blocks）時用，結果和 parseRosterFile 相同 */
-export function parseRosterBlocks(blocks) {
-  return { kind: 'roster', ...rosterFromSheets(sheetsFromBlocks(blocks)) };
+export function parseRosterBlocks(blocks, options) {
+  return { kind: 'roster', ...rosterFromSheets(sheetsFromBlocks(blocks), options) };
 }
 
 /**
  * 讀名單檔。依內容分辨格式，不看副檔名。
  * @returns {Promise<{ kind: 'roster', classes, problems, notes }>}
  */
-export async function parseRosterFile(data) {
+export async function parseRosterFile(data, options) {
   const b = data instanceof Uint8Array ? data : new Uint8Array(data);
   let sheets;
   if (isCfb(b)) sheets = readXls(b).sheets;
@@ -280,5 +321,5 @@ export async function parseRosterFile(data) {
     if (rows.some((r) => r.some((v) => v.includes('\u0000')))) throw new Error('看不懂這個檔案的格式。名單請用 .xlsx、.xls、.csv、.docx 或文字型 PDF');
     sheets = [{ name: '名單', rows }];
   }
-  return { kind: 'roster', ...rosterFromSheets(sheets) };
+  return { kind: 'roster', ...rosterFromSheets(sheets, options) };
 }

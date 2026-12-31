@@ -10,9 +10,9 @@ const txt = (v) => (v == null ? '' : String(v).trim());
 /** 一份原始工作表 → [{ key, date, cells: [{ period, code }] }] */
 function rawRows(source) {
   const rows = source.rows;
-  const loc = locateColumns(rows);
+  const loc = locateColumns(rows, source.imp?.headers);
   if (!loc) return null;
-  const out = readDataRows(rows, loc, source.date1904, !!source.imp?.fillDown).filter((r) => r.usable)
+  const out = readDataRows(rows, loc, source.date1904, !!source.imp?.fillDown, source.imp?.skips).filter((r) => r.usable)
     .map(({ row, key, date, filled }) => ({ key, date, cells: filled.map(({ p, idx }) => ({ period: p, code: txt(row[idx]) })) }));
   return { rows: out, periods: new Set(loc.pcols.map((x) => x.p)) };
 }

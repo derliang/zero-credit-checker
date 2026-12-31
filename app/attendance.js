@@ -7,7 +7,7 @@
 // - 同一節手動登記和匯入檔都有：以匯入檔為準，手動那筆不送進計算（畫面會列出筆數）。
 import {
   parseAttendanceXls, parseAttendanceFile, parseAttendanceWorkbook, parseAttendanceRows, analyzeAttendance, buildAttendance, toEngineAbsences, reconcileWithEngine, normalizeRules, configureAttendance,
-  mergeSources, coverRanges, knownRanges, inRange, rawCellKey, verifyMerged,
+  mergeSources, coverRanges, knownRanges, inRange, rawCellKey, verifyMerged, relevantRead,
 } from '../src/attendance/index.js';
 import { eachDay, localDay } from '../src/date.js';
 import { periodKey } from '../src/schedule.js';
@@ -18,41 +18,46 @@ import { uid } from './model.js';
 
 /** 解析結果 → 預覽用的結果（還沒存） */
 function previewOf(parsed, fileName) {
-  const imp = { id: null, fileName, rows: parsed.rows, date1904: !!parsed.workbook?.date1904, sheetName: parsed.preview.sheetName ?? null };
+  const imp = { id: null, fileName, rows: parsed.rows, date1904: !!parsed.workbook?.date1904, sheetName: parsed.preview.sheetName ?? null, ...readOf(parsed) };
   // file＝只有讀活頁簿時才知道的事（隱藏列、刪除線、多張工作表…）：改清洗勾選重新解析時要帶著
   const file = { sheetCells: parsed.sheetCells, notes: parsed.preview.anomalies.filter((a) => FILE_NOTES.has(a.code)) };
   return { imp, analysis: { ...analyzeAttendance(parsed), file } };
 }
 const FILE_NOTES = new Set(['hidden_sheet', 'hidden_row', 'struck_cell', 'multiple_sheets', 'name_extended_chars']);
+/** 有用到欄名、略過列規則才存在那一份匯入裡 */
+const readOf = ({ headers = {}, skips = [] }) => ({ ...(Object.keys(headers).length ? { headers } : {}), ...(skips.length ? { skips } : {}) });
 
 /**
  * 預覽改了勾選：用同一批原始格子重新解析。fillDown＝空白列沿用上一列；seatMatch＝學號對不到改用班級＋座號（#318）；
  * ruleOk＝這份檔案確認過的對應規則（ruleStamp）；picks＝只用在這份檔案的指定（#319）：
  *   { kind: 'class', match: 班級寫法, to: classKey } 或 { kind: 'student', classKey, match: 檔案學號, to: 名單學號 }
+ * reading＝{ headers, skips }：欄名與略過列的讀法（沒給就照原本的）。改到讀不出欄位時會丟錯（err.needColumns）。
  */
-export function withFixes(read, { fillDown = false, seatMatch = false, ruleOk = read.imp.ruleOk ?? [], picks = read.imp.picks ?? [] } = {}) {
+export function withFixes(read, { fillDown = false, seatMatch = false, ruleOk = read.imp.ruleOk ?? [], picks = read.imp.picks ?? [], reading = null } = {}) {
+  const now = readOf(read.imp);
+  const next = reading ? readOf(relevantRead(read.imp.rows, reading)) : now;
   if (!!read.imp.fillDown === fillDown && !!read.imp.seatMatch === seatMatch && String(read.imp.ruleOk ?? []) === String(ruleOk)
-    && JSON.stringify(read.imp.picks ?? []) === JSON.stringify(picks)) return read;
-  const { fillDown: _f, seatMatch: _s, ruleOk: _r, picks: _p, ...base } = read.imp;
-  const imp = { ...base, ...(fillDown ? { fillDown: true } : {}), ...(seatMatch ? { seatMatch: true } : {}), ...(ruleOk.length ? { ruleOk } : {}), ...(picks.length ? { picks } : {}) };
+    && JSON.stringify(read.imp.picks ?? []) === JSON.stringify(picks) && JSON.stringify(now) === JSON.stringify(next)) return read;
+  const { fillDown: _f, seatMatch: _s, ruleOk: _r, picks: _p, headers: _h, skips: _k, ...base } = read.imp;
+  const imp = { ...base, ...next, ...(fillDown ? { fillDown: true } : {}), ...(seatMatch ? { seatMatch: true } : {}), ...(ruleOk.length ? { ruleOk } : {}), ...(picks.length ? { picks } : {}) };
   return { ...read, imp, analysis: parseStored(imp, read.analysis.file) };
 }
 
 function parseStored(imp, file) {
-  const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName, fillDown: !!imp.fillDown });
+  const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName, fillDown: !!imp.fillDown, headers: imp.headers, skips: imp.skips });
   if (file) preview.anomalies.unshift(...file.notes);
-  const analysis = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904, fillDown: !!imp.fillDown, sheetCells: file?.sheetCells });
+  const analysis = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904, fillDown: !!imp.fillDown, sheetCells: file?.sheetCells, headers: imp.headers, skips: imp.skips });
   return { ...analysis, seatMatch: !!imp.seatMatch, ruleOk: imp.ruleOk ?? [], picks: imp.picks ?? [], ...(file ? { file } : {}) };
 }
 
-/** 讀 .xls（同步） */
-export const readAttendanceFile = (buffer, fileName = '') => previewOf(parseAttendanceXls(buffer, { fileName }), fileName);
+/** 讀 .xls（同步）；reading＝{ headers, skips }（欄名與略過列規則） */
+export const readAttendanceFile = (buffer, fileName = '', reading = {}) => previewOf(parseAttendanceXls(buffer, { fileName, ...reading }), fileName);
 
 /** 讀缺曠檔：.xls、.xlsx、.xlsm 都可以（選檔、拖放、資料夾匯入走這裡） */
-export const loadAttendanceFile = async (buffer, fileName = '') => previewOf(await parseAttendanceFile(buffer, { fileName }), fileName);
+export const loadAttendanceFile = async (buffer, fileName = '', reading = {}) => previewOf(await parseAttendanceFile(buffer, { fileName, ...reading }), fileName);
 
 /** 已經讀好的活頁簿（分辨檔案種類時讀過）→ 預覽 */
-export const previewWorkbook = (wb, fileName = '') => previewOf(parseAttendanceWorkbook(wb, { fileName }), fileName);
+export const previewWorkbook = (wb, fileName = '', reading = {}) => previewOf(parseAttendanceWorkbook(wb, { fileName, ...reading }), fileName);
 
 let memo = new WeakMap();
 /**

@@ -82,9 +82,12 @@ import { proofDialog } from './views/proofs.js';
 import { localDay } from '../src/date.js';
 import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, verdictChanges } from './verdicts.js';
 import { verdictLogDialog } from './views/verdictcard.js';
-import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
+import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows, storedReading } from './originals.js';
+import { columnsState, columnsPicked } from './readcols.js';
 import { rememberName, rememberNameEdit, confirmSameName, withFixes } from './attendance.js';
-import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, pickCode, keepPick, rosterAliases, rememberRosterPicks } from './rulepicks.js';
+import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, pickCode, keepPick, rosterAliases, rememberRosterPicks, noReadPicks, readOptions, rememberReadPicks, readFilesOf, rosterRuleUse, skipCount } from './rulepicks.js';
+import { logRosterUse } from './ruleuse.js';
+import { startText } from '../src/import/clean.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary, reportDatesText } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
@@ -1751,6 +1754,23 @@ root.addEventListener('click', async (e) => {
       case 'att-same-pick': { app.ui.impAttRules = pickSame(app.ui.impAttRules, d.key, d.value ? JSON.parse(d.value) : null); later(reprepareAttendance); render(); break; }
       case 'roster-rule-off': { app.ui.impRosterRules = toggleRule(app.ui.impRosterRules ?? noChoices(), d.key, '2', !!d.value); if (d.value) chooseRosterClass(classRulesOf(app.data).find((r) => ruleStamp(r) === d.key)?.to); render(); break; }
       case 'att-rule-off': { app.ui.impAttRules = toggleRule(app.ui.impAttRules, d.key, '2', !!d.value); later(reprepareAttendance); render(); break; }
+      // 欄名與略過列（#319）
+      case 'col-apply': {
+        const { columns, readPicks } = app.ui.imp;
+        app.ui.imp.readPicks = columnsPicked(columns, readPicks);
+        rereadImport().catch((err) => { console.error(err); problem(`發生錯誤：${importError(err).message}`); });
+        break;
+      }
+      case 'read-off': changeReading((p) => ({ ...p, off: d.value ? p.off.filter((x) => x !== d.key) : [...p.off, d.key] })); break;
+      case 'read-drop': changeReading((p) => { const { [d.key]: _, ...rest } = p[d.group]; return { ...p, [d.group]: rest }; }); break;
+      case 'foot-open': { app.ui.imp.foot = { id: d.key, text: d.value, keep: true }; app.ui.imp.openFile = d.file; render(); break; }
+      case 'foot-cancel': { app.ui.imp.foot = null; render(); break; }
+      case 'foot-apply': {
+        const { text, keep } = app.ui.imp.foot;
+        app.ui.imp.foot = null;
+        changeReading((p) => ({ ...p, skip: { ...p.skip, [startText(text)]: { keep } } }));
+        break;
+      }
       case 'att-name-keep': {
         const s = new Set(app.ui.impAttSame ?? []);
         for (const k of (d.keys ?? '').split(' ').filter(Boolean)) if (d.value) s.add(k); else s.delete(k);
@@ -3034,6 +3054,18 @@ root.addEventListener('input', (e) => {
   const t = e.target;
   const a = t.dataset?.action;
   if (a === 'roll-until') { app.ui.rollUntil = t.value; return; }
+  if (a === 'foot-text') {
+    // 只改符合列數與按鈕，不整頁重畫（打字中）
+    const foot = app.ui.imp?.foot;
+    if (!foot) return;
+    foot.text = t.value;
+    const item = app.ui.imp.att.items.find((x) => foot.id.startsWith(`${x.imp.fileName}|`));
+    const n = item ? skipCount(item.imp, t.value) : 0;
+    const form = t.closest('.foot-form');
+    form.querySelector('#foot-count').textContent = `這份檔案有 ${n} 列符合。開頭文字可以改短（例如只留固定的部分，不含日期）。`;
+    form.querySelector('[data-action="foot-apply"]').disabled = !n;
+    return;
+  }
   if (a === 'mv-field') { keepMoveField(t); return; }
   if (a === 'mvfix-field') { if (app.ui.mvFix) app.ui.mvFix[t.dataset.key] = t.value; return; }
   if (a === 'mv-filter') {
@@ -3365,6 +3397,12 @@ async function applyChange(t) {
       case 'att-class-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'cls', d.key, t.checked); render(); break; }
       case 'att-same-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'same', d.key, t.checked); render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; later(reprepareAttendance); render(); break; }
+      case 'col-pick': { app.ui.imp.columns.chosen[d.key] = t.value; render(); break; }
+      case 'col-keep': { app.ui.imp.columns.keep[d.key] = t.checked; render(); break; }
+      case 'read-keep': { app.ui.imp.readPicks[d.group][d.key].keep = t.checked; render(); break; }
+      case 'att-no-keep': { app.ui.imp.noKeep = t.checked; render(); break; }
+      case 'att-no-col': { if (t.value) changeReading((p) => ({ ...p, cols: { ...p.cols, [t.value]: { to: 'studentNo', keep: app.ui.imp.noKeep !== false } } })); break; }
+      case 'foot-keep': { app.ui.imp.foot.keep = t.checked; render(); break; }
       case 'att-clean': { app.ui[d.key] = t.checked; later(reprepareAttendance); render(); break; }
       case 'att-name': { app.ui.impAttNames = { ...app.ui.impAttNames, [d.key]: t.value }; break; }
       case 'att-same': { const s = new Set(app.ui.impAttSame ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impAttSame = [...s]; render(); break; }
@@ -3539,7 +3577,7 @@ async function readOriginals(files) {
   render();
   const step = async () => { render(); await new Promise((ok) => setTimeout(ok)); };
   const wanted = files.filter((f) => names.has(f.name) || isArchiveName(f.name));
-  const folder = await scanFolder(wanted.map((file) => ({ file, path: file.webkitRelativePath || file.name })), { semester: semesterOrNull() });
+  const folder = await scanFolder(wanted.map((file) => ({ file, path: file.webkitRelativePath || file.name })), { semester: semesterOrNull(), reading: storedReading(app.data, readOptions(app.data)) });
   if (app.ui.orig !== mine) return;
   const items = folder.items.filter((i) => names.has(i.file.name) && !i.reason?.startsWith('和「'));
   mine.total = items.length;
@@ -3551,7 +3589,7 @@ async function readOriginals(files) {
     if (app.ui.orig !== mine) return;
     if (!['tt', 'mv', 'att'].includes(item.kind)) { failed.push({ name: item.path, reason: item.reason ?? '看不出是哪一種檔案' }); continue; }
     try {
-      const read = await parseImport(item.kind, item.file);
+      const read = await parseImport(item.kind, item.file, item.kind === 'att' ? storedReading(app.data, readOptions(app.data), item.file.name) : undefined);
       reads[item.kind].push(item.kind === 'tt' ? { tt: read } : read);
     } catch (err) { console.error(err); failed.push({ name: item.path, reason: importError(err).message }); }
   }
@@ -3584,8 +3622,8 @@ function applyOriginals() {
 /** 這次用哪一版規則、讀的是哪個原始檔（#310） */
 const stampOf = async (kind, file) => parserStamp(kind, await sha256Hex(await file.arrayBuffer()));
 
-/** 解析一個檔；檔案已通過 checkFile */
-async function parseImport(kind, file) {
+/** 解析一個檔；檔案已通過 checkFile。reading＝欄名與略過列的讀法（缺曠檔、名單） */
+async function parseImport(kind, file, reading = readOptions(app.data)) {
   if (kind !== 'backup') await keepOriginal(kind, file);
   if (kind === 'ics') {
     const names = [...new Set([...app.data.classes.map((c) => c.name), ...Object.values(app.data.school.classes).map((c) => c.className)])];
@@ -3604,12 +3642,16 @@ async function parseImport(kind, file) {
     return { preview, fileName: file.name, modified: file.lastModified, digest: fileDigest(await file.arrayBuffer()), parser: await stampOf('moves', file) };
   }
   if (kind === 'att') {
-    const read = await readAttendance(file);
+    const read = await readAttendance(file, reading);
     return { ...read, imp: { ...read.imp, parser: await stampOf('attendance', file), modified: file.lastModified }, modified: file.lastModified };
   }
   if (kind === 'roster') {
-    const roster = await readRoster(file);
-    if (!roster.classes.length && !roster.problems.length) throw new Error(roster.notes[0] ?? '檔案裡找不到學生名單');
+    const roster = await readRoster(file, reading);
+    if (!roster.classes.length && !roster.problems.length) {
+      const err = new Error(roster.notes[0] ?? '檔案裡找不到學生名單');
+      if (roster.unread.length) err.needColumns = roster.unread[0];
+      throw err;
+    }
     return { ...roster, fileName: file.name };
   }
   const obj = unwrap(await file.text());   // backup
@@ -3617,10 +3659,18 @@ async function parseImport(kind, file) {
   return { fileName: file.name, savedAt: obj.savedAt, data: obj.data };
 }
 
-/** 缺曠預覽裡改了勾選（清舊紀錄、建名單）：重算 */
+/** 缺曠預覽裡改了勾選（清舊紀錄、建名單、欄名與略過列）：重算。改到讀不出欄位就從檔案重讀、回到指定欄位 */
 function reprepareAttendance() {
   const att = app.ui.imp.att;
-  const items = att.items.map((x) => withFixes(x, { fillDown: !!app.ui.impAttFill, seatMatch: !!app.ui.impAttSeat, ...ruleChoices(app.data, x.analysis, app.ui.impAttRules) }));
+  const reading = readOptions(app.data, app.ui.imp.readPicks);
+  let items;
+  try {
+    items = att.items.map((x) => withFixes(x, { fillDown: !!app.ui.impAttFill, seatMatch: !!app.ui.impAttSeat, reading, ...ruleChoices(app.data, x.analysis, app.ui.impAttRules) }));
+  } catch (err) {
+    if (!err.needColumns) throw err;
+    rereadImport().catch((e) => { console.error(e); problem(`發生錯誤：${importError(e).message}`); });
+    return;
+  }
   att.roster = rosterCandidates(app.data, items);   // 指定了班名或同一位之後，不用再建名單的人要從清單拿掉
   att.items = prepareAttendance(app.data, items, { clearStale: app.ui.impAttClear, roster: { groups: att.roster.groups, keys: app.ui.impAttRoster } });
 }
@@ -3669,6 +3719,7 @@ async function readImportFolder(list) {
   render();
   const folder = await scanFolder(list, {
     semester: semesterOrNull(),
+    reading: readOptions(app.data),
     onProgress: async (done, total, path) => {
       if (app.ui.imp !== mine) return;
       mine.busy = `正在分辨第 ${done}／${total} 個檔案：${path}`;
@@ -3691,9 +3742,10 @@ async function startFolder() {
 }
 
 /** 讀檔並開預覽對話框。調課單、缺曠檔可以一次多個：讀不了的列出原因，其他照常預覽。next＝套用後接著匯入的檔 */
-async function readImport(kind, files, next = null, zipNote = null) {
+async function readImport(kind, files, next = null, zipNote = null, readPicks = noReadPicks(), keepUi = false) {
   if (!files.length) return;
-  const mine = { error: null, next, kind };   // 同時只開一個預覽對話框
+  const mine = { error: null, next, kind, files, readPicks };   // 同時只開一個預覽對話框
+  let need = null;   // 第一個欄名認不出來的檔（#319）
   app.ui.imp = mine;
   const read = [];
   const failed = [];
@@ -3705,26 +3757,39 @@ async function readImport(kind, files, next = null, zipNote = null) {
     if (!files.length) { Object.assign(mine, { error: ex.skipped.find((s) => isArchiveName(s.path))?.reason ?? '壓縮檔裡沒有 Word 或 PDF', zip: zipNote }); render(); return; }
   }
   if (zipNote) mine.zip = zipNote;
+  mine.files = files;
   if (files.length > 1 && !MULTI_KINDS.has(kind)) mine.error = `${KIND_NAME[kind]}一次只能匯入一個檔案，這次選了 ${files.length} 個。`;
   else for (const file of files) {
     try {
       const bad = await importers.checkFile(kind, file);   // 選錯檔、空檔、太大：給白話訊息，不往下解析
       if (bad) failed.push({ fileName: file.name, message: bad });
-      else read.push(await parseImport(kind, file));
+      else read.push(await parseImport(kind, file, readOptions(app.data, readPicks)));
     } catch (err) {
+      if (err.needColumns) { need ??= { ...err.needColumns, fileName: file.name }; continue; }
       console.error(err);
       const why = importError(err);
       failed.push({ fileName: file.name, message: `無法讀取「${file.name}」：${why.message}`, detail: why.detail });
     }
   }
   if (app.ui.imp !== mine) return;   // 讀檔期間又選了別的檔，或已經換成別份資料
+  if (need) {
+    app.ui.imp = { columns: columnsState(kind, need.fileName, need), kind, files, next, zip: zipNote, readPicks };
+    render();
+    document.getElementById('imp-title')?.focus();
+    return;
+  }
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, detail: failed[0].detail, failed }); }
   else try {
     if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
-    else if (kind === 'att') { const items = prepareAttendance(app.data, read.map((x) => withFixes(x, ruleChoices(app.data, x.analysis, noChoices())))); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttRules = noChoices(); app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
+    else if (kind === 'att') {
+      if (!keepUi) { app.ui.impAttRules = noChoices(); app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
+      const items = prepareAttendance(app.data, read.map((x) => withFixes(x, ruleChoices(app.data, x.analysis, noChoices()))));
+      mine.att = { items, failed, roster: rosterCandidates(app.data, items) };
+      if (keepUi) reprepareAttendance();
+    }
     else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
     else mine[kind] = read[0];
-    if (kind === 'roster') { app.ui.impRoster = null; app.ui.impRosterRules = noChoices(); }
+    if (kind === 'roster' && !keepUi) { app.ui.impRoster = null; app.ui.impRosterRules = noChoices(); }
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
     if (kind === 'tt' && mine.tt) { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; app.ui.impDiffOpen = {}; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
@@ -3734,6 +3799,20 @@ async function readImport(kind, files, next = null, zipNote = null) {
   }
   render();
   document.getElementById('imp-title')?.focus();
+}
+
+/** 欄名或略過列的讀法改了：同一批檔案重讀一次，其他勾選留著 */
+function rereadImport() {
+  const { kind, files, next, zip, readPicks } = app.ui.imp;
+  return readImport(kind, files, next, zip ?? null, readPicks, true);
+}
+
+/** 改這次的讀法，缺曠檔就地重算、名單重讀檔案 */
+function changeReading(change) {
+  const imp = app.ui.imp;
+  imp.readPicks = change(imp.readPicks ?? noReadPicks());
+  if (imp.att) { later(reprepareAttendance); render(); return; }
+  rereadImport().catch((err) => { console.error(err); problem(`發生錯誤：${importError(err).message}`); });
 }
 
 /** 把檔案拖進視窗：分辨種類後走同一個預覽對話框 */
@@ -3747,7 +3826,7 @@ async function dropImport(files) {
     files = ex.list.map((x) => x.file);
     if (!files.length) { app.ui.imp = { error: ex.skipped[0]?.reason ?? '壓縮檔裡沒有 Word 或 PDF', zip: zipNote }; render(); return; }
   }
-  const list = await kindsForDrop(files);
+  const list = await kindsForDrop(files, readOptions(app.data));
   const plan = planDrop(list);
   if (plan.kind) {
     app.ui.weekBefore = null;
@@ -3929,13 +4008,20 @@ const rosterNow = () => rosterAliases(app.data, app.ui.imp.roster, app.ui.impRos
 const chooseRosterClass = (key) => { if (key && app.ui.impRoster) app.ui.impRoster = [...new Set([...app.ui.impRoster, key])]; };
 
 function applyRoster() {
-  const { roster: file, next } = app.ui.imp;
+  const { roster: file, next, readPicks } = app.ui.imp;
   const roster = rosterNow();
   const { groups } = rosterFileCandidates(app.data, roster);
   const keys = app.ui.impRoster ?? defaultRosterChoice(app.data, groups);
   let n = 0;
   const skipKeys = groups.map((g) => g.key).filter((k) => !keys.includes(k));
-  const undo = applyUndoable((data) => { rememberRosterPicks(data, file, app.ui.impRosterRules); n = addRoster(data, groups, keys); applyVacantSeats(data, roster, skipKeys); });
+  const choices = app.ui.impRosterRules ?? noChoices();
+  const undo = applyUndoable((data) => {
+    rememberReadPicks(data, [{ fileName: file.fileName, headers: file.headers }], readPicks);
+    rememberRosterPicks(data, file, choices);
+    n = addRoster(data, groups, keys);
+    applyVacantSeats(data, roster, skipKeys);
+    logRosterUse(data, rosterRuleUse(data, file, choices, skipKeys));
+  });
   undo.label = `名單加入 ${n} 位學生`;
   app.ui.imp = {};
   const { problems: bad, vacant } = rosterProblemsFor(roster, keys);
@@ -3963,7 +4049,7 @@ function applyMoves() {
 }
 
 function applyAttendance() {
-  const { next, att: { items, failed, roster } } = app.ui.imp;
+  const { next, readPicks, att: { items, failed, roster } } = app.ui.imp;
   markBeforeImport();
   const live = items.filter((x) => !x.skip);
   const left = failed.length + items.length - live.length;
@@ -3975,6 +4061,7 @@ function applyAttendance() {
   const keep = live.flatMap((x) => x.summary.nameDiffers).filter((x) => sameKeys.has(x.fixKey) || (typedNames[x.fixKey]?.trim() && typedNames[x.fixKey].trim() !== x.roster));
   const undo = applyUndoable((data) => {
     joined = addRoster(data, roster?.groups, app.ui.impAttRoster ?? [], app.ui.impAttNames);
+    rememberReadPicks(data, readFilesOf(live), readPicks);   // 先記，套用紀錄才算得到
     out = applyAttendanceBatch(data, rememberPicks(data, items, app.ui.impAttRules));
     for (const x of keep) confirmSameName(data, x, typedNames[x.fixKey]);
   });

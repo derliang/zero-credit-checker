@@ -160,6 +160,8 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .crumbs.loc [aria-current="page"] { color: var(--ink); font-weight: 700; }
 .loc-back { white-space: nowrap; }
 .crumbs.loc .loc-more { display: none; }
+.crumbs.loc.tight li.mid:not(:first-child) { display: none; }
+.crumbs.loc.tight .loc-more { display: inline-flex; min-height: 44px; min-width: 44px; justify-content: center; }
 .todo-btn { white-space: nowrap; }
 @media screen and (max-width: 719px) {
   /* 手機只留「‹ 上一層」和目前這層，「…」展開完整路徑 */

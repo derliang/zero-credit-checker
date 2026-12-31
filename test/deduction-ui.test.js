@@ -34,7 +34,7 @@ test('單科明細：算式、清單只顯示；應出席節數和引擎一致',
   const r = broadOf(s.result, s.st, '數學');
   assert.match(out, /「到校都算」的應出席節數怎麼算/);
   assert.match(out, new RegExp(`＝ <b>${r.total}</b> <span class="muted">到校都算應出席節數`));
-  assert.match(out, new RegExp(`${r.numerator} × 3 ＝ ${r.numerator * 3}`));
+  assert.match(out, new RegExp(`缺 ${r.numerator} 節 ÷ 應出席 ${r.total} 節 ＝ [\\d.]+%`));
   assert.match(out, /<h2>不上課的節次<\/h2>/);
   assert.doesNotMatch(out, /data-action="(ded-set|rule|cal-new|cal-edit|cal-del)"/, '這頁改不到全校設定');
   assert.match(out, /href="#\/calendar">到行事曆修改/);

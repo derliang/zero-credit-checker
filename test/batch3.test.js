@@ -196,7 +196,7 @@ test('內部代號不出現；調課問題卡帶整張單與原始／現在課�
   assert.match(todo, /找不到剛才那一項[\s\S]*整張調課單與前後課表/);
   const c = d.classes[0];
   const drawer = String(overviewView({ data: d, rev: 7402, ui: { ...freshUi(), drawer: { student: 's1', subject: '數學' } } }, classView(d, c), compute(d, c, 7402)));
-  assert.match(drawer, /id="dr-cur" class="cap d" aria-pressed="true"[^>]*>✕ 數學 \d+／\d+</);
+  assert.match(drawer, /id="dr-cur" class="cap d" aria-pressed="true"[^>]*>✕ 數學（\d+ 學分） \d+／\d+</);
   assert.match(drawer, /pill danger">✕ 已達 1\/3<\/span>/);
 });
 

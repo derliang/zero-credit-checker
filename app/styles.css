@@ -1502,7 +1502,6 @@ table.mx td .c.none { color: var(--muted); }
 .step-done { margin: var(--sp-xs) 0 0; }
 .app-foot .legend { margin: 0 0 var(--sp-xs); }
 .changed { display: inline-flex; align-items: center; gap: var(--sp-sm); font-size: var(--fs-sm); font-weight: 400; line-height: var(--lh-sm); }
-@media screen { .ref-hidden .ref-mode, .ref-hidden .ref-col { display: none !important; } }
 .problem-text { display: flex; flex-direction: column; gap: var(--sp-2xs); flex: 1 1 260px; }
 .slot-choice { flex-wrap: wrap; column-gap: var(--sp-sm); }
 .stu-main > .card.main { flex: 3 1 520px; }

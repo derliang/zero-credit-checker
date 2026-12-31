@@ -214,7 +214,7 @@ export function creditState(app, c) {
 
 function remindTab(app) {
   const s = app.data.settings;
-  const sorts = [['seat', '座號'], ['counted', '列入各科節數多的在前'], ['near', '最接近 1/3 的在前']];
+  const sorts = [['seat', '座號'], ['counted', '計入缺課節數多的在前'], ['near', '最接近 1/3 的在前']];
   return html`<section class="card">
       <h2>提醒</h2>
       <label class="field">「預警」門檻<select class="short" data-action="near">${[[1, 4], [1, 5], [1, 6]].map(([n, d]) => html`<option value="${n}/${d}" ${s.near.numerator === n && s.near.denominator === d ? 'selected' : ''}>≥ ${n}/${d}</option>`)}</select></label>

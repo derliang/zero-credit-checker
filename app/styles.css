@@ -2127,3 +2127,8 @@ td:has(> .row-pick) { white-space: nowrap; }
 .fact-row { display: grid; gap: 4px 16px; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding: 12px 0; }
 .fact-row > h3 { grid-column: 1 / -1; margin: 0; }
 @media screen and (max-width: 720px) { .fact-row { grid-template-columns: 1fr; } }
+
+/* 學期最終定案 */
+.final-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); align-items: start; }
+.final-detail { display: block; }
+@media screen and (max-width: 640px) { .final-row { grid-template-columns: auto minmax(0, 1fr); } .final-row > .actions { grid-column: 2; } }

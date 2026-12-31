@@ -9,8 +9,7 @@ import {
 import { formatShortDate } from '../src/report/model.js';
 import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput, formalResult } from './model.js';
-import { reportOptions, decisionExtra } from './report.js';
-import { dataDates, dataDatesText } from './datadates.js';
+import { reportOptions, decisionExtra, reportDatesText } from './report.js';
 import { homeroomOf } from './homeroom.js';
 
 export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '缺課明細表'], ['summary', '各科總表'], ['class', '班級總表'], ['school', '全校總表'], ['todo', '待處理清單']];
@@ -247,7 +246,7 @@ export function buildDownload(data, plan, ctx) {
     }
     return perClass.get(cls.id);
   };
-  const dd = dataDatesText(dataDates(data), formatShortDate);
+  const dd = reportDatesText(data, formatShortDate);
   const label = (e, withClass) => `${withClass ? e.cls.name : ''}${seat2(e.entry.st.student.seat)}${e.entry.st.student.name ?? ''}`;
 
   /** 一位學生、一種報表的各份（預警單、總表一份；缺課明細表每科一份），回傳 [{ label, render(format) }] */

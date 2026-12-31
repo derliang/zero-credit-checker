@@ -22,6 +22,18 @@ export const HEADERS = {
   registered: ['登錄日期', '登錄時間'],
 };
 
+/**
+ * 使用者可以指定「哪一欄是什麼」的欄（#319 欄名規則）。只有這五種；節次欄不做同義字，指錯會直接改到缺課節數。
+ * cls＝班級欄。
+ */
+export const USER_FIELDS = { date: '日期', studentNo: '學號', seat: '座號', name: '姓名', cls: '班級' };
+
+/** 一列的開頭字樣：第一個有字的格子、去空白（略過列規則與頁尾判斷共用） */
+export const startText = (v) => cleanText(v).replace(/\s+/g, '');
+export const leadText = (row) => startText((row ?? []).find((v) => cleanText(v) !== ''));
+/** 略過列規則的開頭字樣至少幾個字：太短會吃到別的列 */
+export const SKIP_MIN = 2;
+
 /** 學號：去引號（Excel 的文字標記）、空白、全形 */
 export const cleanStudentNo = (v) => cleanText(v).replace(/^['’‘`´"]+|['’‘`´"]+$/g, '').replace(/\s+/g, '');
 
@@ -44,7 +56,27 @@ export function noteClean(t, from, to) {
 
 const FOOTER_RE = /^(合計|總計|小計|共計|製表|製單|列印|印表|頁次|第\d+頁|承辦人|備註)/;
 /** 頁尾列：第一個有字的格子是合計、製表、列印、頁次之類 */
-export const isFooterRow = (row) => FOOTER_RE.test(cleanText((row ?? []).find((v) => cleanText(v) !== '')).replace(/\s+/g, ''));
+export const isFooterRow = (row) => FOOTER_RE.test(leadText(row));
+
+const letterOf = (i) => (i < 26 ? '' : letterOf(Math.floor(i / 26) - 1)) + String.fromCharCode(65 + (i % 26));
+
+/**
+ * 標題列裡還沒認到的欄（給使用者指定用）：[{ index, letter, title, sample }]。
+ * title＝cleanHeader 之後的欄名（欄名規則用它比對）；沒有欄名、或已被認走的欄不列。sample＝底下第一個有字的格子。
+ */
+export function freeColumns(rows, headerRow, used) {
+  const taken = new Set(used);
+  const seen = new Set();
+  const out = [];
+  (rows[headerRow] ?? []).forEach((v, index) => {
+    const title = cleanHeader(v);
+    if (!title || taken.has(index) || seen.has(title)) return;
+    seen.add(title);
+    const sample = rows.slice(headerRow + 1, headerRow + 8).map((r) => r?.[index]).find((x) => cleanText(x) !== '') ?? '';
+    out.push({ index, letter: letterOf(index), title, sample });
+  });
+  return out;
+}
 
 /** 姓名後面的註記：「王小明(轉出)」「王小明*」 */
 const NOTE_RE = /[(（【[][^)）】\]]*(轉出|轉入|轉學|休學|復學|退學|延修|重讀|借讀)[^)）】\]]*[)）】\]]|[*＊※▲△★☆#＃]|(轉出|休學|退學)$/;

@@ -4,11 +4,87 @@
 //     cls: { 班級寫法: { to, keep } }, same: { 鍵: { classKey, match, to, keep } }, code: { 'classKey|代碼': { classKey, match, to, keep } } }
 import { classCodeHits, unknownCodes } from './classcodes.js';
 import { classFinder, classRuleHits, fixedName, matchStudents, noOf, studentRuleHits, withFixes } from './attendance.js';
-import { classRulesOf, classWriting, ruleConflict, ruleStamp, saveRule } from './rules.js';
+import { classRulesOf, classWriting, headerRulesOf, ruleConflict, ruleStamp, saveRule, skipRulesOf } from './rules.js';
 import { cellCounts, classCells, surgeOf } from './ruleuse.js';
-import { rosterWarnings } from '../src/import/clean.js';
+import { rosterWarnings, freeColumns, startText, SKIP_MIN } from '../src/import/clean.js';
+import { parseAttendanceRows } from '../src/attendance/import.js';
 
 export const noChoices = () => ({ on: [], off: [], cls: {}, same: {}, code: {} });
+
+// ---- 欄名與略過列（#319）：決定「檔案怎麼讀」，在解析之前就要知道。按套用前不寫進資料。
+//   { cols: { 欄名: { to: 欄位代號, keep } }, skip: { 開頭字樣: { keep } }, off: [這次不要用的規則 ruleStamp] }
+
+export const noReadPicks = () => ({ cols: {}, skip: {}, off: [] });
+
+/** 這次匯入的讀法：啟用中的規則加上本次指定。本次指定排前面，同一個欄位以它為準 */
+export function readOptions(data, picks = noReadPicks()) {
+  const off = new Set(picks.off);
+  const headers = Object.fromEntries(Object.entries(picks.cols).map(([title, x]) => [title, x.to]));
+  for (const r of headerRulesOf(data)) if (!off.has(ruleStamp(r))) headers[r.match] ??= r.to;
+  const saved = skipRulesOf(data).filter((r) => !off.has(ruleStamp(r))).map((r) => r.match);
+  return { headers, skips: [...new Set([...Object.keys(picks.skip), ...saved])] };
+}
+
+/**
+ * 預覽要列出的讀法。headersUsed／skipped：缺曠檔看解析結果、名單看 roster.headers。
+ * @param {Array<{ headers?: object, skipped?: Array<{ row, match }>, kept?: Array<{ row, match, why }> }>} files
+ * @returns {{ applied: object[], picked: object[], kept: object[] }}
+ *   applied＝依你的規則整理（含「這次不要用」的）、picked＝本次指定、kept＝開頭符合但沒有略過
+ */
+export function readReview(data, files, picks = noReadPicks()) {
+  const off = new Set(picks.off);
+  const used = new Map(files.flatMap((f) => Object.entries(f.headers ?? {})));
+  const rowsOf = (list, match) => files.reduce((n, f) => n + (f[list] ?? []).filter((x) => x.match === match).length, 0);
+  const applied = [];
+  for (const rule of headerRulesOf(data)) {
+    if (off.has(ruleStamp(rule))) applied.push({ rule, cells: 0, on: false });
+    else if (used.get(rule.match) === rule.to && picks.cols[rule.match]?.to !== rule.to) applied.push({ rule, cells: 0, on: true });
+  }
+  for (const rule of skipRulesOf(data)) {
+    const n = rowsOf('skipped', rule.match);
+    if (off.has(ruleStamp(rule))) applied.push({ rule, cells: 0, unit: '列', on: false });
+    else if (n) applied.push({ rule, cells: n, unit: '列', on: true });
+  }
+  const picked = [
+    ...Object.entries(picks.cols).filter(([title, x]) => used.get(title) === x.to).map(([title, x]) => ({ kind: 'header', match: title, to: x.to, keep: x.keep })),
+    ...Object.entries(picks.skip).map(([match, x]) => ({ kind: 'skip', match, rows: rowsOf('skipped', match), keep: x.keep })),
+  ];
+  const kept = files.flatMap((f) => (f.kept ?? []).map((x) => ({ ...x, file: f.fileName, rule: skipRulesOf(data).find((r) => r.match === x.match) ?? null })));
+  return { applied, picked, kept };
+}
+
+/** 套用時：勾了「以後都這樣」、而且這次真的用到的欄名與略過字樣記成規則（會改 data）。和現有規則衝突的不記 */
+export function rememberReadPicks(data, files, picks = noReadPicks(), fileName = '') {
+  const used = new Map(files.flatMap((f) => Object.entries(f.headers ?? {})));
+  const matched = new Set(files.flatMap((f) => (f.skipped ?? []).map((x) => x.match)));
+  const rules = [
+    ...Object.entries(picks.cols).filter(([title, x]) => x.keep && used.get(title) === x.to).map(([match, x]) => ({ kind: 'header', scope: { file: 'any' }, match, to: x.to })),
+    ...Object.entries(picks.skip).filter(([match, x]) => x.keep && matched.has(match)).map(([match]) => ({ kind: 'skip', scope: { file: 'attendance' }, match, to: 'skip' })),
+  ];
+  for (const rule of rules) if (!ruleConflict(data, rule)) saveRule(data, { ...rule, from: { file: files.find((f) => f.fileName)?.fileName ?? fileName } });
+}
+
+/** 沒認到學號欄的缺曠檔可以指定的欄（同欄名只列一次）；沒有可指定的回傳空陣列 */
+export function studentNoChoices(items) {
+  const out = new Map();
+  for (const { imp, analysis } of items) {
+    const { headerRow, columns, periodColumns } = analysis.preview;
+    if (columns.studentNo != null) continue;
+    for (const c of freeColumns(imp.rows, headerRow - 1, [...Object.values(columns), ...Object.values(periodColumns)])) if (!out.has(c.title)) out.set(c.title, c);
+  }
+  return [...out.values()];
+}
+
+/** 用這個開頭字樣，這份檔案有幾列會略過（假別列、一般資料列不算） */
+export function skipCount(imp, text) {
+  const match = startText(text);
+  if (match.length < SKIP_MIN) return 0;
+  const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fillDown: !!imp.fillDown, headers: imp.headers, skips: [match] });
+  return preview.ruleSkipped.length;
+}
+
+/** 缺曠匯入項目 → readReview、rememberReadPicks 要看的東西 */
+export const readFilesOf = (items) => items.map(({ imp, analysis }) => ({ fileName: imp.fileName, headers: analysis.preview.usedHeaders, skipped: analysis.preview.ruleSkipped, kept: analysis.preview.ruleKept }));
 
 const without = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
 const flip = (list, value, has) => (has ? [...new Set([...list, value])] : list.filter((x) => x !== value));
@@ -238,6 +314,26 @@ export function rosterAliases(data, roster, c = noChoices()) {
   }
   const problems = [...roster.problems.filter((p) => !(p.writing && mapped.has(p.writing))), ...repeated];
   return { roster: { ...roster, classes, problems, warnings: rosterWarnings(classes) }, applied, unknown };
+}
+
+/**
+ * 名單匯入實際用到的規則（套用紀錄）：班名對應算人數、欄名算欄。要在 rememberRosterPicks 之後算，剛記的才算得到。
+ * skipKeys＝使用者取消勾選的班。
+ * @returns {Map<string, { cells: number, unit: string }>}
+ */
+export function rosterRuleUse(data, roster, c = noChoices(), skipKeys = []) {
+  const off = new Set(c.off);
+  const skip = new Set(skipKeys);
+  const rules = new Map(classRulesOf(data).map((r) => [r.match, r]));
+  const out = new Map();
+  for (const u of roster.unknown ?? []) {
+    const rule = rules.get(u.writing);
+    const pick = c.cls[u.writing];
+    if (!rule || skip.has(rule.to) || (pick ? pick.to !== rule.to : off.has(ruleStamp(rule)))) continue;
+    out.set(rule.id, { cells: (out.get(rule.id)?.cells ?? 0) + u.students.length, unit: '人' });
+  }
+  for (const rule of headerRulesOf(data)) if (roster.headers?.[rule.match] === rule.to) out.set(rule.id, { cells: 1, unit: '欄' });
+  return out;
 }
 
 /** 套用名單時：勾了「以後都這樣」的班名記成規則（會改 data）。和現有班名衝突的不記 */

@@ -15,7 +15,7 @@ const WHY_EXT = {
 for (const e of ['jpg', 'jpeg', 'png', 'heic', 'gif', 'bmp', 'webp', 'tif', 'tiff']) WHY_EXT[e] = '圖片。本工具不做文字辨識（OCR）';
 
 /** 這個檔裡有什麼；讀不出可匯入的內容就回傳 { reason } */
-async function describe(kind, file, blocks, semester) {
+async function describe(kind, file, blocks, semester, reading) {
   if (kind === 'tt') {
     const tt = importers.parseTimetableBlocks(blocks, { semester, fileName: file.name });
     if (tt.classes.length) return { detail: `高中部 ${tt.classes.length} 班的課表` };
@@ -34,24 +34,25 @@ async function describe(kind, file, blocks, semester) {
     return cal.stats.events ? { detail: `${cal.stats.events} 個行事曆事件` } : { reason: '行事曆裡沒有事件' };
   }
   if (kind === 'roster') {
-    const r = blocks ? importers.parseRosterBlocks(blocks) : await importers.parseRosterFile(await file.arrayBuffer());
+    const r = blocks ? importers.parseRosterBlocks(blocks, reading) : await importers.parseRosterFile(await file.arrayBuffer(), reading);
+    if (!r.classes.length && !r.problems.length && r.unread.length) return { detail: '名單（有欄名認不出來，預覽時指定）' };
     return { detail: `名單 ${r.classes.length} 班 ${r.classes.reduce((n, c) => n + c.students.length, 0)} 人${r.problems.length ? `，另有 ${r.problems.length} 列無法辨識` : ''}` };
   }
   return { detail: '學校系統的缺曠紀錄' };
 }
 
 /** 一個檔 → { path, file, kind, detail } 或 { path, file, kind: null, reason } */
-export async function scanFile({ file, path }, { semester } = {}) {
+export async function scanFile({ file, path }, { semester, reading } = {}) {
   const no = (reason) => ({ path, file, kind: null, reason });
   const ext = extOf(file.name);
   if (WHY_EXT[ext]) return no(WHY_EXT[ext]);
   if (!file.size) return no('空檔案');
   try {
-    const found = await classifyFile(file);
+    const found = await classifyFile(file, reading);
     if (!found.kind) return no(found.reason ?? '看不出是哪一種檔案');
     const bad = await importers.checkFile(found.kind, file);
     if (bad) return no(bad);
-    const info = await describe(found.kind, file, found.blocks, semester);
+    const info = await describe(found.kind, file, found.blocks, semester, reading);
     return info.reason ? no(info.reason) : { path, file, kind: found.kind, detail: info.detail };
   } catch (err) {
     console.error(err);

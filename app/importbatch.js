@@ -5,7 +5,7 @@ import { logRuleUse } from './ruleuse.js';
 import { withClassCodes } from './classcodes.js';
 import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
-import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
+import { hasAttendanceSheet, looksLikeAttendance, readAttendanceWorkbook } from '../src/attendance/import.js';
 import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classFinder, noOf, nameKey, fixedName, rememberName } from './attendance.js';
 import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
@@ -414,23 +414,24 @@ const extOf = (name) => (/\.([^.\\/]+)$/.exec(String(name ?? ''))?.[1] ?? '').to
 const BY_EXT = { ics: 'ics', json: 'backup', doc: 'mv' };
 
 /** 名單檔讀得出學生嗎；讀得出來就留下結果給預覽用 */
-async function isRoster(file, bytes) {
+async function isRoster(file, bytes, reading) {
   try {
-    const roster = await importers.parseRosterFile(bytes);
-    if (!roster.classes.length) return false;
+    const roster = await importers.parseRosterFile(bytes, reading);
+    // 欄名認不出來、但內建至少認得兩欄的也算名單：預覽時讓使用者指定欄位（#319）
+    if (!roster.classes.length && !roster.unread.some((u) => u.known >= 2)) return false;
     parsedRosters.set(file, roster);
     return true;
   } catch { return false; }
 }
 /** 同上，Word、PDF 已經讀出內容 */
-function isRosterBlocks(blocks) {
-  try { return importers.parseRosterBlocks(blocks).classes.length > 0; } catch { return false; }
+function isRosterBlocks(blocks, reading) {
+  try { const r = importers.parseRosterBlocks(blocks, reading); return r.classes.length > 0 || r.unread.some((u) => u.known >= 2); } catch { return false; }
 }
 /** Excel 檔是不是缺曠檔（有日期、節次欄的標題列）。讀不了時回傳原因文字；是的話留下讀好的活頁簿給預覽用 */
-async function isAttendance(file, bytes) {
+async function isAttendance(file, bytes, reading) {
   try {
     const wb = await readAttendanceWorkbook(bytes);
-    const yes = hasAttendanceSheet(wb);
+    const yes = hasAttendanceSheet(wb, reading.headers) || looksLikeAttendance(wb);
     if (yes) parsedBooks.set(file, wb);
     return yes;
   } catch (err) { return importError(err).message; }
@@ -440,7 +441,7 @@ async function isAttendance(file, bytes) {
  * 這個檔案是哪一種。Excel 看內容分辨缺曠檔與名單；Word、PDF 看內容分辨課表、調課單、名單。
  * @returns {Promise<{ kind: string|null, reason?: string }>} 看不出來時 kind＝null，reason 是原因
  */
-export async function classifyFile(file) {
+export async function classifyFile(file, reading = {}) {
   const ext = extOf(file.name);
   if (BY_EXT[ext]) return { kind: BY_EXT[ext] };
   if (!['xls', 'xlsx', 'xlsm', 'docx', 'docm', 'pdf', 'csv', 'tsv', 'txt'].includes(ext)) return { kind: null, reason: '不支援的檔案類型' };
@@ -448,16 +449,16 @@ export async function classifyFile(file) {
   try { bytes = new Uint8Array(await file.arrayBuffer()); } catch { return { kind: null, reason: '讀不到檔案' }; }
   // 缺曠檔也有班級、座號、姓名欄，要先看是不是缺曠檔再看名單。
   // 讀不出來的 .xls 當缺曠檔（讓預覽說明原因）；.xlsx 什麼檔都有，認不出來就不猜
-  if (ext === 'xls') return { kind: await isAttendance(file, bytes) === true ? 'att' : await isRoster(file, bytes) ? 'roster' : 'att' };
+  if (ext === 'xls') return { kind: await isAttendance(file, bytes, reading) === true ? 'att' : await isRoster(file, bytes, reading) ? 'roster' : 'att' };
   if (ext === 'xlsx' || ext === 'xlsm') {
-    const att = await isAttendance(file, bytes);
+    const att = await isAttendance(file, bytes, reading);
     if (att === true) return { kind: 'att' };
-    return await isRoster(file, bytes) ? { kind: 'roster' } : { kind: null, reason: att || '看不出是缺曠檔還是名單' };
+    return await isRoster(file, bytes, reading) ? { kind: 'roster' } : { kind: null, reason: att || '看不出是缺曠檔還是名單' };
   }
-  if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return await isRoster(file, bytes) ? { kind: 'roster' } : { kind: null, reason: '裡面沒有認得出的名單欄位' };
+  if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return await isRoster(file, bytes, reading) ? { kind: 'roster' } : { kind: null, reason: '裡面沒有認得出的名單欄位' };
   let blocks;
   try { blocks = await importers.readDocx(bytes); } catch (err) { return { kind: null, reason: importError(err).message }; }
-  const kind = importers.docxKindOf(blocks) ?? (isRosterBlocks(blocks) ? 'roster' : null);
+  const kind = importers.docxKindOf(blocks) ?? (isRosterBlocks(blocks, reading) ? 'roster' : null);
   if (!kind) return { kind: null, reason: '看不出是課表、調課單還是名單' };
   parsedBlocks.set(file, blocks);   // 接著預覽時沿用，大檔不解析第二次（#180）
   return { kind, blocks };
@@ -477,24 +478,24 @@ function takeFrom(map, file) {
   map.delete(file);
   return parsed;
 }
-/** 讀缺曠檔並驗算；分辨種類時讀過的不再解壓第二次 */
-export async function readAttendance(file) {
+/** 讀缺曠檔並驗算；分辨種類時讀過的不再解壓第二次。reading＝欄名與略過列的讀法（#319） */
+export async function readAttendance(file, reading = {}) {
   const wb = takeFrom(parsedBooks, file);
-  return wb ? previewWorkbook(wb, file.name) : loadAttendanceFile(await file.arrayBuffer(), file.name);
+  return wb ? previewWorkbook(wb, file.name, reading) : loadAttendanceFile(await file.arrayBuffer(), file.name, reading);
 }
 const blocksOf = async (file) => takeFrom(parsedBlocks, file) ?? importers.readDocx(await file.arrayBuffer());
 export const readTimetable = async (file, options) => importers.parseTimetableBlocks(await blocksOf(file), options);
 export const readMoves = async (file, options) => importers.parseMovesBlocks(await blocksOf(file), options);
 /** 名單預覽：分辨時讀過就沿用；沒分辨過的檔（按鈕選檔）照常讀 */
-export async function readRoster(file) {
+export async function readRoster(file, reading) {
   const done = takeFrom(parsedRosters, file);
   if (done) return done;
   const blocks = takeFrom(parsedBlocks, file);
-  return blocks ? importers.parseRosterBlocks(blocks) : importers.parseRosterFile(await file.arrayBuffer());
+  return blocks ? importers.parseRosterBlocks(blocks, reading) : importers.parseRosterFile(await file.arrayBuffer(), reading);
 }
 
 /** 拖進來的檔案是哪一種。看不出來回傳 null */
-export const kindOfFile = async (file) => (await classifyFile(file)).kind;
+export const kindOfFile = async (file, reading) => (await classifyFile(file, reading)).kind;
 
 /** Word／PDF 內容裡有班級課表嗎（連堂安排表之類的長得像課表，但讀不出任何班） */
 function hasClasses(blocks) {
@@ -506,8 +507,8 @@ function hasClasses(blocks) {
  * 併進調課單那一批：預覽會寫「非調課單格式，已略過」或列出讀不了的檔名，不讓整批匯入中斷。
  * @returns {Promise<Array<{ name: string, kind: string|null }>>}
  */
-export async function kindsForDrop(files) {
-  const found = await Promise.all(files.map(classifyFile));
+export async function kindsForDrop(files, reading) {
+  const found = await Promise.all(files.map((f) => classifyFile(f, reading)));
   const withSlips = found.some((f) => f.kind === 'mv');
   return files.map((file, i) => {
     const { kind, blocks } = found[i];

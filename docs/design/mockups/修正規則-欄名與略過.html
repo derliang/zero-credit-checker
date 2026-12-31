@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>修正規則：欄名與略過列</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.grp{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.8fr) auto;gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.off{color:var(--muted)}
+.ex{font-size:13px;line-height:20px;color:var(--muted)}code{background:var(--sunk);padding:1px 4px;border-radius:4px;color:var(--ink)}
+label.chk{display:flex;gap:10px;min-height:44px;align-items:flex-start;padding:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>修正規則：欄名與略過列</h1>
+<p class="muted">Issue #319 剩下的兩種規則。定案模擬頁只畫了「套用後列出」和「我的規則」，沒有畫「怎麼建立」，這頁補建立畫面（2027-01-01 使用者確認）。資料全部虛構。</p>
+
+<section class="frame"><h2>① 欄名認不出來：指定哪一欄是什麼</h2>
+<p class="small muted">現在只會顯示「看不出缺曠記錄的欄位」就停住。改成讓使用者指定。名單匯入同一套。</p>
+<div class="card"><h3>缺曠檔預覽・缺曠明細.xlsx</h3>
+<div class="note"><strong>! 看不出哪一欄是日期</strong><br>指定後才讀得出內容。標題列是第 1 列。</div>
+<div class="grp"><strong>日期</strong><span class="ex">必填</span>
+<div class="head"><select class="btn" aria-label="日期是哪一欄"><option>請選欄位</option><option selected>A 欄「缺課日」・例 115/09/07</option></select><label class="chk"><input type="checkbox" checked><span>以後都這樣</span></label></div></div>
+<div class="grp"><strong>學號</strong><span class="ex">學號、座號至少一個</span>
+<div class="head"><select class="btn" aria-label="學號是哪一欄"><option>沒有這一欄</option><option selected>B 欄「生號」・例 910001</option></select><label class="chk"><input type="checkbox" checked><span>以後都這樣</span></label></div></div>
+<div class="grp"><strong>座號</strong><span class="small">C 欄「座號」（已認出）</span></div>
+<div class="head"><span class="small muted">按套用前不會改動任何資料。</span><span class="sp"></span><button class="btn">取消</button><button class="btn primary">照這樣讀</button></div></div></section>
+
+<section class="frame"><h2>② 讀得出來、只缺學號欄</h2>
+<p class="small muted">接在 §41 現有的「請確認」提醒裡，多一個下拉選單；不指定也能照舊匯入（用班級＋座號對名單）。</p>
+<div class="card"><div class="note"><strong>! 請確認</strong><br>缺曠檔沒認到學號欄，改用班級＋座號對名單。
+<div class="head"><select class="btn" aria-label="學號是哪一欄"><option>沒有這一欄</option><option>B 欄「生號」・例 910001</option></select><label class="chk"><input type="checkbox" checked><span>以後都這樣</span></label></div></div></div></section>
+
+<section class="frame"><h2>③ 頁尾列讀不懂：按「這是頁尾，略過」</h2>
+<p class="small muted">內建已經會略過「合計」「製表」「列印」開頭的列；這裡處理學校系統自己的其他固定字樣。按鈕接在現有的無法採用清單旁。</p>
+<div class="card"><div class="grp"><strong><span class="pill warn">! 無法採用</span>　第 58 列：沒有學號也沒有座號；日期「本表僅供參考」看不懂</strong>
+<div class="head"><button class="btn">這是頁尾，略過</button></div></div></div>
+<p class="small muted">按下去展開：</p>
+<div class="card"><div class="grp"><strong>略過開頭是這些字的列</strong>
+<div class="head"><input class="btn" type="text" value="本表僅供參考" aria-label="開頭文字"><label class="chk"><input type="checkbox" checked><span>以後都這樣</span></label></div>
+<span class="ex">這份檔案有 1 列符合。開頭文字可以改短（例如只留固定的部分，不含日期）。</span>
+<div class="acts"><button class="btn primary">略過</button><button class="btn">取消</button></div></div></div></section>
+
+<section class="frame"><h2>④ 之後的檔案</h2>
+<p class="small muted">照定案模擬頁：收在「依你的規則整理」，可以「這次不要用」。有假別代碼的列不略過，另外提示。</p>
+<div class="card"><details open><summary>依你的規則整理 2 條</summary>
+<div class="grp"><strong>R3　欄名 <code>生號</code> → <code>學號</code></strong><div class="acts"><button class="btn">這次不要用</button></div></div>
+<div class="grp"><strong>R4　略過「本表僅供參考」開頭的列　1 列</strong><div class="acts"><button class="btn">這次不要用</button></div></div></details>
+<div class="grp"><strong><span class="pill warn">! 規則沒有套用</span></strong><span class="small">R4　第 12 列符合開頭文字，但節次欄有假別代碼，這是缺曠資料，沒有略過。</span></div></div></section>
+
+<section class="frame phone"><h2>手機 390</h2>
+<div class="card"><div class="note"><strong>! 看不出哪一欄是日期</strong></div>
+<div class="grp"><strong>日期</strong><select class="btn" aria-label="日期是哪一欄"><option>A 欄「缺課日」</option></select><label class="chk"><input type="checkbox" checked><span>以後都這樣</span></label></div>
+<div class="grp"><strong>第 58 列：沒有學號也沒有座號</strong><div class="acts"><button class="btn">這是頁尾，略過</button></div></div>
+<button class="btn primary">照這樣讀</button></div></section>
+
+<section class="frame"><h2>使用者決定（2027-01-01）</h2>
+<div class="card">
+<p><b>1.</b> 欄名認不出來時，從「讀不了」改成讓使用者指定欄位。</p>
+<p><b>2.</b> 節次欄（o、一～九）不做同義字，只做日期、學號、座號、姓名、班級這些欄（指錯會直接改到缺課節數）。</p>
+<p><b>3.</b> 節次欄有假別代碼的列一律不能略過（略過規則不會吃掉缺曠資料）。</p>
+<p><b>4.</b> 兩種都屬「只改寫法」，「以後都這樣」預設勾、之後直接生效並列出。</p></div></section>
+</main>
+</body>
+</html>

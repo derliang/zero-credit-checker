@@ -4,6 +4,7 @@ import { noOf } from '../attendance.js';
 import { ruleUsage } from '../ruleuse.js';
 import { currentVerdicts } from '../verdicts.js';
 import { ATTENDANCE_TYPE_LABELS } from '../../src/attendance/engine.js';
+import { USER_FIELDS } from '../../src/import/clean.js';
 import { html } from '../ui.js';
 
 const GROUPS = [
@@ -28,6 +29,8 @@ export function ruleText(data, r) {
   if (r.kind === 'class') return [`班名 ${r.match}`, classNameOf(data, r.to), '缺曠檔、名單'];
   if (r.kind === 'code') return [`代碼 ${r.match}`, ATTENDANCE_TYPE_LABELS[r.to] ?? r.to, `${r.scope.classKey ? classNameOf(data, r.scope.classKey) : '全校'}・缺曠檔`];
   if (r.kind === 'subject') return [`科目寫法 ${r.match}`, r.to, `${classNameOf(data, r.scope.classKey)}・調課單`];
+  if (r.kind === 'header') return [`欄名 ${r.match}`, USER_FIELDS[r.to] ?? r.to, '缺曠檔、名單'];
+  if (r.kind === 'skip') return [`開頭「${r.match}」的列`, '略過', '缺曠檔'];
   return [`姓名 ${r.match}`, r.to, '缺曠檔'];
 }
 const oneLine = (data, r) => { const [a, b] = ruleText(data, r); return `${r.id.toUpperCase()}　${a}＝${b}`; };
@@ -61,7 +64,7 @@ export const applyRuleChange = (data, { id, act, to }) => changed(data, id, act,
 const usageText = (data, r) => {
   const u = ruleUsage(data, r);
   if (!u) return '';
-  return u.unused ? '・最近沒用到' : u.last == null ? '' : `・最近用 ${u.last} 格`;
+  return u.unused ? '・最近沒用到' : u.last == null || r.kind === 'header' ? '' : `・最近用 ${u.last} ${u.unit ?? '格'}`;
 };
 
 function ruleRow(data, r) {
@@ -70,7 +73,7 @@ function ruleRow(data, r) {
   const btn = (act, label) => html`<button class="btn sm" data-action="rule-ask" data-id="${r.id}" data-act="${act}" aria-label="${label} ${oneLine(data, r)}">${label}</button>`;
   return html`<div class="rule-row ${off ? 'muted' : ''}">
     <span><strong>${r.id.toUpperCase()}</strong>　${a} → ${b}${off ? html` <span class="pill">已停用</span>` : ''}<br><span class="small muted">${scope}・${sourceOf(r.from)}${usageText(data, r)}</span></span>
-    <span class="actions">${off ? btn('on', '啟用') : btn('off', '停用')}${btn('edit', '修改')}${btn('delete', '刪除')}</span>
+    <span class="actions">${off ? btn('on', '啟用') : btn('off', '停用')}${r.kind === 'skip' ? '' : btn('edit', '修改')}${btn('delete', '刪除')}</span>
   </div>`;
 }
 
@@ -103,6 +106,7 @@ function toField(data, r) {
   if (r.kind === 'student') return select((classByKey(data, r.scope.classKey)?.students ?? []).filter((s) => s.studentNo).map((s) => [noOf(s.studentNo), `${s.seat ?? ''} 號 ${s.name}（${s.studentNo}）`]));
   if (r.kind === 'class') return select(data.classes.map((c) => [c.classKey, c.name]));
   if (r.kind === 'code') return select(Object.entries(ATTENDANCE_TYPE_LABELS));
+  if (r.kind === 'header') return select(Object.entries(USER_FIELDS));
   return html`<input type="text" id="rule-to" value="${r.to}" aria-label="改成什麼">`;
 }
 
@@ -115,7 +119,7 @@ export function rulesDialog(app) {
     return dialog('規則紀錄', rows.length ? rows.map((l) => {
       const r = rulesOf(data).find((x) => x.id === l.rule);
       const what = l.act === 'delete' && l.note ? l.note : r ? oneLine(data, r) : l.rule.toUpperCase();
-      const used = l.act === 'apply' ? `　${l.cells} 格${l.confirmed ? '（已確認）' : ''}` : '';
+      const used = l.act === 'apply' && l.unit !== '欄' ? `　${l.cells} ${l.unit ?? '格'}${l.confirmed ? '（已確認）' : ''}` : '';
       return html`<p><span class="small muted">${timeOf(l.at)}</span><br>${ACT_TEXT[l.act] ?? l.act} ${what}${used}</p>`;
     }) : html`<p class="muted">還沒有紀錄。</p>`, close('關閉'));
   }
@@ -136,7 +140,7 @@ export function rulesDialog(app) {
   const lost = d.impact.filter((x) => x.before?.[0] === 'all' && x.after && x.after[0] !== 'all').length;
   const held = d.impact.filter((x) => !x.after).length;
   const cell = (v) => (v ? `缺 ${v[1]}／${v[2]} ${LEVEL_TEXT[v[0]]}` : '暫停判定');
-  return dialog(`${VERB[d.act]} ${oneLine(data, r)}？`, html`<p>原始檔案內容不會改，用原始內容重新整理。</p>
+  return dialog(`${VERB[d.act]} ${oneLine(data, r)}？`, html`<p>${r.kind === 'header' || r.kind === 'skip' ? '只影響之後匯入的檔；已經匯入的檔照匯入時的讀法，不會改變。' : '原始檔案內容不會改，用原始內容重新整理。'}</p>
     ${d.impact.length ? d.impact.map((x) => html`<p><strong>${x.who}</strong><br>${x.before ? cell(x.before) : '暫停判定'} → ${cell(x.after)}</p>`) : html`<p class="muted">目前沒有任何判定會改變。</p>`}
     ${lost ? html`<div class="note warn">! 有 ${lost} 科從「已達」變成「未達」，請確認不是規則原本是對的。</div>` : ''}
     ${held ? html`<div class="note warn">! 有 ${held} 科會改成暫停判定。</div>` : ''}`,

@@ -5,7 +5,7 @@ import { readXls, excelSerialToIso } from './xls.js';
 import { isCfb, openCfb, toBytes } from './cfb.js';
 import { readXlsx } from '../import/xlsx.js';
 import { toHalfWidth, parseWeekday } from '../import/common.js';
-import { HEADERS as COLUMN_ALIASES, cleanHeader, cleanStudentNo, cleanDateText, cleanText, cleanClassName, isFooterRow, tally, noteClean as note } from '../import/clean.js';
+import { HEADERS as COLUMN_ALIASES, cleanHeader, cleanStudentNo, cleanDateText, cleanText, cleanClassName, isFooterRow, leadText, freeColumns, tally, noteClean as note } from '../import/clean.js';
 import { isValidDate, toDayNumber } from '../date.js';
 import { classifyCode, buildAttendance, normalizeRules } from './engine.js';
 import { verifyAttendance, countLeaveCells } from './verify.js';
@@ -55,40 +55,97 @@ export function weekdayOf(iso) {
   return ((toDayNumber(iso) + 3) % 7 + 7) % 7 + 1; // 1970-01-01 是週四
 }
 
+/** 使用者指定的欄（USER_FIELDS 的代號）→ 缺曠檔的欄 */
+const USER_COLUMN = { date: 'date', studentNo: 'studentNo', seat: 'seat', name: 'name', cls: 'classCode' };
+
+/**
+ * 一列標題認得哪些欄。headers＝欄名規則 { 欄名: 欄位代號 }（#319）：內建名稱先認，認不到的欄位才用它；節次欄不受影響。
+ * used＝實際用到的 { 欄名: 欄位代號 }。
+ */
+function columnsOf(row, headers) {
+  const raw = (row ?? []).map(cellText);
+  const cells = raw.map(cleanHeader);
+  const cols = {};
+  for (const [field, names] of Object.entries(COLUMN_ALIASES)) {
+    // 完全同名的欄優先（「日期」和「日期(備註)」同時有時）
+    const exact = raw.findIndex((c) => names.includes(c));
+    const idx = exact >= 0 ? exact : cells.findIndex((c) => names.includes(c));
+    if (idx >= 0) cols[field] = idx;
+  }
+  const used = {};
+  for (const [title, field] of Object.entries(headers ?? {})) {
+    const target = USER_COLUMN[field];
+    if (!target || cols[target] != null || periodFromHeader(title) != null) continue;
+    const taken = new Set(Object.values(cols));
+    const idx = cells.findIndex((c, i) => c === title && !taken.has(i));
+    if (idx >= 0) { cols[target] = idx; used[title] = field; }
+  }
+  const periodCols = {};
+  cells.forEach((c, idx) => {
+    const p = periodFromHeader(c);
+    if (p != null && !(p in periodCols) && !Object.values(cols).includes(idx)) periodCols[p] = idx;
+  });
+  return { cols, periodCols, used };
+}
+
 /** 找標頭列：含「日期」且至少一個節次欄、且有學號或座號 */
-export function findHeader(rows) {
+export function findHeader(rows, headers = {}) {
   for (let i = 0; i < Math.min(rows.length, 30); i++) {
-    const raw = (rows[i] ?? []).map(cellText);
-    const cells = raw.map(cleanHeader);
-    const cols = {};
-    for (const [field, names] of Object.entries(COLUMN_ALIASES)) {
-      // 完全同名的欄優先（「日期」和「日期(備註)」同時有時）
-      const exact = raw.findIndex((c) => names.includes(c));
-      const idx = exact >= 0 ? exact : cells.findIndex((c) => names.includes(c));
-      if (idx >= 0) cols[field] = idx;
-    }
-    const periodCols = {};
-    cells.forEach((c, idx) => {
-      const p = periodFromHeader(c);
-      if (p != null && !(p in periodCols) && !Object.values(cols).includes(idx)) periodCols[p] = idx;
-    });
-    if (cols.date != null && Object.keys(periodCols).length && (cols.studentNo != null || cols.seat != null)) {
-      return { headerRow: i, cols, periodCols };
-    }
+    const found = columnsOf(rows[i], headers);
+    const { cols, periodCols } = found;
+    if (cols.date != null && Object.keys(periodCols).length && (cols.studentNo != null || cols.seat != null)) return { headerRow: i, ...found };
   }
   return null;
 }
 
 /**
+ * 像缺曠檔、但有欄名認不出來（#319）：回傳節次欄最多的那一列與可指定的欄，給使用者指定哪一欄是什麼。
+ * min＝節次欄至少幾個才算（自動分辨檔案種類時要嚴一點）。不是缺曠檔的樣子回傳 null。
+ * @returns {{ headerRow: number, cols: object, periodCols: object, free: object[] } | null}
+ */
+export function headerCandidate(rows, { headers = {}, min = 1 } = {}) {
+  let best = null;
+  for (let i = 0; i < Math.min(rows.length, 30); i++) {
+    const found = columnsOf(rows[i], headers);
+    const n = Object.keys(found.periodCols).length;
+    if (n >= min && n > (best?.n ?? 0)) best = { n, headerRow: i, ...found };
+  }
+  if (!best) return null;
+  const { headerRow, cols, periodCols } = best;
+  const free = freeColumns(rows, headerRow, [...Object.values(cols), ...Object.values(periodCols)]).filter((c) => periodFromHeader(c.title) == null);
+  return { headerRow, cols, periodCols, free };
+}
+
+/** 目前讀法裡和這份列有關的部分：實際用到的欄名、有列符合的開頭字樣（存進匯入的那一份） */
+export function relevantRead(rows, { headers = {}, skips = [] } = {}) {
+  return {
+    headers: findHeader(rows, headers)?.used ?? headers,
+    skips: skips.filter((m) => rows.some((r) => leadText(r).startsWith(m))),
+  };
+}
+
+/** 讀不出欄位時的錯誤：candidate 有值時畫面改成讓使用者指定欄位 */
+function columnsError(message, candidate, rows) {
+  const err = new Error(message);
+  if (candidate) err.needColumns = { ...candidate, sample: rows };
+  return err;
+}
+
+/**
  * 解析缺曠工作表的列。
  * @param {Array<Array<any>>} rows 工作表儲存格（第一維為列）
- * @param {{ date1904?: boolean, fileName?: string, sheetName?: string, fillDown?: boolean }} [opts]
+ * @param {{ date1904?: boolean, fileName?: string, sheetName?: string, fillDown?: boolean, headers?: object, skips?: string[] }} [opts]
  *   fillDown＝學號、座號、姓名都空白的列沿用上一列（合併儲存格；要使用者勾了才做，#318）
+ *   headers＝欄名規則、skips＝略過開頭是這些字的列（#319）
  */
 export function parseAttendanceRows(rows, opts = {}) {
-  const h = findHeader(rows);
-  if (!h) throw new Error('看不出缺曠記錄的欄位：需要「日期」「學號或座號」與節次欄（o、一～九）');
-  const { headerRow, cols, periodCols } = h;
+  const h = findHeader(rows, opts.headers);
+  if (!h) throw columnsError('看不出缺曠記錄的欄位：需要「日期」「學號或座號」與節次欄（o、一～九）', headerCandidate(rows, { headers: opts.headers }), rows);
+  const { headerRow, cols, periodCols, used } = h;
+  const skips = opts.skips ?? [];
+  const ruleSkipped = [];   // 照略過列規則略過的：{ row, match }
+  const ruleKept = [];      // 開頭符合、但看起來是缺曠資料而沒有略過：{ row, match, why: 'leave'|'data' }
+  const headDate = cleanHeader(rows[headerRow][cols.date]);
   const anomalies = [];
   const add = (a) => anomalies.push(a);
   const rules = normalizeRules();
@@ -121,12 +178,24 @@ export function parseAttendanceRows(rows, opts = {}) {
     const rawDate = cols.date == null ? null : row[cols.date];
     const date = rawDate == null || rawDate === '' ? null : parseAttendanceDate(rawDate, opts.date1904);
     // 換頁重複的標題列、頁尾（合計、製表、列印）：不是資料
-    if (!date && (COLUMN_ALIASES.date.includes(cleanHeader(rawDate)) || isFooterRow(row))) {
+    if (!date && (COLUMN_ALIASES.date.includes(cleanHeader(rawDate)) || (headDate && cleanHeader(rawDate) === headDate) || isFooterRow(row))) {
       skippedCells += leaveCells.length;
       if (previous?.last === excelRow - 1) previous.last = excelRow;
       cleaned.skipped.n++;
       cleaned.skipped.rows.push(excelRow);
       continue;
+    }
+    // 使用者的略過列規則（#319）：節次欄有假別的列一律不略過；有學號（座號）又有日期的列是資料，也不略過
+    const lead = skips.length ? leadText(row) : '';
+    const match = lead ? skips.find((m) => lead.startsWith(m)) : null;
+    if (match) {
+      const data = !!date && !!(cleanStudentNo(get(row, 'studentNo')) || cleanText(get(row, 'seat')));
+      if (leaveCells.length || data) ruleKept.push({ row: excelRow, match, why: leaveCells.length ? 'leave' : 'data' });
+      else {
+        if (previous?.last === excelRow - 1) previous.last = excelRow;
+        ruleSkipped.push({ row: excelRow, match });
+        continue;
+      }
     }
     dataRows++;
     rawCells += leaveCells.length;
@@ -163,7 +232,9 @@ export function parseAttendanceRows(rows, opts = {}) {
       const { last: _, ...above } = carried ?? {};
       const owner = key ? { key, classCode, className, seat, studentNo, name } : carried ? above : null;
       if (cells.length) lostRows.push({ row: excelRow, date, className: className || classCode, cells, student: owner, ...(!key && carried ? { why: 'merged' } : {}) });
-      add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, ...(!owner && cells.length ? { ask: true } : {}), message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用${cells.length ? (owner ? '；這位學生的各科會暫停判定' : '；不知道要算給誰') : ''}` });
+      // 沒有假別的無法採用列可以記成「頁尾，略過」
+      const footer = !leaveCells.length && leadText(row).length >= 2 ? { footer: leadText(row) } : {};
+      add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, ...footer, ...(!owner && cells.length ? { ask: true } : {}), message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用${cells.length ? (owner ? '；這位學生的各科會暫停判定' : '；不知道要算給誰') : ''}` });
       continue;
     }
     rowDates.push({ studentKey: key, date, row: excelRow, registered: cols.registered == null ? null : parseAttendanceDate(row[cols.registered], opts.date1904) });
@@ -224,6 +295,9 @@ export function parseAttendanceRows(rows, opts = {}) {
     dateRange: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
     stats: { dataRows, blankRows, invalidRows: invalidRows.length, rawCells, droppedCells, skippedCells, records: records.length, duplicates: records.filter((r) => r.duplicate).length },
     cleaned,
+    usedHeaders: used,
+    ruleSkipped,
+    ruleKept,
     merged,
     invalidRows,
     lostRows,
@@ -280,7 +354,9 @@ function alignSheet(first, sh) {
 }
 
 /** 活頁簿裡有沒有缺曠格式的工作表（分辨檔案種類用） */
-export const hasAttendanceSheet = (wb) => wb.sheets.some((s) => findHeader(s.rows));
+export const hasAttendanceSheet = (wb, headers = {}) => wb.sheets.some((s) => findHeader(s.rows, headers));
+/** 欄名認不出來、但節次欄很完整（o、一～九）：也當缺曠檔，預覽時讓使用者指定欄位。七節起算，避免把只有星期一～五的表當成缺曠 */
+export const looksLikeAttendance = (wb) => wb.sheets.some((s) => headerCandidate(s.rows, { min: 7 }));
 
 /** 依內容分辨 .xls 與 .xlsx／.xlsm，讀成同一種形狀的活頁簿（只有原始格子，和任何設定無關）；讀不了就丟出錯誤 */
 export async function readAttendanceWorkbook(data, opts = {}) {
@@ -321,13 +397,17 @@ export async function parseAttendanceFile(data, opts = {}) {
  * 有好幾張缺曠工作表時全部接成一張讀（只讀第一張會漏掉其他班或後半段）；欄位對不起來的不猜，整份不匯入並說明原因。
  */
 export function parseAttendanceWorkbook(wb, opts = {}) {
-  const found = wb.sheets.map((sh) => ({ ...sh, header: findHeader(sh.rows) })).filter((sh) => sh.header);
-  if (!found.length) throw new Error('檔案裡沒有缺曠記錄格式的工作表（需要「日期」「學號或座號」與節次欄）');
+  const found = wb.sheets.map((sh) => ({ ...sh, header: findHeader(sh.rows, opts.headers) })).filter((sh) => sh.header);
+  if (!found.length) {
+    const sheet = wb.sheets.find((s) => !s.hidden && headerCandidate(s.rows, { headers: opts.headers }));
+    throw columnsError('檔案裡沒有缺曠記錄格式的工作表（需要「日期」「學號或座號」與節次欄）', sheet && headerCandidate(sheet.rows, { headers: opts.headers }), sheet?.rows);
+  }
   // 隱藏的工作表多半是舊稿或備份：和名單匯入一樣不讀，並寫明
   const hiddenSheets = found.filter((sh) => sh.hidden).map((sh) => `「${sh.name}」`).join('、');
   const sheets = found.filter((sh) => !sh.hidden);
   if (!sheets.length) throw new Error(`缺曠記錄都在隱藏的工作表（${hiddenSheets}）。請在 Excel 取消隱藏、存檔後再匯入`);
-  const sheetCells = sheets.length > 1 ? sheets.reduce((n, sh) => n + countLeaveCells(sh.rows), 0) : null;
+  const sheetCells = sheets.length > 1 ? sheets.reduce((n, sh) => n + countLeaveCells(sh.rows, opts), 0) : null;
+  const used = Object.assign({}, ...sheets.map((sh) => sh.header.used));
   sheets[0] = widenFirst(sheets);
   let rows = sheets[0].rows;
   const parts = [];
@@ -346,7 +426,10 @@ export function parseAttendanceWorkbook(wb, opts = {}) {
   const odd = preview.students.filter((s) => wb.extendedText.has(s.name));
   if (odd.length) preview.anomalies.unshift({ code: 'name_extended_chars', severity: 'warning', message: `${odd.map((s) => (s.seat ? `座號 ${s.seat}` : `學號 ${s.studentNo}`)).join('、')} 的姓名含 Big5 擴充字或造字，顯示的字可能不對。請逐字核對：用缺曠檔建名單時可直接改正，或到第 1 步改，改一次就記住`,
     students: odd.map((s) => ({ studentNo: s.studentNo, seat: s.seat, name: s.name, className: s.className })) });
-  return { workbook: { biff: wb.biff, codepage: wb.codepage, date1904: wb.date1904 }, rows, preview, sheetCells };
+  const headers = { ...used, ...preview.usedHeaders };
+  preview.usedHeaders = headers;
+  const skips = [...new Set([...preview.ruleSkipped, ...preview.ruleKept].map((x) => x.match))];
+  return { workbook: { biff: wb.biff, codepage: wb.codepage, date1904: wb.date1904 }, rows, preview, sheetCells, headers, skips };
 }
 
 /**
@@ -357,7 +440,7 @@ export function parseAttendanceWorkbook(wb, opts = {}) {
 export function analyzeAttendance(parsed, rules = {}) {
   const R = normalizeRules(rules);
   const attendance = buildAttendance(parsed.preview, R);
-  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R, !!(parsed.workbook?.date1904 ?? parsed.date1904), { sheetCells: parsed.sheetCells, fillDown: !!parsed.fillDown });
+  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R, !!(parsed.workbook?.date1904 ?? parsed.date1904), { sheetCells: parsed.sheetCells, fillDown: !!parsed.fillDown, headers: parsed.headers, skips: parsed.skips });
   for (const s of attendance.students) s.verified = verification.studentOk[s.student.key] === true;
   return { preview: parsed.preview, attendance, verification, rules: R };
 }

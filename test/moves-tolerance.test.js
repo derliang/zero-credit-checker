@@ -27,11 +27,11 @@ function rangeRow([y1, m1, d1, y2, m2, d2], cross) {
  * sign：班級通知單／教師聯的署名（「老師」「班」共用一格）；teacher＋klass：兩列分開寫。
  * closing：和「此　致」寫在同一列的資料列；after：「此致」之後、署名之前的資料列。
  */
-function slip({ rows, sign = '高一甲', teacher = null, klass = null, range = RANGE, cross = false, title = '調　課　通　知　單', remark = '', closing = null, after = [] }) {
+function slip({ rows, sign = '高一甲', teacher = null, klass = null, range = RANGE, cross = false, title = '調　課　通　知　單', remark = '', closing = null, after = [], issued = [9, 1] }) {
   const split = teacher !== null || klass !== null;
   const footer = (name, label, merge) => [
     split || !merge ? { text: name, span: 2 } : { text: name, span: 2, vMerge: merge },
-    { text: label, span: 2 }, { text: label === '老師' ? remark : '', span: 10 }, { text: '教務處', span: 3 }, '9', '月', '1', '日', '',
+    { text: label, span: 2 }, { text: label === '老師' ? remark : '', span: 10 }, { text: '教務處', span: 3 }, String(issued[0]), '月', String(issued[1]), '日', '',
   ];
   const tail = [
     footer(split ? (teacher ?? '') : sign, '老師', 'restart'),
@@ -281,12 +281,51 @@ for (const [label, fileName, title, why] of [['檔名', '調課單(取消).docx'
   });
 }
 
-test('標題同時寫更改與已取消：照新單套用，但提示看一眼', async () => {
-  const { versions } = await school();
-  const r = await parse(slip({ rows: SWAP, title: '更改　調　課　通　知　單已取消' }));
-  assert.ok(r.warnings.concat(r.sheets.flatMap((s) => s.warnings)).some((w) => w.code === 'moves_title_ambiguous'));
+test('標題同時寫更改與已取消：預設不套用、列待確認；確認後才套用（#311）', async () => {
+  const { data, versions } = await school();
+  const title = '更改　調　課　通　知　單已取消';
+  const r = await parse(slip({ rows: SWAP, title }));
+  assert.ok(r.warnings.concat(r.sheets.flatMap((s) => s.warnings)).some((w) => w.code === 'moves_title_ambiguous' && /預設不套用/.test(w.message)));
   const check = checkMovesAgainstTimetable(r, versions, SEM);
-  assert.deepEqual(check.results.map((x) => x.status), ['ok', 'ok']);
+  assert.deepEqual(check.results.map((x) => [x.status, x.accepted, x.hold]), [['mismatch', false, true], ['mismatch', false, true]]);
+  assert.match(check.results[0].message, /可能已取消（標題.*同時寫更改與取消）/);
+  assert.deepEqual(toEngineMoves(r, check), []);
+
+  const mv = previewMoves(data, [await read(slip({ rows: SWAP, title }))], [], SEM);
+  assert.match(view(data, mv), /data-action="mv-confirm"/);
+  assert.match(view(data, mv), /套用 0 筆調課/);
+  const n = applyMovesBatch(data, mv);
+  assert.deepEqual([n.applied, n.pending], [0, 2]);
+  assert.ok(data.school.classes.高一甲.moves.every((m) => m.pending));
+});
+
+test('舊版照新單套用過的，重匯同一個檔會改回待確認（#311）', async () => {
+  const { data } = await school();
+  const make = async () => previewMoves(data, [await read(slip({ rows: SWAP, title: '更改調課通知單已取消' }))], [], SEM);
+  const old = await make();
+  applyMovesBatch(data, old, old.rows.map((x) => x.key));
+  for (const m of data.school.classes.高一甲.moves) delete m.confirmed;   // 舊版是自動套用，沒有確認記號
+  applyMovesBatch(data, await make());
+  assert.deepEqual(data.school.classes.高一甲.moves.map((m) => !!m.pending), [true, true]);
+});
+
+test('標題同時寫更改與已取消、檔名也寫取消：仍不套用（#311）', async () => {
+  const { versions } = await school();
+  const r = await parse(slip({ rows: SWAP, title: '更改調課通知單已取消' }), { fileName: '調課單（取消）.docx' });
+  const check = checkMovesAgainstTimetable(r, versions, SEM);
+  assert.ok(check.results.every((x) => !x.accepted && x.hold));
+});
+
+test('更改單標題加註已取消：原單照常有效，確認前不被取代（#311）', async () => {
+  const { data } = await school();
+  const first = previewMoves(data, [await read(slip({ rows: SWAP }))], [], SEM);
+  assert.equal(applyMovesBatch(data, first).applied, 2);
+  const changed = slip({ rows: [row('國', [9, 7, '一', 1], [9, 9, '三', 2])], title: '更改　調　課　通　知　單已取消', issued: [9, 3] });
+  const second = previewMoves(data, [await read(changed)], [], SEM);
+  applyMovesBatch(data, second);
+  const moves = data.school.classes.高一甲.moves;
+  assert.equal(moves.filter((m) => !m.pending && !m.cancelled).length, 2, '原單兩筆照舊');
+  assert.equal(moves.filter((m) => m.pending).length, 1);
 });
 
 test('備註寫取消：預設記成取消；勾「仍要套用」才套用，重新匯入不蓋回', async () => {

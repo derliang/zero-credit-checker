@@ -145,7 +145,8 @@ export function parseMovesBlocks(blocks, options = {}) {
   for (let i = sheets.length - 1; i >= 0; i--) if (sheets[i].teacherCopy && !sheets[i].moves.length && !sheets[i].substitutes.length) sheets.splice(i, 1);
   // 檔名寫取消，但檔內的單自己有標（標題寫取消、已取消）：照檔內標記，不把整個檔都當成取消
   const marked = sheets.some((s) => saysCancel(s));
-  if (marked && wholeFileCancelled(options.fileName)) for (const s of sheets) for (const m of s.moves) delete m.maybeCancelled;
+  // 標題同時寫更改與取消的單是它自己的標題標的（#311），不因檔名而拿掉
+  if (marked && wholeFileCancelled(options.fileName)) for (const s of sheets) if (!s.ambiguous) for (const m of s.moves) delete m.maybeCancelled;
   if (sheets.length && CANCEL_RE.test(options.fileName ?? '') && (marked || !wholeFileCancelled(options.fileName))) warn(warnings, 'info', 'moves_partly_cancelled', `檔名「${options.fileName}」寫有取消：依檔內標記（標題寫取消的單、備註寫取消的列）處理，其他列照常`);
   if (sheets.length && !marked && wholeFileCancelled(options.fileName)) warn(warnings, 'warning', 'moves_maybe_cancelled', `待確認：可能已取消（檔名「${options.fileName}」），整個檔案預設不套用，確認後再勾選`);
   checkClosed(sheets);
@@ -490,9 +491,11 @@ function parseSheet(grid, ctx) {
   }
   const anchor = range?.startDate ?? partial ?? ctx.semester?.startDate ?? null;
   if (!anchor) warn(warnings, 'error', 'moves_no_year', `${label0}：單據沒有年份，請先設定學期起訖`);
-  const titleCorrect = /更改|更正/.test(titleLine);
-  const titleCancel = CANCEL_RE.test(titleLine);
-  if (titleCorrect && titleCancel) warn(warnings, 'warning', 'moves_title_ambiguous', `${label0}：標題「${titleLine}」同時寫更改與取消，已照新單處理，請核對原調課單`);
+  const titleFlat = titleLine.replace(/\s/g, '');   // 印好的標題常逐字加空白
+  const titleCorrect = /更改|更正/.test(titleFlat);
+  const titleCancel = CANCEL_RE.test(titleFlat);
+  // 同時寫更改與取消（例「更改調課通知單已取消」）多半是整張作廢後加註的：不能當有效的單套用，待使用者確認（#311）
+  if (titleCorrect && titleCancel) warn(warnings, 'warning', 'moves_title_ambiguous', `${label0}：標題「${titleFlat}」同時寫更改與取消，預設不套用，請核對原調課單後確認`);
   else if (titleCancel) warn(warnings, 'info', 'moves_cancel_notice', `${label0}：取消調課通知單，用來取消先前的單`);
   if (footerRemark) warn(warnings, 'info', 'moves_footer_remark', `${label0}：表尾備註「${footerRemark.replace(/^※/, '')}」，請留意先前匯入的調課`);
 
@@ -616,6 +619,7 @@ function parseSheet(grid, ctx) {
       continue;
     }
     const teacherCopy = !signed && moves.length > 0;
+    if (titleCorrect && titleCancel) for (const m of moves) if (!m.cancelled) m.maybeCancelled = `標題「${titleFlat}」同時寫更改與取消`;
     const own = sheets.length ? [] : warnings;   // 整張表的提醒只掛一次
     const onlySubstitutes = !moves.length && substitutes.length > 0;
     if (!moves.length && !substitutes.length) warn(own, 'warning', 'moves_empty', `${label0}：調課單沒有任何資料列`);

@@ -95,12 +95,12 @@ function pairBlock(mv, confirmed) {
     const done = keys.every((k) => confirmed.has(k));
     return html`<section class="note ${p.ambiguous ? 'warn' : 'info'} mv-pair">
       <b>${mv.many ? `${p.fileName}：` : ''}${p.className}：${p.kind === 'cancel' ? '取消單取消舊單' : '新單取代舊單'}</b>
-      ${p.ambiguous ? html`<div class="small">! 標題同時寫「更改」和「取消」，先照新單處理，請核對原調課單。</div>` : ''}
+      ${p.ambiguous ? html`<div class="small">! 標題同時寫「更改」和「取消」，可能整張已作廢：確認前照舊單，不套用新單。請核對原調課單。</div>` : ''}
       <div class="mv-pair-cols">
         <div><h4>舊單 ${sheetLabel(p.oldRows[0] ?? {})}</h4><ul>${p.oldRows.map((m) => line(m, stopped.has(m.id) ? '停用' : '照舊', stopped.has(m.id)))}</ul></div>
         <div><h4>新單 ${sheetLabel(p.newRows[0] ?? {})}</h4><ul>${p.newRows.map((m) => (p.kind === 'cancel' ? line(m, '指認要取消的列', false) : line(m, p.oldRows.some((o) => same(o, m)) ? '' : '和舊單不同', false)))}</ul></div>
       </div>
-      ${keys.length ? html`<button type="button" class="btn sm primary" data-action="mv-pair-confirm" data-key="${p.key}" aria-pressed="${done}">${done ? '✓ 已確認取代' : '確認取代'}</button>` : html`<div class="small">✓ 按下方「套用」就照新單取代。</div>`}
+      ${keys.length ? html`<button type="button" class="btn sm primary" data-action="mv-pair-confirm" data-key="${p.key}" aria-pressed="${done}">${done ? '✓ 已確認取代' : '確認取代'}</button>` : html`<div class="small">${p.ambiguous ? '! 這張單沒有可確認的列，不會取代舊單。' : '✓ 按下方「套用」就照新單取代。'}</div>`}
     </section>`;
   };
   return html`<section class="mv-group" aria-label="新單取代舊單"><div class="mv-group-head"><h3>新單取代舊單（${mv.pairs.length} 組）</h3></div>${mv.pairs.map(card)}</section>`;

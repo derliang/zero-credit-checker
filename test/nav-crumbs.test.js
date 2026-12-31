@@ -101,3 +101,8 @@ test('#300 點卡片或連結換範圍會留下提示，頁首選單換的不提
   assert.match(main, /case 'class-switch': \{[\s\S]{0,120}app\.ui\.scopeNote = ''/);
   assert.match(main, /改回全校/);
 });
+
+test('#299：步驟列壓窄時，「你在這一步底下」留在同一欄，不另開第二欄', () => {
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /\.st\.under small\.st-under \{ display: block; grid-column: 1; \}/);
+});

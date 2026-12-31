@@ -140,7 +140,7 @@ test('班級名稱出現的標題都帶導師', () => {
 test('頁尾：版本與版本日期、版權聲明、Issue 連結', () => {
   const out = String(appFoot());
   assert.ok(out.includes(`版本 ${VERSION}（${RELEASE_DATE}）`));
-  assert.ok(out.includes('本程式為聖功女中開發。歡迎非商業用途自由使用，不得修改原始碼或作為商業用途。'));
+  assert.ok(out.includes('本程式是替聖功女中量身打造的工具。歡迎非商業用途自由使用，不得修改原始碼或作為商業用途。'));
   assert.ok(out.includes(`href="${ISSUES_URL}"`));
   assert.ok(out.includes('請勿附上學生資料'));
   const root = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');

@@ -7,6 +7,8 @@ import { GAP_HEAD, gapCell, periodsText, shiftedText, thirdText } from '../wordi
 import { INK, MUTE, HEAD, ZEBRA, STATUS } from './palette.js';
 import { COUNTED_LEAVE_TEXT, TRIAL_TEXT, confidenceText } from './model.js';
 import { picker } from './items.js';
+import { comparisonDocx, decisionListDocx } from './decision-section.js';
+import { basisDocx } from './basis-section.js';
 
 const W = PAGE.width;
 const C = {
@@ -305,6 +307,21 @@ export function renderDocx(model) {
     body.push(note('資料指紋由本報告使用的全部輸入資料（課表、調課、行事曆、請假記錄與設定）計算而得；資料有任何更動，指紋就會不同。', { before: 60 }));
   }
 
+  // ---------- 學校決定與人工決定清單（#330） ----------
+  if (model.schoolDecision || model.decisionList.length) {
+    if (model.schoolDecision) {
+      const r = model.conclusion[0].rows[0];
+      const fact = r.noSessions ? '無上課節數' : `缺課 ${r.numerator}／${r.total} 節，${r.reached ? '已達 1/3' : '未達 1/3'}`;
+      body.push(heading('事實與學校決定', num()));
+      body.push(comparisonDocx(fact, model.schoolDecision, W));
+    }
+    if (model.decisionList.length) {
+      body.push(heading('人工決定清單', num()));
+      body.push(...decisionListDocx(model.decisionList, W));
+      body.push(para('', { after: 0 }));
+    }
+  }
+
   // ---------- 簽核 ----------
   if (S.signoff) {
     // 簽核欄不可單獨掉到下一頁（#132）：前面兩塊（段落，或表格的最後一列）、空行與簽核表頭都與下一段同頁
@@ -319,6 +336,8 @@ export function renderDocx(model) {
 
   const header = para({ text: `${h.className}　${h.student.seat ?? ''} 號　${h.student.name}　｜　${h.subject}　｜　${h.title}`, color: C.mute, sz: SZ.note }, { after: 120, border: HEAD });
   const footer = pageFooter(`資料指紋 ${h.fingerprintShort || '—'}　產生 ${h.generatedAtText}`);
+
+  body.push(...basisDocx(model.appendix, W));
 
   return buildDocx({ body, header, footer, titlePg: true, title: `${h.title}－${h.student.name}－${h.subject}`, created: h.generatedAt });
 }

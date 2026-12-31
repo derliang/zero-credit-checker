@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>麵包屑、開會投影模式、預設範圍</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1000px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:8px;align-items:center"><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><span class="pill" style="background:#EAEDF1;color:#3A4556">新頁面</span><span class="sm">範例資料，數字為示意</span></div>
+<h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">H5　麵包屑、開會投影模式、預設範圍</h1><p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1200px">有了首頁之後要一起調整的三件事：麵包屑從首頁開始、開會投影時隱藏姓名、打開時預設看哪個範圍。</p></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start"><div style="display:flex;flex-direction:column;gap:24px"><section class="mock"><b style="font-size:16px;line-height:24px">麵包屑從「首頁」開始</b><div style="display:flex;flex-direction:column;gap:8px;font-size:15px;line-height:24px"><div style="display:flex;gap:12px;align-items:center"><span class="sm" style="width:150px">首頁</span><span><b>首頁</b></span></div><div style="display:flex;gap:12px;align-items:center"><span class="sm" style="width:150px">首頁切到班級</span><span><a href="#">首頁</a> › <b>高一甲</b></span></div><div style="display:flex;gap:12px;align-items:center"><span class="sm" style="width:150px">首頁切到學生</span><span><a href="#">首頁</a> › <a href="#">高一甲</a> › <b>1 林一帆</b></span></div><div style="display:flex;gap:12px;align-items:center"><span class="sm" style="width:150px">流程的一步</span><span><a href="#">首頁</a> › <b>第 5 步 請假與缺曠</b></span></div><div style="display:flex;gap:12px;align-items:center"><span class="sm" style="width:150px">第 6 步往下</span><span><a href="#">首頁</a> › <a href="#">第 6 步 檢核結果</a> › <a href="#">1 林一帆</a> › <b>數學</b></span></div></div><span class="sm">#298 原本定「第一層是站別、沒有首頁」；有了固定首頁後改成首頁開頭，#298 要同步改。</span></section><section class="mock"><b style="font-size:16px;line-height:24px">導師一打開就是自己班</b><ul class="list"><li>首頁預設看頂端「目前查看」上次選的範圍；第一次用時，設定裡可指定「我是哪一班的導師」。</li><li>行政不指定班，預設看全校。</li><li>還沒有任何資料時，打開的是開始頁；有資料之後才是首頁。</li></ul></section></div><section class="mock"><b style="font-size:16px;line-height:24px">開會投影模式</b><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><div style="display:flex;flex-direction:column;gap:8px"><span style="display:inline-flex;gap:8px;align-items:center;font-size:13px"><span style="width:36px;height:20px;border-radius:999px;background:#C9CED5;position:relative;display:inline-block"><span style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:999px;background:#FFFFFF"></span></span>開會投影模式</span><table class="t" style="font-size:12px"><thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>列入各科</th><th>狀態</th></tr></thead><tbody><tr><td>高一甲</td><td>1</td><td>林一帆</td><td>66</td><td><span class="pill" style="background:#F9E5E2;color:#7D2A23">✕ 2 科</span></td></tr><tr><td>高一甲</td><td>4</td><td>李四方</td><td>66</td><td><span class="pill" style="background:#F9E5E2;color:#7D2A23">✕ 2 科</span></td></tr></tbody></table></div><div style="display:flex;flex-direction:column;gap:8px"><span style="display:inline-flex;gap:8px;align-items:center;font-size:13px"><span style="width:36px;height:20px;border-radius:999px;background:#2E3A4B;position:relative;display:inline-block"><span style="position:absolute;top:2px;right:2px;width:16px;height:16px;border-radius:999px;background:#FFFFFF"></span></span>開會投影模式</span><table class="t" style="font-size:12px"><thead><tr><th>班級</th><th>座號</th><th>姓名</th><th>列入各科</th><th>狀態</th></tr></thead><tbody><tr><td>高一甲</td><td>1</td><td>●●●</td><td>66</td><td><span class="pill" style="background:#F9E5E2;color:#7D2A23">✕ 2 科</span></td></tr><tr><td>高一甲</td><td>4</td><td>●●●</td><td>66</td><td><span class="pill" style="background:#F9E5E2;color:#7D2A23">✕ 2 科</span></td></tr></tbody></table><span class="sm">頁首出現「投影中：姓名已隱藏」；點學生仍可進入，但標題也只寫座號</span></div></div><span class="sm">開關在頁首「計算設定」旁；關掉瀏覽器後自動恢復顯示姓名，避免忘了關。</span></section></div>
+<div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 設計重點</b><ul class="list"><li>首頁、流程各步、學生頁都能從麵包屑回首頁</li><li>投影模式只改畫面顯示，不改資料、不影響報表</li><li>預設範圍：導師看自己班、行政看全校</li></ul></div>
+</div>
+</body>
+</html>

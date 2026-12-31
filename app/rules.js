@@ -1,11 +1,15 @@
 // 修正規則清單（#319）：使用者改過一次就記住的對應，集中放在 data.rules，跟著資料檔與備份走。
 // 一條規則：{ id, kind, scope: { file, classKey?, studentKey? }, match, to, from: { at, file?, row?, by? }, on }
 // kind：subject＝調課單科目寫法、name＝缺曠檔姓名改正、code＝缺曠代碼對照、
+//   scope 有 classKey 的 code 規則只算在那一班，每份檔案確認過才套用（app/classcodes.js）；沒有的是全校代碼對照、
 //   student＝缺曠檔學號 match 就是名單上學號 to 的那位（改「是誰」：限一班，每份檔案確認過才套用）、
 //   class＝缺曠檔的班級寫法 match 是 classKey 為 to 的那一班（改「哪一班」：match 存 classWriting 後的形式，每份檔案確認過才套用）。
+//   header＝欄名 match 就是 to 欄（USER_FIELDS；缺曠檔與名單共用）、skip＝缺曠檔開頭是 match 的列略過（to 固定 'skip'）。
+//     兩種都只改寫法、直接生效；匯入時用到的存進那一份（imp.headers／imp.skips），之後停用或刪除不影響已匯入的檔。
 // 新增、修改、停用、刪除都記在 data.rulesLog：{ at, act, rule, note? }。只換掉陣列，不改原物件。
 
-import { cleanClassName, cleanText } from '../src/import/clean.js';
+import { cleanClassName, cleanText, HEADERS, SKIP_MIN, USER_FIELDS } from '../src/import/clean.js';
+import { periodFromHeader } from '../src/attendance/import.js';
 
 /** 班名寫法的比對用形式（缺曠檔對班與班名對應規則共用） */
 export const classWriting = (v) => cleanClassName(cleanText(v).replace(/\s+/g, ''));
@@ -23,16 +27,27 @@ const nextId = (data) => `r${[...rulesOf(data).map((r) => r.id), ...rulesLogOf(d
   .reduce((n, id) => Math.max(n, Number(String(id).slice(1)) || 0), 0) + 1}`;
 
 /** 依影響分級：3＝改「是誰」或「算不算」、2＝改「哪一班、哪一科」、1＝只改寫法 */
-export const ruleLevel = (r) => ({ student: 3, code: 3, class: 2, subject: 2, name: 1 })[r.kind] ?? 3;
+export const ruleLevel = (r) => ({ student: 3, code: 3, class: 2, subject: 2, name: 1, header: 1, skip: 1 })[r.kind] ?? 3;
 
 /** 確認是確認「這個內容」：規則改了指到的人或班，之前的確認就不算 */
 export const ruleStamp = (r) => [r.id, r.scope?.classKey ?? '', r.match, r.to].join('|');
 
 /** 和現有規則衝突就回傳原因（同一個寫法指到不同地方是「修改」那一條，不算） */
 export function ruleConflict(data, { kind, scope, match, to }) {
+  if (kind === 'header') {
+    if (!(to in USER_FIELDS)) return '欄名只能指定成日期、學號、座號、姓名、班級。';
+    if (periodFromHeader(match) != null) return `「${match}」是節次欄，不能指定成別的欄。`;
+    return Object.values(HEADERS).some((names) => names.includes(match)) ? `「${match}」本來就是認得的欄名。` : null;
+  }
+  if (kind === 'skip') return match.length < SKIP_MIN ? `開頭文字至少 ${SKIP_MIN} 個字。` : null;
   if (kind === 'class') {
     const taken = (data.classes ?? []).find((c) => c.classKey !== to && (classWriting(c.name) === match || classWriting(c.classKey) === match));
     return taken ? `「${match}」已經是${taken.name}的班名。` : null;
+  }
+  if (kind === 'code') {
+    // 同一個代碼，全校和限班指到不同假別：不知道要聽誰的，新增時就擋下
+    const other = active(data, 'code').find((r) => r.match === match && r.to !== to && !r.scope.classKey !== !scope?.classKey);
+    return other ? `代碼「${match}」在規則 ${other.id.toUpperCase()} 指到不同的假別。` : null;
   }
   if (kind !== 'student') return null;
   if (!scope?.classKey) return '學生對應要限定在一個班。';
@@ -67,11 +82,15 @@ export function removeRule(data, id, note) {
 // ---- 各判讀路徑取用的形狀
 
 export const aliasesOf = (data) => active(data, 'subject').map((r) => ({ id: r.id, classKey: r.scope.classKey, hint: r.match, subject: r.to }));
-export const codesOf = (data) => Object.fromEntries(active(data, 'code').map((r) => [r.match, r.to]));
+/** 全校代碼對照（不含限班的） */
+export const codesOf = (data) => Object.fromEntries(active(data, 'code').filter((r) => !r.scope.classKey).map((r) => [r.match, r.to]));
+export const classCodeRulesOf = (data) => active(data, 'code').filter((r) => r.scope.classKey);
 export const nameRuleOf = (data, studentKey) => active(data, 'name').find((r) => r.scope.studentKey === studentKey);
 export const nameRulesOf = (data) => active(data, 'name');
 export const studentRulesOf = (data) => active(data, 'student');
 export const classRulesOf = (data) => active(data, 'class');
+export const headerRulesOf = (data) => active(data, 'header');
+export const skipRulesOf = (data) => active(data, 'skip');
 
 // ---- 第 15 版：舊資料的三種修正搬進清單
 
@@ -116,7 +135,8 @@ export const exportRules = (data) => ({
 
 const str = (v) => typeof v === 'string' && v !== '';
 const valid = (r) => !!r && str(r.match) && str(r.to) && str(r.scope?.file)
-  && (r.kind === 'code' || r.kind === 'class' || (r.kind === 'subject' && str(r.scope.classKey)));
+  && (r.kind === 'code' || r.kind === 'class' || (r.kind === 'subject' && str(r.scope.classKey))
+    || (r.kind === 'header' && r.to in USER_FIELDS) || (r.kind === 'skip' && r.to === 'skip' && r.match.length >= SKIP_MIN));
 
 /**
  * 匯入規則清單。已有的規則（同一位置）不蓋掉，避免匯入悄悄改掉判定。

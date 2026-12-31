@@ -159,6 +159,6 @@ function demoAbsences(d, cls) {
   add('s3', '化學', 4, ['公假', '病假'], 3);
   // 重大變故事假（經會議通過）
   const s1p = list.filter((a) => a.studentId === 's1' && a.type === '事假');
-  for (const a of s1p.slice(0, 2)) { a.majorEvent = true; a.note = '家庭重大變故，11/9 學務會議通過（範例）'; }
+  for (const a of s1p.slice(0, 2)) { a.majorEvent = true; a.note = '家庭重大變故，11/9 學務會議通過（範例）'; a.review = { meeting: '學生事務會議', date: '2026-11-09', resolution: '通過，不計入缺課' }; }
   return list;
 }

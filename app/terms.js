@@ -57,7 +57,7 @@ export function carryOver(prev, to, { roster = sameSchoolYear(termOf(prev), to) 
   for (const k of ['noMoves', 'movesConfirmed', 'ceremonies']) settings[k] = base.settings[k];
   settings.fixedItems = structuredClone(prev.settings?.fixedItems ?? emptyFixedSettings());
   const out = { ...base, settings, semester: { year: to.year, term: to.term, startDate: '', endDate: '', label: termName(to) } };
-  out.rules = structuredClone(rulesOf(prev).filter((r) => r.kind === 'code'));   // 代碼對照是全校的，帶到下學期
+  out.rules = structuredClone(rulesOf(prev).filter((r) => r.kind === 'code' && !r.scope.classKey));   // 代碼對照是全校的，帶到下學期；限班的不帶（班級換了）
   if (prev.demo) out.demo = prev.demo;
   if (roster) {
     out.school = emptySchool();
@@ -128,7 +128,7 @@ export const READ_ONLY_SAFE = new Set([
   'abs-month', 'att-sort', 'att-sort-near', 'att-sort-pick', 'cal-backdrop', 'cal-cancel', 'todo-step-go', 'todo-step-close', 'cal-filter', 'cal-view', 'changes-overview',
   'class-pick', 'class-switch', 'close-menu', 'cls-open', 'cls-search', 'dash-search', 'drawer', 'drawer-close',
   'exc-class', 'exc-reason', 'export-backup', 'export-jump', 'folder-pop', 'folder-backdrop', 'folder-cancel', 'folder-change', 'folder-choose', 'folder-apply', 'folder-all', 'folder-start',
-  'fx-filter', 'gcal-close', 'goto-reasons', 'goto-setup', 'help-close', 'help-open',
+  'fx-filter', 'gcal-close', 'goto-reasons', 'goto-setup', 'help-close', 'help-open', 'home-tab', 'projection',
   'manual-download', 'mv-backdrop', 'mv-close', 'mv-filter', 'mv-filter-clear', 'mv-group', 'mv-kind', 'mv-day', 'mv-open', 'mv-prev', 'mv-ver',
   'open-ask-list', 'page-top', 'peek', 'peek-close', 'print', 'regrant', 'report', 'report-bundle', 'report-summary',
   'pick-all', 'pick-group', 'pick-class', 'pick-close', 'pick-download', 'pick-format', 'pick-mode', 'pick-open', 'pick-sec',
@@ -136,6 +136,7 @@ export const READ_ONLY_SAFE = new Set([
   'proof-run', 'proof-find', 'proof-find-clear', 'proof-close', 'proof-backdrop', 'proof-file', 'proof-originals', 'rules-export', 'rule-log', 'rule-dlg-close',
   'theme', 'todo-export', 'todo-side-go', 'tt-week', 'tt-day', 'ui', 'ui-check', 'ui-input', 'ui-toggle', 'view-school', 'use-recalled', 'sel-abs',
   'term-menu', 'term-open', 'term-new', 'term-back', 'term-unlock', 'term-unlock-cancel', 'term-close', 'tab-takeover',
+  'final-unlock',
 ]);
 /** dl-*（自訂下載視窗）都只是選要下載什麼 */
 export const readOnlySafe = (action) => READ_ONLY_SAFE.has(action) || action.startsWith('dl-') || action.startsWith('tw-');

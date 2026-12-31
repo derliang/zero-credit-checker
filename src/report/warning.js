@@ -10,6 +10,7 @@ import { GAP_HEAD, LAST_ONE, periodsText, MISSING_RULE } from '../wording.js';
 import { enrollmentText } from '../enrollment.js';
 import { REGULATIONS, formatShortDate, taiwanDate } from './model.js';
 import { cleanOmit, picker } from './items.js';
+import { basisDocx, basisSheets } from './basis-section.js';
 
 export { periodsText };
 const COUNTED_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
@@ -83,6 +84,7 @@ export function needsAppendix(m) {
  * @param {object} result computeClass 的結果
  * @param {{studentId, mode?, variant?, className?, termLabel?, homeroom?, through?, generatedAt?, schoolNote?, omit?}} opts
  *   omit：取消勾選的條項（items.js 的 slip），省略＝全部印
+ *   appendix：判定依據附錄（app/basis.js），有給才在最後多一頁（#327）
  *   skipHeld：有科目暫停判定時不停止，改把那些科目拿掉、列在 held（只給儀表板；下載的預警單一律停止輸出）
  */
 export function buildWarningSlip(result, opts) {
@@ -189,6 +191,7 @@ export function buildWarningSlip(result, opts) {
     ...(omit.length ? { omit } : {}),
     held: held.map((s) => { const r = s.modes[mode][variant]; return { subject: s.subject, counted: r.numerator, absent: r.absent, personal: r.personal, missing: r.missing, reasons: s.hold }; }),
     moveNotices,
+    ...(opts.appendix ? { appendix: opts.appendix } : {}),
     headline: trial ? `【參考試算，非正式判定】${headline}` : headline, subjects, detail: detail.map((d) => ({ ...d, dates: monthLines(d.items).map(([mm, t]) => `${mm} ${t}`).join('\n') })),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
@@ -314,6 +317,7 @@ export function renderWarningDocx(m) {
       table(detailRows(m, head, SZ.dense), fitWidths(detailWidths(), width), { headerRows: 1, sz: SZ.dense, padV: 20, borderColor: LINE }),
     );
   }
+  body.push(...basisDocx(m.appendix, width));
   return buildDocx({ body, footer: pageFooter(`${m.className}　${m.student.seat} 號　${m.student.name}`, width), margins: { top: d.margin, bottom: d.margin, left: d.margin, right: d.margin }, title: '學生缺曠預警單' });
 }
 
@@ -329,7 +333,7 @@ export function renderWarningXlsx(m) {
   // 先試全部放第一頁；列高太高（縮放後字會太小）才把日期明細移到附頁
   let sheets = warningSheets(m, false);
   if (m.detail.length && picker(m.omit)('detail') && heightOf(sheets[0]) > XLSX_FRONT_PT) sheets = warningSheets(m, true);
-  return buildXlsx(sheets, { title: '學生缺曠預警單' });
+  return buildXlsx([...sheets, ...basisSheets(m.appendix)], { title: '學生缺曠預警單' });
 }
 
 const heightOf = (sh) => { let h = 0; for (let r = 1; r <= Math.max(...sh.cells.keys()); r++) h += sh.heights[r] ?? 16.5; return h; };

@@ -45,14 +45,10 @@ export function halfListNote(data, rev, classIds) {
 }
 
 /**
- * @returns {Map<string, { missed: number, total: number, reached: boolean }>} 學生 id → 缺課與應出席節數（只含 0 學分檢核對象）。
- *   缺曠驗算不一致（待驗算）的學生不列。
+ * 每一格實際生效的缺曠紀錄（週課表補登 ＞ 缺曠檔 ＞ 手動登記，和 1/3 同一套來源），含病假、公假等全部假別。
+ * @returns {Map<string, { sid: string, at: string, type: string|null }>} at＝「日期#節次」
  */
-export function halfAbsences(data, cls, result) {
-  const out = new Map();
-  const real = data.classes.find((c) => c.id === cls?.id) ?? cls;
-  const enrolled = result?.enrolled;
-  if (!real || !enrolled?.total) return out;
+export function absenceCells(data, real, result) {
   const att = attendanceOf(data, real, result);
   const cells = new Map();   // 學生|日期|節次 → 假別代號
   const put = (sid, date, period, type) => cells.set(cellKey(sid, date, period), { sid, at: `${date}#${period}`, type });
@@ -65,6 +61,19 @@ export function halfAbsences(data, cls, result) {
     if (e.code === PRESENT) cells.delete(cellKey(e.studentId, e.date, e.period));
     else put(e.studentId, e.date, e.period, codeType(e.code));
   }
+  return cells;
+}
+
+/**
+ * @returns {Map<string, { missed: number, total: number, reached: boolean }>} 學生 id → 缺課與應出席節數（只含 0 學分檢核對象）。
+ *   缺曠驗算不一致（待驗算）的學生不列。
+ */
+export function halfAbsences(data, cls, result) {
+  const out = new Map();
+  const real = data.classes.find((c) => c.id === cls?.id) ?? cls;
+  const enrolled = result?.enrolled;
+  if (!real || !enrolled?.total) return out;
+  const cells = absenceCells(data, real, result);
   // 有轉入／休學日期的學生，應出席節數只算在校期間（st.enrolled）
   const own = new Map((result.students ?? []).filter((st) => st.enrolled).map((st) => [st.student.id, st.enrolled]));
   const missed = new Map();
@@ -74,9 +83,10 @@ export function halfAbsences(data, cls, result) {
     if (!c.type || NOT_ABSENCE.has(c.type) || !(own.get(c.sid) ?? enrolled).slots.has(c.at)) continue;
     missed.set(c.sid, (missed.get(c.sid) ?? 0) + 1);
   }
+  const { pending } = attendanceOf(data, real, result);
   for (const st of result.students ?? []) {
     const id = st.student.id;
-    if (att.pending.has(id)) continue;
+    if (pending.has(id)) continue;
     const n = missed.get(id) ?? 0;
     const total = (own.get(id) ?? enrolled).total;
     out.set(id, { missed: n, total, reached: total > 0 && n * 2 >= total });

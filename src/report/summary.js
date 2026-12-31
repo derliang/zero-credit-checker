@@ -11,6 +11,8 @@ import { MODES, MODE_LABELS, officialModeOf, deductionText, ELECTIVE_NOTE, elect
 import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerprint } from './model.js';
 import { dateItems } from './warning.js';
 import { enrollmentText } from '../enrollment.js';
+import { decisionListDocx, decisionTitle, decisionSheet } from './decision-section.js';
+import { basisDocx, basisSheets } from './basis-section.js';
 
 /**
  * @param {object} result computeClass(input) 的結果
@@ -80,6 +82,7 @@ export function buildSummary(result, opts = {}) {
         reachedOn: r.crossing ? `${fd(r.crossing.date)} 第${r.crossing.period}節` : '—',
         majorCount: r.numerator - ex.numerator,
         stillReached: ex.reached,
+        decision: opts.schoolDecisions?.find((d) => d.studentId === who.studentId && d.subject === sr.subject) ?? null,
       });
     }
   }
@@ -98,6 +101,7 @@ export function buildSummary(result, opts = {}) {
     schoolName: opts.schoolName ?? '', termLabel: opts.termLabel ?? '', className: opts.className ?? '',
     dataDates: opts.dataDates ?? '',
     student, rows, warned, details, skipped, hasMajor,
+    hasDecision: rows.some((r) => r.decision), decisionList: opts.decisionList ?? [], appendix: opts.appendix ?? null,
     studentCount: new Set(rows.map((r) => r.studentId)).size,
     generatedAt, generatedAtText: formatDateTime(generatedAt, ds),
     fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
@@ -130,9 +134,11 @@ function columns(m) {
     { key: 'over', label: '超過門檻', width: 6, num: true },
     { key: 'reachedOn', label: '達標日期', width: 13 },
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
-  ].filter((c) => ['seat', 'name', 'subject'].includes(c.key) || has(`list.${c.key}`));
+    ...(m.hasDecision ? [{ key: 'decision', label: '學校決定', width: 16 }] : []),
+  ].filter((c) => ['seat', 'name', 'subject', 'decision'].includes(c.key) || has(`list.${c.key}`));
 }
 const cellOf = (r, key) => (key === 'subject' && r.mark ? `${r.subject}（${r.mark}）`
+  : key === 'decision' ? (r.decision ? `${r.decision.text}${r.decision.basis ? `（${r.decision.basis}）` : ''}` : '')
   : key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
 /** 名單下方的缺席明細：先列已達 1/3，再列預警 */
 const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
@@ -192,10 +198,11 @@ export function renderSummaryDocx(m) {
         fitWidths(pickDetail(m, detailW), W), { headerRows: 1 }),
     ] : []),
     para('', { after: 0 }),
+    ...(m.decisionList.length ? [decisionTitle(), ...decisionListDocx(m.decisionList, W), para('', { after: 0 })] : []),
     ...notes.map((n) => para({ text: n, color: MUTE, sz: SZ.note }, { after: 20 })),
     ...(m.skipped.length ? [para({ text: skippedText(m), color: STATUS.reached.text, sz: SZ.dense, b: true }, { before: 80, after: 0 })] : []),
   ];
-  return buildDocx({ body: keepTail(body, notes.length), footer: pageFooter(`資料指紋 ${m.fingerprintShort || '—'}`, W), landscape, title: m.title, created: m.generatedAt });
+  return buildDocx({ body: [...keepTail(body, notes.length), ...basisDocx(m.appendix, W)], footer: pageFooter(`資料指紋 ${m.fingerprintShort || '—'}`, W), landscape, title: m.title, created: m.generatedAt });
 }
 
 export function renderSummaryXlsx(m) {
@@ -228,7 +235,8 @@ export function renderSummaryXlsx(m) {
   r++;
   for (const note of [...notesOf(m), ...(m.skipped.length ? [skippedText(m)] : [])]) { sh.merge(r, 1, r, n, { v: note, s: 'note' }); r++; }
   sh.layout({ caps: {} });
-  if (!m.details.length || !has('details')) return buildXlsx([sh], { title: m.title, created: m.generatedAt });
+  const extra = [...(m.decisionList.length ? [decisionSheet(m.decisionList)] : []), ...basisSheets(m.appendix)];
+  if (!m.details.length || !has('details')) return buildXlsx([sh, ...extra], { title: m.title, created: m.generatedAt });
   const d = new Sheet('缺席明細');
   const detailW = pickDetail(m, [10, 16, 16, 14, 80]);
   detailW.forEach((w, i) => d.width(i + 1, w));
@@ -238,5 +246,5 @@ export function renderSummaryXlsx(m) {
   d.printTitleRows = [3, 3];
   detailLines(m).forEach((line, i) => d.row(4 + i, pickDetail(m, line), 'td'));
   d.layout();
-  return buildXlsx([sh, d], { title: m.title, created: m.generatedAt });
+  return buildXlsx([sh, d, ...extra], { title: m.title, created: m.generatedAt });
 }

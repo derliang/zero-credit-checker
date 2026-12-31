@@ -1,6 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_AM_LAST, DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf, MODE_LABELS } from '../src/index.js';
-import { classRulesOf, migrateRules, ruleStamp, studentRulesOf } from './rules.js';
+import { classCodeRulesOf, classRulesOf, migrateRules, ruleStamp, studentRulesOf } from './rules.js';
 import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
@@ -13,6 +13,7 @@ import { applyMoveNotices, moveNotices, isMoveProblem } from '../src/move-notice
 import { applyRanges, moveItems } from '../src/uncertainty.js';
 import { overlayOf, rollAbsences, cellKey } from './roll.js';
 import { applyCalendarRules, calRulesOf, effectiveModeRules } from '../src/calendar-rules.js';
+import { isReviewed } from './decisions.js';
 import { emptyFixedSettings, gradeEndDate, syncFixed } from './fixed.js';
 import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 
@@ -76,7 +77,8 @@ export function emptyData() {
       backupKeep: DEFAULT_KEEP_BACKUPS,   // 資料夾模式保留最近幾份備份（只能比預設多）
       backupDays: DAILY_BACKUP_DAYS,      // 更早的每天留一份，保留幾天（只能比預設多）
       defaultScope: 'school',      // 第 15 項：打開時看「全校」或「上次看的班」（'school' | 'last'）
-      defaultPage: 'overview',     // 第 15 項：打開時先看「檢核結果」或「待處理」
+      defaultPage: 'home',         // 打開時先看「首頁」（預設）、「檢核結果」('results') 或「待處理」('todo')
+      homeroomClass: '',           // 我是哪一班的導師（班名；首頁預設看那一班，§52）
       defaultSort: 'seat',         // 第 15 項：學生名單預設排序（seat 座號｜counted 計入 1/3｜near 接近 1/3）
       listSize: 50,                // 第 15 項：名單一次顯示幾人，其餘按「全部顯示」
       fixedItems: emptyFixedSettings(),   // 第 20 項：固定行事表刪掉的內建項目、自己新增的項目（開新學期帶過去）
@@ -119,6 +121,8 @@ export function newClass(name = '新班級', scope = 'class') {
  */
 export function migrateSettings(settings, fromVersion) {
   const s = { ...settings };
+  // 有首頁以前 'overview' 是預設值，分不出是不是自己選的：一律改到首頁；之後自己選檢核結果存 'results'
+  if (s.defaultPage === 'overview') s.defaultPage = 'home';
   if (fromVersion < 2) {
     if (s.modeRules) {
       const mr = { ...s.modeRules };
@@ -649,8 +653,8 @@ function buildInput(data, clsOrView, today = localDay()) {
   if (absentAlertOf(s.absentAlert) !== ABSENT_ALERT_THRESHOLD) input.absentAlert = s.absentAlert;
   // 上下午分界（休業式下午沒有課）：改過才帶
   if (s.amLast !== DEFAULT_AM_LAST) input.amLast = s.amLast;
-  // 這班的學生對應、班名對應規則決定紀錄算給誰：有才帶，沒有的資料報告指紋不變
-  const rules = [...studentRulesOf(data).filter((r) => r.scope.classKey === cls.classKey), ...classRulesOf(data).filter((r) => r.to === cls.classKey)].map(ruleStamp).sort();
+  // 這班的學生對應、班名對應、限班代碼規則決定紀錄算給誰、算不算：有才帶，沒有的資料報告指紋不變
+  const rules = [...studentRulesOf(data).filter((r) => r.scope.classKey === cls.classKey), ...classRulesOf(data).filter((r) => r.to === cls.classKey), ...classCodeRulesOf(data).filter((r) => r.scope.classKey === cls.classKey)].map(ruleStamp).sort();
   if (rules.length) input.rules = rules;
   // 預設值不帶，同上：沒改過正式算法的資料，報告指紋不變
   if (officialModeOf(s.officialMode) !== DEFAULT_OFFICIAL_MODE) input.officialMode = officialModeOf(s.officialMode);
@@ -975,6 +979,35 @@ export function compute(data, cls, rev, { today } = {}) {
   } catch (e) { result = { error: e }; }
   if (!today) cache.set(cls.id, { rev, day, sig, result });
   return result;
+}
+
+const formalCache = new WeakMap();   // 畫面用結果 → 正式結果
+/**
+ * 正式報表與「學校決定」用的結果（#330）：沒填審議資料（會議名稱、日期、決議）的重大變故標記一律不算，
+ * 照常計入缺課。畫面上的「排除重大變故」仍是預覽全部標記。沒有這種標記就是原本的結果。
+ */
+export function formalResult(data, cls, result) {
+  const real = data.classes.find((c) => c.id === cls?.id);
+  if (!real || !result || result.error) return result;
+  const slot = (m) => `${m.studentId}|${m.date}|${m.period}`;
+  const all = [...(real.majorEventMarks ?? []), ...(real.absences ?? []).filter((a) => a.majorEvent)];
+  const reviewed = new Set(all.filter((m) => isReviewed(m.review)).map(slot));
+  // 審議資料不進引擎輸入，改了它畫面結果仍是同一個物件，所以快取要連審議過哪幾節一起認
+  const key = [...reviewed].sort().join();
+  const hit = formalCache.get(result);
+  if (hit?.key === key) return hit.out;
+  let out = result;
+  if (all.some((m) => !reviewed.has(slot(m)))) {
+    const clean = {
+      ...real,
+      majorEventMarks: (real.majorEventMarks ?? []).filter((m) => reviewed.has(slot(m))),
+      absences: (real.absences ?? []).map((a) => (a.majorEvent && !reviewed.has(slot(a)) ? { ...a, majorEvent: false } : a)),
+    };
+    // 指定今天＝不讀也不寫畫面用的快取
+    out = compute({ ...data, classes: data.classes.map((c) => (c === real ? clean : c)) }, clean, undefined, { today: localDay() });
+  }
+  formalCache.set(result, { key, out });
+  return out;
 }
 
 /**

@@ -2,6 +2,7 @@
 // buildSchoolSummary 把各班的計算結果整理成一串版面區塊；Word 與列印（PDF）兩種輸出都吃同一份區塊，文字只寫一份。
 // 不做新的判定，節數與等級直接取自引擎結果。
 
+import { BASIS_TITLE, basisParts, basisLead } from './basis-section.js';
 import { DEFAULT_NEAR, DEFAULT_OFFICIAL_MODE, MODE_LABELS, deductedLabels, remindFor, ELECTIVE_NOTE, electiveMark, actualCourseOf } from '../constants.js';
 import { gapOf, GAP_HEAD, denominatorFormula, MOVED_IN_NOTE } from '../wording.js';
 import { taiwanDate } from './model.js';
@@ -346,6 +347,17 @@ export function buildSchoolSummary(parts, opts = {}) {
     ].map(([k, v]) => ({ cells: [left(k), left(v, { wrap: true })] })),
   });
   if (opts.signers && has('sign')) blocks.push({ k: 'sign', names: opts.signers.length ? [...opts.signers] : [...SCHOOL_SIGNERS] });
+
+  // 最後另起一頁「附錄：判定依據」（#327），和缺課明細表、總表同一份內容
+  if (opts.appendix) {
+    blocks.push({ k: 'break' }, { k: 'h2', text: BASIS_TITLE }, { k: 'p', style: 'foot', parts: [basisLead(opts.appendix).join('　')] });
+    for (const part of basisParts(opts.appendix)) {
+      blocks.push({ k: 'h2', text: part.title }, ...(part.note ? [{ k: 'p', style: 'foot', parts: [part.note] }] : []), {
+        k: 'table', name: 'appendix', widths: [130, 568], head: part.head,
+        rows: part.rows.map((r) => ({ cells: r.map((v) => left(v, { wrap: true })) })),
+      });
+    }
+  }
 
   return {
     title: `全校總表${trial ? '（參考試算）' : ''}`,

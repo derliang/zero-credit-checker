@@ -10,9 +10,9 @@ const txt = (v) => (v == null ? '' : String(v).trim());
 /** 一份原始工作表 → [{ key, date, cells: [{ period, code }] }] */
 function rawRows(source) {
   const rows = source.rows;
-  const loc = locateColumns(rows);
+  const loc = locateColumns(rows, source.imp?.headers);
   if (!loc) return null;
-  const out = readDataRows(rows, loc, source.date1904, !!source.imp?.fillDown).filter((r) => r.usable)
+  const out = readDataRows(rows, loc, source.date1904, !!source.imp?.fillDown, source.imp?.skips).filter((r) => r.usable)
     .map(({ row, key, date, filled }) => ({ key, date, cells: filled.map(({ p, idx }) => ({ period: p, code: txt(row[idx]) })) }));
   return { rows: out, periods: new Set(loc.pcols.map((x) => x.p)) };
 }
@@ -47,7 +47,7 @@ export function verifyMerged(sources, merged, rules) {
         const k = `${w.sid}|${r.date}|${period}`;
         if (seen.has(k)) continue;
         seen.add(k);
-        state.set(k, { sid: w.sid, date: r.date, period, code, fileClass: w.coverClass });   // 記下匯出檔所屬班：之後只有同班的檔案範圍能清掉它
+        state.set(k, { sid: w.sid, date: r.date, period, code, fileClass: w.coverClass, type: src.analysis?.codes?.[r.key]?.[code] });   // 記下匯出檔所屬班：之後只有同班的檔案範圍能清掉它
       }
     }
   }
@@ -55,14 +55,14 @@ export function verifyMerged(sources, merged, rules) {
   const countedB = new Map();
   const countedA = new Map();
   const studentOk = new Map();
-  const counts = (map, sid, period, code) => {
-    const { type } = classifyCode(code);
+  const counts = (map, sid, period, code, known) => {
+    const type = classifyCode(code).type ?? known;
     const hit = type && rules.countedPeriods.includes(period) && rules.countedTypes.includes(type);
     map.set(sid, (map.get(sid) ?? 0) + (hit ? 1 : 0));
     studentOk.set(sid, true);
   };
-  for (const v of state.values()) counts(countedB, v.sid, v.period, v.code);
-  for (const r of merged.records.values()) counts(countedA, r.sid, r.period, r.code);
+  for (const v of state.values()) counts(countedB, v.sid, v.period, v.code, v.type);
+  for (const r of merged.records.values()) counts(countedA, r.sid, r.period, r.code, r.type);
   const fail = (sid, item, expected, actual) => { mismatches.push({ sid, item, expected, actual }); if (sid) studentOk.set(sid, false); };
   for (const k of new Set([...state.keys(), ...merged.records.keys()])) {
     const b = state.get(k), a = merged.records.get(k);

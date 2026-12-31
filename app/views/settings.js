@@ -15,6 +15,9 @@ import { ROSTER_FILES } from './classes.js';
 import { stepHead, fileButton, themeSwitch } from './shell.js';
 import { proofCard } from './proofs.js';
 import { wipeCards } from './wipe.js';
+import { decisionLogCard } from './decisions.js';
+import { finalWaitCard } from './finalcard.js';
+import { rulebookCard } from './rulebook.js';
 import { homeroomOf } from '../homeroom.js';
 import { dataPlaceCard } from './folderview.js';
 import { attFileButton } from './attendance.js';
@@ -231,8 +234,10 @@ function remindTab(app) {
       <h2>打開時先看什麼</h2>
       <div class="rule-summary" role="radiogroup" aria-label="打開時的範圍">${[['school', '全校', '每次打開都從全校看起'], ['last', '上次看的班', '回到上次在頁首選的那一班']].map(([k, l, dsc]) => html`<label class="items-start check"><input class="mt4" type="radio" name="defaultScope" data-action="set" data-key="defaultScope" value="${k}" ${(s.defaultScope ?? 'school') === k ? 'checked' : ''}><span><b>${l}</b><br><span class="small muted">${dsc}</span></span></label>`)}</div>
       ${changed(s, 'defaultScope')}
-      <div class="rule-summary" role="radiogroup" aria-label="打開時的頁面">${[['overview', '檢核結果'], ['todo', '待處理']].map(([k, l]) => html`<label class="check"><input type="radio" name="defaultPage" data-action="set" data-key="defaultPage" value="${k}" ${(s.defaultPage ?? 'overview') === k ? 'checked' : ''}> 先看${l}</label>`)}</div>
+      <div class="rule-summary" role="radiogroup" aria-label="打開時的頁面">${[['home', '首頁'], ['results', '檢核結果'], ['todo', '待處理']].map(([k, l]) => html`<label class="check"><input type="radio" name="defaultPage" data-action="set" data-key="defaultPage" value="${k}" ${(s.defaultPage ?? 'home') === k ? 'checked' : ''}> 先看${l}</label>`)}</div>
       ${changed(s, 'defaultPage')}
+      <label class="field">我是哪一班的導師（可不填）<select data-action="set" data-key="homeroomClass"><option value="">不指定（看全校）</option>${app.data.classes.map((c) => html`<option value="${c.name}" ${s.homeroomClass === c.name ? 'selected' : ''}>${c.name}</option>`)}</select></label>
+      ${changed(s, 'homeroomClass')}
     </section>
     <section class="card">
       <h2>外觀</h2>
@@ -371,8 +376,8 @@ export function settingsView(app, cls, result, scoped = {}) {
   const tab = SETTINGS_TABS.some(([k]) => k === want) ? want : 'rules';
   const s = app.data.settings;
   const plan = resetPlan(app.data, tab, app.theme);
-  const body = tab === 'rules' ? html`${officialCard(app)}${calRulesCard(app)}${fixedSettingsCard(app)}${fixedNewDialog(app)}${rulesTab(app)}${periodsCard(app)}${creditsTab(app, cls, result, scoped)}`
-    : tab === 'remind' ? remindTab(app) : tab === 'school' ? schoolTab(app) : tab === 'import' ? html`${myRulesCard(app)}${seatCard(app)}${markerCard(app)}${codesCard(app)}${aliasCard(app)}` : html`${unlockCard({ ...(app.termInfo ?? {}), readOnly: !!app.termInfo?.oldTerm, armed: app.ui.armed === 'term-unlock' ? 1 : app.ui.armed === 'term-unlock-2' ? 2 : 0 })}${dataPlaceCard(app)}${backupTab(app)}${proofCard(app, app.data.semester?.label ?? '')}${retentionCard(app)}${wipeCards(app, {
+  const body = tab === 'rules' ? html`${officialCard(app)}${calRulesCard(app)}${fixedSettingsCard(app)}${fixedNewDialog(app)}${rulesTab(app)}${periodsCard(app)}${creditsTab(app, cls, result, scoped)}${rulebookCard(app)}`
+    : tab === 'remind' ? remindTab(app) : tab === 'school' ? html`${schoolTab(app)}${finalWaitCard(app)}` : tab === 'import' ? html`${myRulesCard(app)}${seatCard(app)}${markerCard(app)}${codesCard(app)}${aliasCard(app)}` : html`${unlockCard({ ...(app.termInfo ?? {}), readOnly: !!app.termInfo?.oldTerm, armed: app.ui.armed === 'term-unlock' ? 1 : app.ui.armed === 'term-unlock-2' ? 2 : 0 })}${dataPlaceCard(app)}${backupTab(app)}${decisionLogCard(app)}${proofCard(app, app.data.semester?.label ?? '')}${retentionCard(app)}${wipeCards(app, {
       calendar: fileButton('ics', '重新匯入行事曆…', '.ics,text/calendar'),
       moves: fileButton('mv', '匯入調課單…', '.docx'),
       timetable: fileButton('tt', '匯入課表…', '.docx'),

@@ -2,12 +2,25 @@
 import { exportSubjectReport, exportSummary, formatDate, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME, buildSchoolSummary, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { officialModeOf } from '../src/constants.js';
-import { engineInput, compute, trackedClasses, trackedStudents, timetableOf, timetableGaps, pendingMovesOf, movesConfirmed } from './model.js';
+import { engineInput, compute, formalResult, trackedClasses, trackedStudents, timetableOf, timetableGaps, pendingMovesOf, movesConfirmed } from './model.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { homeroomOf } from './homeroom.js';
+import { basisFor } from './basis.js';
+import { lockedFinal, finalsOf } from './final.js';
+import { decisionRows, schoolDecision, decisionText } from './decisionlist.js';
+import { officialOf } from './ui.js';
 import { gradeOfClass, GRADE_NAMES } from './dashboard.js';
 import { hasAbsenceData } from './flow.js';
 import { coverageThrough, dataAsOf } from './views/movenote.js';
+
+/** 學期最終定案前的報表標「暫定」，定案後標「正式」，解除重定案標版次（#328） */
+export function reportStatus(data) {
+  if (lockedFinal(data)) { const n = finalsOf(data).length; return n > 1 ? `正式（第 ${n} 版）` : '正式'; }
+  const through = dataAsOf(data, trackedClasses(data)).date;
+  return through ? `暫定（資料截至 ${formatShortDate(through)}）` : '暫定';
+}
+/** 報表抬頭的「資料更新」一行，前面加暫定／正式 */
+export const reportDatesText = (data, fmt) => `${reportStatus(data)}・${dataDatesText(dataDates(data), fmt)}`;
 
 /** 報表共用選項 */
 export function reportOptions(data, cls, studentId, subject, sections, input = engineInput(data, cls)) {
@@ -21,27 +34,48 @@ export function reportOptions(data, cls, studentId, subject, sections, input = e
     className: cls.name,
     actualCourses: cls.actualCourses,
     dateStyle: 'roc',
-    dataDates: dataDatesText(dataDates(data), (d) => formatDate(d, 'roc', false)),
+    dataDates: reportDatesText(data, (d) => formatDate(d, 'roc', false)),
+    appendix: basisFor(data, cls),   // 最後一頁「判定依據」（#327）
     ...(signers.length ? { signers } : {}),
     ...(sections ? { sections } : {}),
   };
 }
 
+/**
+ * 報表的「學校決定」與「人工決定清單」（#330）。result 要是 formalResult 的結果。
+ * 清單只列和這幾位學生有關的，加上全校性的設定與行事曆；沒有任何決定就不帶，報表版面和原來一樣。
+ */
+export function decisionExtra(data, cls, result, studentIds, mode = officialOf(data)) {
+  const decisions = [];
+  for (const st of result.students ?? []) {
+    if (!studentIds.includes(st.student.id)) continue;
+    for (const sr of st.subjects) {
+      const d = schoolDecision(data, cls, result, st.student.id, sr.subject, mode);
+      if (d) decisions.push({ studentId: st.student.id, subject: sr.subject, text: decisionText(d), basis: d.basis.join('；') });
+    }
+  }
+  const list = decisionRows(data, { classId: cls.id, classKey: cls.classKey, studentIds });
+  return { ...(decisions.length ? { schoolDecisions: decisions } : {}), ...(list.length ? { decisionList: list } : {}) };
+}
+
 /** 單科報告 → { docx, xlsx, model } */
-export function subjectReport(data, cls, result, studentId, subject, sections, extra = {}) {
+export function subjectReport(data, cls, shown, studentId, subject, sections, extra = {}) {
+  const result = formalResult(data, cls, shown);
   const st = (result.students ?? []).find((x) => x.student.id === studentId);
   if (st?.pendingVerify) throw new Error(`${st.student.name ?? ''}的缺曠待驗算（${st.pendingVerify}），先不出報告`);
   if (result.blocked) throw new Error(`${result.blocked}，結果是暫定的，先不出報告`);
   const sr = st?.subjects.find((x) => x.subject === subject);
   if (sr?.hold?.length) throw new Error(`${st.student.name ?? ''} ${subject}暫停判定（${sr.hold[0].message}），先不出報告`);
-  return exportSubjectReport(result, { ...reportOptions(data, cls, studentId, subject, sections, extra.input), ...extra });
+  return exportSubjectReport(result, { ...reportOptions(data, cls, studentId, subject, sections, extra.input), ...decisionExtra(data, cls, result, [studentId], extra.mode), ...extra });
 }
 
 /** 缺課達 1/3 總表 → { docx, xlsx, model }。studentId 省略＝全班 */
-export function summaryReport(data, cls, result, studentId, extra = {}) {
+export function summaryReport(data, cls, shown, studentId, extra = {}) {
+  const result = formalResult(data, cls, shown);
   if (result.blocked) throw new Error(`${result.blocked}，結果是暫定的，先不出總表`);
   const { studentId: _s, subject: _j, sections: _x, ...opts } = reportOptions(data, cls, studentId, undefined, undefined, extra.input);
-  return exportSummary(result, { ...opts, ...(studentId ? { studentId } : {}), ...extra });
+  const ids = studentId ? [studentId] : (result.students ?? []).map((x) => x.student.id);
+  return exportSummary(result, { ...opts, ...(studentId ? { studentId } : {}), ...decisionExtra(data, cls, result, ids, extra.mode), ...extra });
 }
 
 /** 打包清單：flagged＝依所選算法已達 1/3 的科目；student＝本生各科。暫停判定與暫定（課表不完整）的科目不出報告 */
@@ -142,7 +176,7 @@ const splitSigners = (text) => String(text ?? '').split(/[、,，\s]+/).map((x) 
 export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = new Date(), omit } = {}) {
   const s = data.settings ?? {};
   const classes = trackedClasses(data);
-  const results = classes.map((cls) => compute(data, cls, rev));
+  const results = classes.map((cls) => formalResult(data, cls, compute(data, cls, rev)));
   const parts = classes.map((cls, i) => {
     const result = results[i];
     const noTimetable = !timetableOf(data, cls).length;
@@ -176,11 +210,12 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
     markTypes: meta.markTypes,
     countedPeriods: meta.countedPeriods,
     lastDate: dataAsOf(data, classes).date,
-    dataDates: dataDatesText(dataDates(data), formatShortDate),
+    dataDates: reportDatesText(data, formatShortDate),
     movesConfirmed: !!s.noMoves || movesConfirmed(data, stamps),
     generatedAt: now.toISOString(),
     fingerprint: inputs.length ? dataFingerprint({ classes: inputs, variant }) : '',
     signers: s.schoolSummarySign ? splitSigners(s.signers) : null,
+    appendix: basisFor(data, classes),   // 最後一頁「判定依據」（#327）
     omit,
   });
 }

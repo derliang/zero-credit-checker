@@ -26,6 +26,7 @@ import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
 import { verdictCard } from './verdictcard.js';
+import { finalCard } from './finalcard.js';
 
 /** #307：三欄名單各先列幾人 */
 export const OV_CAP = 10;
@@ -295,6 +296,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       </div>
       ${downloads}
     </section>
+    ${finalCard(app, app.termInfo?.cur ?? app.data.semester.label)}
     ${cross ? crossPanel(app, scope, ui.range?.grade ?? null) : ''}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
 

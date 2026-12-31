@@ -178,7 +178,7 @@ function demoAbsences(d, cls) {
   add('s3', '化學', 4, ['公假', '病假'], 3);
   // 重大變故事假（經會議通過）
   const s1p = list.filter((a) => a.studentId === 's1' && a.type === '事假');
-  for (const a of s1p.slice(0, 2)) { a.majorEvent = true; a.note = '家庭重大變故，11/9 學務會議通過（範例）'; }
+  for (const a of s1p.slice(0, 2)) { a.majorEvent = true; a.note = '家庭重大變故，11/9 學務會議通過（範例）'; a.review = { meeting: '學生事務會議', date: '2026-11-09', resolution: '通過，不計入缺課' }; }
   // 期中考當天登記了一節曠課：照節次規則自動處理（考試那節不計入應出席節數，缺曠也不算），明細註記「當天是期中考」
   list.push({ id: uid('a'), studentId: 's6', date: '2026-12-02', period: 1, type: '曠課', note: '範例：考試當天的曠課，跟著節次規則算', source: '範例' });
   return list;

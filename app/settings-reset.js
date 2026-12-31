@@ -6,6 +6,7 @@ const removeKind = (data, kind) => { for (const r of rulesOf(data).filter((x) =>
 import { emptyData, allMarkTypes, countedPeriodsOf, syncCalendar } from './model.js';
 import { removeFixedItem, restoreFixedItems } from './fixed.js';
 import { semesterCreditsOf } from './credits.js';
+import { waitOf, WAIT_UNITS } from './final.js';
 import { retentionOf, DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 import { modeLabel } from './ui.js';
 import { periodsText } from '../src/wording.js';
@@ -16,8 +17,8 @@ import { absentAlertOf, DELIVERY_MARKERS } from '../src/constants.js';
 /** 每一頁裡「按了本頁還原預設值就改回」的設定 */
 export const SECTION_KEYS = {
   rules: ['officialMode', 'calRules', 'modeRules', 'weekRule', 'weekCount', 'amLast', 'countedPeriods', 'creditRules', 'semesterCredits'],
-  remind: ['near', 'absentAlert', 'defaultScope', 'defaultPage', 'defaultSort', 'listSize'],
-  school: ['schoolSummarySign', 'reportSections'],
+  remind: ['near', 'absentAlert', 'defaultScope', 'defaultPage', 'homeroomClass', 'defaultSort', 'listSize'],
+  school: ['schoolSummarySign', 'reportSections', 'finalWait'],
   import: ['autoSeat', 'deliveryMarkers'],
   data: ['backupKeep', 'backupDays'],
 };
@@ -51,16 +52,21 @@ const FIELDS = {
   near: ['「預警」門檻', (s) => `≥ ${s.near.numerator}/${s.near.denominator}`],
   absentAlert: ['曠課提示節數', (s) => `${absentAlertOf(s.absentAlert)} 節`],
   defaultScope: ['打開時的範圍', (s) => (s.defaultScope === 'last' ? '上次看的班' : '全校')],
-  defaultPage: ['打開時的頁面', (s) => (s.defaultPage === 'todo' ? '待處理' : '檢核結果')],
+  defaultPage: ['打開時的頁面', (s) => ({ results: '檢核結果', todo: '待處理' })[s.defaultPage] ?? '首頁'],
+  homeroomClass: ['我是哪一班的導師', (s) => s.homeroomClass || '不指定'],
   defaultSort: ['名單預設排序', (s) => SORT[s.defaultSort] ?? SORT.seat],
   listSize: ['名單一次顯示', (s) => ((s.listSize ?? 50) === 9999 ? '全部' : `${s.listSize ?? 50} 人`)],
   schoolSummarySign: ['全校總表印簽核欄', (s) => (s.schoolSummarySign ? '印' : '不印')],
   reportSections: ['缺課明細表預設內容', (s) => (Array.isArray(s.reportSections) ? `自選 ${s.reportSections.length} 項` : '完整版')],
+  finalWait: ['缺曠定案等待期', (s) => { const w = waitOf(s); return `${w.n} ${WAIT_UNITS[w.unit]}`; }],
   autoSeat: ['名單沒座號時自動編號', (s) => (s.autoSeat ? '開' : '關')],
   deliveryMarkers: ['授課標記字樣', (s) => (s.deliveryMarkers ?? DELIVERY_MARKERS).join('、') || '沒有'],
   backupKeep: ['最近的備份保留', (s) => `${retentionOf({ settings: s }).keep} 份`],
   backupDays: ['更早的每天一份保留', (s) => `${retentionOf({ settings: s }).days} 天`],
 };
+
+/** 設定鍵 → 畫面名稱（人工決定紀錄用） */
+export const settingLabel = (key) => FIELDS[key]?.[0] ?? key;
 
 const THEME = { light: '淺色', dark: '深色', system: '跟隨系統' };
 const hasSubjectSettings = (c) => Object.keys(c.subjectSettings ?? {}).length > 0;

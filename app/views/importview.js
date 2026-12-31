@@ -11,6 +11,9 @@ import { diffTimetableImport, diffTimetableFiles, timetableAftermath } from '../
 const GRADE = { 1: '高一', 2: '高二', 3: '高三' };
 import { attPreview, failedFiles, errorDetail } from './attendance.js';
 import { cleanBlock } from './cleanblock.js';
+import { appliedList, readPickList, unknownList } from './rulereview.js';
+import { columnsView } from './readcols.js';
+import { noChoices, noReadPicks, readReview, rosterAliases, rosterClassOptions } from '../rulepicks.js';
 import { askable, reviewBlock } from './mvreview.js';
 import { seatName } from './overview.js';
 import { carryBlock } from './deductions.js';
@@ -38,6 +41,7 @@ export function importDialog(app) {
   else if (p.mv) d = mvPreview(app, p.mv);
   else if (p.ics) d = icsPreview(app, p.ics);
   else if (p.att) d = attPreview(app, p.att);
+  else if (p.columns) d = columnsView(p.columns);
   else if (p.roster) d = rosterFilePreview(app, p.roster);
   else if (p.folder) d = folderPreview(app, p.folder);
   else if (p.busy) d = { title: '讀取中', sub: '', pills: '', body: html`<div class="note info" role="status">● ${p.busy}</div>`, note: '沒有改動任何資料。', apply: '' };
@@ -64,13 +68,16 @@ const prevDay = (iso) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(
 const WHY = { same_no: '學號已在名單上', same_name: '同班已有同名', same_seat: '同班同座號、又沒有學號可比對', no_class: '檔案沒寫班名，先在「班級與學生」新增班級再匯入' };
 
 /** 名單檔預覽：逐班勾選要加入的學生；讀不準的列與重複的人都列出來 */
-function rosterFilePreview(app, roster) {
+function rosterFilePreview(app, file) {
+  const { roster, applied, unknown } = rosterAliases(app.data, file, app.ui.impRosterRules ?? noChoices());
   const { groups, skipped } = rosterFileCandidates(app.data, roster);
   const chosen = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, groups));
   const picked = groups.filter((g) => chosen.has(g.key));
   const n = picked.reduce((a, g) => a + g.students.length, 0);
   // 只算勾選班級的讀不準列；空號另列、預設收合（設計稿第二份第 26 項）
   const { problems, vacant } = rosterProblemsFor(roster, [...chosen]);
+  const read = readReview(app.data, [{ fileName: file.fileName, headers: file.headers }], app.ui.imp.readPicks ?? noReadPicks());
+  const used = [...read.applied, ...applied];
   return {
     title: '匯入學生名冊：先確認再套用',
     sub: roster.fileName ?? '',
@@ -78,6 +85,7 @@ function rosterFilePreview(app, roster) {
     body: html`
       <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會一併新增。</p>
       ${cleanBlock({ warnings: (roster.warnings ?? []).filter((w) => !w.classKey || chosen.has(w.classKey)).map((w) => `${w.text}。`), cleaned: [roster.cleaned] })}
+      ${used.length || read.picked.length || unknown.length ? html`<div class="rule-review">${appliedList(app.data, used, { unit: '人', act: 'roster-rule-off' })}${readPickList(read.picked)}${unknown.length ? unknownList(rosterClassOptions(app.data, file), unknown, { unit: '人', prefix: 'roster' }) : ''}</div>` : ''}
       ${roster.notes.length ? html`<div class="note ${roster.notes.some((t) => t.includes('請')) ? 'warn' : 'info'}">${roster.notes.some((t) => t.includes('請')) ? '!' : '●'} ${roster.notes.join('；')}。</div>` : ''}
       ${problems.length ? html`<h3>無法辨識、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
         <tbody>${problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}

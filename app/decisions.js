@@ -100,6 +100,8 @@ export function majorReviewOf(cls, studentId, date, period) {
 const nextId = (data, prefix, list) => `${prefix}${[...list.map((x) => x.id), ...decisionsOf(data).map((d) => d.key?.split('|')[1])]
   .reduce((n, id) => (String(id).startsWith(prefix) ? Math.max(n, Number(String(id).slice(prefix.length)) || 0) : n), 0) + 1}`;
 
+export const NOTICE_METHODS = Object.freeze(['紙本通知單', '電話', '簡訊／通訊軟體', '面談', '其他']);
+
 /** 記一次預警通知：日期、方式。不收通知內容（含個資） */
 export function addWarning(data, { classId, studentId, subject, date, method }) {
   if (!classId || !studentId || !isDate(date) || !text(method)) throw new Error('預警紀錄要有學生、通知日期與方式。');
@@ -117,6 +119,23 @@ export function addAppeal(data, { classId, studentId, subject, date, result, bas
   data.appeals = [...appealsOf(data), rec];
   return rec;
 }
+
+/** 某些學生或整班的預警通知、申復紀錄有幾筆（刪名單前要講清楚） */
+export function studentRecordCount(data, { studentIds, classId } = {}) {
+  const hit = hitOf(studentIds, classId);
+  return [...warningsOf(data), ...appealsOf(data)].filter(hit).length;
+}
+
+/** 學生或班級刪掉時，他們的預警通知與申復紀錄一起刪（人工決定紀錄只增不刪，會記下這次刪除） */
+export function dropStudentRecords(data, { studentIds, classId } = {}) {
+  const hit = hitOf(studentIds, classId);
+  for (const k of ['warnings', 'appeals']) if (data[k]) data[k] = data[k].filter((x) => !hit(x));
+}
+
+const hitOf = (studentIds, classId) => {
+  const ids = new Set(studentIds ?? []);
+  return (x) => ids.has(x.studentId) || (!!classId && x.classId === classId);
+};
 
 export function removeRecord(data, list, id) {
   if (!(data[list] ?? []).some((x) => x.id === id)) return false;

@@ -25,6 +25,8 @@ import { halfStudentNote } from '../half.js';
 import { modeTag } from './shell.js';
 import { allRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
+import { staleReason } from '../originals.js';
+import { staleNote } from './originals.js';
 
 export const STATUS = { counted: '', planned: '預排請假（日期未到）', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -39,13 +41,15 @@ function exportCard(app, st, subs, variant, pend, gate) {
   const id = st.student.id;
   const held = st.subjects.filter((s) => s.hold?.length);
   const flagged = subs.some((sr) => !sr.hold?.length && sr.modes[reportModeOf(app)].noExclusion.reached);
-  const slipOff = st.blocked || (pend ? '缺曠驗算不一致' : held.length ? `${held.map((s) => s.subject).join('、')}暫停判定` : '');
-  const sumOff = st.blocked || (pend ? '缺曠驗算不一致' : flagged ? '' : '依所選算法沒有達 1/3 的科目');
-  const repOff = st.blocked || (pend ? '缺曠驗算不一致' : gate.reason);
+  const stale = staleReason(app.data);
+  const slipOff = stale || st.blocked || (pend ? '缺曠驗算不一致' : held.length ? `${held.map((s) => s.subject).join('、')}暫停判定` : '');
+  const sumOff = stale || st.blocked || (pend ? '缺曠驗算不一致' : flagged ? '' : '依所選算法沒有達 1/3 的科目');
+  const repOff = stale || st.blocked || (pend ? '缺曠驗算不一致' : gate.reason);
   const row = (title, text, off, buttons) => html`<div class="export-row"><div><b>${title}</b><p class="small muted">${text}</p>${off ? html`<p class="small st-warn">! 現在不能下載：${off}</p>` : ''}</div><div class="actions">${buttons}</div></div>`;
   const two = (action, off, extra) => ['docx', 'xlsx'].map((k) => html`<button class="btn sm" data-action="${action}" ${extra} data-kind="${k}" data-student="${id}" ${off ? 'disabled' : ''}>${icon('download', 16)} ${k === 'docx' ? 'Word' : 'Excel'}</button>`);
   return html`<section class="card no-print export-card" aria-label="匯出資料">
     <h2>匯出這位學生的資料</h2>
+    ${staleNote(app)}
     <p class="small muted">依「${modeLabel(mode)}」${mode === officialOf(app.data) ? '（正式）' : '（參考）'}計算；算法在「各科判定」上方的「改算法」設定。</p>
     ${row('預警單', '通知用：列出達預警與已達 1/3 的科目。', slipOff, two('slip-dl', slipOff, ''))}
     ${row('各科總表', '一張表列出所有達 1/3 的科目。', sumOff, two('report-summary', sumOff, raw('data-scope="student"')))}
@@ -146,8 +150,9 @@ export function studentView(app, cls, result, studentId) {
   const tabName = { att: '缺曠檢核', leave: '缺曠紀錄' }[tab] ?? '各科判定';
   const asOf = dataAsOf(app.data, [cls]).date;
   const heldList = st.subjects.filter((s) => s.hold?.length);
-  const slipOff = st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : heldList.length ? `${heldList.map((s) => s.subject).join('、')}暫停判定` : '';
-  const sumOff = st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : subs.some((sr) => !sr.hold?.length && sr.modes[mode].noExclusion.reached) ? '' : '依所選算法沒有達 1/3 的科目';
+  const stale = staleReason(app.data);
+  const slipOff = stale ? stale : st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : heldList.length ? `${heldList.map((s) => s.subject).join('、')}暫停判定` : '';
+  const sumOff = stale ? stale : st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : subs.some((sr) => !sr.hold?.length && sr.modes[mode].noExclusion.reached) ? '' : '依所選算法沒有達 1/3 的科目';
 
   return html`<div class="page">
     <div class="stu-nav no-print"><span class="spacer"></span>

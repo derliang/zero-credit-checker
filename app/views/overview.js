@@ -22,6 +22,8 @@ import { issuesFor, issueState, finalStatus } from '../issues.js';
 import { classLacks, lackingClasses } from '../lack.js';
 import { drawerView } from './drawer.js';
 import { homeroomTag } from '../homeroom.js';
+import { staleReason } from '../originals.js';
+import { staleBanner } from './originals.js';
 
 /** #307：三欄名單各先列幾人 */
 export const OV_CAP = 10;
@@ -126,6 +128,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   // 沒有缺曠紀錄：不寫「可定案」，寫缺什麼（別的要核對的照樣列在下面）
   const waiting = !trial && noData && status.ok;
   const next = trial ? '這是參考試算，不能當正式結果，也不能下載缺課明細表。'
+    : staleReason(app.data) ? '有資料是舊版規則讀的：核對原始檔或確認沿用後，才能下載缺課明細表、預警單與總表。'
     : status.key === 'none' ? '沒有課表就沒有節數，不列達標與否。'
       : partial ? '應出席節數偏少，可能把學生算成超過。補齊前只能看、不能當正式結果。'
         : waiting ? '應出席節數已算好；缺課要匯入後才知道。'
@@ -147,15 +150,17 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const count = (n, times) => (unknown ? '—' : html`<span>${n} 人</span>・<span>${times} 人次${n ? temps : ''}</span>`);
   const total = issues.items.length;
 
-  const blockReason = trial ? '參考試算不能下載缺課明細表' : allHeld ? '整班暫停判定' : ['temp', 'none'].includes(status.key) ? status.label.replace(/^[^：]*：/, '') : '';
+  const oldRules = staleReason(app.data);
+  const blockReason = oldRules ? oldRules : trial ? '參考試算不能下載缺課明細表' : allHeld ? '整班暫停判定' : ['temp', 'none'].includes(status.key) ? status.label.replace(/^[^：]*：/, '') : '';
   // 課表不完整的班不出預警單、總表
   const slips = warn.filter((x) => !x.st.blocked);
-  const sumOff = !cross && result.blocked ? `${result.blocked}，結果是暫定的` : '';
+  const sumOff = staleReason(app.data) || (!cross && result.blocked ? `${result.blocked}，結果是暫定的` : '');
   // 沒有缺曠紀錄的班不出班級總表：表上會像全班都沒缺課（使用者 2026-12-30）
   const NO_ABSENCE = '還沒有請假或缺曠紀錄，匯入缺曠檔後才能下載';
   const classSumOff = sumOff || (noData ? NO_ABSENCE : '');
   const noSummary = cross ? scope.filter((c) => !hasAbsenceData(app.data, [c])).length : 0;
-  const schoolSumOff = cross && noSummary === scope.length ? NO_ABSENCE : '';
+  const allNoAbsence = cross && noSummary === scope.length;
+  const schoolSumOff = staleReason(app.data) || (allNoAbsence ? NO_ABSENCE : '');
   const reportCount = reportItems(result, { mode, variant }).length;
   // 下載（使用者 2026-12-30 重新設計）：放在結論卡右側。主要按鈕只有一顆（缺課明細表）；
   // 其餘一種報表一列：左邊名稱與說明、右邊同寬的下載按鈕；挑選、列印收在最下面一列
@@ -163,19 +168,19 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const row = (name, note, buttons) => html`<li><div class="ov-dl-name"><b>${name}</b>${note ? html`<span class="small muted">${note}</span>` : ''}</div><div class="ov-dl-btns">${buttons}</div></li>`;
   // 全校總表（DESIGN.md §27）：固定出全校，看年級或單一班時寫明
   const viewing = cross ? rangeName(app.data, ui) : cls.name;
-  const schoolRow = row('全校總表', `${viewing === '全校' ? '一律全校' : `一律全校，不是只有${viewing}`}・PDF 從列印視窗另存`, html`${dl('data-action="school-summary" data-kind="docx"', 'Word')}${dl('data-action="school-summary" data-kind="pdf" title="開啟列印視窗，選「另存為 PDF」"', 'PDF')}`);
+  const schoolRow = row('全校總表', `${viewing === '全校' ? '一律全校' : `一律全校，不是只有${viewing}`}・PDF 從列印視窗另存`, html`${dl(`data-action="school-summary" data-kind="docx" ${staleReason(app.data) ? 'disabled' : ''}`, 'Word')}${dl(`data-action="school-summary" data-kind="pdf" title="開啟列印視窗，選「另存為 PDF」" ${staleReason(app.data) ? 'disabled' : ''}`, 'PDF')}`);
   const downloads = html`<section class="ov-dl no-print" aria-labelledby="ov-dl-h"><h2 id="ov-dl-h">${cross ? `下載${rangeName(app.data, ui)}報表` : '下載報表'}</h2>
     ${cross ? html`${dl(`data-action="report-bundle" data-scope="school" ${reached.length && !blockReason ? '' : 'disabled'} title="${blockReason || '已達 1/3 的科目，每科一份 Word＋Excel 加每位學生的總表；每班一個資料夾'}"`, '缺課明細表（每班一個資料夾）', true)}
       <ul class="ov-dl-list">
-        ${row('預警單', '依班分開・Word（ZIP）', dl(`data-action="slip-school" data-mode="${mode}" data-students="${slips.map((x) => `${x.st.classId}:${x.st.student.id}`).join(',')}" ${slips.length ? '' : 'disabled'} title="每位要預警的學生一份；每班一個資料夾"`, '下載'))}
-        ${row('班級總表', schoolSumOff || (noSummary ? `依班分開・${noSummary} 班沒有缺曠紀錄，不產生` : '依班分開'), dl(`data-action="summary-school" ${schoolSumOff ? 'disabled' : ''} title="${schoolSumOff || '每班一份 Word＋Excel；每班一個資料夾'}"`, '下載'))}
+        ${row('預警單', '依班分開・Word（ZIP）', dl(`data-action="slip-school" data-mode="${mode}" data-students="${slips.map((x) => `${x.st.classId}:${x.st.student.id}`).join(',')}" ${slips.length && !oldRules ? '' : 'disabled'} title="${oldRules || '每位要預警的學生一份；每班一個資料夾'}"`, '下載'))}
+        ${row('班級總表', (allNoAbsence ? NO_ABSENCE : '') || (noSummary ? `依班分開・${noSummary} 班沒有缺曠紀錄，不產生` : '依班分開'), dl(`data-action="summary-school" ${schoolSumOff ? 'disabled' : ''} title="${schoolSumOff || '每班一份 Word＋Excel；每班一個資料夾'}"`, '下載'))}
         ${row('待處理清單', 'Excel', dl(`data-action="todo-export" ${issues.open.length ? '' : 'disabled'} title="${issues.open.length ? '待處理事項列成一份 Excel，含班級、分類與說明' : '沒有待處理的事'}"`, '下載'))}
         ${schoolRow}
       </ul>
       <div class="ov-dl-row">${dl('data-action="dl-open-dialog" data-scope="school" title="挑學生、科目、報表與格式再下載"', '自訂下載…')}</div>`
       : html`${dl(`data-action="report-bundle" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'} title="${blockReason || '已達 1/3 的科目，每科一份 Word＋Excel，加上每位學生的總表'}"`, `缺課明細表（${reportCount} 份）`, true)}
       <ul class="ov-dl-list">
-        ${row('預警單', `${slips.length} 人・Word（ZIP）`, dl(`data-action="slip-all" data-mode="${mode}" data-students="${slips.map((x) => x.st.student.id).join(',')}" ${slips.length ? '' : 'disabled'} title="${sumOff}"`, '下載'))}
+        ${row('預警單', `${slips.length} 人・Word（ZIP）`, dl(`data-action="slip-all" data-mode="${mode}" data-students="${slips.map((x) => x.st.student.id).join(',')}" ${slips.length && !oldRules ? '' : 'disabled'} title="${sumOff}"`, '下載'))}
         ${row('班級總表', noData ? `${cls.name}・${NO_ABSENCE}` : cls.name, html`${dl(`data-action="report-summary" data-scope="class" data-kind="docx" ${classSumOff ? 'disabled' : ''} title="${classSumOff}"`, 'Word')}${dl(`data-action="report-summary" data-scope="class" data-kind="xlsx" ${classSumOff ? 'disabled' : ''} title="${classSumOff}"`, 'Excel')}`)}
         ${schoolRow}
       </ul>
@@ -264,6 +269,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   return html`
   <div class="page ov">
     ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : `${cls.name}${homeroomTag(app.data, cls)}`}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
+    ${staleBanner(app)}
     <section class="card ov-verdict" aria-labelledby="ov-verdict-h">
       <div class="ov-verdict-main">
         <h2 id="ov-verdict-h" class="sr-only">${sentence}</h2>

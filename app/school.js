@@ -36,7 +36,7 @@ function setReadIssues(v, issues) {
  * 只排起訖日期，不合併、不刪掉任何版本：使用者另外指定生效日的版本，內容可能和前一版完全相同。
  * assembleVersions 會併掉內容相同的相鄰版本，所以暫時在 cells 裡放各版的序號，讓每一版都不一樣。
  */
-function scheduleVersions(list, semester) {
+export function scheduleVersions(list, semester) {
   const marked = list.map((v, i) => ({ ...v, cells: { ...v.cells, '#': i }, seq: i }));
   return importers.assembleVersions(marked, semester).versions.map(({ seq, cells, ...v }) => ({ ...v, cells: list[seq].cells }));
 }
@@ -310,7 +310,8 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     else if (p.duplicate) {
       unchanged++;
       const like = list.find((x) => x.id === p.like.id);
-      if (like) setReadIssues(like, issues);
+      // 目前規則重讀出一樣的內容：這一版等於核對過了（#310）
+      if (like) { setReadIssues(like, issues); if (tt.parser) like.parser = tt.parser; }
     } else {
       versionsAdded++;
       // 改用發布日的版本，檔案備註的起訖不沿用
@@ -318,12 +319,12 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
         ? { id: uid('v'), label: datedLabel(tc.className, p.startDate), cells: tc.version.cells, source: tt.fileName }
         : { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
       delete v.readIssues;
-      list.push({ ...v, ...(issues.length ? { readIssues: issues } : {}), startDate: p.startDate, ...(issued ? { published: issued } : {}) });
+      list.push({ ...v, ...(tt.parser ? { parser: tt.parser } : {}), ...(issues.length ? { readIssues: issues } : {}), startDate: p.startDate, ...(issued ? { published: issued } : {}) });
     }
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk, resumes }) => ({ id, label, startDate, endDate, cells, ...(resumes ? { resumes } : {}), ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
+    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk, resumes, parser, parserOk }) => ({ id, label, startDate, endDate, cells, ...(parser ? { parser } : {}), ...(parserOk ? { parserOk } : {}), ...(resumes ? { resumes } : {}), ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {
@@ -552,7 +553,7 @@ export function previouslyDeleted(data, ck, mv, issuedDate, fileName) {
  * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
  * @returns {{ applied: number, pending: number, cancelled: number, cleaned: number }}
  */
-export function applyMovesImport(data, preview, check, { confirmedIds = [], restoreIds = [], fileName = '', digest = null } = {}) {
+export function applyMovesImport(data, preview, check, { confirmedIds = [], restoreIds = [], fileName = '', digest = null, parser = null } = {}) {
   const print = digest ?? contentDigest(preview, fileName);
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const ok = new Set([...check.results.filter((r) => r.accepted).map((r) => r.moveId), ...confirmedIds]);
@@ -590,7 +591,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
         restored.add(deletedKey({ ...mv, issuedDate: sheet.issuedDate, source: fileName }));
       }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName,
-        fp: [print], ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
+        fp: [print], ...(parser ? { parser } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
       // 備註寫取消的列預設只記成取消；使用者勾了「仍要套用」才當一般調課
       if (mv.cancelled && !ok.has(mv.id)) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
       else if (ok.has(mv.id)) {
@@ -640,9 +641,9 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
       if (m.restated) { fresh.push({ ...m, importSeq }); ids.add(m.id); continue; }
       // 同一份檔之前判斷過「改回」（確認或不套用）：照那次的決定，不動
       const decided = m.fp && sc.moves.find((x) => x.restated && x.from && x.to && sameAsStored(x, m) && x.fp?.includes(m.fp[0]));
-      if (decided) { kept.set(decided.id, { ...decided, paper: importSeq }); continue; }
+      if (decided) { kept.set(decided.id, { ...decided, paper: importSeq, ...(parser ? { parser } : {}) }); continue; }
       const old = sc.moves.find((x) => !x.restated && x.id === m.id && sameAsStored(x, m)) ?? sc.moves.find((x) => !x.restated && x.from && x.to && sameAsStored(x, m));
-      const next = !old ? { ...m, importSeq } : { ...m, ...(old.importSeq ? { importSeq: old.importSeq } : {}), paper: importSeq, ...prints(old, m) };
+      const next = !old ? { ...m, importSeq } : { ...m, ...(old.importSeq ? { importSeq: old.importSeq } : {}), paper: importSeq, ...prints(old, m), ...(old.log ? { log: old.log } : {}) };
       if (old?.id === m.id) kept.set(m.id, next);
       else fresh.push(next);
       ids.add(m.id);
@@ -781,6 +782,9 @@ function heldSheetRows(data, sc, moveId) {
   return target ? held.filter((m) => m.sheetId === target.sheetId && m.source === target.source) : [];
 }
 
+/** 使用者對一筆調課做了決定：記時間與當時待確認的原因，重匯、核對時分得出是人決定的還是舊規則讀的（#310） */
+export const logMove = (m, action) => [...(m.log ?? []), { at: new Date().toISOString(), action, ...(m.pendingReason || m.heldBecause ? { reason: m.pendingReason || m.heldBecause } : {}) }];
+
 export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
@@ -788,7 +792,7 @@ export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   if (held.length) {
     // 記下確認當時已失效的列；之後又有別的列失效才重問
     const why = new Map(held.filter((m) => !only || m.id === moveId).map((m) => [m.id, m.heldBecause]));
-    sc.moves = sc.moves.map((m) => (why.has(m.id) ? { ...m, partialOk: why.get(m.id), confirmed: true } : m));
+    sc.moves = sc.moves.map((m) => (why.has(m.id) ? { ...m, partialOk: why.get(m.id), confirmed: true, log: logMove(m, 'confirm') } : m));
     return true;
   }
   let hit = false;
@@ -831,7 +835,7 @@ export function rejectPendingMoves(data, ck, ids) {
     n++;
     const { pending, pendingReason, seen, ...rest } = m;
     // voided：曾經扣下、使用者決定不套用；仍占住它取代過的舊列
-    return { ...rest, cancelled: true, ...(held.has(m.id) ? { voided: true } : {}) };
+    return { ...rest, cancelled: true, ...(held.has(m.id) ? { voided: true } : {}), log: logMove(m, 'reject') };
   });
   return n;
 }
@@ -845,7 +849,7 @@ export function cancelPendingSheet(data, ck, moveId) {
   const held = heldSheetRows(data, sc, moveId);
   const ids = held.length ? held.map((m) => m.id)
     : sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
-  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, ...(held.length ? { voided: true } : {}) }; });
+  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, ...(held.length ? { voided: true } : {}), log: logMove(m, 'reject') }; });
   return ids.length;
 }
 
@@ -859,7 +863,7 @@ export function fixPendingMove(data, ck, moveId, { subject, from, to }) {
     if (m.id !== moveId) return m;
     hit = true;
     const { pending, pendingReason, seen, ...rest } = m;
-    return { ...rest, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}) };
+    return { ...rest, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}), log: logMove(m, 'fix') };
   });
   return hit;
 }
@@ -869,7 +873,7 @@ export function toggleKeepMove(data, ck, moveId) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return null;
   let now = null;
-  sc.moves = sc.moves.map((m) => { if (m.id !== moveId) return m; now = !m.keep; const { keep, ...rest } = m; return now ? { ...rest, keep: true } : rest; });
+  sc.moves = sc.moves.map((m) => { if (m.id !== moveId) return m; now = !m.keep; const { keep, ...rest } = m; return { ...rest, ...(now ? { keep: true } : {}), log: logMove(m, now ? 'keep' : 'unkeep') }; });
   return now;
 }
 
@@ -881,7 +885,7 @@ export function cancelMoves(data, ck, ids) {
   sc.moves = sc.moves.map((m) => {
     if (!set.has(m.id) || m.cancelled) return m;
     n++;
-    return { ...m, cancelled: true };
+    return { ...m, cancelled: true, log: logMove(m, 'cancel') };
   });
   return n;
 }

@@ -26,7 +26,8 @@ import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 // 9：預設檢核全校，舊存檔自動改整班（2026-12-28）
 // 10：行事曆判讀規則（2026-12-28 清單第 17 項）：活動不扣、考試整天扣等，舊存檔的全校行事曆照規則整理一次並提示
 // 11：休業式上午改回照常上課、拿掉「休業式整天不上課」判讀規則（2026-12-29），舊存檔的扣除勾選一併拿掉休業式並提示
-export const DATA_VERSION = 13;
+// 14：匯入的課表、調課、缺曠記解析版號（#310）；沒有版號的舊資料當成舊規則讀的，不用改內容
+export const DATA_VERSION = 14;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '只挑幾位', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));

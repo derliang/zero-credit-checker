@@ -52,7 +52,7 @@ import { calendarView } from './views/calendar.js';
 import { syncFixed, fixedRows, setFixedDates, semesterDateEdited, removeFixedItem, restoreFixedItems, addFixedItem, isRange, termOf } from './fixed.js';
 import { termRange } from '../src/fixed-events.js';
 import { refKey, schoolEntries, formPreview } from './views/deductions.js';
-import { ALL_PERIODS, formEntry, quickPressed, pickScope, saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending, batchSetActual, takeKey, untakeEntry } from './calendar-list.js';
+import { ALL_PERIODS, formEntry, quickPressed, pickScope, saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending, batchSetActual, batchSetGrades, takeKey, untakeEntry } from './calendar-list.js';
 import { movesView, manualValue, weekdayNote } from './views/moves.js';
 import { manualCheck, sideNote, goBlock } from './views/movecheck.js';
 import { leaveView } from './views/leave.js';
@@ -1132,7 +1132,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; app.ui.todoAt = ''; app.ui.calGradeBulk = ''; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -2117,6 +2117,19 @@ root.addEventListener('click', async (e) => {
           () => (a === 'cal-batch-del' ? `已移到「已刪除」 ${n} 筆` : `已把 ${n} 筆設為${d.value ? '不上課' : '照常上課'}`));
         break;
       }
+      case 'cal-batch-grade': {
+        const chosen = [...document.querySelectorAll('input[name="bulk-grade"]:checked')].map((x) => x.value);
+        if (!chosen.length) { problem('先勾要適用的年級（或全校）'); break; }
+        const grades = chosen.includes('all') || chosen.length === 3 ? [] : chosen.map(Number);
+        const keys = shownPendingKeys().filter((k) => (app.ui.calPicked ?? []).includes(k));
+        app.ui.calPicked = []; app.ui.calGradeBulk = '';
+        let out;
+        changeUndoable((data) => { out = batchSetGrades(data, keys, grades); },
+          () => `已把 ${out.done} 筆改成${grades.length ? grades.map((n) => ['高一', '高二', '高三'][n - 1]).join('、') : '全校'}${out.failed ? `；${out.failed} 筆要先個別修改` : ''}${out.done + out.failed < keys.length ? '；固定行事表與自動列沒有改' : ''}`);
+        break;
+      }
+      case 'todo-step-go': if (d.start) app.ui.todoSeq = [...document.querySelectorAll('.issue-list > li.issue:not(.issue-done)')].map((x) => x.id.replace(/^iss-/, '')); app.ui.todoAt = d.id; render(); document.getElementById('todo-step-title')?.focus(); break;
+      case 'todo-step-close': app.ui.todoAt = ''; render(); break;
       case 'cal-new': app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues(d.scope === 'class' ? { classes: [c.name] } : undefined) }; render(); break;
       case 'cal-edit': {
         if (d.store === 'fixed') { openFxDate(d.which); break; }
@@ -2590,6 +2603,7 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.pick) { app.ui.pick = null; render(); }
   else if (app.ui.drawer) { app.ui.drawer = null; render(); }
   else if (app.ui.peek) { app.ui.peek = null; render(); }
+  else if (app.ui.todoAt) { app.ui.todoAt = ''; render(); }
   else if (app.ui.stepMenu) { app.ui.stepMenu = false; render(); }
   else if (app.ui.helpSide) { app.ui.helpSide = ''; render(); }
   else if (app.ui.todoSide) { app.ui.todoSide = false; render(); }

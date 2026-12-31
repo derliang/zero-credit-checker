@@ -2095,3 +2095,7 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .row-pick { margin: 0 var(--sp-1h) 0 0; vertical-align: middle; }
 .toast .btn { margin-left: var(--sp-sm); }
 td:has(> .row-pick) { white-space: nowrap; }
+
+/* 逐件處理抽屜、批次改適用年級 */
+.drawer.todo-step { width: min(640px, 100%); }
+.cal-grade-bulk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-xs) var(--sp-md); }

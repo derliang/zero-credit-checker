@@ -14,7 +14,7 @@ import { ALL_PERIODS, formEntry, quickPressed,
   deductsActual, isPinned, categoryDeducts, ruleModeOf, planActualCarry, CEREMONY_NAMES, pickKey, takeKey, takenKeys,
 } from '../calendar-list.js';
 import { fixedMatchedKeys } from '../fixed.js';
-import { MOVED_OUT_LABEL, movedNotes, periodsText } from '../../src/wording.js';
+import { MOVED_OUT_LABEL, movedNotes, periodsText, thirdText } from '../../src/wording.js';
 import { typeCounts } from '../../src/constants.js';
 
 const WD = ['一', '二', '三', '四', '五'];
@@ -228,7 +228,6 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
   const baseText = s.basis === 'credits' ? (!s.creditFormula || s.creditFormula.includes('完整週') ? `${base} 節` : s.creditFormula.replace(/＝\d+$/, '').replace('學分×', ' 學分 × ').replace(/週.*$/, ' 週')) : `課表逐節 ${base} 節`;
   // 勾選的類別都列出（0 節也列）
   const byType = typeCounts(rules[mode], s.deductedByType?.[mode]).map(([k, n]) => `${types[k] ?? k} ${n}`).join('＋') || '沒有不上課的節次';
-  const pct = r.total ? (Math.floor((r.numerator * 1000) / r.total) / 10).toFixed(1) : '0.0';
   const verdict = held ? html`<span class="pill danger">✕ 暫停判定</span>`
     : r.level === 'no_sessions' ? html`<span class="badge v-none">無法判定</span>`
       : html`<span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : r.level === 'remind' ? 'v-remind' : 'v-safe'}">${r.reached ? '✕ 已達 1/3' : r.level === 'near' ? '! 預警' : r.level === 'remind' ? '△ 提醒' : '未達'}</span>`;
@@ -239,9 +238,9 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
     <p class="ded-eq"><b>${baseText}</b>${out ? html` − <b>${out}</b> <span class="muted">${MOVED_OUT_LABEL}</span>` : ''} − <b>${s.deducted[mode]}</b> <span class="muted">不上課節數</span>${makeup ? html` ＋ <b>${makeup}</b> <span class="muted">週末補課</span>` : ''}${removed ? html` − <b>${removed}</b> <span class="muted">轉入前／休學期間</span>` : ''} ＝ <b>${r.total}</b> <span class="muted">${modeLabel(mode)}應出席節數</span></p>
     <p class="small">${base}${out ? ` − ${out}` : ''} − ${s.deducted[mode]}${makeup ? ` ＋ ${makeup}` : ''}${removed ? ` − ${removed}` : ''} ＝ ${r.total}；不上課 ${s.deducted[mode]} 節 ＝ ${byType}</p>
     ${out || s.movedIn?.length ? html`<p class="small">${movedNotes(s, () => true, (d) => fmtDate(d, false)).join('；')}</p>` : ''}
-    <p class="ded-eq"><b>${r.numerator}</b> <span class="muted">缺課節數</span> ÷ <b>${r.total}</b> <span class="muted">應出席節數</span> ＝ ${pct}%（${r.numerator} × 3 ＝ ${r.numerator * 3} ${r.reached ? '≥' : '<'} ${r.total}）</p>
+    ${r.level === 'no_sessions' ? '' : html`<p class="ded-eq">${thirdText(r.numerator, r.total, held ? null : r.reached)}</p>`}
     ${held ? html`<p class="small">這一科暫停判定，上面的數字只供核對。</p>`
-      : r.level === 'no_sessions' ? '' : html`<p class="small">${r.reached ? `已達門檻。門檻是 ${Math.ceil(r.total / 3)} 節，已缺 ${r.numerator} 節。` : `${remainingText(r.remaining)}。`}</p>`}
+      : r.level === 'no_sessions' || r.reached ? '' : html`<p class="small">${remainingText(r.remaining)}。</p>`}
     ${kept ? html`<div class="note info">● 有 ${kept} 筆行事照常上課。現在：應出席節數 ${r.total}、缺課 ${r.numerator}。假如這 ${kept} 筆也不列入教學節數，會是應出席節數 ${fullTotal}、缺課 ${fullNum}${held ? '' : fullReached !== r.reached ? `，判定也會從「${r.reached ? '已達 1/3' : '未達'}」變成「${fullReached ? '已達 1/3' : '未達'}」` : '，判定相同'}。</div>` : ''}
   </section>`;
 

@@ -45,7 +45,7 @@ test('單科明細的算法卡列出自訂類別，不再列算式與推導（�
   const out = String(subjectView(s.app, s.cls, s.result, s.st.student.id, '數學'));
   assert.ok(out.includes(`到校都算（不上課：假日、${NAME}）`));
   const card = out.match(/<div class="mode-card">[\s\S]*?<\/ul>/)?.[0] ?? '';
-  assert.doesNotMatch(card, /× 3 [=＝≥]|應出席節數：|不上課 \d+（/);
+  assert.doesNotMatch(card, /× 3|應出席節數：\d+學分|不上課 \d+（/);
 });
 
 test('Word、Excel：公式說明列出自訂類別', () => {

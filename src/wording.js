@@ -70,3 +70,8 @@ export const movedNotes = (s, pick, fmt) => [[MOVED_OUT_LABEL, s.movedOut], [`${
   .flatMap(([label, list]) => (list ?? []).filter(pick).map((m) => `${label}：${fmt(m.date)} 第${m.period}節→${fmt(m.toDate)} 第${m.toPeriod}節`));
 /** 檢核結果頁列科目的寫法：「數學（4 學分）」；算不出學分時只寫科目名 */
 export const subjectLabel = (name, credits) => (credits == null ? name : `${name}（${credits} 學分）`);
+/**
+ * 缺課比例的白話寫法（使用者 2026-12-31：取代「× 3 ≥」算式）。達不達標看 reached（引擎的整數比：缺×3≥應出席），
+ * 不用百分比判斷；百分比無條件捨去到一位，未達時不會顯示成超過。reached＝null（暫停判定）只寫比例。
+ */
+export const thirdText = (numerator, total, reached) => `缺 ${numerator} 節 ÷ 應出席 ${total} 節 ＝ ${(Math.floor((numerator * 1000) / total) / 10).toFixed(1)}%${reached == null ? '' : `，${reached ? '已達' : '未達'} 33.3%（門檻 ${Math.ceil(total / 3)} 節）`}`;

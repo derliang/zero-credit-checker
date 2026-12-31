@@ -18,7 +18,7 @@ import { subjectRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
 import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions } from './deductions.js';
-import { movedText, movedNotes, MOVED_IN_NOTE, MISSING_RULE } from '../../src/wording.js';
+import { thirdText, movedText, movedNotes, MOVED_IN_NOTE, MISSING_RULE } from '../../src/wording.js';
 import { ST } from './moves.js';
 
 const shortDay = (d) => fmtDate(d, false);
@@ -98,9 +98,10 @@ export function subjectView(app, cls, result, studentId, subject) {
       <div class="card-head"><h3>${modeLabel(m)}（${deductionText(rules, markNames, m)}）${m === official ? html` <span class="pill info">正式</span>` : ''}</h3>
         ${held ? html`<span class="pill danger">✕ 暫停判定</span>` : html`<span class="badge ${r.reached ? 'v-all' : r.level === 'near' ? 'v-near' : r.level === 'remind' ? 'v-remind' : 'v-safe'}">${r.reached ? '✕ 已達' : r.level === 'near' ? '! 預警' : r.level === 'remind' ? '△ 提醒' : '未達'}</span>`}</div>
       <div class="big">${r.numerator} <span class="unit muted">／ ${r.total} 節</span></div>
+      ${r.level === 'no_sessions' ? '' : html`<div class="small">${thirdText(r.numerator, r.total, held ? null : r.reached)}</div>`}
       <ul class="list-tight small">
-        <li>應上課節數：${r.total} 節</li>
-        <li>缺席＋曠課節數：${r.numerator} 節</li>
+        <li>應出席節數：${r.total} 節</li>
+        <li>曠課＋事假＋缺節數：${r.numerator} 節</li>
         ${held ? '' : html`<li>達標時間點：${r.reached ? cross : html`尚未達標（${remainingText(r.remaining)}）`}</li>`}
       </ul>
       ${r.excludedMajor ? html`<div class="small muted">已排除重大變故事假 ${r.excludedMajor} 節</div>` : ''}

@@ -8,6 +8,7 @@ import { studentView } from '../app/views/student.js';
 import { subjectView } from '../app/views/subject.js';
 import { leaveRows } from '../app/views/leave.js';
 import { MODES } from '../src/index.js';
+import { thirdText } from '../src/wording.js';
 
 const data = demoData();
 const cls = data.classes[0];
@@ -49,7 +50,7 @@ test('重大變故事假的切換只在這位學生有重大變故事假時出�
 test('單科明細的算法卡下方只有三項條列', () => {
   const card = sub().match(/<div class="mode-card">[\s\S]*?<\/ul>/)?.[0] ?? '';
   const items = [...card.matchAll(/<li>([^：]+)：/g)].map((m) => m[1]);
-  assert.deepEqual(items, ['應上課節數', '缺席＋曠課節數', '達標時間點']);
+  assert.deepEqual(items, ['應出席節數', '曠課＋事假＋缺節數', '達標時間點']);
 });
 
 test('學生頁摘要：標籤與數值兩欄條列，班級不重複，驗算結果獨立標示', () => {
@@ -70,4 +71,19 @@ test('缺曠名單的「計入缺課節數」和各科判定同一把尺：扣�
     return leaveRows({ data: d, rev: 2, ui: { ...freshUi() } }, d.classes).reduce((n, r) => n + r.counted, 0);
   };
   assert.ok(sum('loose') > sum('broad'), '照學分算不扣日子；到校都算要扣掉考試、假日那幾節');
+});
+
+test('缺課比例：剛好三分之一算已達；差一節未達；百分比不進位（虛構數字）', () => {
+  assert.equal(thirdText(12, 36, 12 * 3 >= 36), '缺 12 節 ÷ 應出席 36 節 ＝ 33.3%，已達 33.3%（門檻 12 節）');
+  assert.equal(thirdText(11, 36, false), '缺 11 節 ÷ 應出席 36 節 ＝ 30.5%，未達 33.3%（門檻 12 節）');
+  assert.match(thirdText(2, 3, true), /＝ 66\.6%/);
+  // 33.33…% 以下一律不得寫成已達：判斷用整數比，不看四捨五入
+  assert.equal(thirdText(333, 1000, 333 * 3 >= 1000), '缺 333 節 ÷ 應出席 1000 節 ＝ 33.3%，未達 33.3%（門檻 334 節）');
+  assert.equal(thirdText(5, 20, null), '缺 5 節 ÷ 應出席 20 節 ＝ 25.0%');
+});
+
+test('單科明細兩張卡都寫百分比，沒有「× 3」算式', () => {
+  const page = sub();
+  assert.equal(page.match(/缺 \d+ 節 ÷ 應出席 \d+ 節 ＝ [\d.]+%/g)?.length, 2);
+  assert.doesNotMatch(page, /× 3/);
 });

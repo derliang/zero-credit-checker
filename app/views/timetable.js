@@ -262,8 +262,8 @@ function versions(app, cls) {
           <td class="td-head nw">版本 ${i + 1}${x.id === v?.id ? html` <span class="tag no-print">查看中</span>` : ''}${held.has(x.id) ? html` <span class="pill warn">! 讀取錯誤</span>` : ''}</td>
           <td class="nw" data-label="生效日期">${fmtDate(x.startDate)}</td>
           <td class="nw" data-label="適用期間">${fmtDate(x.startDate, false)}～${fmtDate(x.endDate, false)}</td>
-          <td class="l ver-src" data-label="來源">${x.source || '手動建立'}</td>
-          <td class="td-end ver-del no-print"><button class="btn sm row-del ${app.ui.armed === `ver-del:${x.id}` ? 'confirm' : ''}" data-action="ver-del" data-id="${x.id}" aria-label="刪除版本 ${i + 1}">${icon('trash', 16)}${app.ui.armed === `ver-del:${x.id}` ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
+          <td class="l ver-src" data-label="來源">${x.resumes ? '補充課表到期自動接回' : x.source || '手動建立'}</td>
+          <td class="td-end ver-del no-print">${x.resumes ? '' : html`<button class="btn sm row-del ${app.ui.armed === `ver-del:${x.id}` ? 'confirm' : ''}" data-action="ver-del" data-id="${x.id}" aria-label="刪除版本 ${i + 1}">${icon('trash', 16)}${app.ui.armed === `ver-del:${x.id}` ? '確定刪除？' : '刪除'}</button>`}</td></tr>`)}</tbody>
       </table></div>` : ''}
       ${v ? html`
       ${readIssueNote(app, cls, v, held)}

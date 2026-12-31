@@ -30,7 +30,7 @@ export function wipeCounts(data, kind) {
     const manual = all.filter(isManualMove).length;
     return { imported: all.length - manual, manual, unit: '筆' };
   }
-  if (kind === 'timetable') return { imported: sum(schoolClasses(data), (s) => (s.timetableVersions ?? []).length), manual: 0, unit: '個課表版本' };
+  if (kind === 'timetable') return { imported: sum(schoolClasses(data), (s) => (s.timetableVersions ?? []).filter((v) => !v.resumes).length), manual: 0, unit: '個課表版本' };
   return {
     imported: (data.attendance?.imports ?? []).length, unit: '個缺曠檔',
     manual: sum(data.classes ?? [], (c) => (c.absences ?? []).length + (c.rollEdits ?? []).length),

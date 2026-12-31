@@ -3,6 +3,7 @@
 import { planTimetableImport, applyTimetableImport, orderTimetableFiles } from './school.js';
 import { autoSupersededOf, marksOf } from './model.js';
 import { periodKey, periodOrder } from '../src/schedule.js';
+import { addDaysIso } from '../src/import/common.js';
 import { weekdayOf, weekIndex, mondayOf, isValidDate } from '../src/date.js';
 
 const entry = (e) => {
@@ -98,7 +99,10 @@ export function diffTimetableImport(data, tt, semester = null, from = '') {
     // 同一天已有版本：和要被取代的那一版比；否則和生效日當下正在用的那一版比
     const prev = p.old[0] ?? stored.filter((x) => x.start <= p.at).at(-1)?.v;
     if (!prev) continue;
-    const until = stored.find((x) => x.start > p.at)?.start ?? null;
+    let until = stored.find((x) => x.start > p.at)?.start ?? null;
+    // 補充課表寫明的結束日之後接回原課表：之後的調課不受這份影響
+    const end = !p.usedFrom && p.tc.version.endsAtSemesterEnd === false ? p.tc.version.endDate : '';
+    if (end && (!until || addDaysIso(end, 1) < until)) until = addDaysIso(end, 1);
     const changes = diffCells(prev.cells, p.tc.version.cells, p.tc.version.readIssues);
     out.push({ classKey, className, at: p.at, until, prevId: prev.id, changes, moves: movesOn(data, classKey, changes, p.at, until) });
   }
@@ -115,4 +119,32 @@ export function diffTimetableFiles(data, files, chosenKeys, options = {}) {
     applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from });
   }
   return out;
+}
+
+/**
+ * 套用這批課表之後另外會發生的事（在副本上試套，不改資料）：
+ * resumes＝補充課表到期後接回哪一版（同樣期間的班併在一起）；released＝解除待確認的調課。
+ */
+export function timetableAftermath(data, files, chosenKeys, options = {}) {
+  const semester = options.semester ?? null;
+  const copy = structuredClone(data);
+  for (const f of orderTimetableFiles(files, semester)) applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from });
+  const released = [];
+  const groups = new Map();
+  for (const [key, sc] of Object.entries(copy.school?.classes ?? {})) {
+    const old = data.school?.classes?.[key];
+    const pending = new Set((old?.moves ?? []).filter((m) => m.pending).map((m) => m.id));
+    for (const m of sc.moves ?? []) if (pending.has(m.id) && !m.pending) released.push({ className: sc.className, subject: m.subject ?? '', date: m.from?.date ?? '' });
+    const span = (v) => `${v.startDate}~${v.endDate}`;
+    const had = new Set((old?.timetableVersions ?? []).filter((v) => v.resumes).map(span));
+    for (const seg of (sc.timetableVersions ?? []).filter((v) => v.resumes && !had.has(span(v)))) {
+      const temp = sc.timetableVersions.find((v) => `${v.id}~back` === seg.id);
+      const base = sc.timetableVersions.find((v) => v.id === seg.resumes);
+      if (!temp || !base) continue;
+      const g = { from: temp.startDate, to: temp.endDate, back: seg.startDate, base: base.startDate, classNames: [] };
+      const at = `${g.from}|${g.to}|${g.back}|${g.base}`;
+      (groups.get(at) ?? groups.set(at, g).get(at)).classNames.push(sc.className);
+    }
+  }
+  return { resumes: [...groups.values()], released };
 }

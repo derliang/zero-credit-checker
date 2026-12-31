@@ -5,6 +5,7 @@ import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
 import { issuedDateOf, autoSupersede } from '../src/schedule.js';
 import { monthDay, localDay } from '../src/date.js';
+import { withResumes } from '../src/import/common.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
 import { applyMoveNotices, moveNotices, isMoveProblem } from '../src/move-notices.js';
@@ -25,7 +26,7 @@ import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 // 9：預設檢核全校，舊存檔自動改整班（2026-12-28）
 // 10：行事曆判讀規則（2026-12-28 清單第 17 項）：活動不扣、考試整天扣等，舊存檔的全校行事曆照規則整理一次並提示
 // 11：休業式上午改回照常上課、拿掉「休業式整天不上課」判讀規則（2026-12-29），舊存檔的扣除勾選一併拿掉休業式並提示
-export const DATA_VERSION = 12;
+export const DATA_VERSION = 13;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '只挑幾位', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -303,6 +304,16 @@ export function normalizeData(d) {
   if (from < 10) {
     const ruled = migrateCalendarRules(out);
     if (ruled) note.calRules = ruled;
+  }
+  // 第 13 版（#320）：補充課表到期後接回原課表
+  if (from < 13) {
+    for (const sc of Object.values(out.school.classes)) {
+      const list = sc.timetableVersions ?? [];
+      const next = withResumes(list, out.semester);
+      if (next.length === list.length) continue;
+      sc.timetableVersions = next;
+      note.resumed = (note.resumed ?? 0) + 1;
+    }
   }
   out.fixed = { manual: { ...(d.fixed?.manual ?? {}) } };
   out.settings.fixedItems = { removed: [...(settings.fixedItems?.removed ?? [])], custom: [...(settings.fixedItems?.custom ?? [])] };

@@ -25,8 +25,8 @@ export function versionsCard(app) {
       <tbody>${list.map((g) => html`<tr>
         <td class="no-print" data-label="比較"><label class="check"><input type="checkbox" data-action="ver-school-pick" data-start="${g.startDate}" ${picked.includes(g) ? raw('checked') : ''} aria-label="比較第 ${g.no} 版"></label></td>
         <td class="td-head nw">第 ${g.no} 版</td>
-        <td data-label="生效期間">${period(g)}</td>
-        <td class="nw" data-label="涵蓋">${g.classKeys.length} 班</td>
+        <td data-label="生效期間">${period(g)}${g.resumes ? html`<div class="small muted">到期後接回原課表</div>` : ''}</td>
+        <td class="nw" data-label="涵蓋">${g.partial ? `補充（${g.classKeys.length} 班）` : `${g.classKeys.length} 班`}</td>
         <td class="l ver-src" data-label="來源檔">${sourceName(g)}${g.importedAt ? html`<div class="small muted">${fmtDate(g.importedAt.slice(0, 10), false)} 匯入</div>` : ''}</td>
         <td class="td-full no-print"><div class="actions">
           <button type="button" class="btn sm" data-action="ver-school-open" data-kind="view" data-start="${g.startDate}">看課表</button>

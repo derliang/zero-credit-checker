@@ -8,8 +8,8 @@ import {
 } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { ITEMS, cleanOmit } from '../src/report/items.js';
-import { engineInput } from './model.js';
-import { reportOptions } from './report.js';
+import { engineInput, formalResult } from './model.js';
+import { reportOptions, decisionExtra } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { homeroomOf } from './homeroom.js';
 
@@ -255,7 +255,7 @@ export function buildDownload(data, plan, ctx) {
     const { st } = e.entry;
     const who = `${e.cls.name} ${st.student.seat ?? ''} 號 ${st.student.name ?? ''}`;
     if (kind === 'slip') {
-      const model = buildWarningSlip(e.result, {
+      const model = buildWarningSlip(formalResult(data, e.cls, e.result), {
         studentId: st.student.id, mode: ctx.mode, variant: ctx.variant, subjects: e.subjects,
         className: e.cls.name, termLabel: data.semester?.label ?? '',
         homeroom: homeroomOf(data, e.cls),
@@ -268,13 +268,15 @@ export function buildDownload(data, plan, ctx) {
     if (kind === 'summary') {
       const base = reportOptions(data, e.cls, st.student.id, undefined, undefined, shared(e.cls).input);
       const { subject: _j, sections: _x, ...opts } = base;
-      const model = buildSummary(e.result, { ...opts, ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode, studentId: st.student.id, subjects: e.subjects, omit: plan.omit?.summary });
+      const result = formalResult(data, e.cls, e.result);
+      const model = buildSummary(result, { ...opts, ...shared(e.cls), ...decisionExtra(data, e.cls, result, [st.student.id], ctx.mode), generatedAt: now.toISOString(), mode: ctx.mode, studentId: st.student.id, subjects: e.subjects, omit: plan.omit?.summary });
       if (!model.rows.length && !model.details.length && !(model.warned ?? []).length) return [];
       return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model)) }];
     }
     // 缺課明細表：每科一份
     return e.subjects.map((subject) => {
-      const model = buildSubjectReport(e.result, { ...reportOptions(data, e.cls, st.student.id, subject, undefined, shared(e.cls).input), ...shared(e.cls), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.evidence });
+      const result = formalResult(data, e.cls, e.result);
+      const model = buildSubjectReport(result, { ...reportOptions(data, e.cls, st.student.id, subject, undefined, shared(e.cls).input), ...shared(e.cls), ...decisionExtra(data, e.cls, result, [st.student.id], ctx.mode), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.evidence });
       if (!model.checksOk) throw new Error(`${st.student.name ?? ''} ${subject}報表自我核對不一致`);
       return { label: `${withClass || e.entries > 1 ? label(e, withClass) : ''}${subject}`, who: `${who} ${subject}`, render: (f) => (f === 'docx' ? renderDocx(model) : renderXlsx(model)) };
     });
@@ -297,7 +299,8 @@ export function buildDownload(data, plan, ctx) {
       return;
     }
     const { subject: _j, sections: _x, studentId: _s, ...opts } = reportOptions(data, u.cls, undefined, undefined, undefined, shared(u.cls).input);
-    const model = buildSummary(u.result, { ...opts, ...shared(u.cls), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.class });
+    const result = formalResult(data, u.cls, u.result);
+    const model = buildSummary(result, { ...opts, ...shared(u.cls), ...decisionExtra(data, u.cls, result, (result.students ?? []).map((x) => x.student.id), ctx.mode), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.class });
     if (f.format === 'pdf') { prints.push({ name, specs: [captureDocx(() => renderSummaryDocx(model))] }); return; }
     const path = f.folder ? `${f.folder}/${f.name}` : f.name;
     out.push({ name: path, data: f.format === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model), format: f.format, plain: f.name });

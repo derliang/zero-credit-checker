@@ -62,6 +62,9 @@ const FIELDS = {
   backupDays: ['更早的每天一份保留', (s) => `${retentionOf({ settings: s }).days} 天`],
 };
 
+/** 設定鍵 → 畫面名稱（人工決定紀錄用） */
+export const settingLabel = (key) => FIELDS[key]?.[0] ?? key;
+
 const THEME = { light: '淺色', dark: '深色', system: '跟隨系統' };
 const hasSubjectSettings = (c) => Object.keys(c.subjectSettings ?? {}).length > 0;
 

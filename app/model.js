@@ -13,6 +13,7 @@ import { applyMoveNotices, moveNotices, isMoveProblem } from '../src/move-notice
 import { applyRanges, moveItems } from '../src/uncertainty.js';
 import { overlayOf, rollAbsences, cellKey } from './roll.js';
 import { applyCalendarRules, calRulesOf, effectiveModeRules } from '../src/calendar-rules.js';
+import { isReviewed } from './decisions.js';
 import { emptyFixedSettings, gradeEndDate, syncFixed } from './fixed.js';
 import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 
@@ -975,6 +976,35 @@ export function compute(data, cls, rev, { today } = {}) {
   } catch (e) { result = { error: e }; }
   if (!today) cache.set(cls.id, { rev, day, sig, result });
   return result;
+}
+
+const formalCache = new WeakMap();   // 畫面用結果 → 正式結果
+/**
+ * 正式報表與「學校決定」用的結果（#330）：沒填審議資料（會議名稱、日期、決議）的重大變故標記一律不算，
+ * 照常計入缺課。畫面上的「排除重大變故」仍是預覽全部標記。沒有這種標記就是原本的結果。
+ */
+export function formalResult(data, cls, result) {
+  const real = data.classes.find((c) => c.id === cls?.id);
+  if (!real || !result || result.error) return result;
+  const slot = (m) => `${m.studentId}|${m.date}|${m.period}`;
+  const all = [...(real.majorEventMarks ?? []), ...(real.absences ?? []).filter((a) => a.majorEvent)];
+  const reviewed = new Set(all.filter((m) => isReviewed(m.review)).map(slot));
+  // 審議資料不進引擎輸入，改了它畫面結果仍是同一個物件，所以快取要連審議過哪幾節一起認
+  const key = [...reviewed].sort().join();
+  const hit = formalCache.get(result);
+  if (hit?.key === key) return hit.out;
+  let out = result;
+  if (all.some((m) => !reviewed.has(slot(m)))) {
+    const clean = {
+      ...real,
+      majorEventMarks: (real.majorEventMarks ?? []).filter((m) => reviewed.has(slot(m))),
+      absences: (real.absences ?? []).map((a) => (a.majorEvent && !reviewed.has(slot(a)) ? { ...a, majorEvent: false } : a)),
+    };
+    // 指定今天＝不讀也不寫畫面用的快取
+    out = compute({ ...data, classes: data.classes.map((c) => (c === real ? clean : c)) }, clean, undefined, { today: localDay() });
+  }
+  formalCache.set(result, { key, out });
+  return out;
 }
 
 /**

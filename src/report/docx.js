@@ -7,6 +7,7 @@ import { GAP_HEAD, gapCell, periodsText, shiftedText, thirdText } from '../wordi
 import { INK, MUTE, HEAD, ZEBRA, STATUS } from './palette.js';
 import { COUNTED_LEAVE_TEXT, TRIAL_TEXT, confidenceText } from './model.js';
 import { picker } from './items.js';
+import { comparisonDocx, decisionListDocx } from './decision-section.js';
 
 const W = PAGE.width;
 const C = {
@@ -303,6 +304,21 @@ export function renderDocx(model) {
       [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝應出席節數、週次表與缺席明細的計入數＝曠課＋事假＋缺）`, { color: model.checksOk ? C.green : C.red, b: true })],
     ], fitWidths([1700, 8166])));
     body.push(note('資料指紋由本報告使用的全部輸入資料（課表、調課、行事曆、請假記錄與設定）計算而得；資料有任何更動，指紋就會不同。', { before: 60 }));
+  }
+
+  // ---------- 學校決定與人工決定清單（#330） ----------
+  if (model.schoolDecision || model.decisionList.length) {
+    if (model.schoolDecision) {
+      const r = model.conclusion[0].rows[0];
+      const fact = r.noSessions ? '無上課節數' : `缺課 ${r.numerator}／${r.total} 節，${r.reached ? '已達 1/3' : '未達 1/3'}`;
+      body.push(heading('事實與學校決定', num()));
+      body.push(comparisonDocx(fact, model.schoolDecision, W));
+    }
+    if (model.decisionList.length) {
+      body.push(heading('人工決定清單', num()));
+      body.push(...decisionListDocx(model.decisionList, W));
+      body.push(para('', { after: 0 }));
+    }
   }
 
   // ---------- 簽核 ----------

@@ -17,12 +17,13 @@ import { folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { useSchoolClassOrder } from './dashboard.js';
 import { homeroomOf } from './homeroom.js';
-import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting, setActualCourse } from './model.js';
+import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor, formalResult, emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting, setActualCourse } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
 import { exportRules, importRules, removeRule, rulesOf, saveRule } from './rules.js';
-import { trackDecisions } from './decisions.js';
+import { trackDecisions, setMajorReview, isReviewed } from './decisions.js';
+import { decisionRows, decisionCsv } from './decisionlist.js';
 import { applyRuleChange, ruleImpact } from './views/myrules.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
@@ -1370,7 +1371,7 @@ function downloadSlips(cls, studentIds, mode) {
 }
 
 function slipFile(cls, studentId, kind, mode) {
-  const result = compute(app.data, cls, app.rev);
+  const result = formalResult(app.data, cls, compute(app.data, cls, app.rev));
   if (!result || result.error) { problem('還不能計算，無法產生預警單'); return null; }
   const model = buildWarningSlip(result, {
     studentId, mode: mode || reportModeOf(app), variant: app.ui.variant,
@@ -1489,7 +1490,7 @@ const FORMAT_ORDER = FORMATS.map(([k]) => k);
 /** 視窗的範圍：全校（或年級）、這一班、這位學生（只列這位學生的班） */
 function dlParts(dl) {
   const classes = dl.scope === 'school' ? rangeClasses(app.data, app.ui.range) : [app.data.classes.find((x) => x.id === dl.cls) ?? cls()].filter(Boolean);
-  return classes.filter((k) => canCompute(app.data, k)).map((k) => ({ cls: k, result: compute(app.data, k, app.rev) }));
+  return classes.filter((k) => canCompute(app.data, k)).map((k) => ({ cls: k, result: formalResult(app.data, k, compute(app.data, k, app.rev)) }));
 }
 let dlCache = null;
 /** 名單、科目、規劃與一句話摘要（同一份資料、同一組選擇只算一次） */
@@ -1665,7 +1666,7 @@ function downloadTodoList() {
 function downloadSchoolBundle() {
   const mode = reportModeOf(app);
   const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
-  const parts = members.map((cls) => { const result = compute(app.data, cls, app.rev); return { cls, result, items: result.error ? [] : reportItems(result, { mode, variant: app.ui.variant, scope: 'flagged' }) }; });
+  const parts = members.map((cls) => { const result = formalResult(app.data, cls, compute(app.data, cls, app.rev)); return { cls, result, items: result.error ? [] : reportItems(result, { mode, variant: app.ui.variant, scope: 'flagged' }) }; });
   if (!parts.some((p) => p.items.length)) { problem('沒有需要產生報告的科目'); return; }
   const label = `缺課明細表_已達${mode === officialOf(app.data) ? '' : '_參考試算'}`;
   const out = bundleSchool(app.data, parts, ['docx', 'xlsx'], label, rangeName(app.data, app.ui), undefined, new Date(), { mode, summaries: true });
@@ -1920,6 +1921,16 @@ root.addEventListener('click', async (e) => {
         if (parseRoute().name === 'todo') { render(); document.getElementById('anomalies')?.scrollIntoView({ block: 'start' }); } else location.hash = '#/todo';
         break;
       case 'toggle-major': change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); break;
+      case 'major-review': {
+        const box = t.closest('[data-review-box]');
+        const review = Object.fromEntries([...box.querySelectorAll('[data-review]')].map((x) => [x.dataset.review, x.value]));
+        if (!isReviewed(review)) { problem('會議名稱、會議日期、決議都要填。'); return; }
+        app.ui.majorEdit = '';
+        change(() => { for (const p of d.periods.split(',')) setMajorReview(c, d.student, d.date, p, review); });
+        toast('已儲存審議資料'); break;
+      }
+      case 'major-cancel': app.ui.majorEdit = ''; change(() => { for (const p of d.periods.split(',')) toggleImportedMajor(c, d.student, d.date, p); }); toast('已取消重大變故'); break;
+      case 'decision-csv': downloadFile({ bytes: new TextEncoder().encode(decisionCsv(decisionRows(app.data))), mime: 'text/csv;charset=utf-8', fileName: `人工決定清單_${todayIso().replace(/-/g, '')}.csv` }); break;
       case 'toggle-major-att': change(() => toggleImportedMajor(c, d.student, d.date, d.period)); break;
 
       // 週課表補登（DESIGN.md §5〈週課表補登〉）
@@ -3181,6 +3192,7 @@ async function applyChange(t) {
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); toast(`「預警」改成 ${n}/${den}，「提醒」跟著調成 ${n}/${den + 1}`); break; }
       case 'subj-credits': ttChange('學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
       case 'subj-credited': ttChange('是否計學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
+      case 'operator': change((data) => { data.operator = t.value.trim(); }); break;
       case 'enroll-field': change(() => {
         c.students = c.students.map((s) => {
           if (s.id !== d.student) return s;

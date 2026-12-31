@@ -16,3 +16,13 @@ test('學生頁假別與節次檢核表固定列出九種假別', () => {
   assert.match(src, /sortTypes\(\[\.\.\.FIXED_TYPES, \.\.\.own\.keys\(\)\]\)/);
   assert.match(src, /\.filter\(\(t\) => t\.total \|\| FIXED_TYPES\.includes\(t\.key\)\)/);
 });
+
+test('全校總表檔名不標參考試算（內容一律依正式算法）', () => {
+  assert.doesNotMatch(read('app/download.js'), /KIND_NAME\.school\}\$\{mark\}/);
+});
+
+test('換班時收掉停住的整張調課單；學生頁開自訂下載不沿用全校類勾選', () => {
+  const src = read('app/main.js');
+  assert.match(src, /case 'class-switch': \{\r?\n\s*app\.ui\.sheetPin = null; app\.ui\.sheetOpen = \{\};/);
+  assert.match(src, /filter\(\(k\) => !\['class', 'school', 'todo'\]\.includes\(k\)\)/);
+});

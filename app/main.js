@@ -1379,6 +1379,9 @@ function openDl(scope, clsId, studentId) {
     const st = k && m.roster[0].students.find((x) => x.st.student.id === studentId);
     dl.student = st ? studentKey(k, st.st) : '';
     dl.selected = dl.student ? [dl.student] : [];
+    // 從學生頁開：不沿用先前勾的班級總表、全校總表、待處理清單（避免和給這位學生家長的預警單併在一起）
+    const own = dl.prefs.reports.filter((k) => !['class', 'school', 'todo'].includes(k));
+    dl.prefs = { ...dl.prefs, reports: own.length ? own : ['slip'] };
   } else dl.selected = overKeys(m.roster);
   if (m.trial && !dl.prefs.reports.some((k) => k !== 'evidence')) dl.prefs.reports = ['slip'];
   renderDl();
@@ -2723,6 +2726,7 @@ async function applyChange(t) {
       case 'roll-pick': app.ui.rollSid = t.value; app.ui.rollAnchor = null; render(); break;
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
       case 'class-switch': {
+        app.ui.sheetPin = null; app.ui.sheetOpen = {};
         app.ui.range = null;
         app.ui.creditFrom = null;
         app.ui.ttVersion = ''; app.ui.ttSel = ''; app.ui.selAbs = '';

@@ -171,7 +171,7 @@ export function planDownload(roster, selected, prefs, ctx) {
       let name;
       const stamp = day ? `_${day}` : '';
       if (u.kind === 'class') name = `${KIND_NAME.class}${mark}_${fileNamePart(u.cls.name)}${stamp}.${format}`;
-      else if (u.kind === 'school') name = `${KIND_NAME.school}${mark}_${fileNamePart(term)}${stamp}.${format}`;
+      else if (u.kind === 'school') name = `${KIND_NAME.school}_${fileNamePart(term)}${stamp}.${format}`;
       else if (u.kind === 'todo') name = `${KIND_NAME.todo}_${fileNamePart(todoName)}${stamp}.${format}`;
       else if (!u.merged) {
         const { st } = u.entries[0].entry;

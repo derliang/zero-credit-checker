@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>修正規則：補充狀態（待確認）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.grp{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.8fr) auto;gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.off{color:var(--muted)}
+.ex{font-size:13px;line-height:20px;color:var(--muted)}code{background:var(--sunk);padding:1px 4px;border-radius:4px;color:var(--ink)}
+label.chk{display:flex;gap:10px;min-height:44px;align-items:flex-start;padding:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header><h1>修正規則：定案稿沒畫到的狀態（待確認，#319）</h1><p class="muted small">全部虛構資料。清單與匯入預覽的主畫面沿用定案 2a 的「修正規則」模擬頁，這裡只補四處。</p></header>
+
+<section class="frame"><h2>A　還沒有任何規則</h2>
+<div class="card"><div class="head"><h3>我的規則（0 條）</h3><span class="sp"></span><button class="btn">匯入規則</button><button class="btn">規則紀錄</button></div>
+<p class="muted">匯入時做過的修正，勾「以後都這樣」就會列在這裡。</p></div></section>
+
+<section class="frame"><h2>B　按「修改」</h2><p class="small muted">只能改「改成什麼」；原始寫法打錯就刪掉重記。改完和停用一樣先看影響。</p>
+<div class="card"><h3>修改 R2</h3><p>高一甲班缺曠檔的學號 <code>９１０００５</code> 是：</p>
+<select class="btn" aria-label="是哪一位"><option>3 號 陳小明（910005）</option></select>
+<p class="small muted">姓名相同才會套用。改了之後，之前確認過的檔案要重新確認。</p>
+<div class="head"><span class="sp"></span><button class="btn">取消</button><button class="btn primary">看會改變什麼</button></div></div></section>
+
+<section class="frame"><h2>C　規則紀錄</h2>
+<div class="card"><h3>規則紀錄</h3>
+<div class="grp"><span class="small muted">1/20 10:40</span><span>停用 R3　略過「製表人」頁尾</span></div>
+<div class="grp"><span class="small muted">1/12 09:03</span><span>套用 R2　2 格（已確認）</span></div>
+<div class="grp"><span class="small muted">1/5 08:12</span><span>新增 R2　學號 <code>９１０００５</code>＝陳小明</span></div>
+<div class="head"><span class="sp"></span><button class="btn">關閉</button></div></div></section>
+
+<section class="frame"><h2>D　匯入規則清單的結果</h2><p class="small muted">現有的規則不會被蓋掉。</p>
+<div class="card"><h3>已匯入規則清單</h3><p>新增 3 條，1 條原本就有。</p>
+<div class="note"><strong>! 1 條和現有規則不同，保留現有的</strong><br>代碼 <code>Ｘ</code>：現有＝曠課，匯入檔＝事假。要改的話在清單按「修改」。</div>
+<p class="small muted">姓名改正和學生對應不會匯出，也不會匯入。</p>
+<div class="head"><span class="sp"></span><button class="btn primary">知道了</button></div></div></section>
+
+</main>
+</body>
+</html>

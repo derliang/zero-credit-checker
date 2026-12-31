@@ -8,7 +8,7 @@ import { describe, moveIssues, moveIssueCard, uncountedRows } from './movelist.j
 import { movesConfirmed, autoSupersededOf } from '../model.js';
 import { manualCheck, sideNote, goBlock } from './movecheck.js';
 import { stepHead, choiceCards, fileButton, noteStack } from './shell.js';
-import { trackedKeys, leftoverMovesOf } from '../school.js';
+import { trackedKeys, leftoverMovesOf, confirmPendingMove } from '../school.js';
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
 import { noticeKey, subjectWord } from '../../src/move-notices.js';
@@ -397,12 +397,19 @@ function dayTables(app, r, rows) {
   const applied = saved.filter((m) => m.held || (!m.pending && m.id !== r.m.id));
   const dayMarks = app.data.school.calendar?.dayMarks ?? [];
   const build = (moves) => buildActualSchedule({ semester: app.data.semester, timetableVersions: sc.timetableVersions, moves, dayMarks });
+  // 套用後＝整張單按確認之後的課表（和「整張確認套用」按鈕同一段程式，在複本上做），只套一列會出現空堂或同節兩科
+  const trial = structuredClone(app.data);
+  confirmPendingMove(trial, r.k, r.m.id);
+  const confirmed = autoSupersededOf(trial, trial.school.classes[r.k]).moves;
+  const sheetRows = confirmed.filter((m) => !m.pending && saved.some((x) => x.id === m.id && x.pending)).length;
   let before, after;
-  try { before = build(applied); after = build(saved.flatMap((m) => (m.id === r.m.id ? [{ ...r.m, pending: false, held: false }] : !m.pending || m.held ? [m] : []))); } catch { return ''; }
+  try { before = build(applied); after = build(confirmed.filter((m) => !m.pending || m.held)); } catch { return ''; }
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))];
   // 一節的內容（同節兩科都列出）
   const text = (sch, date, p) => { const x = daySlots(sch, date).find((s) => String(s.period) === String(p)); return x ? [...(x.displaced ?? []).map((o) => o.subject), x.subject].join('＋') : '空堂'; };
-  const changes = [r.m.from, r.m.to].filter((s) => s?.date).map((s) => ({ s, was: text(before, s.date, s.period), now: text(after, s.date, s.period) }));
+  // 整張一起套用時，同一天的其他節次也可能跟著變
+  const periodsOn = (date) => [...new Set([...daySlots(before, date), ...daySlots(after, date), r.m.from, r.m.to].filter((x) => x && (!x.date || x.date === date)).map((x) => String(x.period)))].sort((x, y) => Number(x) - Number(y));
+  const changes = days.flatMap((date) => periodsOn(date).map((period) => ({ s: { date, period }, was: text(before, date, period), now: text(after, date, period) })));
   const entry = after.moveLog.find((m) => m.id === r.m.id);
   const status = entry?.status;
   // 這幾種狀態課表不會動：寫原因，不畫「套用後」（以前照節次硬標移走、移入，兩欄卻一樣）
@@ -413,8 +420,9 @@ function dayTables(app, r, rows) {
   const head = stuck ? html`<p class="note warn">! 套用不了，課表不會改變：${readableDates(why)}</p>`
     : same ? html`<p class="note info">● 調的兩節是同樣的課，套用前後科目相同。</p>`
       : html`<ul class="day-changes">${changes.filter((c) => c.was !== c.now).map((c) => html`<li><span class="nw">${fmtDate(c.s.date)} ${periodLabel(c.s.period)}</span>：${c.was} → <b>${c.now}</b></li>`)}</ul>`;
-  return html`<div class="day-pair">${head}${days.map((date) => {
-    const periods = [...new Set([...daySlots(before, date), ...daySlots(after, date)].map((x) => String(x.period)).concat(changes.filter((c) => c.s.date === date).map((c) => String(c.s.period))))].sort((x, y) => Number(x) - Number(y));
+  const whole = !stuck && sheetRows > 1 ? html`<p class="small muted">「套用後」是整張調課單 ${sheetRows} 筆待確認都套用的結果。</p>` : '';
+  return html`<div class="day-pair">${head}${whole}${days.map((date) => {
+    const periods = periodsOn(date);
     const changed = (p) => text(before, date, p) !== text(after, date, p);
     const row = (label, sch, mark) => html`<tr><th scope="row">${label}</th>${periods.map((p) => html`<td class="${mark && changed(p) ? 'day-diff' : ''}">${text(sch, date, p)}</td>`)}</tr>`;
     return html`<div class="scroll"><table class="t compact day-t"><caption>${r.name ?? ''} ${fmtDate(date)}</caption><thead><tr><th></th>${periods.map((p) => html`<th>${periodLabel(p)}</th>`)}</tr></thead>

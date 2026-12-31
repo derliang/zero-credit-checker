@@ -7,7 +7,7 @@ import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, looksLikeAttendance, readAttendanceWorkbook } from '../src/attendance/import.js';
 import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classFinder, noOf, nameKey, fixedName, rememberName } from './attendance.js';
-import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
+import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, fixedBefore, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
 import { verdictView, officialResult } from './ui.js';
 import { compareClassName } from './dashboard.js';
@@ -300,7 +300,12 @@ export function noChangeText({ held, heldInfo }) {
 // ---------------------------------------------------------------- 調課單
 
 /** 一個調課單檔的預覽：每一列對全校課表核對（每一班都核對，不只檢核中的班） */
-function movePreview(data, preview, fileName, check, sem) {
+function movePreview(data, preview, fileName, check, sem, print) {
+  // 先前按過「修正後套用」的列：預覽照實寫維持修正內容，不再要求確認
+  for (const sh of preview.sheets) for (const m of sh.moves) {
+    const r = check.results.find((x) => x.moveId === m.id);
+    if (r && fixedBefore(data, sh.classKey, m, sh.issuedDate, print)) Object.assign(r, { status: 'ok', accepted: true, severity: null, message: '先前已按「修正後套用」，維持你改過的內容' });
+  }
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const tracked = trackedKeys(data);
   const rows = preview.sheets.flatMap((sh) => sh.moves.map((m) => ({ ...(byId.get(m.id) ?? { status: sem ? 'invalid' : 'no_timetable', message: sem ? '' : '請先設定學期' }), moveId: m.id, className: sh.className, classKey: sh.classKey, tracked: tracked.has(sh.classKey), deleted: previouslyDeleted(data, sh.classKey, m, sh.issuedDate, fileName), subject: m.subject, from: m.from, to: m.to })));
@@ -342,7 +347,7 @@ export function previewMoves(data, input, failed = [], semester = undefined, opt
   // 分不出「重匯舊檔」還是「改回原安排」的單，列待確認讓使用者選
   if (semester) markReverts(data, reads.map((r, i) => ({ fileName: r.fileName, preview: previews[i], check: checks[i], digest: r.digest ?? contentDigest(previews[i], r.fileName) })));
   const files = reads.map(({ fileName }, i) => {
-    const f = { ...movePreview(sim, previews[i], fileName, checks[i], semester), digest: reads[i].digest ?? null, parser: reads[i].parser ?? null };
+    const f = { ...movePreview(sim, previews[i], fileName, checks[i], semester, reads[i].digest ?? contentDigest(previews[i], fileName)), digest: reads[i].digest ?? null, parser: reads[i].parser ?? null };
     applyMovesImport(sim, f.preview, f.check, { fileName, digest: f.digest });
     return f;
   });

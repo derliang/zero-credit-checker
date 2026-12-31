@@ -3,6 +3,7 @@
 // - 學生缺曠清單（#/leave 主畫面）：全部缺曠、計入 1/3、驗算；欄頭可排序；不一致的學生列 danger、計入欄「✕ 不一致」。
 // - 學生頁「缺曠檢核」分頁：假別 × 節次檢核表、點格看明細、驗算結果、計入的缺席交給各科。
 import { cleanBlock } from './cleanblock.js';
+import { ruleBlock } from './rulereview.js';
 import { rosterWarnings } from '../../src/import/clean.js';
 import { seatCandidates } from '../attendance.js';
 import { pickAll, pickToggle } from '../pickall.js';
@@ -173,6 +174,7 @@ function attBatch(app, { items, failed, roster }) {
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
       ${items.some((x) => x.byModified) ? html`<div class="note info">● 日期重疊的檔案中，${items.filter((x) => x.byModified).map((x) => `「${x.imp.fileName}」`).join('、')}的檔案修改時間比較晚，當成更正版排在後面。如果不是，請取消，改成一個一個依序匯入。</div>` : ''}
       ${failedFiles(failed)}
+      ${ruleBlock(app, items)}
       ${cleanOf(app, items)}
       ${rosterAsk(app, roster)}
       ${staleAsk(app, items)}
@@ -229,6 +231,7 @@ function attOne(app, p, batch = false, roster = null) {
       ${asks.length ? html`<span class="pill warn">! 請確認 ${asks.length} 項</span>` : ''}`,
     body: html`
       ${p.skip && summary.matched ? html`<div class="note danger">✕ 不能匯入：${p.skip}。請從學校系統重新匯出完整的檔案。</div>` : ''}
+      ${batch ? '' : ruleBlock(app, [p])}
       ${batch ? '' : cleanOf(app, [p])}
       ${batch ? '' : rosterAsk(app, roster)}
       <section class="grid-4" aria-label="摘要">

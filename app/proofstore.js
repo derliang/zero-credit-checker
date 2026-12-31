@@ -61,6 +61,23 @@ const stamp = (d) => `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate(
 const dataName = (hash) => `資料-${hash.slice(0, 16)}.json`;
 export const proofFileName = (record) => `存證-${stamp(new Date(record.at))}-${(record.prints[0]?.sha256 ?? record.dataHash).slice(0, 8)}.json`;
 
+/**
+ * 整批刪除時一併清掉「報表存證」與「原始檔」（使用者裁示，不可復原）。只刪本程式寫的檔；
+ * 資料夾裡沒有別的東西才連資料夾一起移掉。回傳刪掉的檔案數
+ */
+export async function clearArchive(dir) {
+  let n = 0;
+  for (const [folder, mine] of [[PROOF_DIR, /^(存證|資料)-.*\.json$/], [ORIGINAL_DIR, ORIGINAL_RE]]) {
+    const sub = await subdir(dir, folder);
+    if (!sub) continue;
+    for (const name of await names(sub)) if (mine.test(name)) { await sub.removeEntry(name); n++; }
+    let left = false;
+    for await (const _ of sub.entries()) { left = true; break; }
+    if (!left) await dir.removeEntry(folder);
+  }
+  return n;
+}
+
 /** 寫一筆存證；相同的資料只存一份。回傳檔名 */
 export async function saveProof(dir, record, dataText) {
   const sub = await subdir(dir, PROOF_DIR, true);

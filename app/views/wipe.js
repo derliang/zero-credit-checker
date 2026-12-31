@@ -43,6 +43,13 @@ export function wipeCards(app, importButtons = {}) {
   </section>`;
 }
 
+/** 資料夾模式的確認窗多一個勾選（預設不勾）：連「報表存證」與「原始檔」一起刪 */
+function filesCheck(app) {
+  if (app.mode !== 'folder') return '';
+  return html`<label class="check"><input type="checkbox" data-action="wipe-files" ${app.ui.wipeFiles ? raw('checked') : ''}>連資料夾裡的「報表存證」與「原始檔」一起刪（不勾就保留）</label>
+      ${app.ui.wipeFiles ? html`<div class="note danger">✕ 兩個資料夾裡所有學期、所有種類的存檔都會刪掉，<b>不能復原</b>（「復原刪除」只救得回資料，救不回這些檔案）。刪掉後，以前下載的報表無法再重現。</div>` : ''}`;
+}
+
 export function wipeDialog(app) {
   const w = app.ui.wipe;
   if (!w) return '';
@@ -56,6 +63,7 @@ export function wipeDialog(app) {
       <p>匯入的資料：<b>${n.imported} ${n.unit}</b>${manual && n.manual ? html`；${manual}：<b>${n.manual} 筆</b>` : ''}。</p>
       <p>刪除後，相關的應出席節數、缺課數與判定會立刻重算；要重新匯入正確的檔案才會恢復。之前手動刪除或停用的紀錄也會一併清掉。</p>
       ${manual && n.manual ? html`<label class="check"><input type="checkbox" data-action="wipe-manual" ${w.manual ? raw('checked') : ''}>連${manual}一起刪（不勾就保留）</label>` : ''}
+      ${filesCheck(app)}
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="wipe-cancel">取消</button>
@@ -87,6 +95,7 @@ export function rosterWipeDialog(app) {
       <p>範圍：<b>${one ? name : `${name} ${n.classes} 班`}，共 ${n.students} 人</b>（${all ? '全校所有班級' : '跟著上方「目前查看」'}）。</p>
       <p>一起刪除：這些學生的請假與缺曠紀錄 <b>${n.records} 筆</b>。</p>
       <p class="small muted">課表、行事曆、調課單不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
+      ${filesCheck(app)}
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="roster-wipe-cancel">取消</button>
@@ -109,6 +118,7 @@ export function attendanceWipeDialog(app) {
         <li>週課表補登 <b>${n.roll} 筆</b></li>
       </ul>
       <p class="small muted">名單、課表、調課單、行事曆不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
+      ${filesCheck(app)}
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="att-wipe-cancel">取消</button>

@@ -30,9 +30,13 @@ function blockedList(data, list) {
 function appliedList(data, list) {
   if (!list.length) return '';
   const cells = list.reduce((n, x) => n + (x.on ? x.cells : 0), 0);
+  const state = (x) => {
+    if (x.on) return '';
+    return html`　<span class="pill warn">${x.surge ? `! 這次 ${x.surge.cells} 格，平常約 ${x.surge.usual} 格，先不套用` : '! 這次不用'}</span>`;
+  };
   return html`<details class="rule-applied" ${list.some((x) => !x.on) ? 'open' : ''}><summary class="pick-row">依你的規則整理 ${list.filter((x) => x.on).length} 條、${cells} 格</summary>
-    ${list.map((x) => html`<div class="rule-pick"><span>${code(x.rule)}　${ruleText(data, x.rule)}　${x.cells} 格${x.on ? '' : html`　<span class="pill warn">! 這次不用</span>`}</span>
-      <button class="btn small" data-action="att-rule-off" data-key="${ruleStamp(x.rule)}" data-value="${x.on ? '' : '1'}">${x.on ? '這次不要用' : '改回使用'}</button></div>`)}</details>`;
+    ${list.map((x) => html`<div class="rule-pick"><span>${code(x.rule)}　${ruleText(data, x.rule)}　${x.cells} 格${state(x)}</span>
+      <button class="btn small" data-action="att-rule-off" data-key="${ruleStamp(x.rule)}" data-value="${x.on ? '' : '1'}">${x.on ? '這次不要用' : x.surge ? '照樣使用' : '改回使用'}</button></div>`)}</details>`;
 }
 
 function unknownList(data, list) {

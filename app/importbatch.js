@@ -1,6 +1,7 @@
 // 一次匯入多個檔案（調課單、缺曠檔）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { aliasesOf } from './rules.js';
+import { logRuleUse } from './ruleuse.js';
 import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
@@ -222,11 +223,14 @@ export function prepareAttendance(input, reads, { clearStale = false, roster = n
 /** 依預覽的順序存入；回傳實際匯入的檔數與取代、移除的筆數（範圍外保留的筆數逐份相加會重複算，不提供） */
 export function applyAttendanceBatch(data, items) {
   const n = { files: 0, replaced: 0, removed: 0 };
+  const used = [];
   for (const it of items) {
     if (it.skip) continue;
     const { records } = applyAttendanceImport(data, it.imp, it.analysis);
+    used.push(it.analysis);
     n.files++; n.replaced += records.replaced; n.removed += records.removed;
   }
+  logRuleUse(data, used);
   return n;
 }
 

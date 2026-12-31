@@ -2,6 +2,7 @@
 import { html, fmtDate } from '../ui.js';
 import { moveSummary, trackedClasses } from '../model.js';
 import { attendanceCoverage, staleDays } from '../dashboard.js';
+import { localDay } from '../../src/date.js';
 
 /**
  * 缺曠紀錄到哪一天（#91 第 2 項）：有匯入缺曠檔的班取匯入區間的最後一天；
@@ -26,7 +27,7 @@ export function coverageThrough(data, classes, today) {
 export function dataAsOf(data, classes, today) {
   const cov = coverageThrough(data, classes, today);
   const per = classes.map((c, i) => cov[i].through
-    || (c.absences ?? []).map((a) => a.date).filter(Boolean).sort().at(-1) || '');
+    || (c.absences ?? []).map((a) => a.date).filter((d) => d && d <= (today ?? localDay())).sort().at(-1) || '');
   const dates = per.filter(Boolean);
   return { date: dates.sort().at(-1) ?? '', mixed: new Set(dates).size > 1 };
 }

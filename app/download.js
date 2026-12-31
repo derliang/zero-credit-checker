@@ -255,7 +255,7 @@ export function buildDownload(data, plan, ctx) {
     const { st } = e.entry;
     const who = `${e.cls.name} ${st.student.seat ?? ''} 號 ${st.student.name ?? ''}`;
     if (kind === 'slip') {
-      const through = e.result.students.flatMap((s) => s.absences.map((a) => a.date)).sort().at(-1) ?? '';
+      const through = e.result.students.flatMap((s) => s.absences.filter((a) => !a.planned).map((a) => a.date)).sort().at(-1) ?? '';
       const model = buildWarningSlip(e.result, {
         studentId: st.student.id, mode: ctx.mode, variant: ctx.variant, subjects: e.subjects,
         className: e.cls.name, termLabel: data.semester?.label ?? '',

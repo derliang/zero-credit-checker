@@ -142,7 +142,7 @@ export function parseAttendanceRows(rows, opts = {}) {
       add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, ...(!key && cells.length ? { ask: true } : {}), message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用${cells.length ? (key ? '；這位學生的各科會暫停判定' : '；不知道要算給誰') : ''}` });
       continue;
     }
-    rowDates.push({ studentKey: key, date, row: excelRow });
+    rowDates.push({ studentKey: key, date, row: excelRow, registered: cols.registered == null ? null : parseAttendanceDate(row[cols.registered], opts.date1904) });
     const info = { key, classCode, className, seat, studentNo, name: get(row, 'name'), homeroomTeacher: get(row, 'teacher') };
     const known = students.get(key);
     if (!known) students.set(key, { ...info, rows: 1 });

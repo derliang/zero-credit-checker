@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>修正規則（定案 2a）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.grp{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.8fr) auto;gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.off{color:var(--muted)}
+.ex{font-size:13px;line-height:20px;color:var(--muted)}code{background:var(--sunk);padding:1px 4px;border-radius:4px;color:var(--ink)}
+label.chk{display:flex;gap:10px;min-height:44px;align-items:flex-start;padding:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header><h1>修正規則（定案 2a，#319）</h1><p class="muted small">全部虛構資料。改過一次就記住；每條都看得到、停得掉。</p></header>
+
+<section class="frame"><h2>① 匯入預覽：修正時多一個「以後都這樣」</h2>
+<p class="small muted">沿用 #318 已定案的區塊。只改寫法的預設勾；改「是誰」「算不算」的預設不勾。</p>
+<div class="card"><h3>缺曠檔預覽・缺曠明細.xlsx</h3>
+<div class="note"><strong>這 2 條規則會改到「是誰」或「算不算」，確認後這份檔案才套用</strong>
+<label class="chk"><input type="checkbox"><span>R2　學號 <code>９１０００５</code>＝高一甲班 3 號 陳小明　2 格<br><span class="ex">姓名相同才套用。沒確認前，陳小明各科暫停判定。</span></span></label>
+<label class="chk"><input type="checkbox"><span>R4　代碼 <code>Ｘ</code>＝曠課（限高一甲班）　3 格<br><span class="ex">沒確認前，這 3 格算「看不懂」，相關學生暫停判定。</span></span></label></div>
+<div class="grp"><strong><span class="pill warn">! 規則沒有套用</span></strong><span class="small">R5　學號 <code>910009</code>＝王大同：檔案的姓名是「王小同」，和名單不同。</span><div class="acts"><button class="btn">看這條規則</button></div></div>
+<details><summary>依你的規則整理 2 條、14 格</summary>
+<div class="grp"><strong>R1　班名 <code>101</code> → <code>高一甲班</code>　12 格</strong><div class="acts"><button class="btn">這次不要用</button></div></div>
+<div class="grp"><strong>R3　略過「製表人」頁尾　2 列</strong><div class="acts"><button class="btn">這次不要用</button></div></div></details>
+<div class="grp"><strong>看不懂的班名 <code>一年乙班</code>　8 列</strong>
+<div class="head"><select class="btn" aria-label="對應的班級"><option>高一乙班</option></select><label class="chk"><input type="checkbox" checked><span>以後都這樣</span></label></div></div>
+<div class="grp"><strong>名單沒有 <code>910O07</code>，很像高一甲班 7 號 林小華（910007）</strong>
+<div class="head"><button class="btn">記成同一位</button><label class="chk"><input type="checkbox"><span>以後都這樣</span></label></div></div>
+<div class="head"><span class="small muted">按套用前不會改動任何資料。</span><span class="sp"></span><button class="btn">取消</button><button class="btn primary">套用 152 節</button></div></div></section>
+
+<section class="frame"><h2>② 設定頁「我的規則」</h2>
+<h3>依影響分三組</h3><p class="small muted">危險的排最上面，一眼看得出哪些會改到判定。</p>
+<div class="card"><div class="head"><h3>我的規則（4 條）</h3><span class="sp"></span><button class="btn">匯出規則</button><button class="btn">匯入規則</button><button class="btn">規則紀錄</button></div>
+<strong>改「是誰」或「算不算」　每份新檔案都要確認</strong>
+<div class="row"><span><b>R2</b>　學號 <code>９１０００５</code> ＝ 陳小明<br><span class="ex">高一甲班・缺曠檔</span></span><span class="ex">1/5 匯入缺曠檔第 12 列時新增</span><span class="ex">最近用 2 格</span><span class="acts"><button class="btn">停用</button><button class="btn">修改</button><button class="btn">刪除</button></span></div>
+<div class="row"><span><b>R4</b>　代碼 <code>Ｘ</code> ＝ 曠課<br><span class="ex">高一甲班・缺曠檔</span></span><span class="ex">1/5 匯入缺曠檔第 30 列時新增</span><span class="ex">最近用 3 格</span><span class="acts"><button class="btn">停用</button><button class="btn">修改</button><button class="btn">刪除</button></span></div>
+<strong>改「哪一班、哪一科」　第一次用在新檔案時列出</strong>
+<div class="row"><span><b>R1</b>　班名 <code>101</code> → <code>高一甲班</code><br><span class="ex">缺曠檔、名單</span></span><span class="ex">9/3 匯入名單時新增</span><span class="ex">最近用 12 格</span><span class="acts"><button class="btn">停用</button><button class="btn">修改</button><button class="btn">刪除</button></span></div>
+<strong>只改寫法　直接生效</strong>
+<div class="row off"><span><b>R3</b>　略過「製表人」頁尾　<span class="pill">已停用</span><br><span class="ex">缺曠檔</span></span><span class="ex">9/3 匯入缺曠檔時新增</span><span class="ex">最近沒用到</span><span class="acts"><button class="btn">啟用</button><button class="btn">修改</button><button class="btn">刪除</button></span></div></div>
+
+</section>
+
+<section class="frame"><h2>③ 停用或刪除前：先看會改變什麼</h2>
+<div class="card"><h3>停用 R2　學號 ９１０００５＝陳小明？</h3>
+<p>原始檔案內容不會改。停用後用原始內容重新整理。</p>
+<div class="row"><span><b>高一甲班 3 號 陳小明・數學</b></span><span>缺 26／72 → 缺 22／72</span><span>已達 1/3 → 未達</span><span></span></div>
+<p class="note">! 有 1 科從「已達」變成「未達」，請確認不是規則原本是對的。</p>
+<div class="head"><span class="sp"></span><button class="btn">取消</button><button class="btn primary">停用並重新整理</button></div></div></section>
+
+<section class="frame phone"><h2>手機 390</h2>
+<div class="card"><h3>我的規則（4 條）</h3><strong>改「是誰」或「算不算」</strong>
+<div class="row"><span><b>R2</b>　學號 <code>９１０００５</code> ＝ 陳小明<br><span class="ex">高一甲班・缺曠檔・最近用 2 格</span></span><span class="acts"><button class="btn">停用</button><button class="btn">修改</button><button class="btn">刪除</button></span></div>
+<strong>只改寫法</strong>
+<div class="row off"><span><b>R3</b>　略過「製表人」頁尾　<span class="pill">已停用</span></span><span class="acts"><button class="btn">啟用</button><button class="btn">修改</button><button class="btn">刪除</button></span></div>
+<div class="acts"><button class="btn">匯出規則</button><button class="btn">匯入規則</button><button class="btn">規則紀錄</button></div></div></section>
+
+</main>
+</body>
+</html>

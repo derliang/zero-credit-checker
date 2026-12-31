@@ -145,11 +145,26 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .cols > .side { flex: 1 1 320px; min-width: 0; }
 .grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--sp-lg); }
 .crumbs { font-size: var(--fs-sm); color: var(--muted); display: flex; gap: var(--sp-sm); flex-wrap: wrap; line-height: var(--lh-sm); }
-/* 位置列（設計稿第 7 項）：最左「‹ 回上一頁」，接著是目前位置 */
-.crumbs.loc { align-items: center; min-height: 24px; }
-.loc-back { font-weight: 700; white-space: nowrap; }
-.loc-step { color: var(--muted); }
-.crumbs.loc [aria-current="page"] { color: var(--ink); }
+/* 位置列（DESIGN.md §38）：「‹ 返回」＋階層麵包屑 */
+.crumbs.loc { align-items: center; min-height: 44px; column-gap: var(--sp-md); font-size: var(--fs-md); line-height: var(--lh-md); }
+.crumbs.loc ol { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-sm); min-width: 0; }
+.crumbs.loc li { display: flex; align-items: center; gap: var(--sp-sm); min-width: 0; }
+.crumbs.loc li a { color: var(--select); text-decoration: underline; }
+.crumbs.loc [aria-current="page"] { color: var(--ink); font-weight: 700; }
+.loc-back { white-space: nowrap; }
+.crumbs.loc .loc-more { display: none; }
+.todo-btn { white-space: nowrap; }
+@media screen and (max-width: 719px) {
+  /* 手機只留「‹ 上一層」和目前這層，「…」展開完整路徑 */
+  .crumbs.loc:not(.open) li.mid, .crumbs.loc:not(.open) .loc-back, .crumbs.loc:not(.open) li.up > .sep { display: none; }
+  .crumbs.loc:not(.open) li.up > a::before { content: '‹\00a0'; }
+  .crumbs.loc li a { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
+  .crumbs.loc .loc-more { display: inline-flex; min-height: 44px; min-width: 44px; justify-content: center; }
+}
+.scope-switched { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
+.class-focus.flash { animation: scope-flash 1.6s ease-out 1; border-radius: var(--radius-md); }
+@keyframes scope-flash { 0%, 40% { box-shadow: 0 0 0 4px var(--warn); } 100% { box-shadow: 0 0 0 4px transparent; } }
+@media (prefers-reduced-motion: reduce) { .class-focus.flash { animation: none; } }
 /* 算法標示（設計稿第 9 項） */
 .mode-tag { display: inline-flex; flex-wrap: wrap; gap: var(--sp-sm); align-items: baseline; font-size: var(--fs-sm); line-height: var(--lh-sm); color: var(--muted); }
 .page-head .sub .mode-tag, .card-head .mode-tag { margin-left: var(--sp-sm); }
@@ -486,6 +501,9 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 .st small.st-sum { grid-column: 2; grid-row: 2; align-self: start; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .st.on { flex-grow: 2.6; background: var(--select-soft); border: 2px solid var(--select); color: var(--select); }
 .st.on small { color: var(--select); }
+/* 明細頁：所屬步驟只畫淡框，不加寬（DESIGN.md §38） */
+.st.under { border: 1px solid var(--select); }
+.st small.st-under { grid-column: 2; grid-row: 3; color: var(--select); white-space: normal; }
 .st.on.ok small.st-sum { color: var(--ok-text); }
 .st.on.warn { background: var(--warn-soft); border-color: var(--warn); }
 .st.on.warn, .st.on.warn small.st-sum { color: var(--warn-text); }
@@ -494,6 +512,7 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
   .st:not(.on) > .num, .st:not(.on) b { grid-column: 1; }
   .st:not(.on) b { grid-row: 2; font-size: var(--fs-xs); }
   .st:not(.on) small { display: none; }
+  .st.under small.st-under { display: block; }
   .flow-next { min-width: 0; padding: var(--sp-xs) var(--sp-md); }
 }
 @container flow (max-width: 820px) {
@@ -1647,8 +1666,6 @@ td.cal-all { text-align: start; }
 /* 頁首：標題＋一句話；右邊主要按鈕、次要按鈕、「這頁怎麼用」 */
 .page-head .ph-main { min-width: 0; }
 .page-head .sub { color: var(--muted); }
-.scope-trail { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
-.scope-trail a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--sp-xs); }
 .help-btn { color: var(--muted); }
 /* 「這頁怎麼用」固定在最右邊（Issue 257）：按鈕列換到標題下一行時撐滿整行，說明鈕靠右；和標題同一行時多出的寬度給標題 */
 .page-head > .ph-main:first-child { flex-grow: 999; }

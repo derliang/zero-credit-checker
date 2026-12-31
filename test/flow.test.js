@@ -42,7 +42,7 @@ test('流程：名單是空的班 → 待確認；調課有待確認 → 待確�
   assert.equal(s.classes.state, 'attn');
   assert.equal(s.classes.summary, `${d.classes[0].name}名單是空的`);
   assert.equal(s.moves.state, 'attn');
-  assert.match(s.moves.summary, /^\d+ 筆待確認$/);
+  assert.match(s.moves.summary, /^\d+ 件待處理$/);
   assert.equal(f.attention, 2);
 });
 

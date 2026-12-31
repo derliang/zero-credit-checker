@@ -1,8 +1,6 @@
 // 待處理頁（2026-12-27 開修裁示）：唯一的處理畫面。項目來自 app/issues.js，和檢核結果頁的摘要是同一份、同一套分組與標題。
 import { sheetEvidence } from './sheetview.js';
 import { html } from '../ui.js';
-import { locBar } from '../trail.js';
-import { backTo } from '../backto.js';
 import { issuesFor, issueState } from '../issues.js';
 import { openItems, pendRow, seatName } from './overview.js';
 import { fixLink, fixTarget } from './fixlink.js';
@@ -39,7 +37,6 @@ export function todoView(app, cls, result, { cross = false } = {}) {
   const n = issues.open.length;
   const done = app.data.pendingDone ?? [];
   return html`<div class="page">
-    ${locBar(backTo(app), ['待處理'])}
     <div class="page-head"><div><h1>待處理事項</h1><p class="sub">${cls.name}${cross ? '' : homeroomTag(app.data, cls)}・${n ? `還有 ${n} 件` : '沒有待處理的事'}</p></div>
       <div class="actions no-print"><a class="btn primary" href="#/overview">回檢核結果</a></div></div>
     ${focus && !issues.items.some((x) => x.id === focus) ? html`<div class="note info" role="status">● 找不到剛才那一項：可能已經處理好，或資料改過了。下面是目前全部待處理事項。</div>` : ''}

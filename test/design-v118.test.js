@@ -21,7 +21,7 @@ test('復原列不再是 .page，所以位置列不會畫兩次；復原列接�
   const s = String(undoBar(app));
   assert.match(s, /^<div class="undo-bar no-print">/);
   assert.doesNotMatch(s, /class="page/);
-  assert.match(main, /if \(undo\) loc\?\.insertAdjacentHTML\('afterend', joinArrows\(undo\)\);/);
+  assert.match(main, /loc\?\.insertAdjacentHTML\('afterend', \(undo \? joinArrows\(undo\) : ''\) \+ scopeNote\(r\.name\)\);/);
 });
 
 test('要注意的細節放在復原列：浮動提示只寫一句話（第 28 項）', () => {
@@ -62,7 +62,7 @@ test('判定前檢查沒過時寫「還沒做什麼」，做好了寫完成的�
 
 test('打錯或舊的網址：舊名稱轉到新頁，其他顯示「找不到這個頁面」（第 24 項）', () => {
   assert.match(main, /const ROUTE_ALIAS = \{[^}]*semester: 'calendar'/);
-  assert.match(main, /default: body = notFound\(backTo\(app\)\);/);
+  assert.match(main, /default: body = notFound\(\(app\.ui\.trail \?\? \[\]\)\.at\(-1\) \?\? null\);/);
   assert.match(main, /找不到這個頁面[\s\S]*網址可能打錯，或是舊版的連結/);
 });
 

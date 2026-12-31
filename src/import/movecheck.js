@@ -303,16 +303,24 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       for (const m of mine) {
         const src = info.get(m.id)?.mv;
         const r = results.get(m.id);
-        if (src?.struck) problems.push({ row: src.row, why: '原始檔這一列有刪除線（可能已作廢）', cause: 'other', id: m.id });
-        if (src?.classGuess) problems.push({ row: src.row, why: `班級欄寫「${src.classGuess}」，認不出是哪一班，先依表尾署名當成 ${src.className}`, cause: 'other', id: m.id });
-        if (src?.unclosed) problems.push({ row: src.row, why: '和同一張單其他列的換課對不上', cause: 'other', id: m.id });
-        if (src?.maybeCancelled) problems.push({ row: src.row, why: `可能已取消（${src.maybeCancelled}）`, cause: 'pair', id: m.id });
-        if (orphanCancel.has(m.id)) problems.push({ row: src?.row, why: '取消單找不到要取消的原單', cause: 'pair', id: m.id });
+        if (src?.struck) problems.push({ row: src.row, why: '原始檔這一列有刪除線（可能已作廢）', cause: 'other', id: m.id, file: true });
+        if (src?.classGuess) problems.push({ row: src.row, why: `班級欄寫「${src.classGuess}」，認不出是哪一班，先依表尾署名當成 ${src.className}`, cause: 'other', id: m.id, file: true });
+        if (src?.unclosed) problems.push({ row: src.row, why: '和同一張單其他列的換課對不上', cause: 'other', id: m.id, file: true });
+        if (src?.maybeCancelled) problems.push({ row: src.row, why: `可能已取消（${src.maybeCancelled}）`, cause: 'pair', id: m.id, file: true });
+        if (orphanCancel.has(m.id)) problems.push({ row: src?.row, why: '取消單找不到要取消的原單', cause: 'pair', id: m.id, file: true });
+        // 可能作廢的列（已取消、刪除線）本來就要確認時（科目不符等），也要寫出這個原因，而且不能預設勾選（#311）
+        const own = (src?.maybeCancelled || src?.struck) && problems.find((p) => p.id === m.id && (p.why.startsWith('可能已取消') || p.why.includes('刪除線')));
+        if (own && r.status === 'mismatch' && !r.hold) {
+          delete r.suggested;
+          Object.assign(r, { hold: true, cause: own.cause, ...(src?.struck ? { struck: true } : {}), message: `〔${slotOf(m.from)} → ${slotOf(m.to)}〕待確認：${own.why}，勾選才套用；另外：${r.message}` });
+        }
         if (problems.some((p) => p.id === m.id) && r.status === 'ok') {
           const p = problems.find((x) => x.id === m.id);
           Object.assign(r, { status: 'mismatch', severity: 'error', accepted: false, hold: true, cause: p.cause, ...(src?.struck ? { struck: true } : {}), message: `〔${slotOf(m.from)} → ${slotOf(m.to)}〕待確認：${p.why}，勾選才套用` });
         }
       }
+      // 這些原因只有讀原始檔才知道：整張記下來，之後開檔重新核對不可自動放行
+      if (problems.some((p) => p.file)) for (const m of mine) results.get(m.id).fileHold = true;
       // 規則 2：任一列待確認，整張一起暫緩
       if (problems.length) {
         const first = problems[0];

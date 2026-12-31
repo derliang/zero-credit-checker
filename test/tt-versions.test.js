@@ -1,4 +1,5 @@
 // 第 2 步首頁「課表版本」（使用者 2026-12-29）與單班課表的麵包屑。虛構資料。
+import { crumbsFor } from '../app/crumbs.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData, newClass, newSchoolClass } from '../app/model.js';
@@ -75,8 +76,9 @@ test('版本表與確認窗：比較勾兩版才能按；改日期、刪除先�
   assert.match(String(versionDialog(app)), /刪除第 2 版？[\s\S]*共 1 班[\s\S]*改用第 1 版[\s\S]*可以復原[\s\S]*確定刪除/);
 });
 
-test('單班課表的麵包屑：第 2 步 › 課表（點了回全校）› 班名', () => {
-  const app = { data: data(), rev: 1, ui: { ttTab: 'versions' } };
-  const out = String(timetableView(app, app.data.school.classes.高一甲班 && { ...app.data.classes[0], timetableVersions: app.data.school.classes.高一甲班.timetableVersions, moves: [], dayMarks: [], periodMarks: [] }, null, {}));
-  assert.match(out, /第 2 步，共 6 步[\s\S]*data-action="tt-home">課表<\/a>[\s\S]*aria-current="page">高一甲班/);
+test('單班課表的麵包屑：第 2 步 課表（點了回全校）› 班名', () => {
+  const d = data();
+  d.currentClassId = d.classes[0].id;
+  const list = crumbsFor(d, { route: 'timetable', ui: { cross: false } });
+  assert.deepEqual(list, [{ label: '第 2 步 課表', href: '#/timetable', action: 'tt-home' }, { label: d.classes[0].name }]);
 });

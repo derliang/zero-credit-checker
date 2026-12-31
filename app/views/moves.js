@@ -8,7 +8,7 @@ import { describe, moveIssues, moveIssueCard, uncountedRows } from './movelist.j
 import { movesConfirmed, autoSupersededOf } from '../model.js';
 import { manualCheck, sideNote, goBlock } from './movecheck.js';
 import { stepHead, choiceCards, fileButton, noteStack } from './shell.js';
-import { trackedKeys, leftoverMovesOf } from '../school.js';
+import { trackedKeys, leftoverMovesOf, confirmPendingMove } from '../school.js';
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
 import { noticeKey, subjectWord } from '../../src/move-notices.js';
@@ -199,8 +199,8 @@ export const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● �
 const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被更正', withdrawn: '● 已被取消單取消', notice: '● 取消單', duplicate: '● 重複，只算一次' };
 const STATE_NAMES = { applied: '已套用', pending: '待確認', conflict: '同節多課', cancelled: '已取消', replaced: '被取代或重複' };
 /** 待確認的問題分類（第 7 項）：科目不符／課表版本不同／同一張單連帶待確認 */
-const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', partial: '舊單部分被取代' };
-export const pendingKind = (m) => (/已被較新的單取代/.test(m.pendingReason ?? '') ? 'partial' : /改回原安排/.test(m.pendingReason ?? '') ? 'revert' : /版本/.test(m.pendingReason ?? '') ? 'version' : /刪除線|同一張|同張|連帶/.test(m.pendingReason ?? '') ? 'linked' : 'subject');
+const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', partial: '舊單部分被取代', maybe: '可能已取消' };
+export const pendingKind = (m) => (/已被較新的單取代/.test(m.pendingReason ?? '') ? 'partial' : /改回原安排/.test(m.pendingReason ?? '') ? 'revert' : /可能已取消/.test(m.pendingReason ?? '') ? 'maybe' : /版本/.test(m.pendingReason ?? '') ? 'version' : /刪除線|同一張|同張|連帶/.test(m.pendingReason ?? '') ? 'linked' : 'subject');
 /** 「單據寫／課表是」對照（第 7 項） */
 export function pendingPair(m) {
   const hit = /單據「([^」]*)」[^「]*課表「([^」]*)」/.exec(m.pendingReason ?? '');
@@ -357,13 +357,16 @@ function pendRow(app, r, rows) {
   const revert = r.m.pending && pendingKind(r.m) === 'revert';
   // 舊單只失效一部分：同樣整張決定
   const partial = r.m.pending && pendingKind(r.m) === 'partial';
-  const why = partial ? '這張單的其他列已被較新的調課單取代，這幾列先不套用。學校仍照這幾列上課才整張確認套用；已經一起作廢就整張不套用。' : revert ? '和後來已被別張單改掉的舊內容相同。只是重匯舊檔就整張不套用（維持目前安排）；學校改回原安排才整張改回。'
+  // 標題或檔名寫了取消（#311）：整張一起決定，先寫出原因，不給「照單套用這一筆」
+  const maybe = r.m.pending && pendingKind(r.m) === 'maybe';
+  const why = maybe ? `${r.m.pendingReason.match(/可能已取消（.*?）(?=，勾選|；|$)/)?.[0] ?? '可能已取消'}。作廢了就整張不套用；學校仍照這張單上課才整張確認套用。${differ ? `另外，調課單寫「${p.slip}」，但課表這節是「${p.table}」。` : ''}`
+    : partial ? '這張單的其他列已被較新的調課單取代，這幾列先不套用。學校仍照這幾列上課才整張確認套用；已經一起作廢就整張不套用。' : revert ? '和後來已被別張單改掉的舊內容相同。只是重匯舊檔就整張不套用（維持目前安排）；學校改回原安排才整張改回。'
     : differ ? `調課單寫「${p.slip}」，但課表這節是「${p.table}」。` : kindOf(r) === 'conflict' ? '這一節同時排了兩門課。' : linked ? '同一張調課單的其他筆有問題，整張一起確認。' : `${kindName(kindOf(r))}。`;
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))].map((d) => fmtDate(d, false)).join('、');
   return html`<li class="pend-item${isAt(app, r.m) ? ' row-focus' : ''}${linked ? ' pend-linked' : ''}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}>
     <div class="pend-line">${isAt(app, r.m) ? AT_PILL : ''}<span class="pend-span">${moveSpan(r.m, rowSubject(r))}</span><span class="pill ${linked ? 'info' : 'danger'}">${kindName(kindOf(r))}</span></div>
     <p class="pend-why">${why}</p>
-    <div class="actions no-print">${partial ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張確認套用</button>` : revert ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">只是重匯，整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張改回原安排</button>` : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}後套用…` : '修正後套用…'}</button><button class="btn sm" data-action="move-confirm-one" data-ck="${r.k}" data-id="${r.m.id}">照單套用這一筆</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${r.k}" data-id="${r.m.id}">取消這筆調課</button>`}
+    <div class="actions no-print">${partial || maybe ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張確認套用</button>` : revert ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">只是重匯，整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張改回原安排</button>` : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}後套用…` : '修正後套用…'}</button><button class="btn sm" data-action="move-confirm-one" data-ck="${r.k}" data-id="${r.m.id}">照單套用這一筆</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${r.k}" data-id="${r.m.id}">取消這筆調課</button>`}
       <span class="spacer"></span>${r.m.pending && (r.sc.timetableVersions ?? []).length > 1 ? html`<button class="btn sm" data-action="mv-ver" data-value="${r.k}|${r.m.id}" aria-expanded="${verOpen}">換一版課表比對</button>` : ''}<button class="btn sm" data-action="mv-day" data-value="${r.k}|${r.m.id}" aria-expanded="${dayOpen}">${dayOpen ? '收起' : '看'} ${days} 課表</button></div>
     ${editing ? fixForm(fix) : ''}${verOpen ? html`<div class="pend-sub">${versionCompare(r)}</div>` : ''}${dayOpen ? html`<div class="pend-sub">${dayTables(app, r, rows)}</div>` : ''}</li>`;
 }
@@ -397,12 +400,19 @@ function dayTables(app, r, rows) {
   const applied = saved.filter((m) => m.held || (!m.pending && m.id !== r.m.id));
   const dayMarks = app.data.school.calendar?.dayMarks ?? [];
   const build = (moves) => buildActualSchedule({ semester: app.data.semester, timetableVersions: sc.timetableVersions, moves, dayMarks });
+  // 套用後＝整張單按確認之後的課表（和「整張確認套用」按鈕同一段程式，在複本上做），只套一列會出現空堂或同節兩科
+  const trial = structuredClone(app.data);
+  confirmPendingMove(trial, r.k, r.m.id);
+  const confirmed = autoSupersededOf(trial, trial.school.classes[r.k]).moves;
+  const sheetRows = confirmed.filter((m) => !m.pending && saved.some((x) => x.id === m.id && x.pending)).length;
   let before, after;
-  try { before = build(applied); after = build(saved.flatMap((m) => (m.id === r.m.id ? [{ ...r.m, pending: false, held: false }] : !m.pending || m.held ? [m] : []))); } catch { return ''; }
+  try { before = build(applied); after = build(confirmed.filter((m) => !m.pending || m.held)); } catch { return ''; }
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))];
   // 一節的內容（同節兩科都列出）
   const text = (sch, date, p) => { const x = daySlots(sch, date).find((s) => String(s.period) === String(p)); return x ? [...(x.displaced ?? []).map((o) => o.subject), x.subject].join('＋') : '空堂'; };
-  const changes = [r.m.from, r.m.to].filter((s) => s?.date).map((s) => ({ s, was: text(before, s.date, s.period), now: text(after, s.date, s.period) }));
+  // 整張一起套用時，同一天的其他節次也可能跟著變
+  const periodsOn = (date) => [...new Set([...daySlots(before, date), ...daySlots(after, date), r.m.from, r.m.to].filter((x) => x && (!x.date || x.date === date)).map((x) => String(x.period)))].sort((x, y) => Number(x) - Number(y));
+  const changes = days.flatMap((date) => periodsOn(date).map((period) => ({ s: { date, period }, was: text(before, date, period), now: text(after, date, period) })));
   const entry = after.moveLog.find((m) => m.id === r.m.id);
   const status = entry?.status;
   // 這幾種狀態課表不會動：寫原因，不畫「套用後」（以前照節次硬標移走、移入，兩欄卻一樣）
@@ -413,8 +423,9 @@ function dayTables(app, r, rows) {
   const head = stuck ? html`<p class="note warn">! 套用不了，課表不會改變：${readableDates(why)}</p>`
     : same ? html`<p class="note info">● 調的兩節是同樣的課，套用前後科目相同。</p>`
       : html`<ul class="day-changes">${changes.filter((c) => c.was !== c.now).map((c) => html`<li><span class="nw">${fmtDate(c.s.date)} ${periodLabel(c.s.period)}</span>：${c.was} → <b>${c.now}</b></li>`)}</ul>`;
-  return html`<div class="day-pair">${head}${days.map((date) => {
-    const periods = [...new Set([...daySlots(before, date), ...daySlots(after, date)].map((x) => String(x.period)).concat(changes.filter((c) => c.s.date === date).map((c) => String(c.s.period))))].sort((x, y) => Number(x) - Number(y));
+  const whole = !stuck && sheetRows > 1 ? html`<p class="small muted">「套用後」是整張調課單 ${sheetRows} 筆待確認都套用的結果。</p>` : '';
+  return html`<div class="day-pair">${head}${whole}${days.map((date) => {
+    const periods = periodsOn(date);
     const changed = (p) => text(before, date, p) !== text(after, date, p);
     const row = (label, sch, mark) => html`<tr><th scope="row">${label}</th>${periods.map((p) => html`<td class="${mark && changed(p) ? 'day-diff' : ''}">${text(sch, date, p)}</td>`)}</tr>`;
     return html`<div class="scroll"><table class="t compact day-t"><caption>${r.name ?? ''} ${fmtDate(date)}</caption><thead><tr><th></th>${periods.map((p) => html`<th>${periodLabel(p)}</th>`)}</tr></thead>

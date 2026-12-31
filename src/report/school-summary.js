@@ -330,11 +330,11 @@ export function buildSchoolSummary(parts, opts = {}) {
   const periods = counted.length
     ? (counted.every((p, i) => i === 0 || Number(p) === Number(counted[i - 1]) + 1) && counted.length > 1 ? `第 ${counted[0]}～${counted.at(-1)} 節` : `第 ${counted.join('、')} 節`)
     : '第 1～7 節';
-  const factor = (f) => `缺課節數×${f.denominator} ≥ 應出席節數${f.numerator === 1 ? '' : `×${f.numerator}`}`;
+  const factor = (f) => `達 ${f.numerator}/${f.denominator}`;
   if (has('basis')) blocks.push({ k: 'h2', text: '計算依據' }, {
     k: 'table', name: 'basis', widths: [130, 568],
     rows: [
-      ['判定標準', `缺課節數×3 ≥ 應出席節數＝已達 1/3；${factor(near)}＝預警；${factor(remind)}＝提醒`],
+      ['判定標準', `缺課節數 ÷ 應出席節數：達三分之一＝已達 1/3；${factor(near)}＝預警；${factor(remind)}＝提醒`],
       ['缺課算哪些', `曠課（含「缺」）與事假，${periods}；病假、公假等不計`],
       ['應出席節數', `${MODE_LABELS[mode]}：${denominatorFormula(deductedLabels(opts.modeRules, opts.markTypes ?? {}, mode))}。${MOVED_IN_NOTE}`],
       ['重大變故事假', variant === 'majorExcluded' ? '本表已排除勾選「重大變故」的事假。是否排除須經學生事務相關會議通過（第 25 條第 1 項但書）' : '本表不排除。是否排除須經學生事務相關會議通過（第 25 條第 1 項但書）'],

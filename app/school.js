@@ -603,7 +603,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
       }
       else if (byId.get(mv.id)?.status === 'mismatch') {
         const r = byId.get(mv.id);
-        add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
+        add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
       } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
     }
     if (!add.length) continue;
@@ -715,6 +715,9 @@ export function missingMoves(data, files) {
     .map((m) => ({ classKey: ck, className: sc.className, id: m.id, subject: m.subject, from: m.from, to: m.to, fileName: m.source })));
 }
 
+/** 暫緩原因只有原始檔裡看得到（刪除線、可能已取消等）：存檔裡重新核對不出來，不可自動放行。舊存檔沒有 fileHold，看原因文字 */
+const needsFile = (m) => m.fileHold || /可能已取消|有刪除線|換課對不上|認不出是哪一班|取消單找不到/.test(m.pendingReason ?? '');
+
 /**
  * 「待確認」不是匯入當下的定論（規則 30）：載入資料時依目前的核對規則，把存成待確認的調課重新核對一次。
  * 一張單整張一起核對（同來源、同單號的其他列也帶進去），其他已存的調課當背景。
@@ -733,7 +736,8 @@ export function recheckPendingMoves(data, classKeys = null) {
     const held = moves.filter((m) => m.pending && !m.restated && !m.confirmed && !m.cancelled && m.from && m.to);
     if (!held.length || !sc.timetableVersions?.length) continue;
     const slipOf = (m) => `${m.source ?? ''}|${m.sheetId ?? m.id}`;
-    for (const slip of new Set(held.map(slipOf))) {
+    const locked = new Set(held.filter(needsFile).map(slipOf));
+    for (const slip of new Set(held.map(slipOf).filter((x) => !locked.has(x)))) {
       const rows = moves.filter((m) => slipOf(m) === slip && !m.cancelled && m.from && m.to);
       sheets.push({ id: rows[0].sheetId ?? rows[0].id, classKey: ck, className: sc.className, issuedDate: rows[0].issuedDate ?? null, warnings: [],
         moves: rows.map((m) => ({ id: m.id, subject: m.subject, from: m.from, to: m.to, ...(m.note ? { note: m.note } : {}), warnings: [] })) });

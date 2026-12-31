@@ -3,7 +3,7 @@
 import { buildDocx, para, table, run, docHead, pageFooter } from './docx-writer.js';
 import { SZ, PAGE, fitWidths } from './theme.js';
 import { MODE_LABELS } from '../constants.js';
-import { GAP_HEAD, gapCell, periodsText, shiftedText } from '../wording.js';
+import { GAP_HEAD, gapCell, periodsText, shiftedText, thirdText } from '../wording.js';
 import { INK, MUTE, HEAD, ZEBRA, STATUS } from './palette.js';
 import { COUNTED_LEAVE_TEXT, TRIAL_TEXT, confidenceText } from './model.js';
 import { picker } from './items.js';
@@ -85,7 +85,7 @@ export function renderDocx(model) {
   // ---------- 一、結論與算式 ----------
   if (S.conclusion) {
     body.push(heading('結論與算式', num()));
-    body.push(note('判定式：（曠課＋事假＋缺）× 3 ≥ 全學期應出席節數，即達 1/3（全程整數運算，剛好 1/3 也算達標）。本報告依「' + name + '」計算' + (model.trial ? `（${TRIAL_TEXT}）` : '') + '。'));
+    body.push(note('判定式：缺課節數（曠課＋事假＋缺）÷ 全學期應出席節數，達三分之一即達標（用整數比算，剛好三分之一也算達標）。本報告依「' + name + '」計算' + (model.trial ? `（${TRIAL_TEXT}）` : '') + '。'));
     for (const block of model.conclusion) {
       if (block.variant === 'majorExcluded' && !model.hasMajor) continue;
       body.push(sub(block.label));
@@ -117,7 +117,7 @@ export function renderDocx(model) {
       for (const r of block.rows) {
         const label = model.hasMajor ? `${r.modeLabel}（${block.variant === 'noExclusion' ? '不排除' : '排除'}）` : r.modeLabel;
         crossRows.push(r.crossing
-          ? [td(label, { b: true }), tc(`${r.crossing.dateText} 第${r.crossing.period}節`, { b: true, color: C.red }), td(`第 ${r.crossing.cumulative} 節計入缺課（${r.crossing.typeLabel}），${r.crossing.cumulative} × 3 = ${r.crossing.cumulative * 3} ≥ ${r.total}`)]
+          ? [td(label, { b: true }), tc(`${r.crossing.dateText} 第${r.crossing.period}節`, { b: true, color: C.red }), td(`第 ${r.crossing.cumulative} 節計入缺課（${r.crossing.typeLabel}）；${thirdText(r.crossing.cumulative, r.total)}，達三分之一`)]
           : r.noSessions
             ? [td(label, { b: true }), tc('無上課節數', { color: C.mute }), td('這種算法的應出席節數為 0，不判定是否達 1/3')]
             : [td(label, { b: true }), tc('未達標', { color: C.green }), td(`目前 ${r.numerator} 節，達 ${r.threshold} 節才達 1/3`)]);
@@ -158,8 +158,8 @@ export function renderDocx(model) {
         const counted = a.countsIn[mode];
         const parts = [
           { text: `${a.shortDate} 第${a.period}節　`, b: true, color: counted ? C.ink : C.mute },
-          { text: a.typeLabel, b: true, color: counted ? C.red : C.mute },
-          { text: counted ? '' : '（不計入）', color: C.mute },
+          { text: `${a.planned ? '預排' : ''}${a.typeLabel}`, b: true, color: counted ? C.red : C.mute },
+          { text: counted ? '' : `（不計入${a.tallyNote ? `；${a.tallyNote}` : ''}）`, color: C.mute },
           a.majorEvent ? { text: '　重大變故', color: C.amber, b: true } : null,
           { text: `　${a.slotOrigin === 'move' ? a.originText : '課表節次'}`, color: C.mute },
           a.crossingIn.length ? { text: '　◆ 在此節達 1/3', color: C.red, b: true } : null,

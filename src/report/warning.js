@@ -22,6 +22,9 @@ const XLSX_FRONT_PT = 850;
 const LINE_UNITS = 62;   // 日期欄一行約可放的半形字數
 /** 本校附註最多幾個字（太長會擠到第二頁） */
 export const SCHOOL_NOTE_MAX = 100;
+/** 缺曠紀錄到哪一天：預排（還沒到的日期）不算（#312） */
+const recordsThrough = (result) => (result.students ?? []).flatMap((s) => (s.absences ?? []).filter((a) => !a.planned).map((a) => a.date)).sort().at(-1) ?? '';
+
 export const cleanSchoolNote = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, SCHOOL_NOTE_MAX);
 /** 附註約佔第一頁兩列表格的高度 */
 const noteRows = (m) => (m.schoolNote ? 2 : 0);
@@ -170,7 +173,7 @@ export function buildWarningSlip(result, opts) {
   return {
     student: { name: st.student.name ?? '', seat: st.student.seat ?? '' },
     className: opts.className ?? '', termLabel: opts.termLabel ?? '', homeroom: opts.homeroom ?? '',
-    through: opts.through ?? '', generatedAt: opts.generatedAt ?? taiwanDate(),
+    through: opts.through ?? recordsThrough(result), generatedAt: opts.generatedAt ?? taiwanDate(),
     dataDates: opts.dataDates ?? '',
     mode, modeLabel: trial ? `${MODE_LABELS[mode]}（參考試算）` : MODE_LABELS[mode], trial,
     nearText, periodText,

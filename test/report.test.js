@@ -293,7 +293,7 @@ test('報表含「缺」：結論列分欄、合計＝曠＋事＋缺，報表�
   const sum = dec.decode(files.get('xl/worksheets/sheet1.xml'));
   assert.match(sum, /<f>C(\d+)\+D\1\+E\1<\/f><v>5<\/v>/);
   const doc = dec.decode(readZip(renderDocx(model)).get('word/document.xml'));
-  assert.match(doc, /（曠課＋事假＋缺）× 3/);
+  assert.match(doc, /缺課節數（曠課＋事假＋缺）÷ 全學期應出席節數，達三分之一/);
 });
 
 test('報表說明文字的計入假別依設定產生，不寫死「曠課、事假」', () => {

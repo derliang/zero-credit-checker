@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>階層式麵包屑</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1320px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">01　階層式麵包屑</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">位置列現在記的是「剛才從哪頁來」，不是「這頁在第幾層」，同一頁長相會變，也不能點回任意一層。</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">單科明細（從調課單頁點進來）</span>
+  <div class="bad" style="font-size:13px;line-height:20px;color:#5A6372;padding:4px 6px"><b style="color:#1E2430;text-decoration:underline">‹ 回第 4 步 調課單</b> › <u>1 號 林一帆</u> › 數學</div>
+  <span class="tag-bad">✕ 看不出屬於哪一班、哪個檢核結果</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">學生頁（從單科明細往上回來）</span>
+  <div class="bad" style="font-size:13px;line-height:20px;color:#5A6372;padding:4px 6px"><b style="color:#1E2430;text-decoration:underline">‹ 回1 號 林一帆・數學</b> › 1 號 林一帆 › 各科判定</div>
+  <span class="tag-bad">✕ 往上一層後，「回」反而指向下一層</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">第 5 步（從學生頁點步驟條）</span>
+  <div class="bad" style="font-size:13px;line-height:20px;color:#5A6372;padding:4px 6px"><b style="color:#1E2430;text-decoration:underline">‹ 回1 號 林一帆</b> › 第 5 步 請假與缺曠</div>
+  <span class="tag-bad">✕ 最上層的步驟頁掛在學生底下</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">單班課表</span>
+  <div class="bad" style="font-size:13px;line-height:20px;color:#5A6372;padding:4px 6px"><b style="color:#1E2430;text-decoration:underline">‹ 回第 1 步 班級與學生</b> › 第 2 步，共 6 步 › <u>課表</u> › 高一甲班</div>
+  <span class="tag-bad">✕ 足跡和階層混在一起</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">檢核結果（從步驟條進來）</span>
+  <div class="bad" style="font-size:13px;line-height:20px;color:#5A6372;padding:4px 6px">第 6 步，共 6 步 › 檢核結果</div>
+  <span class="tag-bad">✕ 13px 灰字，每一格都不能點</span></div></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:10px 12px;border-radius:8px;background:#EAEDF1;font-size:13px;line-height:20px;color:#3A4556"><b>生產線：</b><span>① 班級與學生</span>→<span>② 課表</span>→<span>③ 學期與行事曆</span>→<span>④ 調課單</span>→<span>⑤ 請假與缺曠</span>→<span>⑥ 檢核結果</span><span style="flex-basis:100%">在哪一站看上方步驟條；麵包屑從那一站開始，只表示往下走了幾層，沒有「首頁」。</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">單科明細</span>
+  <div class="good" style="padding:4px 6px"><nav aria-label="位置" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><a href="#" class="b" style="height:32px;padding:0 10px;text-decoration:none" title="回到：調課單">‹ 返回</a><ol style="margin:0;padding:0;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;line-height:24px"><li><a href="#">第 6 步 檢核結果</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><a href="#">高一</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><a href="#">高一甲班</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><a href="#">1 號 林一帆</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><b aria-current="page" style="color:#1E2430">數學</b></li></ol></nav></div>
+  <span class="tag-good">✓ 從哪裡進來都一樣；返回鈕另外放，滑過寫「回到：調課單」</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">學生頁</span>
+  <div class="good" style="padding:4px 6px"><nav aria-label="位置" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><ol style="margin:0;padding:0;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;line-height:24px"><li><a href="#">第 6 步 檢核結果</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><a href="#">高一</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><a href="#">高一甲班</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><b aria-current="page" style="color:#1E2430">1 號 林一帆・各科判定</b></li></ol></nav></div>
+  <span class="tag-good">✓ 上一層是高一甲班，點了回該班並切換「目前查看」</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">單班課表</span>
+  <div class="good" style="padding:4px 6px"><nav aria-label="位置" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><ol style="margin:0;padding:0;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;line-height:24px"><li><a href="#">第 2 步 課表</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><b aria-current="page" style="color:#1E2430">高一甲班</b></li></ol></nav></div>
+  <span class="tag-good">✓ 第一層就是所在的那一站</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">第 5 步（步驟頁本身）</span>
+  <div class="good" style="padding:4px 6px"><nav aria-label="位置" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><ol style="margin:0;padding:0;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;line-height:24px"><li><b aria-current="page" style="color:#1E2430">第 5 步 請假與缺曠</b></li></ol></nav></div>
+  <span class="tag-good">✓ 只有一層；15px、目前這層粗體不可點</span></div><div style="display:flex;flex-direction:column;gap:6px;padding:12px 14px;background:#F8F9FA;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">設定、待處理（不屬於任何一站）</span>
+  <div class="good" style="padding:4px 6px"><nav aria-label="位置" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap"><ol style="margin:0;padding:0;list-style:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;line-height:24px"><li><a href="#">設定</a></li><li aria-hidden="true" style="color:#878E99">›</li><li><b aria-current="page" style="color:#1E2430">資料與備份</b></li></ol></nav></div>
+  <span class="tag-good">✓ 只寫頁名與分頁</span></div><div style="display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px dashed #C9CED5;border-radius:8px">
+  <span class="sm" style="font-weight:700;color:#1E2430">手機（寬度 &lt; 720px）</span>
+  <div style="display:flex;align-items:center;gap:8px;font-size:15px;line-height:24px"><a href="#" class="b" style="height:44px;text-decoration:none">‹ 高一甲班</a><b>1 號 林一帆・數學</b><button class="b" style="height:44px" aria-label="顯示完整路徑">…</button></div>
+  <span class="tag-good">✓ 只留上一層＋目前這層，點「…」展開完整路徑</span></div></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>第一格「‹ 回…」是上一頁，不是上一層</li><li>中間幾格多半是灰字，不能點</li><li>字小（13px）、顏色淡，在大頁首下不顯眼</li><li>「回1 號」少一個空格</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>沒有「首頁」：第一層就是所在的那一站，生產線位置交給步驟條</li><li>麵包屑只表示這一站往下幾層，由網址推算，重新整理也不變</li><li>每一層都能點；年級、班級那層點了會切換「目前查看」</li><li>「‹ 返回」獨立成一顆小按鈕，保留回原處與捲動位置</li><li>需更新 DESIGN.md「導覽」第 7 點，定案後才實作</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

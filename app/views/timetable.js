@@ -14,7 +14,6 @@ import { versionsByDate, versionNo, creditStats, creditCheck } from '../credits.
 import { compareClassName } from '../dashboard.js';
 import { creditStatsCard } from './creditstats.js';
 import { versionsCard } from './tt-versions.js';
-import { locBar } from '../trail.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const counted = (p) => p >= 1 && p <= 7;
@@ -56,10 +55,7 @@ export function timetableView(app, cls, result, scoped = {}) {
   }
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版本）`]];
-  // 麵包屑「第 2 步，共 6 步 › 課表 › 班名」：「課表」回全校首頁，「目前查看」同時切回全校
-  const back = (app.ui.trail ?? []).at(-1) ?? null;
   return html`<div class="page">
-    ${anySchool ? locBar(back, [back ? '第 2 步，共 6 步' : '', { href: '#/timetable', label: '課表', action: 'tt-home' }, cls.name], '第 2 步，共 6 步') : ''}
     ${stepHead('timetable', html`課表 ${scopeTag(`${cls.name}${homeroomTag(app.data, cls)}`)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}

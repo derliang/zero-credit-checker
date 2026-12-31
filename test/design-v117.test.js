@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { nextTrail, routeKey, backFor, locBar, TRAIL_MAX } from '../app/trail.js';
+import { nextTrail, routeKey, locBar, TRAIL_MAX } from '../app/trail.js';
 import { noteStack, stepHead, todoButton } from '../app/views/shell.js';
 import { checkCell } from '../app/views/leave.js';
 
@@ -52,12 +52,12 @@ test('位置列：往下走記住上一頁與捲動位置，回去時還原；�
   let long = [];
   for (let i = 0; i < TRAIL_MAX + 5; i++) long = nextTrail(long, { from: { hash: `#/p${i}`, label: `p${i}`, y: 0 }, to: `#/p${i + 1}` }).trail;
   assert.equal(long.length, TRAIL_MAX);
-  // 位置列上已經列出的那頁不再當成「回上一頁」
-  const fb = { label: '檢核結果', hash: '#/overview' };
-  assert.deepEqual(backFor([{ hash: '#/student/s1', label: '林一帆' }], [{ href: '#/student/s1', label: '林一帆' }], fb), fb);
-  const bar = String(locBar({ label: '第 5 步 請假與缺曠', hash: '#/leave' }, ['林一帆', '各科']));
-  assert.match(bar, /class="loc-back" href="#\/leave" data-nav="back">‹ 回第 5 步 請假與缺曠<\/a>/);
-  assert.match(bar, /aria-current="page">各科/);
+  // 返回鈕寫「回到：…」；上一頁就是麵包屑上一層時不重複出現
+  const crumbs = [{ label: '第 6 步 檢核結果', href: '#/overview?range=school' }, { label: '林一帆・各科判定' }];
+  const bar = String(locBar({ label: '第 5 步 請假與缺曠', hash: '#/leave' }, crumbs));
+  assert.match(bar, /class="btn sm loc-back" href="#\/leave" data-nav="back" title="回到：第 5 步 請假與缺曠">‹ 返回<\/a>/);
+  assert.match(bar, /aria-current="page">林一帆・各科判定/);
+  assert.doesNotMatch(String(locBar({ label: '檢核結果', hash: '#/overview' }, crumbs)), /loc-back/);
 });
 
 test('缺曠儀表板併入檢核結果：沒有頂端按鈕、舊網址轉到檢核結果（設計稿第 11 項）', () => {

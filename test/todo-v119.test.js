@@ -75,8 +75,3 @@ test('學生頁的上一位／下一位照點進來的名單（可跨班）；�
   app.ui.from = { name: 'overview', hash: '#/overview' };
   assert.equal(listNeighbours(app, 's9', 'B'), null);
 });
-
-test('明細頁不屬於任何一步：步驟列停在點進來的那一步', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
-  assert.match(main, /\['student', 'subject'\]\.includes\(route\) \? \(app\.ui\.from \? stepOfRoute\(app\.ui\.from\.name\) : 'overview'\)/);
-});

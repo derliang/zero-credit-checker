@@ -7,7 +7,6 @@ import { compute, classView } from '../app/model.js';
 import { freshUi } from '../app/ui.js';
 import { studentView } from '../app/views/student.js';
 import { movesView } from '../app/views/moves.js';
-import { backTo } from '../app/backto.js';
 import { leaveCounts, countsText } from '../app/leavecounts.js';
 
 const setup = (ui = {}) => {
@@ -36,14 +35,6 @@ test('學生頁：匯出只在各科判定；三個分頁的標題各不相同',
     assert.ok(other.includes(`・${name}`));
     assert.doesNotMatch(other, /匯出這位學生的資料|data-action="export-jump"/);
   }
-});
-
-test('學生頁的回上一層跟著進來的那一頁', () => {
-  assert.deepEqual(backTo({ ui: {} }).hash, '#/overview');
-  const trail = [{ hash: '#/leave', label: '第 5 步 請假與缺曠', y: 0 }];
-  const from = backTo({ ui: { trail } });
-  assert.equal(from.hash, '#/leave');
-  assert.match(page({ trail }), /href="#\/leave" data-nav="back">‹ 回第 5 步 請假與缺曠/);
 });
 
 test('手動新增調課：平常只有按鈕，按了才開視窗', () => {

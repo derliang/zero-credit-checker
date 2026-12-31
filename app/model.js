@@ -29,7 +29,7 @@ import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 // 11：休業式上午改回照常上課、拿掉「休業式整天不上課」判讀規則（2026-12-29），舊存檔的扣除勾選一併拿掉休業式並提示
 // 14：匯入的課表、調課、缺曠記解析版號（#310）；沒有版號的舊資料當成舊規則讀的，不用改內容
 // 15：調課單科目對應、姓名改正、缺曠代碼對照搬進 data.rules（#319），判定不變
-export const DATA_VERSION = 15;
+export const DATA_VERSION = 16;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '只挑幾位', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -44,6 +44,9 @@ export function uid(prefix = 'id') {
 export function emptyData() {
   return {
     dataVersion: DATA_VERSION,
+    decisions: [],                 // 第 16 版（#330）：人工決定紀錄、預警通知、申復結果（app/decisions.js）
+    warnings: [],
+    appeals: [],
     semester: { startDate: '', endDate: '', label: '' },
     settings: {
       modeRules: { broad: [...DEFAULT_MODE_RULES.broad], loose: [...DEFAULT_MODE_RULES.loose] },
@@ -252,6 +255,7 @@ function checkShape(d) {
   need(d.school, obj, '全校課表');
   need(d.school?.classes, obj, '全校課表');
   need(d.attendance?.imports, Array.isArray, '缺曠');
+  for (const k of ['decisions', 'warnings', 'appeals']) need(d[k], Array.isArray, '決定紀錄');
   for (const c of [...(d.classes ?? []), ...Object.values(d.school?.classes ?? {})]) {
     if (!obj(c)) bad('班級');
     for (const [k, what] of [['students', '名單'], ['absences', '請假'], ['timetableVersions', '課表'], ['moves', '調課']]) need(c[k], Array.isArray, what);

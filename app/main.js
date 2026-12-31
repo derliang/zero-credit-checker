@@ -22,6 +22,7 @@ import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
 import { removeRule, rulesOf, saveRule } from './rules.js';
+import { trackDecisions } from './decisions.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -190,8 +191,10 @@ function sch(c) { return ensureSchoolClass(app.data, c.classKey, c.name); }
 function change(fn, { rerender = true } = {}) {
   if (readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
   app.ui.problem = null;
+  const recordDecisions = trackDecisions(app.data);   // #330
   fn(app.data);
   syncFixed(app.data);   // 第 20 項：固定行事表產生的扣除項目跟著資料重算
+  recordDecisions(app.data);
   app.rev++;
   if (app.mode === 'folder' && app.saver) app.saver.schedule(app.data);
   else if (app.mode === 'manual') app.manualDirty++;
@@ -224,8 +227,7 @@ function undoApply() {
   const u = app.ui.undo;
   app.ui.undo = null;
   if (!u || u.rev !== app.rev) { problem('套用之後又改過資料，沒辦法整批復原'); render(); return; }
-  app.data = u.before;
-  change(() => {}, { rerender: false });
+  change(() => { app.data = u.before; }, { rerender: false });
   u.restore?.();
   render();
   toast('已復原，回到套用前');

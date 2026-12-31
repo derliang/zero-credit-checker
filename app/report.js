@@ -5,6 +5,7 @@ import { officialModeOf } from '../src/constants.js';
 import { engineInput, compute, formalResult, trackedClasses, trackedStudents, timetableOf, timetableGaps, pendingMovesOf, movesConfirmed } from './model.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { homeroomOf } from './homeroom.js';
+import { basisFor } from './basis.js';
 import { lockedFinal, finalsOf } from './final.js';
 import { decisionRows, schoolDecision, decisionText } from './decisionlist.js';
 import { officialOf } from './ui.js';
@@ -34,6 +35,7 @@ export function reportOptions(data, cls, studentId, subject, sections, input = e
     actualCourses: cls.actualCourses,
     dateStyle: 'roc',
     dataDates: reportDatesText(data, (d) => formatDate(d, 'roc', false)),
+    appendix: basisFor(data, cls),   // 最後一頁「判定依據」（#327）
     ...(signers.length ? { signers } : {}),
     ...(sections ? { sections } : {}),
   };

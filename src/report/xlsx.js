@@ -10,6 +10,7 @@ import { LAST_ONE, MOVED_OUT_LABEL, periodsText, shiftedText } from '../wording.
 import { COUNTED_LEAVE_TEXT, OTHER_LEAVE_TEXT, confidenceText } from './model.js';
 import { picker } from './items.js';
 import { decisionSheet } from './decision-section.js';
+import { basisSheets } from './basis-section.js';
 
 const q = quoteSheet;
 const NO_SESSIONS = '無上課節數';
@@ -394,6 +395,7 @@ export function renderXlsx(model) {
     ...(SEC.disputes && disp ? [disp] : []),
     ...(SEC.regulations ? [bs] : []),
     ...(model.decisionList.length || model.schoolDecision ? [decisionSheet(model.decisionList)] : []),
+    ...basisSheets(model.appendix),
   ];
   // 選擇版：引用到未輸出工作表的公式改為只留數值（數值仍是引擎算出的結果）
   const kept = new Set(sheets.map((x) => x.name));

@@ -118,7 +118,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system', extra = ''
 /** 步驟頁首：h1 → 一句說明；右邊放頁首按鈕。「第 N 步」寫在上面的位置列（設計稿第 7 項） */
 /** 有檔案可匯入的步驟都能一次選整個資料夾 */
 const FOLDER_STEPS = new Set(['timetable', 'moves', 'calendar', 'leave']);
-const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label><span class="small muted">檔案只在這台電腦讀取，不會傳出去</span>`;
+const folderButton = () => html`<label class="btn ghost">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label><span class="small muted">瀏覽器若問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。</span>`;
 
 /**
  * 同一區的提示合成一則（設計稿第 19 項）：依嚴重度排序，先「要處理」（danger、warn）再「資訊」（info、ok）。

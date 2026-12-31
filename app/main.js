@@ -78,6 +78,7 @@ import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, 
 import { verdictLogDialog } from './views/verdictcard.js';
 import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
 import { rememberName, rememberNameEdit, confirmSameName, withFixes } from './attendance.js';
+import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, keepPick } from './rulepicks.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
@@ -1696,6 +1697,8 @@ root.addEventListener('click', async (e) => {
       case 'consent-accept': saveConsent(); render(); break;
       case 'pick-group': await pickAllOf(t); break;
       // 姓名不同的學生：一次全部當同一人／全部取消（全選按鈕，data-value＝'1' 全選）
+      case 'att-same-pick': { app.ui.impAttRules = pickSame(app.ui.impAttRules, d.key, d.value ? JSON.parse(d.value) : null); later(reprepareAttendance); render(); break; }
+      case 'att-rule-off': { app.ui.impAttRules = toggleRule(app.ui.impAttRules, d.key, '2', !!d.value); later(reprepareAttendance); render(); break; }
       case 'att-name-keep': {
         const s = new Set(app.ui.impAttSame ?? []);
         for (const k of (d.keys ?? '').split(' ').filter(Boolean)) if (d.value) s.add(k); else s.delete(k);
@@ -3253,6 +3256,10 @@ async function applyChange(t) {
       }
 
       case 'wipe-manual': { if (app.ui.wipe) app.ui.wipe.manual = t.checked; render(); break; }
+      case 'att-rule': { app.ui.impAttRules = toggleRule(app.ui.impAttRules, d.stamp, d.level, t.checked); later(reprepareAttendance); render(); break; }
+      case 'att-class-as': { app.ui.impAttRules = pickClass(app.ui.impAttRules, d.key, t.value); later(reprepareAttendance); render(); break; }
+      case 'att-class-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'cls', d.key, t.checked); render(); break; }
+      case 'att-same-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'same', d.key, t.checked); render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; later(reprepareAttendance); render(); break; }
       case 'att-clean': { app.ui[d.key] = t.checked; later(reprepareAttendance); render(); break; }
       case 'att-name': { app.ui.impAttNames = { ...app.ui.impAttNames, [d.key]: t.value }; break; }
@@ -3496,7 +3503,8 @@ async function parseImport(kind, file) {
 /** 缺曠預覽裡改了勾選（清舊紀錄、建名單）：重算 */
 function reprepareAttendance() {
   const att = app.ui.imp.att;
-  const items = att.items.map((x) => withFixes(x, { fillDown: !!app.ui.impAttFill, seatMatch: !!app.ui.impAttSeat }));
+  const items = att.items.map((x) => withFixes(x, { fillDown: !!app.ui.impAttFill, seatMatch: !!app.ui.impAttSeat, ...ruleChoices(app.data, x.analysis, app.ui.impAttRules) }));
+  att.roster = rosterCandidates(app.data, items);   // 指定了班名或同一位之後，不用再建名單的人要從清單拿掉
   att.items = prepareAttendance(app.data, items, { clearStale: app.ui.impAttClear, roster: { groups: att.roster.groups, keys: app.ui.impAttRoster } });
 }
 
@@ -3596,7 +3604,7 @@ async function readImport(kind, files, next = null, zipNote = null) {
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, detail: failed[0].detail, failed }); }
   else try {
     if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
-    else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
+    else if (kind === 'att') { const items = prepareAttendance(app.data, read.map((x) => withFixes(x, ruleChoices(app.data, x.analysis, noChoices())))); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttRules = noChoices(); app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
     else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
     else mine[kind] = read[0];
     if (kind === 'roster') app.ui.impRoster = null;
@@ -3844,7 +3852,7 @@ function applyAttendance() {
   const keep = live.flatMap((x) => x.summary.nameDiffers).filter((x) => sameKeys.has(x.fixKey) || (typedNames[x.fixKey]?.trim() && typedNames[x.fixKey].trim() !== x.roster));
   const undo = applyUndoable((data) => {
     joined = addRoster(data, roster?.groups, app.ui.impAttRoster ?? [], app.ui.impAttNames);
-    out = applyAttendanceBatch(data, items);
+    out = applyAttendanceBatch(data, rememberPicks(data, items, app.ui.impAttRules));
     for (const x of keep) confirmSameName(data, x, typedNames[x.fixKey]);
   });
   app.ui.imp = {}; app.ui.attSel = null;

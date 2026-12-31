@@ -490,6 +490,9 @@ export function buildSubjectReport(result, opts) {
     checks, checksOk: checks.every((c) => c.ok),
     modes: [{ mode, label: MODE_LABELS[mode] }],
     leaveTypes: LEAVE_TYPES,
+    // 學校決定與人工決定清單（#330）：有才帶，沒有的報表版面不變
+    schoolDecision: opts.schoolDecisions?.find((d) => d.studentId === studentId && d.subject === subject) ?? null,
+    decisionList: opts.decisionList ?? [],
   };
 }
 

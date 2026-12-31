@@ -130,8 +130,13 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
     const pending = list.filter((f) => f.pending);
     const keys = [...new Set(list.map((f) => f.noticeKey).filter(Boolean))];
     const issued = first?.issuedDate ? `${fmtDate(first.issuedDate)} 發的` : '';
+    // 單號本身帶發單日（「12/4 發第5張」），和前面的日期重複：寫成「12/4（五）第5張調課單」
+    const day = first?.issuedDate ? `${Number(first.issuedDate.slice(5, 7))}/${Number(first.issuedDate.slice(8, 10))} 發` : '';
+    const short = day && sheetNames.length && sheetNames.every((n) => n.startsWith(`${day}第`));
+    const what = short ? `${fmtDate(first.issuedDate)}${sheetNames.map((n) => n.slice(day.length)).join('、')}調課單`
+      : `${issued}調課單${sheetNames.length ? ` ${sheetNames.join('、')}` : ''}`;
     const item = make('slip', root, {
-      title: `${issued}調課單${sheetNames.length ? ` ${sheetNames.join('、')}` : ''}：${pending.length ? `整張待確認（${pending.length} 筆還沒套用）` : `有 ${list.length} 處要核對`}`,
+      title: `${what}：${pending.length ? `整張待確認（${pending.length} 筆還沒套用）` : `有 ${list.length} 處要核對`}`,
       ...slipDetail(list, sheetNames, (f) => { const m = byId.get(f.moveIds[0]); return (result.moveLog ?? []).find((x) => x.id === m?.id)?.resolvedSubject || m?.subject || ''; }), moveIds: ids, noticeKeys: keys,
       href: `#/moves?move=${ids.map(encodeURIComponent).join(',')}`,
     });

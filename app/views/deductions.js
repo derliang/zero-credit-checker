@@ -427,7 +427,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
     if (!mine.has(refKey(e.ref))) return html`<span class="muted">不適用</span>`;
     const by = perSubject(e);
     if (!by.length) return html`0 節${openButton(e)}`;
-    return html`<details class="ded-by"><summary>${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</summary><span class="small">${by.map(([s, n]) => `${s} ${n}`).join('、')}</span></details>${openButton(e)}`;
+    return html`<span class="ded-by">${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</span><div class="small muted">${by.map(([s, n]) => `${s} ${n}`).join('、')}</div>${openButton(e)}`;
   };
   const picked = new Set(app.ui.calPicked ?? []);
   const pickable = rows.filter((e) => e.ref?.store !== 'fixed');

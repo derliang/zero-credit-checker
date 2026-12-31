@@ -2095,3 +2095,7 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .row-pick { margin: 0 var(--sp-1h) 0 0; vertical-align: middle; }
 .toast .btn { margin-left: var(--sp-sm); }
 td:has(> .row-pick) { white-space: nowrap; }
+
+/* 請假與缺曠：寬螢幕用表頭排序，只留一顆捷徑；窄螢幕表頭收起，改用下拉 */
+@media screen and (min-width: 720px) { .leave-sort { display: none; } }
+@media screen and (max-width: 719px) { .leave-near { display: none; } }

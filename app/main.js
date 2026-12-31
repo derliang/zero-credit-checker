@@ -2380,6 +2380,7 @@ root.addEventListener('click', async (e) => {
       case 'apply-undo-close': app.ui.undo = null; render(); break;
       case 'leave-clear': app.ui.leavePreview = null; app.ui.leaveText = ''; app.ui.leaveReplace = []; app.ui.leavePaste = false; render(); break;
       case 'att-sort': if (app.ui.attSort === d.value) app.ui.attDir = -(app.ui.attDir ?? 1); else { app.ui.attSort = d.value; app.ui.attDir = d.value === 'seat' ? 1 : -1; } render(); break;
+      case 'att-sort-near': app.ui.attSort = 'near'; app.ui.attDir = -1; render(); break;
       case 'att-sel': app.ui.attSel = d.type ? { sid: parseRoute().args[0], type: d.type, period: d.period === '' || d.period == null ? null : Number(d.period) } : null; render(); break;
       case 'att-apply': applyAttendance(); break;
 
@@ -2588,6 +2589,7 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.pick) { app.ui.pick = null; render(); }
   else if (app.ui.drawer) { app.ui.drawer = null; render(); }
   else if (app.ui.peek) { app.ui.peek = null; render(); }
+  else if (app.ui.ttSel && parseRoute().name === 'timetable') { app.ui.ttSel = ''; render(); }
   else if (app.ui.stepMenu) { app.ui.stepMenu = false; render(); }
   else if (app.ui.helpSide) { app.ui.helpSide = ''; render(); }
   else if (app.ui.todoSide) { app.ui.todoSide = false; render(); }

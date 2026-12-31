@@ -125,7 +125,7 @@ export function isReadOnly(current, keys, unlocked = false) {
 
 /** 唯讀時仍可以按的動作：換頁、篩選、展開、下載報告與存檔、說明、配色、換資料夾。其他會改資料的一律停用 */
 export const READ_ONLY_SAFE = new Set([
-  'abs-month', 'att-sort', 'att-sort-pick', 'cal-backdrop', 'cal-cancel', 'cal-filter', 'cal-view', 'changes-overview',
+  'abs-month', 'att-sort', 'att-sort-near', 'att-sort-pick', 'cal-backdrop', 'cal-cancel', 'cal-filter', 'cal-view', 'changes-overview',
   'class-pick', 'class-switch', 'close-menu', 'cls-open', 'cls-search', 'dash-search', 'drawer', 'drawer-close',
   'exc-class', 'exc-reason', 'export-backup', 'export-jump', 'folder-pop', 'folder-backdrop', 'folder-cancel', 'folder-change', 'folder-choose', 'folder-apply', 'folder-all', 'folder-start',
   'fx-filter', 'gcal-close', 'goto-reasons', 'goto-setup', 'help-close', 'help-open',

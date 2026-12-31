@@ -84,9 +84,7 @@ export function classesView(app, scoped = {}) {
     ${cls ? onlyNote(cls.name, 1, rosterRows(app).length, '班') : ''}
     ${rosterCheck(app, cls)}
     ${cls ? rosterCard(app, cls) : ''}
-    <section class="card cls-add"><h2>新增課表裡沒有的班級</h2>
-      <div class="toolbar"><label class="field">班級名稱<input type="text" id="new-class" placeholder="例如：高一甲班"></label><button class="self-end btn" data-action="class-add">＋ 新增班級</button></div>
-    </section>
+    ${rosterRows(app).length ? '' : html`<section class="card cls-add">${addClassRow()}</section>`}
   </div>`;
 }
 
@@ -107,6 +105,8 @@ function rosterRowsOf(d) {
   return keys.map((k) => ({ k, rec: d.classes.find((c) => c.classKey === k), sc: d.school?.classes?.[k] }))
     .map((r) => ({ ...r, name: r.rec?.name ?? r.sc?.className ?? r.k }));
 }
+
+const addClassRow = () => html`<div class="toolbar cls-add-row no-print"><label class="field">新增課表裡沒有的班級<input type="text" id="new-class" placeholder="例如：高一甲班"></label><button class="self-end btn" data-action="class-add">＋ 新增班級</button></div>`;
 
 /** 全校名冊檢查：各班人數、缺名單或缺課表的班標出來；點班名把頁首切到那一班 */
 function rosterCheck(app, cls) {
@@ -130,6 +130,7 @@ function rosterCheck(app, cls) {
           <td data-label="狀態">${status(r)}</td>
           <td class="td-end no-print"><div class="actions">${!r.rec?.students?.length ? html`<button class="btn sm" data-action="roster-open" data-id="${r.rec?.id ?? ''}" data-key="${r.k}">貼上名單…</button>` : html`<button class="btn sm" data-action="pick-class" data-id="${r.rec.id}">看名單</button>`}${r.rec?.students?.length && !r.sc?.timetableVersions?.length ? html`<a class="btn sm" href="#/timetable">匯入課表</a>` : ''}</div></td></tr>`)}</tbody>
       </table></div>
+      ${addClassRow()}
     </section>`;
 }
 

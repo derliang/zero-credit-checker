@@ -32,7 +32,7 @@ test('畫面檔用到的常數都有 import 或自己宣告', () => {
 
 test('處理靠 data-value 分全選／全不選的按鈕，畫面上每一顆都要帶 data-value', () => {
   const main = appSource();
-  const byValue = new Set([...main.matchAll(/case '([^']+)':[^\n]*\bd\.value\s*\?/g)].map((m) => m[1]));
+  const byValue = new Set([...main.matchAll(/(?:case |^ {2})'([^']+)':[^\n]*\bd\.value\s*\?/gm)].map((m) => m[1]));
   assert.ok(byValue.has('cal-pick-all'), '找得到行事曆全選的處理');
   const bad = [];
   for (const f of appFiles()) {

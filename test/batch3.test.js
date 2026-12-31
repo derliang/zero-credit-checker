@@ -324,7 +324,7 @@ test('學生頁登記請假：每一節寫出影響，已有紀錄的寫原假�
 // ───────── 手動新增調課打日期時出錯、按鈕按不下去（1.14.0 起） ─────────
 test('手動新增調課的即時檢查用目前班級 cls()，不呼叫不存在的函式', () => {
   const main = appSource();
-  const fn = main.slice(main.indexOf('function refreshMoveCheck()'), main.indexOf('const calRef ='));
+  const fn = main.slice(main.indexOf('function refreshMoveCheck()'), main.indexOf('\n}\n', main.indexOf('function refreshMoveCheck()')));
   assert.match(fn, /classView\(app\.data, cls\(\)\)/);
   assert.doesNotMatch(main, /\bcur\(\)/);
 });

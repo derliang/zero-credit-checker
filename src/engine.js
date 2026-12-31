@@ -13,6 +13,7 @@ import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './sche
 import { isDeducted } from './deduction.js';
 import { VERSION } from './version.js';
 import { movedText, thirdText } from './wording.js';
+import { isTemporaryVersion } from './import/common.js';
 import { canonicalInput } from './subject-names.js';
 
 export const ENGINE_VERSION = VERSION;
@@ -57,6 +58,7 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
     return { credits: set, source: 'settings', reason: null };
   }
   const counts = new Set();
+  const lasting = new Set();   // 短期補充課表以外各版的節數
   for (const v of versions) {
     // 日期空白＝沒有界線（學期日期還沒設定、最新一版沒有結束日）
     if ((v.endDate || '9999-12-31') < (semester.startDate || '0000-01-01') || (v.startDate || '0000-01-01') > (semester.endDate || '9999-12-31')) continue;
@@ -73,8 +75,11 @@ export function resolveCredits(subject, subjectSettings, versions, semester, cou
     }
     if (odd !== even) return { credits: null, source: null, reason: `課表「${v.label ?? v.id}」單週 ${odd} 節、雙週 ${even} 節不同` };
     counts.add(odd);   // 0 也算：只出現在部分版本的科目，不能拿每週節數乘整學期
+    if (!isTemporaryVersion(v, semester)) lasting.add(odd);
   }
   if (counts.size === 1 && !counts.has(0)) return { credits: [...counts][0], source: 'timetable', reason: null };
+  // 只有短期補充課表的節數不一樣：學分照開學版（使用者 2026-12-31，#320）。永久改版之間不一樣仍要人設定
+  if (counts.size > 1 && lasting.size === 1 && !lasting.has(0)) return { credits: [...lasting][0], source: 'opening', reason: null };
   if (counts.size > 1) return { credits: null, source: null, reason: `各課表版本每週節數不同（${[...counts].join('、')}）` };
   return { credits: null, source: null, reason: '課表中找不到此科' };
 }
@@ -442,7 +447,7 @@ export function computeClass(rawInput) {
           const what = (weekRule !== 'whole' ? creditFormula : `${cr.credits}學分×${fullWeeks}完整週＋零星週課表節數＝${checkBase}`)
             + (net ? `${movedText(movedOut.length)}＝${checkBase + net}` : '')
             + (makeupCount ? `，加週末補課 ${makeupCount} 節＝${expected}` : '');
-          basisNote = explainBasis({ subject: s.subject, credits: cr.credits, weekPlan, weekAllotment, baseCount, versions: input.timetableVersions ?? [], countedPeriods, schedule, formula: expected, net, makeupCount, actual: slotTotals.loose, what });
+          basisNote = explainBasis({ subject: s.subject, credits: cr.credits, semester: input.semester, weekPlan, weekAllotment, baseCount, versions: input.timetableVersions ?? [], countedPeriods, schedule, formula: expected, net, makeupCount, actual: slotTotals.loose, what });
           // 調課、單雙週、換課表版本能解釋的只寫在科目明細；解釋不了的差額才列待確認
           // 沒有課表的週一定會少節數：那是缺資料（畫面另外寫），不列待核對；其他週的問題照列
           const odd = basisNote.unexplained.filter((u) => u.why !== NO_TIMETABLE_WEEK);
@@ -953,7 +958,7 @@ const NO_TIMETABLE_WEEK = '有上課日沒有課表';
  * 和「調課」（移入移出的淨增減）。
  * @returns {{ formula: number, actual: number, lines: string[], unexplained: {week:number, why:string}[] }}
  */
-function explainBasis({ subject, credits, weekPlan, weekAllotment, baseCount, versions, countedPeriods, schedule, formula, net, makeupCount, actual, what }) {
+function explainBasis({ subject, credits, semester, weekPlan, weekAllotment, baseCount, versions, countedPeriods, schedule, formula, net, makeupCount, actual, what }) {
   const lines = [`公式：${what} 節；實際課表逐節計數 ${actual} 節`];
   const unexplained = [];
   const parityWeeks = [];
@@ -974,7 +979,8 @@ function explainBasis({ subject, credits, weekPlan, weekAllotment, baseCount, ve
       if (counts.some((c) => c.odd !== c.even)) { parityWeeks.push(`第${w.week}週 ${has} 節`); parityNet += has - expected; }
       else if (used.length > 1) switchWeeks.push(`第${w.week}週 ${has} 節`);
       else unexplained.push({ week: w.week, why: `課表只排到 ${has} 節` });
-    } else {
+    } else if (used.every((v) => isTemporaryVersion(v, semester) || weeklyCounts(v, subject, countedPeriods).odd + weeklyCounts(v, subject, countedPeriods).even === credits * 2)) switchWeeks.push(`第${w.week}週 ${has} 節`);
+    else {
       const c = counts.find((x) => x.odd + x.even !== credits * 2);
       unexplained.push({ week: w.week, why: `課表每週 ${c.odd === c.even ? c.odd : `${c.odd}／${c.even}`} 節，學分是 ${credits}` });
     }

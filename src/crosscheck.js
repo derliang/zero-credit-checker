@@ -474,6 +474,7 @@ export function recompute(input) {
     const set = settings[subject]?.credits;
     if (set != null) return Number.isInteger(set) && set >= 0 ? set : null;
     const seen = new Set();
+    const lasting = new Set();   // 不含短期補充課表（有結束日、早於休業式）
     for (const v of versions) {
       if ((v.endDate || '9999-12-31') < (sem.startDate || '0000-01-01') || (v.startDate || '0000-01-01') > (sem.endDate || '9999-12-31')) continue;
       let odd = 0, even = 0;
@@ -488,7 +489,9 @@ export function recompute(input) {
       }
       if (odd !== even) return null;
       seen.add(odd);
+      if (!(v.endsAtSemesterEnd === false && v.endDate && v.endDate < sem.endDate)) lasting.add(odd);
     }
+    if (seen.size > 1 && lasting.size === 1 && !lasting.has(0)) return [...lasting][0];   // 只有短期補充版不同（#320）
     // 每個版本都要有、而且節數一樣；有版本是 0 節就無法推算
     return seen.size === 1 && !seen.has(0) ? [...seen][0] : null;
   };

@@ -2,11 +2,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { appFiles, appSource } from './helpers/app-source.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const css = read('app/styles.css');
-const main = read('app/main.js');
-const sources = ['app/main.js', ...readdirSync(new URL('../app/views/', import.meta.url)).map((f) => `app/views/${f}`)];
+const main = appSource();
+const sources = [...appFiles().map((f) => `app/${f}`), ...readdirSync(new URL('../app/views/', import.meta.url)).map((f) => `app/views/${f}`)];
 
 /** 取出範本裡的開始標籤；${…} 裡的 > 不算標籤結束 */
 function openTags(text, name) {

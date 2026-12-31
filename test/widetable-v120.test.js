@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { freezeOffsets, scrollState, clampX, wheelDx, revealX } from '../app/widetable.js';
+import { appSource } from './helpers/app-source.js';
 
 test('寬表格：前 N 欄固定的 left 位移是前面欄寬累加', () => {
   assert.deepEqual(freezeOffsets([80, 50, 90, 120, 100], 4), [0, 80, 130, 220]);
@@ -34,6 +35,6 @@ test('寬表格：全班每科細節固定座號、姓名、事曠累計（跨�
   for (const [f, re] of [['leave.js', /leave-t" data-freeze/], ['attendance.js', /att-students stack" data-freeze="2"/], ['student.js', /stu-subj" data-freeze="1"/], ['deductions.js', /cal-grid" data-freeze="1"/]]) {
     assert.match(readFileSync(new URL(`../app/views/${f}`, import.meta.url), 'utf8'), re, f);
   }
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /enhanceWideTables\(root\)/);
 });

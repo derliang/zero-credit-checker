@@ -7,6 +7,7 @@ import { compute, classView, ensureSchoolClass } from '../app/model.js';
 import { ttSnapshot, ttEntry, ttRevert } from '../app/tt-undo.js';
 import { timetableView } from '../app/views/timetable.js';
 import { freshUi } from '../app/ui.js';
+import { appSource } from './helpers/app-source.js';
 
 const setup = () => {
   const data = demoData();
@@ -44,7 +45,7 @@ test('課表頁有「還原上一步」，沒有可還原時停用；課表頁�
   assert.match(page(), /data-action="tt-undo" disabled/);
   app.ttUndo = [{ data, classId: cls.id, changes: [] }];
   assert.doesNotMatch(page(), /data-action="tt-undo" disabled/);
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   for (const name of ['tt-day', 'tt-cell', 'tt-unmark', 'ver-add', 'ver-del', 'ver-cell-save', 'ver-field', 'ver-parity', 'subj-credits', 'subj-credited']) {
     const at = main.indexOf(`case '${name}'`);
     assert.ok(at > 0, name);

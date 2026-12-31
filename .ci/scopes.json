@@ -1,7 +1,7 @@
 {
   "full": "npm test",
   "gate": "npm test",
-  "shared": ["app/main.js", "app/views/*", "test/helpers/*", "test/fixtures.js"],
+  "shared": ["app/main.js", "app/views/*", "app/actions/*", "app/core.js", "app/state.js", "app/render.js", "app/nav.js", "app/route.js", "app/feedback.js", "app/focus.js", "app/pickboxes.js", "app/session.js", "app/theme.js", "test/helpers/*", "test/fixtures.js"],
   "tiers": [
     {"name": "license", "match": ["LICENSE", "README.md"], "run": ["node --test test/repo-files.test.js test/copyright.test.js"]},
     {"name": "doc", "match": ["*.md", "docs/*", "LICENSE"], "run": ["node --test test/repo-files.test.js"]},

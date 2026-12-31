@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { appSource } from './helpers/app-source.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -14,7 +15,7 @@ function changeCases(main) {
 }
 
 test('每個方塊、單選鈕、下拉選單的 data-action 都在 change 處理裡有對應', () => {
-  const handled = changeCases(read('app/main.js'));
+  const handled = changeCases(appSource());
   assert.ok(handled.size > 20, '找得到 change 處理');
   const files = [...readdirSync(new URL('../app/views', import.meta.url)).map((f) => `app/views/${f}`), ...readdirSync(new URL('../app', import.meta.url)).map((f) => `app/${f}`)].filter((f) => f.endsWith('.js'));
   const missing = [];

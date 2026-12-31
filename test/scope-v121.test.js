@@ -7,6 +7,7 @@ import { demoData } from '../app/demo.js';
 import { classView, trackedClasses } from '../app/model.js';
 import { calendarView } from '../app/views/calendar.js';
 import { schoolEntries } from '../app/views/deductions.js';
+import { appSource } from './helpers/app-source.js';
 
 const ui = (extra = {}) => ({ variant: 'noExclusion', calView: 'list', ...extra });
 
@@ -34,7 +35,7 @@ test('行事曆：頁首選一班時才篩那一班，並寫出班名', () => {
 });
 
 test('全校範圍可用的頁面都收到頁首範圍（scoped），不靠目前班級', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   for (const v of ['timetableView', 'calendarView', 'movesView', 'leaveView', 'rollView', 'settingsView', 'classesView']) {
     assert.match(main, new RegExp(`${v}\\([^)]*scoped\\)`), `${v} 要收到頁首範圍`);
   }

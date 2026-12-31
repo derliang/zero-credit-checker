@@ -9,6 +9,7 @@ import { importDialog } from '../app/views/importview.js';
 import { freshUi } from '../app/ui.js';
 import { demoData } from './helpers/demo-fixture.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
+import { appSource } from './helpers/app-source.js';
 
 const row = (clsName, seat, no, name, date) => attendanceRow({ cls: '101', clsName, seat, no, name, date, cells: { 1: '曠' } });
 const read = (rows, fileName = 'a.xls') => readAttendanceFile(buildXls([{ name: '缺曠', rows: [ATTENDANCE_HEADER, ...rows] }]), fileName);
@@ -106,7 +107,7 @@ test('手機：匯入後清單的長標題不把關閉鈕擠到下一行，完�
 });
 
 test('長訊息停留久一點：兩個分頁互相覆蓋的提示 3 秒讀不完', () => {
-  const src = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const src = appSource();
   assert.match(src, /Math\.max\(action \? 10000 : 3000, msg\.length \* 100\)/);
 });
 
@@ -141,6 +142,6 @@ test('手機：列內刪除鈕的確認字樣不折成直排', () => {
 test('手機版面：建名單的姓名縮排、訊息不蓋住關閉鈕、扣除類別改卡片式', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   assert.match(read('../app/styles.css'), /\.att-roster \.att-list li > div \{ padding-left: 33px; \}/);
-  assert.match(read('../app/main.js'), /dialog > header'\) \?\? document\.querySelector\('\.nav'\);\s*if \(head\)/);
+  assert.match(appSource(), /dialog > header'\) \?\? document\.querySelector\('\.nav'\);\s*if \(head\)/);
   assert.match(read('../app/views/settings.js'), /<td class="td-head td-full l">[\s\S]*<td data-label=[\s\S]*<td class="td-end">/);
 });

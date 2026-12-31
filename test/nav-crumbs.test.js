@@ -7,6 +7,7 @@ import { flowStatus, STEPS } from '../app/flow.js';
 import { crumbsFor } from '../app/crumbs.js';
 import { locBar, nextTrail } from '../app/trail.js';
 import { flowNav, flowMobile, todoButton, todoSide } from '../app/views/shell.js';
+import { appSource } from './helpers/app-source.js';
 
 const data = demoData();
 const cls = data.classes.find((c) => c.id === data.currentClassId);
@@ -64,7 +65,7 @@ test('#299 明細頁不標任何一步為目前，只在所屬步驟標「你在
   assert.match(m, /6／6 檢核結果/);
   assert.match(m, /你在這一步底下/);
   assert.doesNotMatch(m, /flow-next|class="now"/);
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /const DETAIL_ROUTES = \['student', 'subject', 'roll'\]/);
   assert.doesNotMatch(main, /app\.ui\.from\b/);
 });
@@ -96,7 +97,7 @@ test('#300 範圍縮小時，待處理另寫全校件數，不會只顯示 0', (
 });
 
 test('#300 點卡片或連結換範圍會留下提示，頁首選單換的不提示', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /case 'pick-class':[^\n]*narrowTo\(d\.id\)/);
   assert.match(main, /case 'class-switch': \{[\s\S]{0,120}app\.ui\.scopeNote = ''/);
   assert.match(main, /改回全校/);

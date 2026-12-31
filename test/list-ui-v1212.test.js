@@ -11,6 +11,7 @@ import { calendarView } from '../app/views/calendar.js';
 import { flowNav } from '../app/views/shell.js';
 import { flowStatus } from '../app/flow.js';
 import { scrollState } from '../app/widetable.js';
+import { appFiles, appSource } from './helpers/app-source.js';
 
 const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
 const src = (f) => readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
@@ -74,7 +75,7 @@ test('長清單樣式：位移用頁首高度變數，矮畫面只黏欄名；�
   const inner = [...css.matchAll(/^([^{@\n]+)\{[^}]*max-height:[^;}]*;[^}]*overflow(-y)?: ?(auto|scroll)/gm)].map((m) => m[1].trim())
     .filter((sel) => !/scope-pop|trace-pop|section\.pick|\.sheet|\.drawer|\.dialog|zip-note/.test(sel));
   assert.deepEqual(inner, []);
-  assert.doesNotMatch(src('main.js') + src('stickylist.js'), /--nav-h['"]?, ?['"]?\d/, '頁首高度是量的，不寫死');
+  assert.doesNotMatch(appSource() + src('stickylist.js'), /--nav-h['"]?, ?['"]?\d/, '頁首高度是量的，不寫死');
 });
 
 test('頁首六張步驟卡：同高、狀態最多一行、完整文字在 title；兩組之間一條淡分隔線，太窄時藏起來', () => {
@@ -95,7 +96,7 @@ test('頁首六張步驟卡：同高、狀態最多一行、完整文字在 titl
 });
 
 test('用詞：行事曆只用「不上課／照常上課」，分母一律「應出席節數」；學生缺課那側的「計入」不動', () => {
-  const files = [...readdirSync(new URL('../app/views/', import.meta.url)).map((f) => `app/views/${f}`), 'app/main.js', 'app/half.js', 'src/constants.js', 'src/calendar-rules.js',
+  const files = [...readdirSync(new URL('../app/views/', import.meta.url)).map((f) => `app/views/${f}`), ...appFiles().map((f) => `app/${f}`), 'app/half.js', 'src/constants.js', 'src/calendar-rules.js',
     ...readdirSync(new URL('../src/report/', import.meta.url)).map((f) => `src/report/${f}`)];
   for (const f of files) {
     // 報告的「規定依據」逐字引官方原文（原文就寫「總修習節數」），不受本站用詞限制

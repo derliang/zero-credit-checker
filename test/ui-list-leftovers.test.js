@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { appSource } from './helpers/app-source.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -22,7 +23,7 @@ test('全校總表檔名不標參考試算（內容一律依正式算法）', ()
 });
 
 test('換班時收掉停住的整張調課單；學生頁開自訂下載不沿用全校類勾選', () => {
-  const src = read('app/main.js');
+  const src = appSource();
   assert.match(src, /case 'class-switch': \{\r?\n\s*app\.ui\.sheetPin = null; app\.ui\.sheetOpen = \{\};/);
   assert.match(src, /filter\(\(k\) => !\['class', 'school', 'todo'\]\.includes\(k\)\)/);
 });

@@ -408,7 +408,7 @@ const repeatsOf = (moves, mv, issuedDate, sheetNo) => moves.filter((x) => x.from
 function arrangedDays(data, ck) {
   const sc = data.school.classes[ck];
   const { startDate, endDate } = data.semester;
-  const moves = autoSupersededOf(data, sc).moves.filter((m) => !m.pending);
+  const moves = autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held);
   const dayMarks = (data.school.calendar?.dayMarks ?? []).filter((m) => m.type === 'makeup');
   const { days } = buildActualSchedule({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions ?? [], moves, dayMarks });
   return JSON.stringify([...days].map(([date, day]) => [date, [...day].map(([p, x]) => [p, x.subject, (x.displaced ?? []).map((o) => o.subject).sort()]).sort()]));

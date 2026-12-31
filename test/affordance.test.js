@@ -74,7 +74,7 @@ test('範例模式：頁首最上方一條細線，含「離開範例」（v1.20
   assert.doesNotMatch(main, /demo-note/);
 });
 
-test('版號固定在每一頁的頁尾，含開始頁', () => {
+test('版號固定在每一頁的頁尾，含開始頁與沒載入資料時的版權聲明頁', () => {
   assert.match(main, /import \{ appFoot \} from '\.\/foot\.js';/);
-  assert.equal(main.split('String(appFoot())').length - 1, 2);
+  assert.equal(main.split('String(appFoot())').length - 1, 3);
 });

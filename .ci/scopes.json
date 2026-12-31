@@ -3,6 +3,7 @@
   "gate": "npm test",
   "shared": ["app/main.js", "app/views/*", "test/helpers/*", "test/fixtures.js"],
   "tiers": [
+    {"name": "license", "match": ["LICENSE", "README.md"], "run": ["node --test test/repo-files.test.js test/copyright.test.js"]},
     {"name": "doc", "match": ["*.md", "docs/*", "LICENSE"], "run": ["node --test test/repo-files.test.js"]},
     {"name": "styles", "match": ["app/styles.css"], "run": ["node --test test/app-subject-missing.test.js test/privacy-guard.test.js test/theme.test.js test/design-v117.test.js test/design-v118.test.js test/weekly-import.test.js test/export-theme.test.js test/nav-crumbs.test.js"]}
   ],

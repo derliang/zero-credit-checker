@@ -43,12 +43,14 @@ const utf16 = (b) => { let s = ''; for (let i = 0; i + 1 < b.length; i += 2) s +
 function records(stream, start = 0) {
   const out = [];
   let p = start;
+  let depth = 0;   // 工作表裡可以再內嵌子資料流（圖表等），到最外層的 EOF 才算讀完
   while (p + 4 <= stream.length) {
     const id = u16(stream, p);
     const len = u16(stream, p + 2);
     out.push({ id, pos: p, data: stream.subarray(p + 4, p + 4 + len) });
     p += 4 + len;
-    if (id === 0x000a && out.length > 1) break; // EOF
+    if (id === 0x0809) depth++;
+    else if (id === 0x000a && --depth <= 0) break; // EOF
   }
   return out;
 }

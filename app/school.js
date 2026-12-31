@@ -4,7 +4,7 @@ import { applyCalendarRules, calRulesOf, stripCalendarRules } from '../src/calen
 import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
 import { DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
-import { classKey, termYearFor, nearestYearDate, ymd, toHalfWidth } from '../src/import/common.js';
+import { classKey, termYearFor, nearestYearDate, ymd, toHalfWidth, addDaysIso, isTemporaryVersion, withResumes } from '../src/import/common.js';
 import { leftoverMoves, buildActualSchedule, issuedDateOf } from '../src/schedule.js';
 import { newClass, ensureSchoolClass, trackedStudents, marksOf, normalizeData, uid as makeId, autoSupersededOf } from './model.js';
 import { semesterSrcAfterImport, syncFixed } from './fixed.js';
@@ -42,6 +42,31 @@ function scheduleVersions(list, semester) {
 }
 
 /**
+ * 在課表頁改過一班的版本清單後重排接回段。改到的那一版如果是接回段，從此當一般版本（改的內容不會被重推蓋掉）。
+ */
+export function refreshResumes(list, semester, editedId = null) {
+  return withResumes(list.map((v) => {
+    if (v.id !== editedId || !v.resumes) return v;
+    const { resumes, ...own } = v;
+    return own;
+  }), semester);
+}
+
+/** 在課表頁刪掉一班的某一版。刪的是補充課表時，原版接回原本的期間 */
+export function deleteClassVersion(list, id, semester) {
+  const v = list.find((x) => x.id === id);
+  const rest = list.filter((x) => x.id !== id).map((x) => ({ ...x }));
+  if (!v || v.resumes) return rest;
+  if (isTemporaryVersion(v, semester)) {
+    const real = rest.filter((x) => !x.resumes).sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const prev = real.filter((x) => x.startDate < v.startDate).at(-1);
+    const next = real.find((x) => x.startDate > v.startDate);
+    if (prev && !isTemporaryVersion(prev, semester) && addDaysIso(prev.endDate, 1) >= v.startDate) prev.endDate = next ? addDaysIso(next.startDate, -1) : semester.endDate;
+  }
+  return withResumes(rest.filter((x) => !x.resumes), semester);
+}
+
+/**
  * 「新增版本（複製目前這版）」：把原版的期間切成兩段，原版到切點前一天、新版從切點起到原版的結束日。
  * 內容是複製的，切開當下判定結果不變，兩版也不重疊。切點＝今天（落在原版期間內時），否則是原版最後一天。
  * 原版只有一天或日期不全時切不開，新版沿用原版最後一天，要使用者自己改日期。
@@ -55,7 +80,12 @@ export function copyVersion(list, base, { id, today, addDays, semester = null })
   const copy = { ...structuredClone(base), id, label: `${base.label}（新版本）`, startDate: from, endDate: base.endDate || semester?.endDate || '' };
   delete copy.published;   // 手動複製的不是學校發布的課表
   delete copy.source;
-  const versions = list.map((v) => (v.id === base.id && split ? { ...v, endDate: baseEnd } : v));
+  delete copy.resumes;
+  const versions = list.map((v) => {
+    if (v.id !== base.id || !split) return v;
+    const { resumes, ...own } = v;   // 手動切過的接回段從此是一般版本
+    return { ...own, endDate: baseEnd };
+  });
   return { versions: [...versions, copy], split, from, baseEnd };
 }
 
@@ -153,7 +183,8 @@ export function planTimetableImport(data, tt, semester = null, from = '') {
 
   const lists = new Map();   // classKey → 已存的版本＋同一個檔案裡排在前面的版本
   return tt.classes.map((tc) => {
-    const list = lists.get(tc.classKey) ?? (data.school?.classes?.[tc.classKey]?.timetableVersions ?? []).map((v) => ({ ...v }));
+    // 接回段不是匯入過的課表，比對重複時不看
+    const list = lists.get(tc.classKey) ?? (data.school?.classes?.[tc.classKey]?.timetableVersions ?? []).filter((v) => !v.resumes).map((v) => ({ ...v }));
     const r = place(list, tc);
     if (!r.duplicate && r.status !== 'needdate') list.push({ ...tc.version, id: undefined, startDate: r.startDate, source: tt.fileName, published: issued ?? undefined });
     lists.set(tc.classKey, list);
@@ -292,7 +323,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk }) => ({ id, label, startDate, endDate, cells, ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
+    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk, resumes }) => ({ id, label, startDate, endDate, cells, ...(resumes ? { resumes } : {}), ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {
@@ -305,7 +336,9 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
   }
   data.school.sources = [...(data.school.sources ?? []), { kind: 'timetable', fileName: tt.fileName ?? '', importedAt: new Date().toISOString() }];
   if (!data.currentClassId) data.currentClassId = data.classes[0]?.id ?? null;
-  return { added, stored: tt.classes.length, versions: versionsAdded, unchanged, ...(replaced ? { replaced } : {}), ...(movedClasses ? { moved: movedClasses } : {}), ...(needDate ? { needDate } : {}) };
+  // 課表換了：這次有動到的班，待確認的調課立刻重新核對，不必重新開檔（#320）
+  const freed = recheckPendingMoves(data, new Set(tt.classes.map((c) => c.classKey)));
+  return { ...(freed ? { freed } : {}), added, stored: tt.classes.length, versions: versionsAdded, unchanged, ...(replaced ? { replaced } : {}), ...(movedClasses ? { moved: movedClasses } : {}), ...(needDate ? { needDate } : {}) };
 }
 
 /**
@@ -369,10 +402,12 @@ export function fillVersionDates(data) {
   let n = 0;
   for (const sc of Object.values(data.school?.classes ?? {})) {
     const list = sc.timetableVersions ?? [];
-    if (!list.some((v) => !v.startDate || !v.endDate)) continue;
+    if (!list.some((v) => !v.startDate || !v.endDate || isTemporaryVersion(v, sem))) continue;
     const orig = new Map(list.map((v) => [v.id, v]));
     const versions = scheduleVersions(list.map((v) => ({ ...v, startDate: v.startDate || null })), sem);
-    sc.timetableVersions = versions.map((v) => ({ ...orig.get(v.id), startDate: orig.get(v.id)?.startDate || v.startDate, endDate: orig.get(v.id)?.endDate || v.endDate }));
+    const next = versions.map((v) => (v.resumes || !orig.has(v.id) ? v : { ...orig.get(v.id), startDate: orig.get(v.id).startDate || v.startDate, endDate: orig.get(v.id).endDate || v.endDate }));
+    if (JSON.stringify(next) === JSON.stringify(list)) continue;
+    sc.timetableVersions = next;
     n++;
   }
   return n;
@@ -686,11 +721,12 @@ export function missingMoves(data, files) {
  * 使用者做過的決定（確認、取消）不在待確認裡，一律不動。
  * @returns {number} 解除待確認的筆數
  */
-export function recheckPendingMoves(data) {
+export function recheckPendingMoves(data, classKeys = null) {
   const { startDate, endDate } = data.semester ?? {};
   if (!startDate || !endDate || startDate > endDate) return 0;
   const sheets = [];
   for (const [ck, sc] of Object.entries(data.school?.classes ?? {})) {
+    if (classKeys && !classKeys.has(ck)) continue;
     const moves = sc.moves ?? [];
     // 「改回舊安排」的待確認（restated）不是課表對不上，載入時不可自動放行
     const held = moves.filter((m) => m.pending && !m.restated && !m.confirmed && !m.cancelled && m.from && m.to);

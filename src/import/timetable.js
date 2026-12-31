@@ -1,7 +1,7 @@
 // 課表 docx 匯入：每班一張表 → 課表版本（待確認預覽）。
 import { readDocx, tableGrid } from './docx.js';
 import {
-  toHalfWidth, parseChineseNumber, parseWeekday, termYearFor, ymd, addDaysIso, nearestYearDate,
+  toHalfWidth, parseChineseNumber, parseWeekday, termYearFor, ymd, addDaysIso, isTemporaryVersion, withResumes, nearestYearDate,
   classKey, gradeOfClass, isJuniorClassName, warn,
 } from './common.js';
 
@@ -591,6 +591,7 @@ function combineGroup(entries) {
  */
 export function assembleVersions(versions, semester) {
   const warnings = [];
+  versions = versions.filter((v) => !v.resumes);   // 接回段是推出來的，每次重排重新產生
   const startOf = (v) => v.startDate ?? semester?.startDate ?? '';
   // 內容相同且生效日相同（沒標日期＝開學日）的版本只留第一份（例如同一份課表匯入兩次）；
   // 排序後只合併「相鄰」且內容相同的版本。中間隔著別的版本時（X → Y → 改回 X）要保留，不能併掉。
@@ -612,6 +613,8 @@ export function assembleVersions(versions, semester) {
   for (const { v } of uniq.sort((a, b) => startOf(a.v).localeCompare(startOf(b.v)) || a.i - b.i)) {
     const prev = list[list.length - 1];
     if (prev && cellsKey(prev) === cellsKey(v) && (prev.endsAtSemesterEnd ?? true)) {
+      // 內容和原版相同的短期版：原版本來就涵蓋，不能讓原版跟著提早結束
+      if (isTemporaryVersion(v, semester)) continue;
       // 併成一版：結束日改看後面那一份
       prev.endDate = v.endDate;
       if (v.endsAtSemesterEnd !== undefined) prev.endsAtSemesterEnd = v.endsAtSemesterEnd;
@@ -636,5 +639,5 @@ export function assembleVersions(versions, semester) {
   if (semester && list.length && list[0].startDate > semester.startDate) {
     warn(warnings, 'error', 'version_gap_start', `${semester.startDate}～${addDaysIso(list[0].startDate, -1)} 沒有課表，請匯入調整前的課表`, { startDate: semester.startDate, endDate: addDaysIso(list[0].startDate, -1) });
   }
-  return { versions: list, warnings };
+  return { versions: semester?.endDate ? withResumes(list, semester) : list, warnings };
 }

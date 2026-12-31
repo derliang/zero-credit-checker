@@ -2,6 +2,8 @@
 // 只支援 stored(0) 與 deflate(8)，不支援加密與 ZIP64（加密的項目在目錄裡標 encrypted，讀取時說明）。
 // 檔名：有標 UTF-8（旗標第 11 位）或 Info-ZIP 萬國碼欄位就照用；沒標的先試 UTF-8，不合法再當 Big5（Windows 中文版壓的檔）。
 
+import { crc32 } from '../report/zip.js';
+
 function u16(b, o) { return b[o] | (b[o + 1] << 8); }
 function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
 
@@ -66,6 +68,7 @@ export function openZip(data) {
     if (u32(b, p) !== 0x02014b50) throw new Error('zip 目錄損毀');
     const flags = u16(b, p + 8);
     const method = u16(b, p + 10);
+    const crc = u32(b, p + 16);
     const csize = u32(b, p + 20);
     const usize = u32(b, p + 24);
     const nameLen = u16(b, p + 28);
@@ -76,7 +79,7 @@ export function openZip(data) {
     if (usize > MAX_ENTRY_BYTES) throw new Error(`檔案內的 ${name} 解壓後超過 ${MAX_ENTRY_BYTES / 1048576} MB，不像是一般的文件`);
     total += usize;
     if (total > MAX_TOTAL_BYTES) throw new Error(`檔案解壓後總量超過 ${MAX_TOTAL_BYTES / 1048576} MB，不像是一般的文件`);
-    entries.set(name, { method, csize, usize, localOff, encrypted: (flags & 1) === 1 });
+    entries.set(name, { method, crc, csize, usize, localOff, encrypted: (flags & 1) === 1 });
     p += 46 + nameLen + extraLen + commentLen;
   }
   async function read(name) {
@@ -87,11 +90,16 @@ export function openZip(data) {
     if (u32(b, lo) !== 0x04034b50) throw new Error(`zip 檔內 ${name} 損毀`);
     const start = lo + 30 + u16(b, lo + 26) + u16(b, lo + 28);
     const raw = b.subarray(start, start + e.csize);
-    if (e.method === 0) return raw;
+    // deflate 本身沒有檢查碼，損壞的檔可能解得開、內容卻變了：一律比對長度與 CRC-32（#316）
+    const checked = (out) => {
+      if (out.length !== e.usize || crc32(out) !== e.crc) throw new Error(`檔案內容損毀（${name} 的檢查碼不符），請重新下載或另存一份再試`);
+      return out;
+    };
+    if (e.method === 0) return checked(raw);
     if (e.method === 8) {
       const out = await inflateRaw(raw);
       if (out.length > MAX_ENTRY_BYTES) throw new Error(`檔案內的 ${name} 解壓後超過 ${MAX_ENTRY_BYTES / 1048576} MB，不像是一般的文件`);
-      return out;
+      return checked(out);
     }
     throw new Error(`不支援的壓縮方式 ${e.method}（${name}）`);
   }

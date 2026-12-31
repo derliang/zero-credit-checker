@@ -1,6 +1,7 @@
 // 一次匯入多個檔案（調課單、缺曠檔）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { importers } from '../src/index.js';
+import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
 import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf, nameKey, fixedName, rememberName } from './attendance.js';
 import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
@@ -425,7 +426,7 @@ async function isAttendance(file, bytes) {
     const yes = hasAttendanceSheet(wb);
     if (yes) parsedBooks.set(file, wb);
     return yes;
-  } catch (err) { return err.message; }
+  } catch (err) { return importError(err).message; }
 }
 
 /**
@@ -448,7 +449,7 @@ export async function classifyFile(file) {
   }
   if (ext === 'csv' || ext === 'tsv' || ext === 'txt') return await isRoster(file, bytes) ? { kind: 'roster' } : { kind: null, reason: '裡面沒有認得出的名單欄位' };
   let blocks;
-  try { blocks = await importers.readDocx(bytes); } catch (err) { return { kind: null, reason: err.message }; }
+  try { blocks = await importers.readDocx(bytes); } catch (err) { return { kind: null, reason: importError(err).message }; }
   const kind = importers.docxKindOf(blocks) ?? (isRosterBlocks(blocks) ? 'roster' : null);
   if (!kind) return { kind: null, reason: '看不出是課表、調課單還是名單' };
   parsedBlocks.set(file, blocks);   // 接著預覽時沿用，大檔不解析第二次（#180）

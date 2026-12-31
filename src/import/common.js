@@ -117,3 +117,15 @@ export function warn(list, severity, code, message, extra = {}) {
   list.push(w);
   return w;
 }
+
+/**
+ * 匯入時沒預期到的程式錯誤（TypeError、RangeError，多半是檔案壞了）換成中文；原始訊息留在 detail，畫面收在可展開的細節裡（#316）。
+ * 自己寫的中文訊息照原樣。
+ */
+export function importError(err) {
+  const raw = String(err?.message ?? err);
+  if ((err instanceof TypeError || err instanceof RangeError) && !/[\u4e00-\u9fff]/.test(raw)) {
+    return { message: '檔案可能損毀，讀不出內容；請重新匯出或重新下載後再匯入', detail: `${err.name}: ${raw}` };
+  }
+  return { message: raw, detail: '' };
+}

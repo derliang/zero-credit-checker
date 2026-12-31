@@ -9,7 +9,7 @@ import { defaultTimetableChoice, planTimetableImport, planTimetableFiles, timeta
 import { versionNo, creditedWeekly, creditedWeeklyText } from '../credits.js';
 import { diffTimetableImport, diffTimetableFiles, timetableAftermath } from '../ttdiff.js';
 const GRADE = { 1: '高一', 2: '高二', 3: '高三' };
-import { attPreview, failedFiles } from './attendance.js';
+import { attPreview, failedFiles, errorDetail } from './attendance.js';
 import { askable, reviewBlock } from './mvreview.js';
 import { seatName } from './overview.js';
 import { carryBlock } from './deductions.js';
@@ -42,7 +42,7 @@ export function importDialog(app) {
   else if (p.busy) d = { title: '讀取中', sub: '', pills: '', body: html`<div class="note info" role="status">● ${p.busy}</div>`, note: '沒有改動任何資料。', apply: '' };
   else if (p.backup) d = backupPreview(app, p.backup);
   else if (p.changes) d = changesView(p.changes, modeLabel(officialOf(app.data)));
-  else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: p.failed?.length > 1 ? failedFiles(p.failed) : html`<div class="note danger">✕ ${p.error}</div>`, note: '沒有改動任何資料。', apply: '' };
+  else if (p.error) d = { kind: 'error', title: '無法匯入', sub: '', pills: '', body: p.failed?.length > 1 ? failedFiles(p.failed) : html`<div class="note danger">✕ ${p.error}${errorDetail(p.detail)}</div>`, note: '沒有改動任何資料。', apply: '' };
   if (!d) return '';
   return html`<div class="dialog-back" data-action="import-backdrop">
     <section class="dialog" role="dialog" aria-modal="true" aria-labelledby="imp-title">

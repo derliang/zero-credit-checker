@@ -86,3 +86,17 @@ test('同班同名、學號對不到：列為疑似；按「記成同一位」�
   assert.equal(rulesOf(d)[0].kind, 'student');
   assert.deepEqual(sids(d, next), ['s1']);
 });
+
+test('已有規則把另一個學號對到同一位：不能記到以後，勾了也照樣套用這次、不丟錯', () => {
+  const d = demoData();
+  saveRule(d, { kind: 'student', scope: { file: 'attendance', classKey: d.classes[0].classKey }, match: '815002', to: '915001' });
+  const r = read(WRONG);
+  const [row] = ruleReview(d, prepare(d, r)).similar;
+  assert.match(row.taken, /R1/);
+  let c = pickSame(noChoices(), row.key, { classKey: row.cls.classKey, match: row.st.studentNo, to: row.student.studentNo });
+  c = { ...c, same: { [row.key]: { ...c.same[row.key], keep: true } } };
+  const [next] = rememberPicks(d, prepare(d, r, c), c);
+  assert.equal(rulesOf(d).length, 1);
+  assert.equal(next.imp.picks.length, 1);
+  assert.deepEqual(sids(d, next), ['s1']);
+});

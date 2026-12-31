@@ -49,7 +49,7 @@ function unknownList(data, list) {
 function similarList(list) {
   return list.map((x) => html`<div class="rule-pick"><span><span class="strong">名單沒有 <code>${x.st.studentNo}</code></span>，同班有同名的 ${who(x.cls, x.student)}（${x.student.studentNo}）　${x.cells} 格</span>
     <span class="rule-pick-do"><button class="btn" data-action="att-same-pick" data-key="${x.key}" aria-pressed="${x.pick ? 'true' : 'false'}" data-value="${x.pick ? '' : JSON.stringify({ classKey: x.cls.classKey, match: x.st.studentNo, to: x.student.studentNo })}">${x.pick ? '✓ 已記成同一位（取消）' : '記成同一位'}</button>
-      ${x.pick ? html`<label class="check"><input type="checkbox" data-action="att-same-keep" data-key="${x.key}" ${x.pick.keep ? 'checked' : ''}> 以後都這樣</label>` : ''}</span></div>`);
+      ${!x.pick ? '' : x.taken ? html`<span class="small muted">${x.taken}這次只用在這份匯入。</span>` : html`<label class="check"><input type="checkbox" data-action="att-same-keep" data-key="${x.key}" ${x.pick.keep ? 'checked' : ''}> 以後都這樣</label>`}</span></div>`);
 }
 
 export function ruleBlock(app, items) {

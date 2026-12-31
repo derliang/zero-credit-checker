@@ -3,7 +3,7 @@
 //   { on: [確認的學生對應 ruleStamp], off: [這次不要用的班名對應 ruleStamp],
 //     cls: { 班級寫法: { to, keep } }, same: { 鍵: { classKey, match, to, keep } } }
 import { classFinder, classRuleHits, fixedName, matchStudents, noOf, studentRuleHits, withFixes } from './attendance.js';
-import { classWriting, ruleStamp, saveRule } from './rules.js';
+import { classWriting, ruleConflict, ruleStamp, saveRule } from './rules.js';
 
 export const noChoices = () => ({ on: [], off: [], cls: {}, same: {} });
 
@@ -50,7 +50,7 @@ const writingOf = (st) => classWriting(st.className || st.classCode || '');
  *   blocked: Array<{ rule, st?, cls, student?, why }>,            // 自動檢查擋下
  *   applied: Array<{ rule, cls, cells, on }>,                     // 班名對應（依你的規則整理）
  *   unknown: Array<{ writing, cells, pick }>,                     // 看不懂的班名
- *   similar: Array<{ key, st, cls, student, cells, pick }>,       // 名單沒有這個學號、同班有同名的人
+ *   similar: Array<{ key, st, cls, student, cells, pick, taken }>, // 名單沒有這個學號、同班有同名的人；taken＝不能記到以後的原因
  * }}
  */
 export function ruleReview(data, items, c = noChoices()) {
@@ -112,7 +112,8 @@ export function ruleReview(data, items, c = noChoices()) {
         .map((student) => ({ cls, student })));
       if (hits.length !== 1) continue;
       const key = `${hits[0].cls.classKey}|${no}`;
-      add(similar, key, { key, st, ...hits[0], pick: c.same[key] ?? null }, cellsOf([st]));
+      const taken = ruleConflict(data, { kind: 'student', scope: { classKey: hits[0].cls.classKey }, match: st.studentNo, to: hits[0].student.studentNo });
+      add(similar, key, { key, st, ...hits[0], pick: c.same[key] ?? null, taken }, cellsOf([st]));
     }
   }
   return { confirm: [...confirm.values()], blocked: [...blocked.values()], applied: [...applied.values()], unknown: [...unknown.values()], similar: [...similar.values()] };
@@ -135,17 +136,21 @@ export function rememberPicks(data, items, c = noChoices()) {
     const picks = it.imp.picks ?? [];
     const used = picks.filter((p) => keep.some((k) => same(k, p)) && usedBy(data, it.analysis, p));
     if (!used.length) return it;
-    const stamps = used.map((p) => {
+    // 和現有規則衝突的不記（saveRule 會丟錯、整批套用中斷），那個指定照舊只用在這份匯入
+    const made = used.filter((p) => {
       const id = JSON.stringify(p);
-      if (!saved.has(id)) {
-        saved.set(id, ruleStamp(saveRule(data, { kind: p.kind, scope: { file: 'attendance', ...(p.classKey ? { classKey: p.classKey } : {}) }, match: p.match, to: p.to, from: { file: it.imp.fileName } })));
-      }
-      return saved.get(id);
+      if (saved.has(id)) return true;
+      const rule = { kind: p.kind, scope: { file: 'attendance', ...(p.classKey ? { classKey: p.classKey } : {}) }, match: p.match, to: p.to };
+      if (ruleConflict(data, rule)) return false;
+      saved.set(id, ruleStamp(saveRule(data, { ...rule, from: { file: it.imp.fileName } })));
+      return true;
     });
+    if (!made.length) return it;
+    const stamps = made.map((p) => saved.get(JSON.stringify(p)));
     const next = withFixes(it, {
       fillDown: !!it.imp.fillDown, seatMatch: !!it.imp.seatMatch,
       ruleOk: [...new Set([...(it.imp.ruleOk ?? []), ...stamps])].sort(),
-      picks: picks.filter((p) => !used.includes(p)),
+      picks: picks.filter((p) => !made.includes(p)),
     });
     return { ...it, ...next };
   });

@@ -4,6 +4,7 @@ import { compute, marksOf, movesConfirmed, trackedClasses, trackedStudents, grad
 import { calendarBasis } from './dashboard.js';
 import { currentVerdicts, verdictChanges } from './verdicts.js';
 import { addDays } from '../src/date.js';
+import { RULEBOOK_VERSION } from '../src/rulebook.js';
 
 /** 缺曠定案等待期：預設最後上課日起 7 個上課日（使用者 2026-12-31），各校可改 */
 export const DEFAULT_FINAL_WAIT = Object.freeze({ n: 7, unit: 'school' });
@@ -105,7 +106,7 @@ export function finalize(data, checks, at = new Date().toISOString()) {
   if (lockedFinal(data)) throw new Error('這學期已經定案了。');
   const bad = checks.filter((c) => !c.ok);
   if (!checks.length || bad.length) throw new Error(`還不能最終定案：${bad.map((c) => c.label).join('、')}。`);
-  const rec = { id: `f${finalsOf(data).length + 1}`, at };
+  const rec = { id: `f${finalsOf(data).length + 1}`, at, rulebook: RULEBOOK_VERSION };   // #327
   data.finals = [...finalsOf(data), rec];
   return rec;
 }

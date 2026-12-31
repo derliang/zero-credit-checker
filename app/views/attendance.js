@@ -2,6 +2,9 @@
 // - 匯入預覽對話框：摘要格、假別分布、異常清單、對名單結果；有衝突的格要勾選處理方式才能匯入。
 // - 學生缺曠清單（#/leave 主畫面）：全部缺曠、計入 1/3、驗算；欄頭可排序；不一致的學生列 danger、計入欄「✕ 不一致」。
 // - 學生頁「缺曠檢核」分頁：假別 × 節次檢核表、點格看明細、驗算結果、計入的缺席交給各科。
+import { cleanBlock } from './cleanblock.js';
+import { rosterWarnings } from '../../src/import/clean.js';
+import { seatCandidates } from '../attendance.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { html, fmtDate, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
 import { dayGrid, groupByDay, DAY_GRID_HINT } from './daygrid.js';
@@ -117,6 +120,28 @@ function rosterAsk(app, roster) {
     ${roster.skipped.length ? html`<p class="small">另有 ${roster.skipped.length} 人不自動加入（怕同一人建兩次），請到「班級與學生」處理：${roster.skipped.slice(0, 8).map((s) => `${`${s.className} ${s.seat ?? ''} ${s.name}`.replace(/\s+/g, ' ').trim()}（${SKIP_REASON[s.reason]}）`).join('、')}${roster.skipped.length > 8 ? '⋯' : ''}</p>` : ''}</div>`;
 }
 
+/** 清洗區塊（§41）：兩個要勾選的整理是整批一起勾；提醒含檔案本身和對到的班級名單 */
+function cleanOf(app, items) {
+  const merged = items.flatMap((x) => x.analysis.preview.merged ?? []);
+  const seats = items.flatMap((x) => seatCandidates(app.data, x.analysis));
+  const who = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name || s.studentNo}`.trim();
+  const classes = [...new Set(items.flatMap((x) => x.summary.classes))];
+  const fileWarnings = items.flatMap((x) => x.analysis.preview.anomalies.filter((a) => a.code === 'no_student_no_column')
+    .map((a) => `${items.length > 1 ? `「${x.imp.fileName}」` : ''}缺曠檔${a.message}。`));
+  return cleanBlock({
+    optIns: [
+      { key: 'impAttFill', checked: !!app.ui.impAttFill, label: '空白的學號、座號、姓名沿用上一列（合併儲存格）', count: merged.length, unit: '列',
+        example: merged.length ? `第 ${merged[0].row} 列 → 沿用「${who(merged[0].from)}」` : '' },
+      { key: 'impAttSeat', checked: !!app.ui.impAttSeat, label: '學號對不到時，改用班級＋座號對名單', count: new Set(seats.map((x) => x.student.id)).size, unit: '人',
+        example: seats.length ? `${seats[0].cls.name} ${seats[0].student.seat} 號 ${seats[0].student.name ?? ''}（缺曠檔學號 ${seats[0].st.studentNo}，名單 ${seats[0].student.studentNo || '沒有填'}）` : '' },
+    ],
+    warnings: [...fileWarnings, ...rosterWarnings(classes).map((w) => `名單${w.text}。`)],
+    cleaned: items.map((x) => x.analysis.preview.cleaned),
+  });
+}
+
+const periodsOf = (items) => items.reduce((n, x) => n + x.analysis.attendance.totals.records, 0);
+
 /** 匯入預覽對話框的內容（importDialog 用）；p＝{ items, failed, roster }，見 app/importbatch.js */
 export function attPreview(app, p) {
   return p.items.length > 1 || p.failed.length ? attBatch(app, p) : attOne(app, p.items[0], false, p.roster);
@@ -148,6 +173,7 @@ function attBatch(app, { items, failed, roster }) {
       <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
       ${items.some((x) => x.byModified) ? html`<div class="note info">● 日期重疊的檔案中，${items.filter((x) => x.byModified).map((x) => `「${x.imp.fileName}」`).join('、')}的檔案修改時間比較晚，當成更正版排在後面。如果不是，請取消，改成一個一個依序匯入。</div>` : ''}
       ${failedFiles(failed)}
+      ${cleanOf(app, items)}
       ${rosterAsk(app, roster)}
       ${staleAsk(app, items)}
       <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
@@ -158,7 +184,7 @@ function attBatch(app, { items, failed, roster }) {
       ${asks ? html`<div class="note warn">! 有 ${asks} 項要先確認（見下方各檔明細標「請確認」的）。</div>${askCheck(seen)}` : ''}
       ${views.map(({ it, v }) => html`<details><summary class="pick-row strong">${it.imp.fileName} 的明細</summary>${v.body}</details>`)}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
-    apply: html`<button class="btn primary" data-action="att-apply" ${!live.length || (conflicts && !accept) || (asks && !seen) ? 'disabled' : ''}>確定匯入 ${live.length} 個檔（${rows} 列）</button>`,
+    apply: html`<button class="btn primary" data-action="att-apply" ${!live.length || (conflicts && !accept) || (asks && !seen) ? 'disabled' : ''}>確定匯入 ${live.length} 個檔（${rows} 列、${periodsOf(live)} 節）</button>`,
   };
 }
 
@@ -183,7 +209,7 @@ function attOne(app, p, batch = false, roster = null) {
   const diffs = summary.nameDiffers;
   const differKeys = new Set(diffs.map((x) => x.fixKey));
   // 姓名已改正過、或已列在下面姓名清單裡的人，不再另外提醒核對造字（#131）
-  const others = pv.anomalies.filter((a) => a.severity !== 'error'
+  const others = pv.anomalies.filter((a) => a.severity !== 'error' && a.code !== 'no_student_no_column'
     && !(a.code === 'name_extended_chars' && a.students?.every((s) => fixedName(app.data, s) !== s.name || differKeys.has(nameKey(s)))));
   const ok = analysis.verification.ok;
   const mergedOk = summary.mergedCheck?.ok !== false;
@@ -203,6 +229,7 @@ function attOne(app, p, batch = false, roster = null) {
       ${asks.length ? html`<span class="pill warn">! 請確認 ${asks.length} 項</span>` : ''}`,
     body: html`
       ${p.skip && summary.matched ? html`<div class="note danger">✕ 不能匯入：${p.skip}。請從學校系統重新匯出完整的檔案。</div>` : ''}
+      ${batch ? '' : cleanOf(app, [p])}
       ${batch ? '' : rosterAsk(app, roster)}
       <section class="grid-4" aria-label="摘要">
         ${tile('班級', pv.classes.length, pv.classes.join('、'))}
@@ -227,7 +254,7 @@ function attOne(app, p, batch = false, roster = null) {
       ${batch ? '' : staleAsk(app, [p])}
       ${mergePlan(summary.plan)}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
-    apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列</button>`,
+    apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列、${periodsOf([p])} 節</button>`,
   };
 }
 

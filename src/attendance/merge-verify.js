@@ -3,7 +3,7 @@
 // 與路徑 A 共用的只有：規則、假別代碼表、對名單結果（who）。無效列由路徑 B 自己判斷（usableRow）。
 // 欄位定位與日期正規化用路徑 B 的 verify.js（與單檔驗算同一套，獨立於匯入解析）。
 import { classifyCode } from './engine.js';
-import { locateColumns, isoOfCell, usableRow } from './verify.js';   // 路徑 B 自己的欄位定位與日期正規化（不借匯入的判讀）
+import { locateColumns, readDataRows } from './verify.js';   // 路徑 B 自己的欄位定位與日期正規化（不借匯入的判讀）
 
 const txt = (v) => (v == null ? '' : String(v).trim());
 
@@ -12,19 +12,9 @@ function rawRows(source) {
   const rows = source.rows;
   const loc = locateColumns(rows);
   if (!loc) return null;
-  const { hi, cNo, cSeat, cClass, cClassName, cDate, pcols } = loc;
-  const out = [];
-  for (let i = hi + 1; i < rows.length; i++) {
-    const row = rows[i] ?? [];
-    if (!usableRow(row, loc, source.date1904)) continue;
-    const no = txt(row[cNo]);
-    const key = no || `${txt(row[cClass]) || txt(row[cClassName])}#${txt(row[cSeat])}`;
-    out.push({
-      key, date: isoOfCell(row[cDate], source.date1904),
-      cells: pcols.filter(({ idx }) => txt(row[idx]) !== '').map(({ p, idx }) => ({ period: p, code: txt(row[idx]) })),
-    });
-  }
-  return { rows: out, periods: new Set(pcols.map((x) => x.p)) };
+  const out = readDataRows(rows, loc, source.date1904, !!source.imp?.fillDown).filter((r) => r.usable)
+    .map(({ row, key, date, filled }) => ({ key, date, cells: filled.map(({ p, idx }) => ({ period: p, code: txt(row[idx]) })) }));
+  return { rows: out, periods: new Set(loc.pcols.map((x) => x.p)) };
 }
 
 /**

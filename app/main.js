@@ -862,6 +862,28 @@ function narrowNotice(n) {
   return html`<div class="banner note info no-print" role="status">● 「只算授課」算法已拿掉，只剩「到校都算」「照學分算」。${n.official ? '正式判定原本是「只算授課」，已改為「到校都算」，應出席節數與判定可能改變。' : ''}${n.loose ? '「照學分算」固定不扣任何日子，原本勾的扣除已取消。' : ''}${n.custom ? html`自訂類別（${n.custom.join('、')}）要不要扣，請到<a href="#/settings">設定</a>確認。` : ''}<button class="u-ml8 btn sm" data-action="narrow-notice-ok">知道了</button></div>`;
 }
 
+/**
+ * 正在看「整張調課單與前後課表」時取消或恢復一筆（#256）：表格保持展開、停在原來的捲動位置；
+ * 那張單因此沒有要處理的事時，原位置留著這張表（app.ui.sheetPin，views/movelist.js）。
+ */
+function keepSheetPlace(btn, apply) {
+  const item = btn.closest('.mv-issue, .issue');
+  const fold = btn.closest('.sheet-fold') ?? item?.querySelector('.sheet-fold[open]');
+  if (!fold) { apply(); return; }
+  const { sheet, class: classId, ids } = fold.dataset;
+  const inFold = fold.contains(btn);
+  const top = (inFold ? btn : fold).getBoundingClientRect().top;
+  app.ui.sheetOpen = { ...app.ui.sheetOpen, [sheet]: true };
+  if (item?.classList.contains('mv-issue')) app.ui.sheetPin = { classId, ids: ids.split(','), at: [...item.parentElement.children].indexOf(item) };
+  apply();
+  const now = [...root.querySelectorAll('.sheet-fold[open]')].find((x) => x.dataset.sheet === sheet) ?? root.querySelector('.mv-issue.open .sheet-fold');
+  const same = inFold ? [...(now?.querySelectorAll('button[data-action]') ?? [])].find((x) => x.dataset.action === btn.dataset.action && x.dataset.id === btn.dataset.id) : null;
+  const anchor = same ?? now;
+  if (!anchor) return;
+  window.scrollBy(0, anchor.getBoundingClientRect().top - top);
+  same?.focus({ preventScroll: true });
+}
+
 /** 週課表補登的學生清單：重畫後停在原捲動位置；換到清單外的學生（↑↓）時捲到看得到 */
 function keepRollList(top) {
   const list = document.querySelector('.roll-list');
@@ -945,7 +967,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -1448,7 +1470,7 @@ root.addEventListener('click', async (e) => {
         app.ui.impAttSame = [...s]; render(); break;
       }
       case 'credit-rules-reset': change((data) => { data.settings.creditRules = null; }); toast('「哪些課沒有學分」已還原預設'); break;
-      case 'ui': app.ui[d.key] = d.value; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) { app.ui.rollMenu = null; app.ui.rollAnchor = null; } render(); break;
+      case 'ui': app.ui[d.key] = d.value; if (['mvIssue', 'mvCls', 'mvKind', 'mvView'].includes(d.key)) app.ui.sheetPin = null; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) { app.ui.rollMenu = null; app.ui.rollAnchor = null; } render(); break;
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
       case 'ov-class': e.preventDefault(); app.ui.ovClosed = (app.ui.ovClosed ?? []).includes(d.id) ? app.ui.ovClosed.filter((x) => x !== d.id) : [...(app.ui.ovClosed ?? []), d.id]; render(); break;
       case 'help-open': app.ui.helpSide = d.v; app.ui.todoSide = false; render(); document.getElementById('help-side-title')?.focus(); break;
@@ -1723,7 +1745,8 @@ root.addEventListener('click', async (e) => {
       case 'mv-close': app.ui.mvOpen = false; render(); break;
       case 'mv-backdrop': if (e.target === t) { app.ui.mvOpen = false; render(); } break;
       case 'move-add-no': app.ui.mv = { ...app.ui.mv, ask: false }; refreshMoveCheck(); break;
-      case 'move-cancel': change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); }); break;
+      case 'move-cancel': keepSheetPlace(t, () => change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => (m.id === d.id ? { ...m, cancelled: !m.cancelled } : m)); })); break;
+      case 'sheet-pin-close': app.ui.sheetPin = null; app.ui.sheetOpen = {}; render(); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復這筆」`); break; }
       case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, d.ck ?? c.classKey, d.id); }); break;
       case 'mv-filter-clear': app.ui.mvf = {}; render(); break;
@@ -2570,6 +2593,11 @@ root.addEventListener('change', (e) => applyChange(e.target));
 root.addEventListener('toggle', (e) => {
   const key = e.target.dataset?.diff;
   if (key) app.ui.impDiffOpen = { ...app.ui.impDiffOpen, [key]: e.target.open };
+  const sheet = e.target.dataset?.sheet;
+  if (sheet) {
+    app.ui.sheetOpen = { ...app.ui.sheetOpen, [sheet]: e.target.open };
+    if (!e.target.open) app.ui.sheetPin = null;
+  }
 }, true);
 /** 一個方塊或欄位改了：照它的 data-action 處理（全選時也逐個走這裡） */
 async function applyChange(t) {

@@ -9,6 +9,9 @@ import { movesConfirmed, autoSupersededOf } from '../model.js';
 import { manualCheck, sideNote, goBlock } from './movecheck.js';
 import { stepHead, choiceCards, fileButton, noteStack } from './shell.js';
 import { trackedKeys, leftoverMovesOf, confirmPendingMove } from '../school.js';
+import { pendingKind, swapGroups, canSplitSheet } from '../move-groups.js';
+import { batchBar, pickRowBox } from '../batch.js';
+export { pendingKind };
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
 import { noticeKey, subjectWord } from '../../src/move-notices.js';
@@ -198,7 +201,6 @@ const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被�
 const STATE_NAMES = { applied: '已套用', pending: '待確認', conflict: '同節多課', cancelled: '已取消', replaced: '被取代或重複' };
 /** 待確認的問題分類（第 7 項）：科目不符／課表版本不同／同一張單連帶待確認 */
 const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', partial: '舊單部分被取代', maybe: '可能已取消' };
-export const pendingKind = (m) => (/已被較新的單取代/.test(m.pendingReason ?? '') ? 'partial' : /改回原安排/.test(m.pendingReason ?? '') ? 'revert' : /可能已取消/.test(m.pendingReason ?? '') ? 'maybe' : /版本/.test(m.pendingReason ?? '') ? 'version' : /刪除線|同一張|同張|連帶/.test(m.pendingReason ?? '') ? 'linked' : 'subject');
 /** 「單據寫／課表是」對照（第 7 項） */
 export function pendingPair(m) {
   const hit = /單據「([^」]*)」[^「]*課表「([^」]*)」/.exec(m.pendingReason ?? '');
@@ -289,7 +291,7 @@ function rowActions(app, r, i) {
   const { k, m, a } = r;
   const ck = html`data-ck="${k}" data-id="${m.id}"`;
   if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck} title="不再由較新的單自動取代；同一節若有兩筆會列為同節多課">恢復這筆</button>`;
-  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button>`;
+  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">刪除</button>`;
 }
 
 /** 明細表（逐筆、某一張單、某一天共用）：有班級、老師欄 */
@@ -301,11 +303,21 @@ function moveTable(app, list, { multi, cls, result, flagged = new Map() }) {
     const f = r.m.pending ? null : flagged.get(r.m.id);
     return f ? html`<tr class="row-msg row-warn"><td class="l td-full warn" colspan="${cols}"><div>! 要核對：${f.texts.join('；')} <button type="button" class="btn sm no-print" data-action="issue-ack" data-id="${f.id}" data-moves="${r.m.id}">確認無誤</button></div></td></tr>` : '';
   };
-  return html`<div class="scroll"><table class="t stack moves-t">
+  // 批次列（#302）：自動取代的列只能個別恢復
+  const keyOf = (r) => `${r.k}|${r.m.id}`;
+  const pickable = list.filter((r) => !r.a.autoReplacedBy);
+  const keysIf = (f) => pickable.filter(f).map(keyOf);
+  const bar = batchBar(app, 'mv', pickable.map(keyOf), [
+    { action: 'mv-batch-confirm', primary: true, label: (n) => `確認套用 ${n} 筆`, keys: keysIf((r) => r.m.pending || r.log?.mismatch) },
+    { action: 'mv-batch-cancel', label: (n) => `取消 ${n} 筆調課`, keys: keysIf((r) => !r.m.cancelled) },
+    { action: 'mv-batch-restore', label: (n) => `恢復 ${n} 筆`, keys: keysIf((r) => r.m.cancelled) },
+    { action: 'mv-batch-del', del: true, label: (n) => `刪除 ${n} 筆` },
+  ]);
+  return html`${bar}<div class="scroll"><table class="t stack moves-t">
     <thead><tr><th>序</th>${multi ? html`<th>班級</th>` : ''}<th>單號</th><th>科目・老師</th><th>原訂 → 改訂</th><th>狀態</th><th>操作</th></tr></thead>
     <tbody>${list.map((r, i) => {
       const messages = cls && !r.m.pending && r.k === cls.classKey && !flagged.has(r.m.id) ? problemNotes(app, cls, result, r.m) : [];
-      return html`<tr class="${[isAt(app, r.m) && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}><td class="muted" data-label="序">${i + 1}</td>${multi ? html`<td class="td-head nw">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td><td class="td-full" data-label="原訂 → 改訂">${moveSpan(r.m, rowSubject(r))}</td>
+      return html`<tr class="${[isAt(app, r.m) && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}><td class="muted nw" data-label="序">${r.a.autoReplacedBy || pickable.length < 2 ? '' : pickRowBox(app, 'mv', keyOf(r), `第 ${i + 1} 筆`)}${i + 1}</td>${multi ? html`<td class="td-head nw">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td><td class="td-full" data-label="原訂 → 改訂">${moveSpan(r.m, rowSubject(r))}</td>
         <td class="td-full mv-state">${stateCell(app, r)}</td><td class="td-full"><div class="actions">${rowActions(app, r, i)}</div></td></tr>${msgRow('danger', cols, messages)}${checkRow(r)}`;
     })}</tbody></table></div>`;
 }
@@ -361,10 +373,17 @@ function pendRow(app, r, rows) {
     : partial ? '這張單的其他列已被較新的調課單取代，這幾列先不套用。學校仍照這幾列上課才整張確認套用；已經一起作廢就整張不套用。' : revert ? '和後來已被別張單改掉的舊內容相同。只是重匯舊檔就整張不套用（維持目前安排）；學校改回原安排才整張改回。'
     : differ ? `調課單寫「${p.slip}」，但課表這節是「${p.table}」。` : kindOf(r) === 'conflict' ? '這一節同時排了兩門課。' : linked ? '同一張調課單的其他筆有問題，整張一起確認。' : `${kindName(kindOf(r))}。`;
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))].map((d) => fmtDate(d, false)).join('、');
+  // 互換組不能只套一半（#308）：同組還有別筆待確認時，「照單套用」改成套用整組
+  const sheet = (r.sc.moves ?? []).filter((m) => m.sheetId === r.m.sheetId && m.source === r.m.source);
+  const group = r.m.pending && sheet.length > 1 && canSplitSheet(sheet) ? swapGroups(sheet).find((g) => g.some((m) => m.id === r.m.id)) ?? [] : [];
+  const mates = group.filter((m) => m.pending).map((m) => m.id);
+  const asIs = (label) => (mates.length > 1
+    ? html`<button class="btn sm" data-action="mvg-apply" data-ck="${r.k}" data-id="${r.m.id}" data-ids="${mates.join(',')}">${label}這組（${mates.length} 筆）</button>`
+    : html`<button class="btn sm" data-action="move-confirm-one" data-ck="${r.k}" data-id="${r.m.id}">${label}${label === '照單套用' ? '這一筆' : ''}</button>`);
   return html`<li class="pend-item${isAt(app, r.m) ? ' row-focus' : ''}${linked ? ' pend-linked' : ''}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}>
     <div class="pend-line">${isAt(app, r.m) ? AT_PILL : ''}<span class="pend-span">${moveSpan(r.m, rowSubject(r))}</span><span class="pill ${linked ? 'info' : 'danger'}">${kindName(kindOf(r))}</span></div>
     <p class="pend-why">${why}</p>
-    <div class="actions no-print">${partial || maybe ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張確認套用</button>` : revert ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">只是重匯，整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張改回原安排</button>` : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}後套用…` : '修正後套用…'}</button><button class="btn sm" data-action="move-confirm-one" data-ck="${r.k}" data-id="${r.m.id}">照單套用這一筆</button>` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${r.k}" data-id="${r.m.id}">取消這筆調課</button>`}
+    <div class="actions no-print">${partial || maybe ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張確認套用</button>` : revert ? html`<button class="btn sm primary" data-action="move-sheet" data-do="cancel" data-ck="${r.k}" data-id="${r.m.id}">只是重匯，整張不套用</button><button class="btn sm" data-action="move-sheet" data-do="confirm" data-ck="${r.k}" data-id="${r.m.id}">整張改回原安排</button>` : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}後套用…` : '修正後套用…'}</button>${asIs('照單套用')}` : ''}<button class="btn sm" data-action="move-cancel" data-ck="${r.k}" data-id="${r.m.id}">取消這筆調課</button>`}
       <span class="spacer"></span>${r.m.pending && (r.sc.timetableVersions ?? []).length > 1 ? html`<button class="btn sm" data-action="mv-ver" data-value="${r.k}|${r.m.id}" aria-expanded="${verOpen}">換一版課表比對</button>` : ''}<button class="btn sm" data-action="mv-day" data-value="${r.k}|${r.m.id}" aria-expanded="${dayOpen}">${dayOpen ? '收起' : '看'} ${days} 課表</button></div>
     ${editing ? fixForm(fix) : ''}${verOpen ? html`<div class="pend-sub">${versionCompare(r)}</div>` : ''}${dayOpen ? html`<div class="pend-sub">${dayTables(app, r, rows)}</div>` : ''}</li>`;
 }

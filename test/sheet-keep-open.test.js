@@ -44,7 +44,7 @@ test('#256 取消後那張單沒有要處理的事：原位置留著展開的表
   assert.match(out, /這張單目前沒有要處理的事/);
   assert.match(foldOf(out), / open>/);
   assert.match(out, /data-action="sheet-pin-close"/);
-  assert.match(out, /恢復這筆/);
+  assert.match(out, /恢復這[筆組]/);
   assert.match(out, /待處理的調課單問題 <span class="small muted">（0 件）/);
   // 收起後整張卡消失
   app.ui.sheetPin = null;

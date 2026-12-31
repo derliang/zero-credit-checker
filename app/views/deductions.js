@@ -430,16 +430,19 @@ export function schoolDeductions(app, cls, scoped = {}) {
     return html`<details class="ded-by"><summary>${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</summary><span class="small">${by.map(([s, n]) => `${s} ${n}`).join('、')}</span></details>${openButton(e)}`;
   };
   const picked = new Set(app.ui.calPicked ?? []);
-  const shownPending = rows.filter((e) => e.pending);
-  const pickedN = shownPending.filter((e) => picked.has(pickKey(e))).length;
-  const armedDel = app.ui.armed === 'cal-batch-del';
-  const batchBar = shownPending.length ? html`<div class="toolbar no-print cal-batch" role="group" aria-label="待確認批次處理">
-      ${shownPending.length > 1 ? pickToggle('cal-pick-all', pickedN, shownPending.length, { unit: '筆', what: '待確認的行事曆', lead: '待確認' }) : html`<span class="strong">待確認已勾 ${pickedN} 筆</span>`}
-      <label class="field">依類型勾選<select data-action="cal-pick-type">${opt('', '選一類…', '')}${[...new Set(shownPending.map((e) => e.type))].map((k) => opt(k, typeName(types, k), ''))}</select></label>
-      ${pickedN ? html`<button class="btn sm primary" data-action="cal-batch-adopt">採用勾選的 ${pickedN} 筆</button>
-        <button class="btn sm row-del ${armedDel ? 'confirm' : ''}" data-action="cal-batch-del">${icon('trash', 16)}${armedDel ? `再按一次刪除 ${pickedN} 筆` : `刪除勾選的 ${pickedN} 筆`}</button>` : ''}
+  const pickable = rows.filter((e) => e.ref?.store !== 'fixed');
+  const chosen = pickable.filter((e) => picked.has(pickKey(e)));
+  const pickedN = chosen.length;
+  const waitingN = chosen.filter((e) => e.pending).length;
+  const switchN = chosen.filter(switchable).length;
+  const batchBar = pickable.length ? html`<div class="toolbar no-print cal-batch ${pickedN ? 'batch-bar' : ''}" role="group" aria-label="批次處理">
+      ${pickable.length > 1 ? pickToggle('cal-pick-all', pickedN, pickable.length, { unit: '筆', what: '清單裡的行事曆', lead: '勾選' }) : html`<span class="strong">已勾 ${pickedN} 筆</span>`}
+      <label class="field">依類型勾選<select data-action="cal-pick-type">${opt('', '選一類…', '')}${[...new Set(pickable.map((e) => e.type))].map((k) => opt(k, typeName(types, k), ''))}</select></label>
+      ${waitingN ? html`<button class="btn sm primary" data-action="cal-batch-adopt">採用勾選的 ${waitingN} 筆</button>` : ''}
+      ${switchN ? html`<button class="btn sm" data-action="cal-batch-set" data-value="1">${switchN} 筆設為不上課</button><button class="btn sm" data-action="cal-batch-set" data-value="">${switchN} 筆照常上課</button>` : ''}
+      ${pickedN ? html`<button class="btn sm row-del" data-action="cal-batch-del">${icon('trash', 16)}刪除勾選的 ${pickedN} 筆</button>` : ''}
     </div>` : '';
-  const pickBox = (e) => (e.pending ? html`<label class="check no-print"><input type="checkbox" data-action="cal-pick" data-key="${pickKey(e)}" aria-label="勾選 ${e.label}" ${picked.has(pickKey(e)) ? 'checked' : ''}></label> ` : '');
+  const pickBox = (e) => (e.ref?.store !== 'fixed' ? html`<label class="check no-print"><input type="checkbox" data-action="cal-pick" data-key="${pickKey(e)}" aria-label="勾選 ${e.label}" ${picked.has(pickKey(e)) ? 'checked' : ''}></label> ` : '');
   return html`${ruleBanner(app)}<section class="card sticky-list" id="ded-school">
     <div class="card-head"><h2>不上課的節次（不算進應出席節數）・${g ? GRADE[g] : '全校'}</h2><button class="btn" data-action="cal-new">＋ 新增行事曆項目</button></div>
     <p class="small muted">全校共用一份，依「適用」欄套到各班；改一筆會影響所有適用的班級（在課表頁對單一班級調整過的除外）。${ok ? `「扣掉幾節」欄是${real.name}那天扣掉的有學分課節數；要看別班，在頁首「目前查看」換班。` : crossCells ? '「各班扣掉幾節」依年級列出各班那天扣掉幾節有學分的課（第 8、9 節與沒有學分的課不算）；同年級各班不同時寫出範圍。整天的項目＝那班當天全部有學分的課。' : ''}</p>

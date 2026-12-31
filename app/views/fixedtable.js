@@ -1,6 +1,7 @@
 // 固定行事表（清單第 20 項，設計稿 固定行事表-設計稿.html，使用者 2026-12-28 核准）
 // 放在學期卡和扣除清單中間：依「學期、國定假日、定期考、模擬考、自訂、使用者自填」分組；
 // 每列：固定項目、適用、扣節、日期、來源、操作。改日期與新增項目用對話框。
+import { batchBar, pickRowBox } from '../batch.js';
 import { html, raw, esc, fmtDate, officialOf } from '../ui.js';
 import { pickAll } from '../pickall.js';
 import { GROUPS, BUILTIN_ITEMS, fixedCounts, dateRuns, termName, itemsFor } from '../../src/fixed-events.js';
@@ -58,8 +59,6 @@ const badge = (r) => { const [t, c] = SOURCE[r.source]; return html`<span class=
 
 function rowOps(app, r) {
   const it = r.item;
-  const armed = app.ui.fxDel === it.id;
-  if (armed) return html`<div class="actions"><button class="btn sm" data-action="fx-del-cancel">取消</button><button class="btn sm row-del confirm" data-action="fx-del" data-id="${it.id}">再按一次確定刪除</button></div>`;
   if (it.user && !r.dates.length) return html`<div class="actions"><button class="btn sm" data-action="fx-date" data-id="${it.id}">＋ 加日期</button></div>`;
   return html`<div class="actions"><button class="btn sm" data-action="fx-date" data-id="${it.id}">${r.source === 'miss' ? '填日期' : '改日期'}</button>${it.user ? '' : html`<button class="btn sm row-del" data-action="fx-del" data-id="${it.id}">刪除</button>`}</div>`;
 }
@@ -101,11 +100,12 @@ export function fixedTable(app) {
     <p class="small muted">每學期例行的行事，本學期沒有的可以刪掉。匯入行事曆時依名稱自動對上日期；對不上的標「缺日期」。手動填的日期優先，重新匯入不會蓋掉。扣節欄照目前的正式算法（${MODE_LABELS[officialOf(data)]}）顯示。</p>
     ${statusLine(app, rows, c)}
     <div class="seg fx-filter no-print" role="group" aria-label="篩選固定項目">${FILTERS.map(([v, label, k]) => html`<button type="button" data-action="fx-filter" data-v="${v}" aria-pressed="${f === v}">${label} ${n[k]}</button>`)}</div>
+    ${batchBar(app, 'fx', shown.filter((r) => !r.item.user).map((r) => r.item.id), [{ action: 'fx-batch-del', del: true, label: (n) => `刪除 ${n} 項` }])}
     ${shown.length ? html`<div class="scroll"><table class="t stack fx-table">
       <thead><tr><th>固定項目</th><th>適用</th><th>扣節</th><th>日期</th><th>來源</th><th class="no-print">操作</th></tr></thead>
       <tbody>${groups.map(({ g, list }) => html`<tr class="month-row"><th colspan="6">${g.name}${g.note ? html`<span class="small muted fx-gnote">${g.note}</span>` : ''}</th></tr>
-        ${list.map((r) => html`<tr class="${r.source === 'miss' || app.ui.fxDel === r.item.id ? 'row-warn' : ''}" id="fx-${esc(r.item.id)}">
-          <td class="td-head l">${r.item.name}</td>
+        ${list.map((r) => html`<tr class="${r.source === 'miss' ? 'row-warn' : ''}" id="fx-${esc(r.item.id)}">
+          <td class="td-head l">${r.item.user ? '' : pickRowBox(app, 'fx', r.item.id, r.item.name)}${r.item.name}</td>
           <td class="nw" data-label="適用">${gradesText(r.item)}</td>
           <td class="nw" data-label="扣節">${deductText(r, data)}</td>
           <td class="l" data-label="日期">${datesText(r)}</td>
@@ -187,18 +187,16 @@ export function fixedNewDialog(app) {
 export function fixedSettingsCard(app) {
   const s = app.data.settings;
   const removed = (s.fixedItems?.removed ?? []).map((id) => BUILTIN_ITEMS.find((x) => x.id === id)?.name).filter(Boolean);
-  const item = (it) => {
-    const armed = app.ui.fxDel === it.id;
-    return html`<li class="fx-set-row ${armed ? 'row-warn' : ''}"><span><b>${it.name}</b> <span class="small muted">${gradesText(it)}${it.custom ? '・自己新增' : ''}</span></span>
-      <span class="actions">${armed ? html`<button class="btn sm" data-action="fx-del-cancel">取消</button><button class="btn sm row-del confirm" data-action="fx-del" data-id="${it.id}">再按一次確定刪除</button>`
-        : html`<button class="btn sm row-del" data-action="fx-del" data-id="${it.id}">刪除</button>`}</span></li>`;
-  };
+  const keys = [1, 2].flatMap((t) => itemsFor(s.fixedItems, t).map((it) => it.id)).filter((id, i, all) => all.indexOf(id) === i);
+  const item = (it) => html`<li class="fx-set-row"><span>${pickRowBox(app, 'fx', it.id, it.name)}<b>${it.name}</b> <span class="small muted">${gradesText(it)}${it.custom ? '・自己新增' : ''}</span></span>
+      <span class="actions"><button class="btn sm row-del" data-action="fx-del" data-id="${it.id}">刪除</button></span></li>`;
   const term = (t) => html`<div><h3>${t === 1 ? '上學期' : '下學期'}</h3><ul class="fx-set-list">${itemsFor(s.fixedItems, t).map(item)}</ul></div>`;
   return html`<section class="card" id="fixed-items" tabindex="-1">
     <div class="card-head"><h2>固定行事表的項目</h2>
       <span class="actions no-print"><button class="btn sm" data-action="fx-new">＋ 新增固定項目</button><button class="btn sm" data-action="fx-restore">還原預設項目</button></span></div>
     <p class="small">每學期都會列在「學期與行事曆」的固定行事表；匯入行事曆時依名稱對上日期。某一項不再舉辦就刪掉，之後每學期都不再出現。日期在學期與行事曆頁填。</p>
     ${removed.length ? html`<div class="note info no-print">● 已刪除 ${removed.length} 項內建項目（${removed.join('、')}）。<button type="button" class="btn sm" data-action="fx-restore">還原預設項目</button> 會把刪掉的內建項目加回來，你自己新增的項目和手動填的日期不受影響。</div>` : ''}
+    ${batchBar(app, 'fx', keys, [{ action: 'fx-batch-del', del: true, label: (n) => `刪除 ${n} 項` }])}
     <div class="fx-set-terms">${term(1)}${term(2)}</div>
   </section>`;
 }

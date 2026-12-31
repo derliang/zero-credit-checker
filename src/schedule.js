@@ -181,6 +181,8 @@ export function buildActualSchedule(input) {
     anomalies.push({ code: 'move_correction_no_original', severity: 'warning', moveId: m.id, date: m.from?.date, message: `${moveName(m)}：標示${s.kind === 'cancel' ? '取消' : '更改'}但找不到原單，已照常套用` });
   }
   (input.moves ?? []).forEach((mv, index) => {
+    // 待確認的不套用也不列紀錄；只有「扣下待確認」的會傳進來（上面 resolveMoves 要靠它們擋住舊單）
+    if (mv.pending) return;
     const entry = { ...mv, status: 'applied', resolvedSubject: null, resolvedTeacher: null };
     moveLog.push(entry);
     const r = replaced.get(mv);
@@ -399,6 +401,9 @@ function latestStatement(rows, later) {
 /** 哪一張單的哪一次匯入（paper＝最近一次出現在匯入裡的序號）；同一張單自己的兩列分不出先後 */
 const paperKey = (m) => (m.sheetId ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}|${m.paper ?? m.importSeq ?? ''}` : m);
 
+/** 本身不套用、但仍占住它取代過的舊列：扣下待確認、整張不套用 */
+const unapplied = (m) => !!(m.held || m.voided);
+
 /**
  * 同一原訂節次出現多筆調課時決定哪一筆有效（使用者 2026-12-14、2026-12-30 裁示）：
  * - 改訂時段（與是否取消）完全相同 → 只算一次（留發單日最晚的那筆）。
@@ -410,6 +415,8 @@ const paperKey = (m) => (m.sheetId ? `${m.source ?? ''}|${m.sheetId}|${m.classNa
  * - 科目和「之前從這一節調走的那一科」相同 → 學校重發（單據註記「更改」），從原課表重新寫起，算覆蓋。
  * - 其他（含單據沒寫科目）→ 在調「調進來的那一科」，不算覆蓋（分開比較）。
  * 使用者手動取消的不參與比較。
+ * 扣下待確認（held）、「整張不套用」（voided）的列本身不套用，但仍參與比較：它取代過的舊列不能因此復活（Issue #289）。
+ * 撞節被取代（autoReplacedBy）的列不參與；因此復活的舊列由 halfReplaced 列待確認。
  * 更改／取消單（2026-12-27 規則 3）先依 slips.js 找原單停掉，剩下的列才照上面的規則比。
  * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice', by:object}>} 不再生效的調課
  */
@@ -417,7 +424,7 @@ export function resolveMoves(moves) {
   const out = new Map(pairSheets(moves).replaced);
   const bySlot = new Map();
   for (const m of moves ?? []) {
-    if (out.has(m) || m.pending || (m.cancelled && !rowCancelled(m))) continue;
+    if (out.has(m) || (m.pending && !m.held) || (m.cancelled && !rowCancelled(m) && !m.voided)) continue;
     if (!isValidDate(m.from?.date ?? '') || !isValidDate(m.to?.date ?? '') || m.from.period == null || m.to.period == null) continue;
     const k = `${m.from.date}#${periodKey(m.from.period)}`;
     if (!bySlot.has(k)) bySlot.set(k, []);
@@ -470,7 +477,7 @@ export function resolveMoves(moves) {
     if (!win.subject || !lose.subject) return false;
     return win.subject === lose.subject || (!came.some((x) => x.subject === win.subject) && alike(win.subject, lose.subject));
   };
-  const targetOf = (m) => (m.cancelled ? 'cancel' : `${m.to.date}#${periodKey(m.to.period)}`);
+  const targetOf = (m) => (rowCancelled(m) ? 'cancel' : `${m.to.date}#${periodKey(m.to.period)}`);
   for (const [k, list] of lists) {
     if (list.length < 2) continue;
     // 改訂時段相同的只算一次：代表列留發單日最晚的（同一天：使用者確認改回的那筆，其次清單裡先出現的）
@@ -478,7 +485,9 @@ export function resolveMoves(moves) {
     for (const m of list) (byTarget.get(targetOf(m)) ?? byTarget.set(targetOf(m), []).get(targetOf(m))).push(m);
     const rep = new Map();
     for (const [sig, rows] of byTarget) {
-      const win = rows.reduce((a, b) => (newer(b, a) || (!newer(a, b) && (b.restated ?? 0) > (a.restated ?? 0)) ? b : a));
+      // 代表列要能套用：不套用的列（扣下、作廢、被取代）只有在沒有別列時才當代表
+      const usable = rows.filter((m) => !unapplied(m));
+      const win = (usable.length ? usable : rows).reduce((a, b) => (newer(b, a) || (!newer(a, b) && (b.restated ?? 0) > (a.restated ?? 0)) ? b : a));
       rep.set(sig, win);
       for (const m of rows) if (m !== win) out.set(m, { status: 'duplicate', by: win });
     }
@@ -562,30 +571,25 @@ export function leftoverMoves(input) {
  */
 export function autoSupersede(input) {
   const moves = input.moves ?? [];
-  const held = new Map();   // 原資料列 → 造成它待確認的那些已失效列 id
-  let cur = moves;
-  let losers;
-  // 扣下待確認的列之後，它原本蓋住的舊單可能又露出來，要重新判一次，直到不再增加
-  for (;;) {
-    losers = conflictLosers({ ...input, moves: cur });
-    const more = halfReplaced(cur, losers);
-    if (!more.size) break;
-    for (const [i, why] of more) held.set(moves[i], why);
-    cur = moves.map((m) => (held.has(m) ? { ...m, pending: true } : m));
-  }
+  // 誰取代誰、哪些單只失效一部分，都用「整張不套用」之前的原樣判斷：按了不套用不能讓別的舊單復活
+  const base = moves.map((m) => { if (!m.voided) return m; const { cancelled, voided, ...rest } = m; return rest; });
+  const { losers, contested } = conflictLosers({ ...input, moves: base });
+  const held = halfReplaced(base, losers, contested);   // 列位置 → 造成它待確認的那些已失效列 id
+  for (const i of held.keys()) if (moves[i].voided) held.delete(i);
   if (!losers.size && !held.size) return { moves, replaced: [], held: [] };
   const tag = (m) => ({ id: m.id, sheetId: m.sheetId ?? null, issuedDate: orderDateOf(m), label: sheetLabel(m) });
-  const original = new Map(cur.map((m, i) => [m, moves[i]]));
+  const original = new Map(base.map((m, i) => [m, moves[i]]));
   const replacesOf = new Map();
   for (const [loser, winner] of losers) {
     if (!replacesOf.has(winner)) replacesOf.set(winner, []);
     replacesOf.get(winner).push(tag(loser));
   }
   const out = moves.map((m, i) => {
-    const c = cur[i];
-    if (held.has(m)) return { ...m, pending: true, held: true, heldBecause: held.get(m), pendingReason: HELD_REASON };
-    if (losers.has(c)) return { ...m, cancelled: true, autoReplacedBy: tag(losers.get(c)) };
-    return replacesOf.has(c) ? { ...m, autoReplaces: replacesOf.get(c) } : m;
+    const b = base[i];
+    if (m.voided) return m;
+    if (held.has(i)) return { ...m, pending: true, held: true, heldBecause: held.get(i), pendingReason: HELD_REASON };
+    if (losers.has(b)) return { ...m, cancelled: true, autoReplacedBy: tag(losers.get(b)) };
+    return replacesOf.has(b) ? { ...m, autoReplaces: replacesOf.get(b) } : m;
   });
   return { moves: out, replaced: [...losers].map(([loser, winner]) => ({ loser: original.get(loser), winner: original.get(winner) })), held: out.filter((m) => m.held) };
 }
@@ -596,16 +600,21 @@ export const HELD_REASON = '這張單有些列已被較新的單取代，剩下�
 const contentKey = (m) => `${m.from?.date}#${periodKey(m.from?.period)}>${m.to?.date}#${periodKey(m.to?.period)}`;
 
 /**
- * 只失效一部分的舊單（Issue #289）：同一張單有列已失效（被較新的單覆蓋或取代），回傳還在套用的列。
- * 較新的單原樣又寫一次的列不算在內（那是較新的單自己要這樣排）。更正單、取消單停掉的鏈是刻意的，不算失效。
+ * 只失效一部分的舊單（Issue #289）：同一張單有列已失效（被較新的單覆蓋或取代，或撞節卻無法自動取代），回傳其餘的列。
+ * 取代它的那一列後來也撞節失效時，舊列會復活：同樣算這張單失效、列待確認，不可無聲套回去。
+ * 較新的單原樣又寫一次、而且那張單本身沒有失效列的不算在內（那是較新的單自己要這樣排）。更正單、取消單停掉的鏈是刻意的，不算失效。
+ * @param {Set<object>} contested 撞節、取代不了的舊列
  * @returns {Map<number, string[]>} 列位置 → 同一張單已失效的列 id
  */
-function halfReplaced(moves, losers) {
+function halfReplaced(moves, losers, contested) {
   const after = moves.map((m) => (losers.has(m) ? { ...m, cancelled: true } : m));
   const status = resolveMoves(after);
+  // 撞節失效的列也照樣占位時，哪些舊列本來是被取代的：現在卻活著的就是復活
+  const before = resolveMoves(after.map((m, i) => (losers.has(moves[i]) ? { ...m, voided: true } : m)));
+  const revived = new Set(after.flatMap((m, i) => (!m.cancelled && !status.has(m) && ['superseded', 'duplicate'].includes(before.get(m)?.status) ? [i] : [])));
   const at = new Map(after.map((m, i) => [m, i]));
   const dead = (i, seen = new Set()) => {
-    if (losers.has(moves[i])) return true;
+    if (losers.has(moves[i]) || contested.has(moves[i]) || revived.has(i)) return true;
     const r = status.get(after[i]);
     if (!r || seen.has(i)) return false;
     seen.add(i);
@@ -622,17 +631,20 @@ function halfReplaced(moves, losers) {
     const k = paperKey(m);
     (sheets.get(k) ?? sheets.set(k, []).get(k)).push(i);
   });
-  const out = new Map();
-  for (const rows of sheets.values()) {
+  const broken = new Map();   // 單 → 已失效的列 id
+  for (const [k, rows] of sheets) {
     const gone = rows.filter((i) => dead(i));
-    if (!gone.length) continue;
-    const why = gone.map((i) => moves[i].id);
-    for (const i of rows) {
+    if (gone.length) broken.set(k, gone.map((i) => moves[i].id));
+  }
+  const out = new Map();
+  for (const [k, why] of broken) {
+    for (const i of sheets.get(k)) {
       const m = after[i];
-      if (status.has(m) || m.cancelled || m.keep || rowCancelled(m) || !m.from?.date || !m.to?.date) continue;
+      // 重複列也要扣：另一筆扣下後，它會接手套用
+      if ((status.has(m) && status.get(m).status !== 'duplicate') || m.cancelled || m.keep || rowCancelled(m) || !m.from?.date || !m.to?.date) continue;
       if (m.partialOk === true || (m.partialOk && why.every((id) => m.partialOk.includes(id)))) continue;
       const { top } = latestStatement(said.get(contentKey(m)) ?? [m], later);
-      if (paperKey(top) !== paperKey(m)) continue;
+      if (paperKey(top) !== k && !broken.has(paperKey(top))) continue;
       out.set(i, why);
     }
   }
@@ -652,18 +664,24 @@ function conflictLosers(input) {
   for (const m of moves) if (!m.pending && !m.cancelled) (said.get(content(m)) ?? said.set(content(m), []).get(content(m))).push(m);
   const statements = (m) => said.get(content(m)) ?? [m];
   /** 這幾筆裡說了算的那一筆 */
-  const latestOf = (list) => {
+  // 兩聯：同一天發的教師聯和班級通知單撞節時，以班級通知單為準（不看匯入先後；舊存檔裡已匯入的也一樣）
+  const copy = (m) => String(m.sheetId ?? '').includes('#師');
+  const latestOf = (all) => {
+    const own = all.filter((m) => !copy(m));
+    const list = own.length && all.every((m) => issuedDateOf(m) === issuedDateOf(all[0])) ? own : all;
     const { top } = latestStatement(list.flatMap(statements), later);
     return list.find((m) => statements(m).includes(top)) ?? list[0];
   };
   const losers = new Map();   // 舊調課 → 取代它的新調課
-  const apply = (set) => moves.map((m) => (set.has(m) ? { ...m, cancelled: true } : m));
+  const apply = (set) => moves.map((m) => (set.has(m) ? { ...m, cancelled: true, autoReplacedBy: {} } : m));
+  let contested = new Set();   // 撞節卻取代不了（會弄出新的錯）的舊列：所屬的單改列待確認
   const errorsOf = (s) => s.anomalies.filter((a) => a.severity === 'error');
   const keyOf = (a) => `${a.code}|${a.date ?? ''}|${a.period ?? ''}|${a.code === 'move_target_conflict' ? '' : a.moveId ?? ''}`;
   for (let round = 0; round < 8; round++) {
     const sched = buildActualSchedule({ ...input, moves: apply(losers) });
     const had = new Set(errorsOf(sched).map(keyOf));
     let changed = false;
+    contested = new Set();
     for (const c of sched.anomalies.filter((a) => a.code === 'move_target_conflict')) {
       const occ = [...new Set(c.relatedIds ?? [])].map((id) => byId.get(id)).filter((m) => m && !losers.has(m));
       if (occ.length < 2 || !occ.every(eligible)) continue;
@@ -687,14 +705,14 @@ function conflictLosers(input) {
         if (!more.length) break;
         for (const m of more) set.add(m);
       }
-      if (!ok) continue;
+      if (!ok) { for (const m of older) contested.add(m); continue; }
       for (const m of set) losers.set(m, winner);
       changed = true;
       break;   // 課表變了，重新找衝突
     }
     if (!changed) break;
   }
-  return losers;
+  return { losers, contested };
 }
 
 /** 取出某一天的實際課表（依節次排序） */

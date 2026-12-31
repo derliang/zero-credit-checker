@@ -585,11 +585,14 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
         return { ...rest, confirmed: true };
       }
       // 「不套用改回」的那一筆（restated）不能牽連原本那一筆跟著取消
-      if (sc.moves.some((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m))) return { ...m, cancelled: true };
+      const off = sc.moves.find((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m));
+      if (off) return { ...m, cancelled: true, ...(off.voided ? { voided: true } : {}) };
       if (!sc.moves.some((x) => x.confirmed && same(x, m))) return m;
       const { pending, pendingReason, seen, ...rest } = m;
       if (pending) { n.pending--; n.applied++; }
-      return { ...rest, confirmed: true };
+      // 「整張確認套用」時記下的已失效列也要留著，不然重新匯入後又變回待確認
+      const partialOk = sc.moves.find((x) => x.partialOk && x.confirmed && same(x, m))?.partialOk;
+      return { ...rest, confirmed: true, ...(partialOk ? { partialOk } : {}) };
     };
     // 內容和發單日都沒變的（重新匯入舊的那批）：保留原本的匯入先後與位置，不會蓋掉之後匯入的變動
     const sameAsStored = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && !!a.slipCancel === !!b.slipCancel && sameSlipNo(a.slipNo, b.slipNo);
@@ -773,7 +776,7 @@ export function leftoverMovesOf(data, ck) {
   const cls = data.classes.find((c) => c.classKey === ck) ?? { classKey: ck, name: sc.className, grade: null };
   const { dayMarks } = marksOf(data, cls);
   // 已被後發的單自動取代的（第 9 項）不再提示
-  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending), dayMarks });
+  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held), dayMarks });
 }
 
 /** 「整張不套用」：待確認的幾筆記成取消（之後可在調課紀錄按「恢復」） */
@@ -787,7 +790,8 @@ export function rejectPendingMoves(data, ck, ids) {
     if (!set.has(m.id) || !(m.pending || held.has(m.id))) return m;
     n++;
     const { pending, pendingReason, seen, ...rest } = m;
-    return { ...rest, cancelled: true };
+    // voided：曾經扣下、使用者決定不套用；仍占住它取代過的舊列
+    return { ...rest, cancelled: true, ...(held.has(m.id) ? { voided: true } : {}) };
   });
   return n;
 }
@@ -801,7 +805,7 @@ export function cancelPendingSheet(data, ck, moveId) {
   const held = heldSheetRows(data, sc, moveId);
   const ids = held.length ? held.map((m) => m.id)
     : sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
-  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true }; });
+  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, ...(held.length ? { voided: true } : {}) }; });
   return ids.length;
 }
 

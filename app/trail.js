@@ -45,3 +45,16 @@ export function locBar(back, crumbs, open = false) {
   };
   return html`<nav class="crumbs loc no-print${open ? ' open' : ''}" aria-label="位置">${showBack ? html`<a class="btn sm loc-back" href="${back.hash}" data-nav="back" title="回到：${back.label}">‹ 返回</a>` : ''}<ol>${crumbs.map(item)}</ol>${crumbs.length > 2 ? html`<button type="button" class="btn sm ghost loc-more" data-action="ui-toggle" data-key="crumbOpen" aria-expanded="${!!open}" aria-label="${open ? '收合' : '展開'}完整路徑">…</button>` : ''}</nav>`;
 }
+
+/**
+ * 桌機路徑一行放不下時，中間層收成「…」（第一層、上一層、本頁照顯示；手機另有 CSS 版型）。
+ * 畫完與視窗改變寬度時呼叫；使用者按「…」展開時不收。
+ */
+export function fitCrumbs(root) {
+  const nav = root?.querySelector('.crumbs.loc');
+  if (!nav) return;
+  nav.classList.remove('tight');
+  const items = nav.querySelectorAll('li');
+  if (nav.classList.contains('open') || items.length < 4) return;
+  if (items[items.length - 1].offsetTop > items[0].offsetTop) nav.classList.add('tight');
+}

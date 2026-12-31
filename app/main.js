@@ -58,7 +58,7 @@ import { manualCheck, sideNote, goBlock } from './views/movecheck.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, sameCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
-import { nextTrail, locBar } from './trail.js';
+import { nextTrail, locBar, fitCrumbs } from './trail.js';
 import { crumbsFor, STUDENT_TABS } from './crumbs.js';
 import { enhanceWideTables, watchWideTables } from './widetable.js';
 import { measureSticky, watchSticky } from './stickylist.js';
@@ -988,6 +988,7 @@ function renderPage() {
   watchWideTables(() => root);
   measureSticky(root);
   watchSticky(() => root);
+  fitCrumbs(root);
   restoreFocus(focus);
   paintProblem();
   const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
@@ -2565,6 +2566,7 @@ document.addEventListener('keydown', (e) => {
 const closeMore = (keep) => document.querySelectorAll('details.head-more[open]').forEach((d) => { if (!d.contains(keep)) d.open = false; });
 document.addEventListener('click', (e) => closeMore(e.target));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(null); });
+window.addEventListener('resize', () => fitCrumbs(document));
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

@@ -10,6 +10,9 @@ import { workspaceClick, workspaceChange } from './workspace.js';
 import { rosterClick, rosterChange, rosterInput } from './roster.js';
 import { attendanceClick, attendanceChange, attendanceInput } from './attendance.js';
 import { rollClick, rollChange, rollInput } from './roll.js';
+import { downloadClick, downloadChange, downloadInput } from './download.js';
+import { settingsClick, settingsChange } from './settings.js';
+import { viewClick, viewChange } from './view.js';
 
 export const CLICK = {
   ...movesClick,
@@ -23,6 +26,9 @@ export const CLICK = {
   ...rosterClick,
   ...attendanceClick,
   ...rollClick,
+  ...downloadClick,
+  ...settingsClick,
+  ...viewClick,
 };
 export const CHANGE = {
   ...movesChange,
@@ -36,6 +42,9 @@ export const CHANGE = {
   ...rosterChange,
   ...attendanceChange,
   ...rollChange,
+  ...downloadChange,
+  ...settingsChange,
+  ...viewChange,
 };
 export const INPUT = {
   ...movesInput,
@@ -44,4 +53,5 @@ export const INPUT = {
   ...rosterInput,
   ...attendanceInput,
   ...rollInput,
+  ...downloadInput,
 };

@@ -98,8 +98,8 @@ test('#300 範圍縮小時，待處理另寫全校件數，不會只顯示 0', (
 
 test('#300 點卡片或連結換範圍會留下提示，頁首選單換的不提示', () => {
   const main = appSource();
-  assert.match(main, /case 'pick-class':[^\n]*narrowTo\(d\.id\)/);
-  assert.match(main, /case 'class-switch': \{[\s\S]{0,120}app\.ui\.scopeNote = ''/);
+  assert.match(main, /'pick-class': [^\n]*narrowTo\(d\.id\)/);
+  assert.match(main, /'class-switch': [\s\S]{0,160}app\.ui\.scopeNote = ''/);
   assert.match(main, /改回全校/);
 });
 

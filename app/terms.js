@@ -134,7 +134,7 @@ export const READ_ONLY_SAFE = new Set([
   'pick-all', 'pick-group', 'pick-class', 'pick-close', 'pick-download', 'pick-format', 'pick-mode', 'pick-open', 'pick-sec',
   'roll-export', 'roll-week', 'roll-day', 'roll-stu', 'roll-stu-step', 'roll-pick', 'slip-all', 'slip-dl', 'slip-school', 'summary-school', 'school-summary',
   'theme', 'todo-export', 'todo-side-go', 'tt-week', 'tt-day', 'ui', 'ui-check', 'ui-input', 'ui-toggle', 'view-school', 'use-recalled', 'sel-abs',
-  'term-menu', 'term-open', 'term-new', 'term-back', 'term-unlock', 'term-unlock-cancel', 'term-close',
+  'term-menu', 'term-open', 'term-new', 'term-back', 'term-unlock', 'term-unlock-cancel', 'term-close', 'tab-takeover',
 ]);
 /** dl-*（自訂下載視窗）都只是選要下載什麼 */
 export const readOnlySafe = (action) => READ_ONLY_SAFE.has(action) || action.startsWith('dl-') || action.startsWith('tw-');

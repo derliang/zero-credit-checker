@@ -34,7 +34,7 @@ export function isChanged(s, key) {
 
 export const countedText = (s) => periodsText(countedPeriodsOf(s));
 
-const SORT = { seat: '座號', counted: '列入各科節數多的在前', near: '最接近 1/3 的在前' };
+const SORT = { seat: '座號', counted: '計入缺課節數多的在前', near: '最接近 1/3 的在前' };
 /** 每個設定的名稱與「現在是什麼」的寫法（確認視窗的「目前 → 改回」） */
 const FIELDS = {
   officialMode: ['正式判定算法', (s) => modeLabel(officialModeOf(s.officialMode))],

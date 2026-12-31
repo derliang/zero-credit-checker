@@ -975,7 +975,7 @@ window.addEventListener('hashchange', () => {
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
-  if (!['student', 'subject'].includes(r.name)) { app.ui.variant = 'noExclusion'; app.ui.allModes = false; }
+  if (!['student', 'subject'].includes(r.name)) { app.ui.variant = 'noExclusion'; }
   if (app.ui.calNext) { app.ui.calForm = app.ui.calNext; app.ui.calNext = null; }   // 從別頁「修改」行事曆項目：換頁後打開編輯
   lastRoute = key;
   if (r.name === 'settings' && r.query.get('backup')) { app.ui.setTab = 'data'; history.replaceState(null, '', '#/settings'); render(); document.getElementById('backup')?.focus(); return; }

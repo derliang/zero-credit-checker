@@ -1,7 +1,7 @@
 // 第 5 步 請假與缺曠（DESIGN.md §5「學生缺曠清單」、mockups/學生缺曠.html）
 // 主畫面＝學生缺曠清單（缺曠檔匯入）；從 Excel 貼上（貼上即預覽）與手動登記的請假放在下面。
 import { setListOrder } from '../listorder.js';
-import { html, raw, officialResult, fmtDate, icon } from '../ui.js';
+import { html, raw, officialResult, officialOf, fmtDate, icon } from '../ui.js';
 import { seatName } from './overview.js';
 import { trackedStudents, attendanceOf, compute, countedPeriodsOf } from '../model.js';
 import { periodsText } from '../../src/wording.js';
@@ -74,9 +74,9 @@ export function checkCell(st) {
 }
 
 const COUNTED_TYPES = new Set(['absent', 'personal', 'missing']);
-const SORTS = { seat: '座號', counted: '列入各科', near: '接近 1/3' };
+const SORTS = { seat: '座號', counted: '計入缺課節數', near: '接近 1/3' };
 // 設計稿 P07：排序用一個下拉選單，預設最需要注意的在前
-const SORT_PICKS = [['near', '最需要注意的在前'], ['seat', '依座號'], ['counted', '列入各科節數多的在前']];
+const SORT_PICKS = [['near', '最需要注意的在前'], ['seat', '依座號'], ['counted', '計入缺課節數多的在前']];
 
 /**
  * 第 11 項：請假與缺曠只留一張名單（原本上方缺曠清單＋下方「全部檢核對象」兩張表合併）。
@@ -96,7 +96,7 @@ export function leaveRows(app, classes) {
       const counts = leaveCounts({ row, student: s, cls: c, manual });
       const pend = !!(st?.pendingVerify || att?.pending?.has(s.id));
       // 計入 1/3：和各科判定同一把尺（引擎算過的缺席，跟著計入節次與行事曆）
-      const counted = st ? new Set((st.absences ?? []).filter((a) => a.status === 'counted').map((a) => `${a.date}#${a.period}`)).size
+      const counted = st ? new Set((st.absences ?? []).filter((a) => a.status === 'counted' && a.counted?.[officialOf(app.data)]).map((a) => `${a.date}#${a.period}`)).size
         : [...counts].filter(([k]) => COUNTED_TYPES.has(k)).reduce((n, [, v]) => n + v, 0);
       return { c, s, st, counts, pend, counted, near: nearRatio(st, app.ui.variant) };
     });
@@ -162,11 +162,11 @@ function leaveTable(app, classes, multi) {
         <tbody>${rows.map((r, i) => html`<tr class="${r.pend ? 'row-danger' : ''}${!showAll && i >= size ? ' att-more' : ''}">
           ${multi ? html`<td class="nw" data-label="班級">${r.c.name}</td>` : ''}<td data-label="座號">${r.s.seat ?? ''}</td><td class="td-head"><a class="strong" href="${go(r, 'subjects')}">${r.s.name}</a></td>
           ${types.map((t) => html`<td class="num td-type${off(t)} ${num(r, t) ? '' : 'zero'}" data-label="${typeLabel(t)}">${num(r, t)}</td>`)}
-          <td class="td-counted" data-label="列入各科">${r.pend ? html`<span class="t-danger strong">✕ 不一致</span>` : countedCell(r, lv.get(r.s.id))}</td>
+          <td class="td-counted" data-label="計入缺課節數">${r.pend ? html`<span class="t-danger strong">✕ 不一致</span>` : countedCell(r, lv.get(r.s.id))}</td>
           <td data-label="核對">${checkCell(r.st)}</td>
           <td class="td-end no-print"><div class="actions"><a class="btn sm" href="${go(r, 'att')}" aria-label="${seatName(r.s)} 缺曠明細">明細</a><a class="btn sm" href="#/roll?class=${encodeURIComponent(r.c.id)}&student=${encodeURIComponent(r.s.id)}" aria-label="${seatName(r.s)} 週課表補登">補登</a></div></td></tr>`)}
         ${showAll ? '' : html`<tr class="no-print"><td colspan="${types.length + (multi ? 6 : 5)}" class="small muted td-all">⋯ 另外 ${rows.length - size} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
-      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　曠課、事假、缺以深色顯示，其他假別淡色（不計入）。列入各科＝曠課、事假、缺之中，依課表實際列入某一科缺課的節數（計入節次：${periodsText(countedPeriodsOf(app.data.settings))}）。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含第 8、9 節。</p>
+      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　曠課、事假、缺以深色顯示，其他假別淡色（不計入）。計入缺課節數＝曠課、事假、缺之中，落在有學分科目上課節次（${periodsText(countedPeriodsOf(app.data.settings))}）的節數合計；旁邊長條是最接近 1/3 那一科的進度。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含第 8、9 節。</p>
     </section>`;
 }

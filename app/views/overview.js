@@ -7,9 +7,8 @@ import { movesStatus } from './movesconfirm.js';
 import { isMoveProblem, noticeKey } from '../../src/move-notices.js';
 import { rangeName } from './rangecard.js';
 import { crossPanel, scopeTrail } from './crosspanel.js';
-import { gapSentence } from '../../src/wording.js';
+import { gapSentence, subjectLabel } from '../../src/wording.js';
 import { html, raw, modeLabel, verdictView, fmtDate, periodLabel, officialOf, officialResult, reportModeOf, splitText, icon } from '../ui.js';
-import { MODES } from '../../src/index.js';
 import { reportItems } from '../report.js';
 import { subjectOrder, duplicateMessages, trackedClasses, dismissedNotices, compute, classView } from '../model.js';
 import { moveNoteOf, coverageThrough, dataAsOf } from './movenote.js';
@@ -84,8 +83,10 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   if (cross) for (const { st, sr } of held) {
     const key = st.classId ?? '';
     let g = heldByClass.find((x) => x.classId === key);
-    if (!g) heldByClass.push(g = { classId: key, className: st.className ?? '', subjects: [], why: sr.hold[0].message });
-    if (!g.subjects.includes(sr.subject)) g.subjects.push(sr.subject);
+    if (!g) heldByClass.push(g = { classId: key, className: st.className ?? '', subjects: [], ids: [], why: sr.hold[0].message });
+    g.ids.push(sr.subject);
+    const name = subjectLabel(sr.subject, creditsOf(result, st, sr.subject));
+    if (!g.subjects.includes(name)) g.subjects.push(name);
   }
   const heldShort = cross ? heldByClass.map((g) => `${g.className} ${g.subjects.length} 科`).join('、') : heldNames.join('、');
   const heldCount = cross ? `${heldByClass.length} 班有科目暫停判定` : `${heldNames.length} 科暫停判定`;
@@ -177,6 +178,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       </ul>
       <div class="ov-dl-row">${dl(`data-action="dl-open-dialog" data-scope="class" data-cls="${cls.id}" title="挑學生、科目、報表與格式再下載"`, '自訂下載…')}${dl(`data-action="pick-open" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'}`, '挑選缺課明細表項目…')}${dl('data-action="print"', '列印這頁')}</div>`}
   </section>`;
+  const subjectName = (st, subject) => subjectLabel(subject, creditsOf(result, st, subject));
   const open = (st, subject) => html`data-action="drawer" data-student="${st.student.id}" data-subject="${subject ?? ''}"`;
   const nameBtn = (st, subject) => html`<button type="button" class="ov-name" ${open(st, subject)}>${cross ? `${st.className} ` : ''}${seatName(st.student)}</button>`;
   const numbers = (sr) => officialResult(sr, variant, mode);
@@ -192,7 +194,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     <div class="card-head"><h2>✕ 已達 1/3，這科 0 分</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
     ${reached.map(({ st, reached: list }) => html`<div class="ov-person">
       <div class="row">${nameBtn(st, list[0].subject)}${own(st)}</div>
-      ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), sr.subject, over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
+      ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), subjectName(st, sr.subject), over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
     </div>`)}
     ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : emptyList('目前沒有人達 1/3。')}
@@ -204,7 +206,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const alsoNear = warn.filter((x) => !warnOnly.includes(x));
   const warnPerson = ({ st, near: list }) => html`<div class="ov-person">
       <div class="row">${nameBtn(st, list[0].subject)}</div>
-      ${list.map((sr) => { const r = numbers(sr); return ovLine('warn', subjHref(st, sr.subject), sr.subject, gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
+      ${list.map((sr) => { const r = numbers(sr); return ovLine('warn', subjHref(st, sr.subject), subjectName(st, sr.subject), gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
     </div>`;
   const remindCount = remindOnly.reduce((n, x) => n + x.remind.length, 0);
@@ -221,7 +223,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       <div class="card-head"><h3>△ 只達提醒（缺課達 ${remindText}）</h3><span class="small muted">${unknown && !remindOnly.length ? '—' : headCount(remindOnly.length, remindCount)}</span></div>
       ${remindOnly.map(({ st, remind: list }) => html`<div class="ov-person">
         <div class="row">${nameBtn(st, list[0].subject)}</div>
-        ${list.map((sr) => { const r = numbers(sr); return ovLine('', subjHref(st, sr.subject), sr.subject, gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
+        ${list.map((sr) => { const r = numbers(sr); return ovLine('', subjHref(st, sr.subject), subjectName(st, sr.subject), gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
         <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
       </div>`)}
       ${remindOnly.length ? '' : emptyList(remindElsewhere ? '沒有人只達提醒；有科目達提醒的人已列在已達或預警名單。' : '目前沒有人只達提醒。')}
@@ -275,8 +277,8 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${lackCard(app, lacking)}
 
     <div class="ov-cards">${reachedCard}${warnCard}${absentCard}</div>
-    ${cross ? heldByClass.map((g) => { const item = issues.open.find((x) => x.classId === g.classId && g.subjects.some((s) => x.subjects.has(s))); const list = g.subjects.length > 4 ? `${g.subjects.slice(0, 4).join('、')}等 ${g.subjects.length} 科` : g.subjects.join('、'); return html`<p class="note ov-held">暫停　<b>${g.className}</b> ${list}暫停判定：${g.why}，修好前這班名單不含這些科目。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; }) : ''}
-    ${cross ? '' : heldNames.map((s) => { const item = issueOf(s); const why = held.find((x) => x.sr.subject === s).sr.hold[0].message; return html`<p class="note ov-held">暫停　<b>${s}</b>暫停判定：${why}，修好前名單不含這一科。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; })}
+    ${cross ? heldByClass.map((g) => { const item = issues.open.find((x) => x.classId === g.classId && g.ids.some((s) => x.subjects.has(s))); const list = g.subjects.length > 4 ? `${g.subjects.slice(0, 4).join('、')}等 ${g.subjects.length} 科` : g.subjects.join('、'); return html`<p class="note ov-held">暫停　<b>${g.className}</b> ${list}暫停判定：${g.why}，修好前這班名單不含這些科目。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; }) : ''}
+    ${cross ? '' : heldNames.map((s) => { const item = issueOf(s); const why = held.find((x) => x.sr.subject === s).sr.hold[0].message; return html`<p class="note ov-held">暫停　<b>${subjectLabel(s, creditsOf(result, held.find((x) => x.sr.subject === s).st, s))}</b>暫停判定：${why}，修好前名單不含這一科。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; })}
     ${pend.length ? html`<p class="note ov-held">${pend.length} 位學生的缺曠驗算不一致（${pend.slice(0, 5).map((st) => seatName(st.student)).join('、')}${pend.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入名單。</p>` : ''}
     ${temp ? html`<p class="small muted">${temp} 人次含「缺」，判定是暫定的。「缺」自返校日起超過一個月仍未請假才轉曠課。</p>` : ''}
 
@@ -320,6 +322,9 @@ function lackCard(app, lacking) {
   </section>`;
 }
 
+/** 這位學生那一班的科目學分（跨班時同名科目各班可能不同） */
+export const creditsOf = (result, st, subject) => (result.classes?.find((c) => c.cls.id === st.classId)?.result ?? result).subjects?.find((s) => s.subject === subject)?.credits;
+
 export function variantSeg(ui, bare = false) {
   const seg = html`<div class="seg">
       <button type="button" aria-pressed="${ui.variant === 'noExclusion'}" data-action="ui" data-key="variant" data-value="noExclusion">不排除</button>
@@ -338,7 +343,7 @@ function studentCard(st, subjects, { variant, mode, cross, noData }) {
   const lines = subjects.map((s) => {
     const sr = st.subjects.find((x) => x.subject === s.subject);
     if (!sr) return '';
-    const line = (kind, text) => html`<button type="button" class="ov-line ${kind}" data-action="drawer" data-student="${st.student.id}" data-subject="${s.subject}"><b>${s.subject}</b><span>${text}</span></button>`;
+    const line = (kind, text) => html`<button type="button" class="ov-line ${kind}" data-action="drawer" data-student="${st.student.id}" data-subject="${s.subject}"><b>${subjectLabel(s.subject, s.credits)}</b><span>${text}</span></button>`;
     if (st.pendingVerify) return '';
     if (sr.hold?.length) return line('', '暫停判定');
     const v = verdictView(sr, variant, mode);
@@ -401,7 +406,7 @@ function classTable(app, cls, result, students, { variant, mode, filter }) {
     const st = students.find((x) => !x.pendingVerify && has(x)) ?? students.find(has);
     const marked = students.some((x) => x.subjects.some((y) => y.subject === s.subject && y.notices?.length));
     const why = students.map((x) => doubt(x, s.subject)).find(Boolean);
-    const body = html`<div class="s">${marked ? html`<span class="move-mark" title="有調課待處理">! </span>` : ''}${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2" title="${MODES.map((m) => `${modeLabel(m)} ${s.totals[m]} 節`).join('、')}">總 ${s.totals[mode]} 節</div>${why ? html`<div class="h2 st-warn" title="${why}">! 待確認</div>` : ''}`;
+    const body = html`<div class="s">${marked ? html`<span class="move-mark" title="有調課待處理">! </span>` : ''}${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2" title="${modeLabel(mode)} ${s.totals[mode]} 節">總 ${s.totals[mode]} 節</div>${why ? html`<div class="h2 st-warn" title="${why}">! 待確認</div>` : ''}`;
     return html`<th scope="col">${st ? html`<a class="mx-head" href="${dedHref(st, s.subject)}" title="看${s.subject}不上課的節次">${body}</a>` : body}</th>`;
   };
   const cell = (st, s) => {

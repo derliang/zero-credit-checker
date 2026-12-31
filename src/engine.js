@@ -448,7 +448,7 @@ export function computeClass(rawInput) {
           const odd = basisNote.unexplained.filter((u) => u.why !== NO_TIMETABLE_WEEK);
           if (odd.length) {
             const gap = Math.abs(expected - slotTotals.loose);
-            if (odd.length === basisNote.unexplained.length && gap * 10 > slotTotals.loose) totalDoubt = `照學分算 ${expected} 節、課表逐節 ${slotTotals.loose} 節，差超過一成`;
+            if (odd.length === basisNote.unexplained.length && gap * 10 > slotTotals.loose) totalDoubt = `學分×週數 ${expected} 節、課表逐節 ${slotTotals.loose} 節，差超過一成`;
             anomalies.push({
               code: 'total_basis_mismatch', severity: 'warning', subject: s.subject,
               message: `${s.subject}：${what} 節，但實際課表逐節計數為 ${slotTotals.loose} 節；${odd.map((u) => `第${u.week}週${u.why}`).join('、')}，請核對學分、週數或課表`,

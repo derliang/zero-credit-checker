@@ -6,6 +6,12 @@ import { issuedDateOf, sheetLabel } from '../../src/schedule.js';
 const sheetKey = (m) => (m.sheetId && m.sheetId !== '人工' ? `${m.source ?? ''}|${m.sheetId}` : `id|${m.id}`);
 const slotKey = (x) => `${x?.date}#${String(x?.period ?? '').trim()}`;
 
+/** 這幾筆調課屬於哪幾張單 */
+export function sheetsOfMoves(app, cls, ids) {
+  const mine = new Set(ids);
+  return [...new Set(movesOf(app.data, cls, { withPending: true }).filter((m) => mine.has(m.id)).map(sheetKey))].sort();
+}
+
 export function sheetRows(app, cls, ids) {
   const result = compute(app.data, cls, app.rev);
   const moves = movesOf(app.data, cls, { withPending: true });
@@ -25,15 +31,21 @@ export function sheetRows(app, cls, ids) {
 
 const slot = (x) => html`${fmtDate(x.at?.date)} ${periodLabel(x.at?.period)}<div class="small muted">原始課表：${x.base}${x.base === x.now ? '' : `　現在：${x.now}`}</div>`;
 
-export function sheetEvidence(app, item, open) {
+/**
+ * 整張調課單與前後課表。開合記在 app.ui.sheetOpen（以班級＋單號為鍵），取消或恢復一筆重畫後照舊（#256）。
+ * @param {boolean} open 使用者沒開合過時的預設
+ * @param {{marked?: boolean}} [opts] marked：item.moveIds 那幾筆標「有問題」
+ */
+export function sheetEvidence(app, item, open, { marked = true } = {}) {
   const cls = app.data.classes.find((c) => c.id === item.classId);
   if (!cls) return '';
   const rows = sheetRows(app, cls, item.moveIds ?? []);
   if (!rows.length) return '';
-  return html`<details class="small sheet-fold" ${open ? 'open' : ''}><summary class="pick-row strong">點開看整張調課單與前後課表（${rows.length} 筆）</summary>
+  const key = `${cls.id}|${sheetsOfMoves(app, cls, item.moveIds ?? []).join('&')}`;
+  return html`<details class="small sheet-fold" data-sheet="${key}" data-class="${cls.id}" data-ids="${(item.moveIds ?? []).join(',')}" ${app.ui.sheetOpen?.[key] ?? open ? 'open' : ''}><summary class="pick-row strong">點開看整張調課單與前後課表（${rows.length} 筆）</summary>
     <div class="scroll"><table class="t stack"><thead><tr><th>單號</th><th>單上科目</th><th>原訂</th><th>改訂</th><th></th></tr></thead>
-    <tbody>${rows.map(({ m, tag, from, to }) => html`<tr class="${tag === '有問題' ? 'row-warn' : ''}">
-      <td data-label="單號">${sheetLabel(m)}<div class="small muted">${tag}${m.pending ? '・待確認' : m.cancelled ? '・已取消' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>
+    <tbody>${rows.map(({ m, tag, from, to }) => html`<tr class="${marked && tag === '有問題' ? 'row-warn' : ''}">
+      <td data-label="單號">${sheetLabel(m)}<div class="small muted">${marked || tag !== '有問題' ? tag : '同一張單'}${m.pending ? '・待確認' : m.cancelled ? '・已取消' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>
       <td class="td-full" data-label="原訂">${slot(from)}</td><td class="td-full" data-label="改訂">${slot(to)}</td>
       <td class="td-end no-print"><button type="button" class="btn sm" data-action="move-cancel" data-ck="${cls.classKey}" data-id="${m.id}">${m.cancelled ? '恢復這筆' : '取消這筆'}</button></td></tr>`)}</tbody></table></div></details>`;
 }

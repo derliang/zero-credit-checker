@@ -59,6 +59,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
   const doubt = doubtLookup(app.data, cls, result);
   const reached = [], warn = [], held = [], remindOnly = [];
+  let remindElsewhere = false;   // 有科目只達提醒、但人已列在已達或預警名單
   for (const st of students) {
     if (st.pendingVerify) continue;   // 缺曠待驗算：數字不可靠，不列入名單
     const mine = { st, reached: [], near: [], remind: [] };
@@ -74,6 +75,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     if (mine.near.length) warn.push(mine);
     // 只達提醒：沒有任何一科已達或預警的人（#259 名單）
     if (mine.remind.length && !mine.reached.length && !mine.near.length) remindOnly.push(mine);
+    else if (mine.remind.length) remindElsewhere = true;
   }
   const alerts = students.filter((s) => s.absentAlert).sort((a, b) => b.absentTotal - a.absentTotal);
   const heldNames = [...new Set(held.map((x) => x.sr.subject))];
@@ -180,6 +182,11 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const numbers = (sr) => officialResult(sr, variant, mode);
   const own = (st) => { const n = st.subjects.filter((x) => x.hold?.length).length; return st.blocked ? html`<span class="small st-warn">! 暫定，不能出報告</span>` : blockReason ? html`<span class="small st-warn">! 暫不能出報告</span>` : n ? html`<span class="small st-warn">! 另有 ${n} 科暫停判定</span>` : html`<span class="small st-ok">✓ 可出報告</span>`; };
 
+  // 名單是空的也要寫原因（#259）：待驗算、暫停判定的不在名單裡，免得看成真的沒有人
+  const pendCount = students.filter((s) => s.pendingVerify).length;
+  const left = [pendCount ? `${pendCount} 位學生缺曠待驗算` : '', heldNames.length ? heldCount : ''].filter(Boolean).join('、');
+  const emptyList = (text) => html`<p class="muted">${unknown ? `—（${unknown}）` : `${text}${left ? `（${left}，不列在名單裡）` : ''}`}</p>`;
+
   const reachedTimes = reached.reduce((n, x) => n + x.reached.length, 0);
   const reachedCard = html`<section class="card ov-card ov-reached" id="ov-reached" aria-label="已達 1/3">
     <div class="card-head"><h2>✕ 已達 1/3，這科 0 分</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
@@ -188,7 +195,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), sr.subject, over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
     </div>`)}
-    ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : html`<p class="muted">${unknown ? `—（${unknown}）` : '目前沒有人達 1/3。'}</p>`}
+    ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : emptyList('目前沒有人達 1/3。')}
   </section>`;
 
   // 數字卡與名單卡的人數、人次算同一群人（#258）：已達的人另外列在下面，不混進這兩個數字
@@ -205,19 +212,20 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const warnCard = html`<section class="card ov-card ov-near" id="ov-near" aria-label="要預警">
     <div class="card-head"><h2>! 要預警（缺課達 ${near.numerator}/${near.denominator}）</h2><span class="small muted">${unknown && !warn.length ? '—' : headCount(warnOnly.length, warnCount)}${alsoNear.length ? '（已達的人列在左邊）' : ''}</span></div>
     ${warnOnly.map(warnPerson)}
-    ${warnOnly.length ? '' : html`<p class="muted">${unknown ? `—（${unknown}）` : alsoNear.length ? '沒有其他人要預警。' : '目前沒有人要預警。'}</p>`}
+    ${warnOnly.length ? '' : emptyList(alsoNear.length ? '沒有其他人要預警；已達 1/3 的人另有科目要預警，列在下面。' : '目前沒有人要預警。')}
     ${alsoNear.length ? html`<div class="ov-remind">
       <div class="card-head"><h3>! 已達的人，另有這些科要預警</h3><span class="small muted">${headCount(alsoNear.length, times(alsoNear))}</span></div>
       ${alsoNear.map(warnPerson)}
     </div>` : ''}
-    ${remindOnly.length ? html`<div class="ov-remind" id="ov-remind">
-      <div class="card-head"><h3>△ 只達提醒（缺課達 ${remindText}）</h3><span class="small muted">${headCount(remindOnly.length, remindCount)}</span></div>
+    <div class="ov-remind" id="ov-remind">
+      <div class="card-head"><h3>△ 只達提醒（缺課達 ${remindText}）</h3><span class="small muted">${unknown && !remindOnly.length ? '—' : headCount(remindOnly.length, remindCount)}</span></div>
       ${remindOnly.map(({ st, remind: list }) => html`<div class="ov-person">
         <div class="row">${nameBtn(st, list[0].subject)}</div>
         ${list.map((sr) => { const r = numbers(sr); return ovLine('', subjHref(st, sr.subject), sr.subject, gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
         <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
       </div>`)}
-    </div>` : ''}
+      ${remindOnly.length ? '' : emptyList(remindElsewhere ? '沒有人只達提醒；有科目達提醒的人已列在已達或預警名單。' : '目前沒有人只達提醒。')}
+    </div>
   </section>`;
 
   const most = Math.max(1, ...alerts.map((s) => s.absentTotal));
@@ -253,7 +261,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         <div class="ov-tiles">
           <button type="button" class="ov-tile danger" data-action="goto-reasons" data-v="ov-reached"><span>✕ 已達 1/3</span><b>${count(reached.length, reachedTimes)}</b></button>
           <button type="button" class="ov-tile warn" data-action="goto-reasons" data-v="ov-near"><span>! 預警 ${near.numerator}/${near.denominator}</span><b>${count(warnOnly.length, warnCount)}</b></button>
-          <button type="button" class="ov-tile info" data-action="goto-reasons" data-v="${remindOnly.length ? 'ov-remind' : 'ov-near'}"><span>提醒 ${remindText}</span><b>${count(remindOnly.length, remindCount)}</b></button>
+          <button type="button" class="ov-tile info" data-action="goto-reasons" data-v="ov-remind"><span>提醒 ${remindText}</span><b>${count(remindOnly.length, remindCount)}</b></button>
         </div>
         ${lacking.length ? html`<p class="small muted">沒有課表或缺曠紀錄的班不列入人數；課表不完整的班照算、是暫定的。見下方「各班資料還缺什麼」。</p>` : ''}
         ${heldNames.length ? html`<p class="small st-warn">! ${heldCount}：${heldShort}</p>` : ''}
@@ -481,7 +489,7 @@ export function openItems(app, cls, result, students) {
 /** 每一筆的詳細說明：哪裡有問題、相關日期節次與來源、影響、怎麼處理 */
 function pendDetail(a, src) {
   const where = [a.date ? fmtDate(a.date) : '', a.period != null ? periodLabel(a.period) : ''].filter(Boolean).join(' ');
-  const source = src?.kind === 'move' ? src.moves.map((m) => `${moveName(m)}：${fmtDate(m.from.date)} 第 ${m.from.period} 節改到 ${fmtDate(m.to.date)} 第 ${m.to.period} 節${m.subject ? `（${m.subject}）` : ''}`).join('；')
+  const source = src?.kind === 'move' ? src.moves.map((m) => `${moveName(m)}：${fmtDate(m.from.date)} ${periodLabel(m.from.period)}${m.subject ? ` ${m.subject}` : ''} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}`).join('；')
     : src?.kind === 'absence' ? `手動登記的請假：${fmtDate(src.record.date)} ${periodLabel(src.record.period)}${src.record.reason ? `（${src.record.reason}）` : ''}`
       : src?.kind === 'mark' ? `行事曆項目「${src.entry.label}」（${src.entry.source.startsWith('ics:') ? '行事曆檔匯入' : '手動新增'}）` : '';
   const fix = fixTarget(a, a);

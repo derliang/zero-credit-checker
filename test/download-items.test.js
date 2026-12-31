@@ -7,7 +7,9 @@ import { ITEMS, itemKeys, cleanOmit } from '../src/report/items.js';
 import { reportOptions, schoolSummaryModel } from '../app/report.js';
 import { renderTodoXlsx } from '../src/report/todo-list.js';
 import { captureDocx } from '../src/report/docx-writer.js';
-import { dialogRoster, overKeys, planDownload, buildDownload } from '../app/download.js';
+import { dialogRoster, overKeys, planDownload, planSummary, buildDownload, mergedPrint, subjectStats, DEFAULT_PREFS } from '../app/download.js';
+import { downloadDialog } from '../app/views/downloaddlg.js';
+import { renderTodoDocx } from '../src/report/todo-list.js';
 import { readZip, buildWarningSlip, renderWarningDocx, renderWarningXlsx, buildSummary, renderSummaryDocx, renderSummaryXlsx, buildSubjectReport, renderDocx, renderXlsx, renderSchoolDocx, schoolHtmlDocument, printDocument } from '../src/report/index.js';
 
 const data = demoData();
@@ -141,13 +143,16 @@ function wrongFormulas(bytes) {
 }
 
 test('缺課明細表：取消基本資料與表格欄位後不印', () => {
-  const m = evidence(['info.teachers', 'info.studentNo', 'info.generated', 'result.percent', 'result.gap', 'week.range', 'week.allotted']);
+  const m = evidence(['info.teachers', 'info.studentNo', 'result.percent', 'result.gap', 'week.range', 'week.allotted']);
   const doc = words(renderDocx(m));
-  assert.ok(!doc.includes('任課教師：') && !doc.includes('學號／座號') && !doc.includes('比例') && !doc.includes('原定') && !doc.slice(0, doc.indexOf('報告內容')).includes('資料指紋'));
+  assert.ok(!doc.includes('任課教師：') && !doc.includes('學號／座號') && !doc.includes('比例') && !doc.includes('原定'));
   assert.ok(doc.includes('週次') && doc.includes('上課節數') && doc.includes('1/3 門檻') && doc.includes('正式判定'));
   const texts = Object.values(book(renderXlsx(m))).flatMap((cells) => [...cells.values()].map((c) => String(c.v)));
-  assert.ok(!texts.includes('比例') && !texts.includes('原定\n節數') && !texts.includes('週別') && !texts.some((t) => t.includes('資料指紋：')) && !texts.some((t) => t.includes('任課教師：')));
-  assert.ok(!words(renderDocx(m), 'word/footer1.xml').includes('資料指紋'));
+  assert.ok(!texts.includes('比例') && !texts.includes('原定\n節數') && !texts.includes('週別') && !texts.some((t) => t.includes('任課教師：')));
+  // 產生時間與資料指紋固定印出（使用者 2026-12-31），舊設定裡的取消代碼忽略
+  assert.ok(words(renderDocx(evidence(['info.generated'])), 'word/footer1.xml').includes('資料指紋'));
+  assert.ok(doc.slice(0, doc.indexOf('報告內容')).includes('資料指紋') && texts.some((t) => t.includes('資料指紋：')));
+  assert.ok(!itemKeys('evidence').includes('info.generated'));
 });
 
 test('缺課明細表：任意取消欄位後，留下的公式仍算得出儲存值', () => {
@@ -279,4 +284,56 @@ test('下載格式 pdf：不產生檔案，交出版面規格；取消的條項�
   const text = seen(printDocument(out.prints.flatMap((p) => p.specs)));
   assert.ok(text.includes('學生缺曠預警單') && !text.includes('缺課比例') && !text.includes('任課教師'));
   assert.ok(out.prints.every((p) => p.name && !p.name.endsWith('.pdf')));
+});
+
+// ---------- 自訂下載：班級總表、全校總表、待處理清單與 PDF ----------
+const mode = result.meta.officialMode;
+const roster = () => dialogRoster([{ cls, result }], mode, 'noExclusion');
+const wholePrefs = (over = {}) => ({ ...DEFAULT_PREFS, reports: ['class', 'school', 'todo'], formats: ['docx', 'xlsx', 'pdf'], subjects: [], byClass: true, omit: {}, ...over });
+const todoList = { title: '待處理清單', scopeName: cls.name, termLabel: '', generatedAtText: '2026-12-28', rows: [{ className: cls.name, group: '資料', title: '事項甲', detail: '說明乙', state: '未處理' }] };
+const planWhole = (p, selected = []) => planDownload(roster(), selected, p, { mode, scopeName: cls.name, day: '20261228', term: '示範學期', classes: [{ cls, result }] });
+
+test('班級總表、全校總表、待處理清單：不必勾學生，各自只出有的格式', () => {
+  const plan = planWhole(wholePrefs());
+  assert.deepEqual(plan.files.map((f) => `${f.unit.kind}.${f.format}`), ['class.docx', 'class.xlsx', 'class.pdf', 'school.docx', 'school.pdf', 'todo.xlsx', 'todo.pdf']);
+  assert.equal(plan.files[0].folder, cls.name);
+  const s = planSummary(plan, wholePrefs());
+  assert.ok(s.line.startsWith('班級總表 1 份'), s.line);
+  for (const t of ['全校總表沒有 Excel。', '待處理清單沒有 Word。', 'PDF 合併成一個檔', '全校總表的 PDF 另開一次列印視窗。', '共 4 個檔']) assert.ok(s.note.includes(t), t);
+  assert.equal(planSummary(planWhole(wholePrefs({ reports: ['slip'] })), wholePrefs({ reports: ['slip'] })).line, '還沒有勾學生');
+  const onlyXlsx = wholePrefs({ reports: ['school'], formats: ['xlsx'] });
+  assert.ok(planSummary(planWhole(onlyXlsx), onlyXlsx).note.includes('這次不會產生'));
+});
+
+test('班級總表、全校總表、待處理清單：產生檔案與列印頁', () => {
+  const plan = planWhole(wholePrefs({ omit: { class: ['list.teachers'] } }));
+  const out = buildDownload(data, plan, {
+    mode, variant: 'noExclusion', today: '2026-12-28', zipName: '報表_測試.zip',
+    school: (f) => (f === 'html' ? '<!doctype html><p>全校列印頁</p>' : new Uint8Array([1, 2, 3])),
+    todo: (f) => (f === 'docx' ? renderTodoDocx(todoList) : renderTodoXlsx(todoList)),
+  });
+  assert.deepEqual(out.failed, []);
+  assert.equal(out.made, 4);
+  const names = [...readZip(out.file.bytes).keys()];
+  assert.equal(names.length, 4);
+  assert.ok(names.some((n) => n.startsWith(`${cls.name}/班級總表_`) && n.endsWith('.docx')));
+  assert.ok(!words(readZip(out.file.bytes).get(names.find((n) => n.endsWith('.docx') && n.includes('班級總表')))).includes('任課教師'));
+  const merged = mergedPrint(out.prints, out.file.fileName);
+  assert.equal(merged.name, '報表_測試');
+  for (const t of ['事項甲', '本表含全班資料，不可提供給家長']) assert.ok(merged.html.includes(t), t);
+  assert.deepEqual(out.prints.filter((p) => p.html).map((p) => p.html.includes('全校列印頁')), [true]);
+  assert.equal(mergedPrint([{ name: 'x', html: 'y' }], 'a.zip'), null);
+});
+
+test('下載視窗：條項逐份收合、少了幾項看得到；簽核欄沒開時不能勾', () => {
+  const prefs = wholePrefs({ reports: ['slip', 'school'], omit: { slip: ['summary.ratio'] } });
+  const draw = (dl, extra = {}) => String(downloadDialog(dl, { roster: roster(), stats: subjectStats(roster()), plan: planWhole(prefs), prefs, summary: { line: 'x', note: '' }, title: 't', trial: false, signOff: false, ...extra }));
+  const out = draw({ scope: 'class', selected: overKeys(roster()), prefs, q: '' });
+  assert.equal((out.match(/<details class="dl-items"/g) ?? []).length, 2);
+  assert.equal((out.match(/<details class="dl-items" open/g) ?? []).length, 1);
+  assert.ok(out.includes('少了 1 項') && /全部 \d+ 項/.test(out));
+  assert.match(out, /data-kind="slip" data-key="summary\.ratio" *>/);
+  assert.match(out, /data-kind="school" data-key="sign" disabled/);
+  for (const t of ['4 條項', '5 檔案怎麼分', '依班分開（每班一個資料夾）', '不分班', '一人一檔（多科合併）', '合併成一檔', 'PDF', '產生時間與資料指紋']) assert.ok(t === '產生時間與資料指紋' ? !out.includes(t) : out.includes(t), t);
+  assert.match(draw({ scope: 'class', selected: [], prefs, q: '', openItems: ['school'] }, { signOff: true }), /data-kind="school" data-key="sign" checked/);
 });

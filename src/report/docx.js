@@ -57,7 +57,7 @@ export function renderDocx(model) {
     ...(has('info.semester') ? pairRows(['學期期間', h.semester.rangeText]) : []),
     ...(h.dataDates && has('info.dataDates') ? pairRows(['資料更新', h.dataDates]) : []),
     ...(h.note ? pairRows(['備註', h.note]) : []),
-    ...(has('info.generated') ? [[lab('產生時間'), td(h.generatedAtText), lab('資料指紋'), td(h.fingerprintShort || '—')]] : []),
+    [lab('產生時間'), td(h.generatedAtText), lab('資料指紋'), td(h.fingerprintShort || '—')],
   ], fitWidths([1500, 3433, 1500, 3433])));
 
   // 報告內容（完整版／選擇版）
@@ -318,7 +318,7 @@ export function renderDocx(model) {
   }
 
   const header = para({ text: `${h.className}　${h.student.seat ?? ''} 號　${h.student.name}　｜　${h.subject}　｜　${h.title}`, color: C.mute, sz: SZ.note }, { after: 120, border: HEAD });
-  const footer = pageFooter(has('info.generated') ? `資料指紋 ${h.fingerprintShort || '—'}　產生 ${h.generatedAtText}` : '');
+  const footer = pageFooter(`資料指紋 ${h.fingerprintShort || '—'}　產生 ${h.generatedAtText}`);
 
   return buildDocx({ body, header, footer, titlePg: true, title: `${h.title}－${h.student.name}－${h.subject}`, created: h.generatedAt });
 }

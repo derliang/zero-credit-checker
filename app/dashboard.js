@@ -9,6 +9,7 @@ import { officialModeOf } from '../src/constants.js';
 import { monthDay as md } from '../src/date.js';
 import { compute, canCompute, readableDates, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, movesOf, autoSupersededOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
 import { overlayOf, rollAbsences } from './roll.js';
+import { homeroomOf } from './homeroom.js';
 import { mergedAttendance } from './attendance.js';
 import { listEntries, gradeOfName, isImported } from './calendar-list.js';
 import { allRecords } from './records.js';
@@ -152,7 +153,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
     try {
       row.model = buildWarningSlip(result, {
         studentId: s.id, mode, variant, className: c.name, termLabel: data.semester.label ?? '',
-        homeroom: schoolClassOf(data, c)?.homeroomTeacher || c.homeroomTeacher || '',
+        homeroom: homeroomOf(data, c),
         through, generatedAt, skipHeld: true,
       });
     } catch (e) { row.pending = true; row.problem = e.message; return row; }

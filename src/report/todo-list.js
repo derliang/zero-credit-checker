@@ -2,6 +2,8 @@
 // 不做新的判定，只照 app/issues.js 的分組、標題、說明與狀態抄出來；班級一欄依班排序。
 
 import { Sheet, buildXlsx } from './xlsx-writer.js';
+import { buildDocx, para, table, pageFooter } from './docx-writer.js';
+import { PAGE, SZ } from './theme.js';
 import { cleanOmit, picker } from './items.js';
 
 /**
@@ -36,4 +38,25 @@ export function renderTodoXlsx(m) {
   sh.landscape = true;
   sh.layout();
   return buildXlsx([sh], { title: m.title });
+}
+
+/** 待處理清單的 PDF 版面（沒有 Word 下載；只拿來轉列印頁，欄位與勾選和 Excel 同一套） */
+export function renderTodoDocx(m) {
+  const has = picker(cleanOmit('todo', m.omit));
+  const keys = ['table.class', 'table.group', null, 'table.detail', 'table.state'];
+  const pick = (cells) => cells.filter((_, i) => keys[i] == null || has(keys[i]));
+  const W = PAGE.landscapeWidth;
+  const share = pick([12, 9, 34, 58, 12]);
+  const sum = share.reduce((a, b) => a + b, 0);
+  const widths = share.map((w) => Math.floor((W * w) / sum));
+  widths[widths.length - 1] += W - widths.reduce((a, b) => a + b, 0);
+  const head = pick(['班級', '分類', '事項', '說明', '狀態']).map((c) => ({ content: c, b: true, align: 'center', sz: SZ.dense }));
+  const rows = m.rows.map((r) => pick([r.className, r.group, r.title, [r.detail, ...(r.lines?.length > 1 ? r.lines : [])].filter(Boolean).join('\n'), r.state])
+    .map((c) => ({ content: c ?? '', sz: SZ.dense })));
+  const body = [
+    para({ text: m.title, b: true, sz: SZ.title }),
+    para({ text: [m.scopeName, m.termLabel, `製表 ${m.generatedAtText}`, `共 ${m.rows.length} 件`].filter(Boolean).join('　｜　'), sz: SZ.note }),
+    table([head, ...(rows.length ? rows : [[{ content: '沒有待處理的事', span: head.length, align: 'center' }]])], widths, { headerRows: 1 }),
+  ];
+  return buildDocx({ body, footer: pageFooter('', W), landscape: true, title: m.title });
 }

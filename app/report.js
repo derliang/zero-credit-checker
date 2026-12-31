@@ -2,8 +2,9 @@
 import { exportSubjectReport, exportSummary, formatDate, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME, buildSchoolSummary, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { officialModeOf } from '../src/constants.js';
-import { engineInput, compute, trackedClasses, trackedStudents, timetableOf, timetableGaps, schoolClassOf, pendingMovesOf, movesConfirmed } from './model.js';
+import { engineInput, compute, trackedClasses, trackedStudents, timetableOf, timetableGaps, pendingMovesOf, movesConfirmed } from './model.js';
 import { dataDates, dataDatesText } from './datadates.js';
+import { homeroomOf } from './homeroom.js';
 import { gradeOfClass, GRADE_NAMES } from './dashboard.js';
 import { hasAbsenceData } from './flow.js';
 import { coverageThrough, dataAsOf } from './views/movenote.js';
@@ -147,7 +148,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
     return {
       name: cls.name,
       grade: GRADE_NAMES[gradeOfClass(data, cls)],
-      teacher: cls.homeroomTeacher || schoolClassOf(data, cls)?.homeroomTeacher || '',
+      teacher: homeroomOf(data, cls),
       tracked: trackedStudents(cls).length,
       result,
       noTimetable,
@@ -190,24 +191,36 @@ export function schoolSummaryDocx(data, model) {
 
 /**
  * PDF：列印版面放進看不見的框架後開列印視窗（另存為 PDF）。用框架是為了和網頁的樣式隔開。
- * 列印視窗關掉就移除。
+ * jobs＝[{ name: 另存時的預設檔名, html }]；多筆依序開，前一個列印視窗關掉才開下一個。
  */
-export function printSchoolSummary(data, model, doc = document) {
+export function printPages(jobs, doc = document) {
+  const [job, ...rest] = jobs;
+  if (!job) return;
   doc.getElementById('school-print-frame')?.remove();
   const frame = doc.createElement('iframe');
   frame.id = 'school-print-frame';
-  frame.title = '全校總表列印版面';
+  frame.title = '列印版面';
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
   const title = doc.title;
   frame.onload = () => {
     const win = frame.contentWindow;
-    const done = () => { frame.remove(); doc.title = title; };
+    const done = () => { frame.remove(); doc.title = title; if (rest.length) setTimeout(() => printPages(rest, doc), 0); };
     win.addEventListener('afterprint', done, { once: true });
-    doc.title = schoolFileBase(data, model);   // 另存 PDF 的預設檔名
+    doc.title = job.name;
     win.focus();
     win.print();
   };
-  frame.srcdoc = schoolHtmlDocument({ ...model, title: schoolFileBase(data, model) });
+  frame.srcdoc = job.html;
   doc.body.append(frame);
+}
+
+/** 全校總表的列印頁（沿用它自己的版面，§27） */
+export function schoolPrintPage(data, model) {
+  const name = schoolFileBase(data, model);
+  return { name, html: schoolHtmlDocument({ ...model, title: name }) };
+}
+
+export function printSchoolSummary(data, model, doc = document) {
+  printPages([schoolPrintPage(data, model)], doc);
 }

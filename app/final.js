@@ -61,8 +61,8 @@ export function finalChecks(f) {
   const item = (code, label, detail) => out.push({ code, label, ok: !detail.length, detail });
   const each = (bad, text) => f.classes.filter(bad).map(text);
   const none = f.classes.length ? [] : ['還沒有任何班級的名單'];
-  item('coverage', '缺曠涵蓋到最後上課日', [...none, ...each((c) => !c.coveredTo || c.coveredTo < c.lastDay, (c) => `${c.name}：缺曠資料到 ${md(c.coveredTo)}，最後上課日是 ${md(c.lastDay)}`)]);
-  item('fresh', '缺曠是在補請假期限之後匯出的', [...none, ...each((c) => !c.exportedOn || c.exportedOn <= c.deadline, (c) => `${c.name}：缺曠檔匯出於 ${md(c.exportedOn)}，要晚於 ${md(c.deadline)}`)]);
+  item('coverage', '缺曠涵蓋到最後上課日', [...none, ...each((c) => !c.coveredTo || c.coveredTo < c.lastDay, (c) => `${c.name}：${c.coveredTo ? `缺曠資料到 ${md(c.coveredTo)}` : '還沒有缺曠資料'}，最後上課日是 ${md(c.lastDay)}`)]);
+  item('fresh', '缺曠是在補請假期限之後匯出的', [...none, ...each((c) => !c.exportedOn || c.exportedOn <= c.deadline, (c) => `${c.name}：${c.exportedOn ? `缺曠檔匯出於 ${md(c.exportedOn)}，要晚於 ${md(c.deadline)}` : `還沒有缺曠檔，要在 ${md(c.deadline)} 之後匯出`}`)]);
   item('moves', '調課單確認已全部匯入', f.movesOk ? [] : ['還沒確認調課單都已匯入']);
   const end = f.classes.reduce((m, c) => (c.lastDay > m ? c.lastDay : m), '');
   item('calendar', '行事曆涵蓋到學期末', f.calendarTo && f.calendarTo >= end ? [] : [f.calendarTo ? `行事曆檔案只到 ${md(f.calendarTo)}` : '看不出行事曆涵蓋到哪天，請匯入學期行事曆']);

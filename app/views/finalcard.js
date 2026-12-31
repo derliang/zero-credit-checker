@@ -18,7 +18,7 @@ function freshList(facts, wait) {
   return html`<h4>缺曠資料</h4>
     ${facts.classes.map((c) => {
       const stale = !c.exportedOn || c.exportedOn <= c.deadline;
-      return html`<div class="final-row"><span>${stale || c.coveredTo < c.lastDay ? '●' : '✓'}</span><span>${c.name}・資料到 ${md(c.coveredTo)}・匯出於 ${md(c.exportedOn)}${stale && c.exportedOn ? html` <span class="pill warn">請重新匯出</span>` : ''}</span></div>`;
+      return html`<div class="final-row"><span>${stale || c.coveredTo < c.lastDay ? '●' : '✓'}</span><span>${c.name}・${c.coveredTo || c.exportedOn ? `資料到 ${md(c.coveredTo)}・匯出於 ${md(c.exportedOn)}` : '還沒有缺曠資料'}${stale && c.exportedOn ? html` <span class="pill warn">請重新匯出</span>` : ''}</span></div>`;
     })}
     <p class="small muted">缺曠定案等待期：${waitText(wait)}（<a href="#/settings?tab=school">到設定改</a>）。最後一份缺曠檔要在期限之後匯出。</p>`;
 }

@@ -52,3 +52,12 @@ test('課表頁有「還原上一步」，沒有可還原時停用；課表頁�
     assert.match(body, /ttChange\(/, name);
   }
 });
+
+test('#301 標示工具收成下拉；選了工具時保持展開，畫得出來', () => {
+  const { data, cls } = setup();
+  const app = { data, ui: { ...freshUi(), ttTab: 'actual' }, rev: 1 };
+  const page = () => String(timetableView(app, classView(data, cls), compute(data, cls, 1)));
+  assert.match(page(), /<details class="tools-fold no-print" >/);
+  app.ui.ttTool = 'clear';
+  assert.match(page(), /<details class="tools-fold no-print" open>/);
+});

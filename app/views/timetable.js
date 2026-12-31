@@ -1,7 +1,7 @@
 // 第 2 步 課表：全校每日正式課表（含調課、行事曆標記，可直接標示）、課表版本（可修改）。
 // 調課紀錄在第 4 步（moves.js），行事曆標記清單在第 3 步（calendar.js）。
 import { daySlots } from '../../src/index.js';
-import { html, fmtDate, periodLabel, wdName, icon, todayIso, editBadge, officialOf } from '../ui.js';
+import { html, raw, fmtDate, periodLabel, wdName, icon, todayIso, editBadge, officialOf } from '../ui.js';
 import { wipeButton, wipeUndoNote } from './wipe.js';
 import { allMarkTypes, addDays, mondayOf, schoolClassOf, unreadVersions } from '../model.js';
 import { scopeTag, scopeLabel, classPicker } from './scope.js';
@@ -9,7 +9,7 @@ import { allRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
 import { moveNote } from './movenote.js';
 import { seatName } from './overview.js';
-import { stepHead, choiceCards, fileButton } from './shell.js';
+import { noteStack, stepHead, choiceCards, fileButton } from './shell.js';
 import { versionsByDate, versionNo, creditStats, creditCheck } from '../credits.js';
 import { compareClassName } from '../dashboard.js';
 import { creditStatsCard } from './creditstats.js';
@@ -27,21 +27,21 @@ export function periodMarksOn(cls, date, period) {
 }
 
 export function timetableView(app, cls, result, scoped = {}) {
-  const desc = '課表與調課全校共用一份。看任一週套用調課與行事曆後的實際課表；選一種標示工具後點格子或星期，就能標示放假、考試、學校活動。';
+  const desc = '看任一週套用調課與行事曆後的實際課表。';   // #301：一句一行
   const schoolN = Object.values(app.data.school?.classes ?? {}).filter((x) => x.timetableVersions?.length).length;
   const anySchool = schoolN > 0;
   // 第 1、8 項：頁首選全校時列出各班，點一班就切過去看那一班的課表
   if (scoped.cross && anySchool) {
     const all = app.data.classes.filter((c) => schoolClassOf(app.data, c)).sort((a, b) => compareClassName(a.name, b.name));
     const on = all.filter((c) => c.scope !== 'none');
-    return html`<div class="page">${stepHead('timetable', html`課表 ${scopeTag(scopeLabel(app, cls, scoped))}`, `全校已匯入 ${schoolN} 班。點一班看實際課表與版本。`, fileButton('tt', '新增班級課表…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    return html`<div class="page">${stepHead('timetable', html`課表 ${scopeTag(scopeLabel(app, cls, scoped))}`, `全校已匯入 ${schoolN} 班。點一班看實際課表與版本。`, fileButton('tt', '新增班級課表…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
       ${versionsCard(app)}
       ${ttCards(app, all)}
     </div>`;
   }
   // 課表已匯入但還沒選任何班：不能再顯示「匯入」空白頁，看起來像沒匯進去
   if (!cls && anySchool) {
-    return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
       <div class="card empty-state">要看某一班的課表，從上方「目前查看」選單挑；有學生名冊的班都會自動檢核。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步匯入名冊</a></div></div>
     </div>`;
   }
@@ -56,11 +56,12 @@ export function timetableView(app, cls, result, scoped = {}) {
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版本）`]];
   return html`<div class="page">
-    ${stepHead('timetable', html`課表 ${scopeTag(`${cls.name}${homeroomTag(app.data, cls)}`)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
-    ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
-    ${moveNote(app, cls)}
-    <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
-    <div class="toolbar no-print"><button class="btn sm" data-action="tt-undo" ${canUndo(app, cls) ? '' : 'disabled'}>${icon('undo', 16)} 還原上一步</button><span class="small muted">課表頁的修改可以一步一步還原（Ctrl+Z）</span></div>
+    ${stepHead('timetable', html`課表 ${scopeTag(`${cls.name}${homeroomTag(app.data, cls)}`)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    ${noteStack(cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`, moveNote(app, cls))}
+    <div class="tabs-row">
+      <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>
+      <button class="btn sm no-print" data-action="tt-undo" ${canUndo(app, cls) ? '' : 'disabled'} title="課表頁的修改可以一步一步還原（Ctrl+Z）">${icon('undo', 16)} 還原上一步</button>
+    </div>
     ${tab === 'versions' ? versions(app, cls) : actual(app, cls, result)}
     ${cls.timetableVersions.length ? creditStatsCard(app, cls, shownVersion(app, cls, result, tab)) : ''}
   </div>`;
@@ -98,12 +99,12 @@ function toolBar(app) {
   const types = allMarkTypes(app.data);
   const t = app.ui.ttTool;
   const doing = t ? (t === 'clear' ? '清除標示' : types[t]) : '';
-  return html`${doing ? html`<div class="note warn marking-note" role="status"><span>● 正在標示：<b>${doing}</b>。點格子就改課表，點錯按「還原上一步」。</span><button type="button" class="btn sm primary" data-action="ui" data-key="ttTool" data-value="">完成</button></div>` : ''}<div class="tools" role="toolbar" aria-label="標示工具">
+  return html`${doing ? html`<div class="note warn marking-note" role="status"><span>● 正在標示：<b>${doing}</b>。點格子就改課表，點錯按「還原上一步」。</span><button type="button" class="btn sm primary" data-action="ui" data-key="ttTool" data-value="">完成</button></div>` : ''}<details class="tools-fold no-print" ${t ? raw('open') : ''}><summary class="btn sm">標示工具 ▾</summary><div class="tools" role="toolbar" aria-label="標示工具">
     <span class="small">標示工具：選一種，再點格子（點星期＝整天）</span>
     ${Object.entries(types).map(([k, l]) => html`<button class="btn sm" aria-pressed="${t === k}" data-action="ui" data-key="ttTool" data-value="${t === k ? '' : k}">${t === k ? '✓ ' : ''}${l}</button>`)}
     <button class="btn sm" aria-pressed="${t === 'clear'}" data-action="ui" data-key="ttTool" data-value="${t === 'clear' ? '' : 'clear'}">${t === 'clear' ? '✓ ' : ''}清除標示</button>
     ${t && t !== 'clear' ? html`<label class="check small">名稱<input class="w160 h36" type="text" value="${app.ui.ttLabel}" placeholder="${types[t]}" data-action="ui-input" data-key="ttLabel"></label>` : ''}
-  </div>`;
+  </div></details>`;
 }
 
 function actual(app, cls, result) {
@@ -171,8 +172,8 @@ function actual(app, cls, result) {
         <button class="btn" aria-label="下一週" data-action="tt-week" data-step="7">${icon('right')}</button>
         <label class="check no-print">跳到日期<input type="date" value="${date}" data-action="ui-input" data-key="ttDate"></label>
         ${vLabels.length ? html`<span class="pill info">課表${vLabels.join('、')}</span>` : ''}
+        ${toolBar(app)}
       </div>
-      ${toolBar(app)}
       <div class="scroll"><div class="tt ${app.ui.ttTool ? 'marking' : ''}">
         <div class="ph"></div>${header}
         ${rows.map((p) => html`<div class="ph ${counted(p) ? '' : 'nc'}"><span class="strong m-long">${periodLabel(p)}</span><span class="strong m-short">${p}</span>${counted(p) ? '' : html`<span class="small m-long">不計入</span>`}</div>${cells(p)}`)}

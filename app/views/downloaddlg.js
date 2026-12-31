@@ -87,7 +87,8 @@ const groupText = (g, sel) => {
 
 /**
  * @param {object} dl app.ui.dl
- * @param {{ roster, stats, plan, prefs, summary, title, trial, signOff }} m signOff＝設定頁有沒有開全校總表的簽核欄
+ * @param {{ roster, stats, plan, prefs, summary, title, trial, signOff, staleNote }} m signOff＝設定頁有沒有開全校總表的簽核欄；
+ *   staleNote＝有舊版規則讀的資料時的提示（#310），這時只能下載待處理清單
  */
 export function downloadDialog(dl, m) {
   if (!dl || !m) return '';
@@ -121,6 +122,7 @@ export function downloadDialog(dl, m) {
   <section class="dialog dl-dialog" role="dialog" aria-modal="true" aria-labelledby="dl-title">
     <header><div class="row"><h2 id="dl-title" tabindex="-1">${m.title}</h2><button type="button" class="btn ghost sm" data-action="dl-close">關閉</button></div></header>
     <div class="body">
+      ${m.staleNote ?? ''}
       <div class="dl-sec"><div class="dl-lab">1 報表<small>可複選</small></div><div class="dl-body">
         <div class="dl-line" role="group" aria-label="報表" data-pick="dl-rep">${pickAll('dl-rep', { what: '報表', unit: '種' })}${REPORT_KINDS.map(([k, l]) => {
           const off = k === 'evidence' && m.trial;
@@ -151,6 +153,6 @@ export function downloadDialog(dl, m) {
       </div></div>
     </div>
     <footer class="dl-foot"><div class="dl-sum" aria-live="polite"><b>${m.summary.line}</b>${m.summary.note ? html`<br><span class="small muted">${m.summary.note}</span>` : ''}</div>
-      <div class="dl-btns"><button type="button" class="btn" data-action="dl-close">取消</button><button type="button" class="btn primary" data-action="dl-go" ${m.plan.files.length ? '' : 'disabled'}>下載</button></div></footer>
+      <div class="dl-btns"><button type="button" class="btn" data-action="dl-close">取消</button><button type="button" class="btn primary" data-action="dl-go" ${m.plan.files.length && !(String(m.staleNote ?? '') && !(m.prefs ?? prefs).reports.every((k) => k === 'todo')) ? '' : 'disabled'}>下載</button></div></footer>
   </section></div>`;
 }

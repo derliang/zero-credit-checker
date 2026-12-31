@@ -242,7 +242,7 @@ export function levelSnapshot(data, rev, variant) {
       const v = verdictView(sr, variant).cls;
       const m = sr.modes && officialResult(sr, variant);
       out.set(`${c.id}|${st.student.id}|${sr.subject}`, {
-        rank: v === 'all' ? 2 : v === 'near' ? 1 : 0, held: v === 'held', holdReason: v === 'held' ? (sr.hold?.[0]?.message ?? '') : '',
+        level: v, rank: v === 'all' ? 2 : v === 'near' ? 1 : 0, held: v === 'held', holdReason: v === 'held' ? (sr.hold?.[0]?.message ?? '') : '',
         className: c.name, seat: st.student.seat ?? null, name: st.student.name ?? '', studentId: st.student.id,
         subject: sr.subject, missed: m?.numerator ?? 0, total: m?.total ?? 0, absent: m?.absent, personal: m?.personal, missing: m?.missing,
       });
@@ -335,7 +335,7 @@ export function previewMoves(data, input, failed = [], semester = undefined, opt
   // 分不出「重匯舊檔」還是「改回原安排」的單，列待確認讓使用者選
   if (semester) markReverts(data, reads.map((r, i) => ({ fileName: r.fileName, preview: previews[i], check: checks[i], digest: r.digest ?? contentDigest(previews[i], r.fileName) })));
   const files = reads.map(({ fileName }, i) => {
-    const f = { ...movePreview(sim, previews[i], fileName, checks[i], semester), digest: reads[i].digest ?? null };
+    const f = { ...movePreview(sim, previews[i], fileName, checks[i], semester), digest: reads[i].digest ?? null, parser: reads[i].parser ?? null };
     applyMovesImport(sim, f.preview, f.check, { fileName, digest: f.digest });
     return f;
   });
@@ -387,7 +387,7 @@ export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], 
   mv.files.forEach((f, i) => {
     const mine = `${i}|`;
     const idsOf = (keys) => keys.filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length));
-    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName, digest: f.digest });
+    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName, digest: f.digest, parser: f.parser });
     for (const [k, v] of Object.entries(one)) n[k] = (n[k] ?? 0) + v;
   });
   if (dropMissing) {

@@ -20,7 +20,7 @@ test('網頁列出每一節每一條；定案條款都在', () => {
     assert.ok(page.includes(s.heading), s.heading);
     for (const line of s.lines) assert.ok(page.includes(line), line);
   }
-  for (const must of ['聖功女中開發', '歡迎非商業用途自由使用。', '不得修改原始碼。', '不得作為商業用途。', '依現狀提供，不附任何明示或默示的擔保', '僅供參考，實際成績與學分以學校核定為準']) {
+  for (const must of ['本程式是替聖功女中量身打造的工具', '歡迎非商業用途自由使用本網站。', '不得修改原始碼。', '不得作為商業用途。', '不得另外架設網站，也不得自行複製或散布本程式。', '本程式只能透過本網站使用。', '開發者不負賠償責任', '依現狀提供，不附任何明示或默示的擔保', '僅供參考，實際成績與學分以學校核定為準']) {
     assert.ok(page.includes(must), must);
   }
 });
@@ -28,9 +28,13 @@ test('網頁列出每一節每一條；定案條款都在', () => {
 test('README 的授權段和聲明同一份意思', () => {
   const readme = read('README.md');
   const license = readme.slice(readme.indexOf('## 授權'));
-  for (const must of ['聖功女中開發', '非商業用途自由使用', '不得修改原始碼', '商業用途', '依現狀提供', '以學校核定為準', '[LICENSE](LICENSE)']) {
+  for (const must of ['本程式是替聖功女中量身打造的工具', '非商業用途自由使用', '不得修改原始碼', '商業用途', '不得另外架設網站', '不得自行複製或散布', '開發者不負賠償責任', '依現狀提供', '以學校核定為準', '[LICENSE](LICENSE)']) {
     assert.ok(license.includes(must), must);
   }
+});
+
+test('舊的署名寫法沒有留在四處', () => {
+  for (const out of [read('LICENSE'), read('README.md'), String(copyrightView()), String(appFoot())]) assert.doesNotMatch(out, /聖功女中開發/);
 });
 
 test('聲明與頁尾文字沒有帳號、email、網址', () => {

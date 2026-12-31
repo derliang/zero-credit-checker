@@ -1,4 +1,6 @@
 // 匯入預覽的分組、整張一起勾、姓名確認。全部用虛構資料。
+import { nameRuleOf } from '../app/rules.js';
+const fixOf = (d, k) => { const r = nameRuleOf(d, k); return r && { from: r.match, to: r.to }; };
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sheetKeys, suggestedKeys, causeOf, reviewBlock } from '../app/views/mvreview.js';
@@ -32,8 +34,8 @@ test('姓名確認：記住缺曠檔的寫法；輸入別的姓名時名單一�
   const data = { classes: [{ id: 'c1', students: [{ id: 's1', name: '王小明' }] }] };
   const diff = { fixKey: 'no:1', file: '王小名', roster: '王小明', classId: 'c1', studentId: 's1' };
   confirmSameName(data, diff);
-  assert.deepEqual(data.nameFixes['no:1'], { from: '王小名', to: '王小明' });
+  assert.deepEqual(fixOf(data, 'no:1'), { from: '王小名', to: '王小明' });
   confirmSameName(data, diff, '王曉明');
   assert.equal(data.classes[0].students[0].name, '王曉明');
-  assert.deepEqual(data.nameFixes['no:1'], { from: '王小名', to: '王曉明' });
+  assert.deepEqual(fixOf(data, 'no:1'), { from: '王小名', to: '王曉明' });
 });

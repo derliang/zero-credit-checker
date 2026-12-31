@@ -2,6 +2,7 @@
 // - 開新學期帶過去／清空什麼（carryOver）
 // - 什麼時候提示開新學期（termPrompt）：下學期開學日之後、新學年上學期開學滿一個月之後；「之後再說」兩週後再提示
 // - 舊學期唯讀：資料夾裡有比它新的學期檔才唯讀（開了新學期才鎖）
+import { rulesOf } from './rules.js';
 import { emptyData, emptySchool, newSchoolClass } from './model.js';
 import { termOf, emptyFixedSettings } from './fixed.js';
 import { termKey, termName, parseTermKey, nextTerm, ruleTermDates } from '../src/fixed-events.js';
@@ -56,6 +57,7 @@ export function carryOver(prev, to, { roster = sameSchoolYear(termOf(prev), to) 
   for (const k of ['noMoves', 'movesConfirmed', 'ceremonies']) settings[k] = base.settings[k];
   settings.fixedItems = structuredClone(prev.settings?.fixedItems ?? emptyFixedSettings());
   const out = { ...base, settings, semester: { year: to.year, term: to.term, startDate: '', endDate: '', label: termName(to) } };
+  out.rules = structuredClone(rulesOf(prev).filter((r) => r.kind === 'code'));   // 代碼對照是全校的，帶到下學期
   if (prev.demo) out.demo = prev.demo;
   if (roster) {
     out.school = emptySchool();

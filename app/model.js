@@ -1,5 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_AM_LAST, DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf, MODE_LABELS } from '../src/index.js';
+import { migrateRules } from './rules.js';
 import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
@@ -27,7 +28,8 @@ import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 // 10：行事曆判讀規則（2026-12-28 清單第 17 項）：活動不扣、考試整天扣等，舊存檔的全校行事曆照規則整理一次並提示
 // 11：休業式上午改回照常上課、拿掉「休業式整天不上課」判讀規則（2026-12-29），舊存檔的扣除勾選一併拿掉休業式並提示
 // 14：匯入的課表、調課、缺曠記解析版號（#310）；沒有版號的舊資料當成舊規則讀的，不用改內容
-export const DATA_VERSION = 14;
+// 15：調課單科目對應、姓名改正、缺曠代碼對照搬進 data.rules（#319），判定不變
+export const DATA_VERSION = 15;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '只挑幾位', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -63,7 +65,6 @@ export function emptyData() {
       ceremonies: {},              // 始業式、休業式（不上課的節次「自動」兩列）：false＝停用，或 { date, periods, actual, actualAt }
       countedPeriods: null,        // 第 15 項：計入節次範圍；null＝第 1～7 節
       creditRules: null,           // 有學分的課的排除規則 { keywords }；null＝預設（彈性、充實、自主學習、社團、自治、輔導、課後）；只看課名，不看時段
-      attendanceCodes: {},         // 第 15 項：缺曠代碼對照（學校自訂代碼 → 既有假別）
       semesterCredits: null,       // 分學期的應有學分 { '1-1'…'3-2' }；null＝預設（高一 31、高二高三 30）。只用來提醒學分對不上
       deliveryMarkers: null,       // 授課標記字樣（陣列）；null＝預設「雙語」，空陣列＝都不拿掉
       warningNote: '',             // 預警單「三、說明」最後的本校附註
@@ -316,6 +317,7 @@ export function normalizeData(d) {
       note.resumed = (note.resumed ?? 0) + 1;
     }
   }
+  migrateRules(out);   // 第 15 版（#319）：舊欄位有東西才搬
   out.fixed = { manual: { ...(d.fixed?.manual ?? {}) } };
   out.settings.fixedItems = { removed: [...(settings.fixedItems?.removed ?? [])], custom: [...(settings.fixedItems?.custom ?? [])] };
   syncFixed(out);

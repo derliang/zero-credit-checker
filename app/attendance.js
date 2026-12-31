@@ -12,6 +12,7 @@ import {
 import { eachDay, localDay } from '../src/date.js';
 import { periodKey } from '../src/schedule.js';
 import { cleanStudentNo, cleanText, cleanClassName } from '../src/import/clean.js';
+import { codesOf, nameRuleOf, removeRule, saveRule } from './rules.js';
 import { uid } from './model.js';
 
 /** 解析結果 → 預覽用的結果（還沒存） */
@@ -92,7 +93,7 @@ export function classesOfFile(classes, st) {
 export const noOf = (v) => { const t = cleanStudentNo(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
 
 // ---------------------------------------------------------------- 姓名改正（#131）
-// 缺曠檔的造字、擴充字可能解成別的字。使用者改過一次就記在 data.nameFixes：{ 鍵: { from: 檔案解出的姓名, to: 正確姓名 } }。
+// 缺曠檔的造字、擴充字可能解成別的字。使用者改過一次就記成一條 kind: 'name' 規則（app/rules.js）。
 // 只記在那一個人身上（不做全域換字，避免把別人正確的字換掉）；檔案姓名和 from 不同時（例如學校系統改好了）就照檔案。
 
 /** 記住改正用的鍵：有學號用學號，否則班級＋座號；都沒有回傳 null */
@@ -105,17 +106,15 @@ export function nameKey(st) {
 
 /** 缺曠檔的姓名 → 記住的正確姓名（沒改過就原樣） */
 export function fixedName(data, st) {
-  const fix = data.nameFixes?.[nameKey(st)];
-  return fix && norm(fix.from) === norm(st.name) ? fix.to : st.name;
+  const fix = nameRuleOf(data, nameKey(st));
+  return fix && norm(fix.match) === norm(st.name) ? fix.to : st.name;
 }
 
-/** 記住一筆改正；to 和 from 相同就是取消。只換掉 data.nameFixes，不改原物件 */
+/** 記住一筆改正；to 和 from 相同就是取消 */
 export function rememberName(data, key, from, to) {
   if (!key || !from || !to) return;
-  const fixes = { ...(data.nameFixes ?? {}) };
-  if (from === to) delete fixes[key];
-  else fixes[key] = { from, to };
-  data.nameFixes = fixes;
+  if (from === to) removeRule(data, nameRuleOf(data, key)?.id);
+  else saveRule(data, { kind: 'name', scope: { file: 'attendance', studentKey: key }, match: from, to });
 }
 
 /**
@@ -136,8 +135,8 @@ export function rememberNameEdit(data, student, newName) {
   const no = noOf(student.studentNo);
   if (!no || !newName || newName === student.name) return;
   const key = `no:${no}`;
-  const old = data.nameFixes?.[key];
-  if (old) { rememberName(data, key, old.from, newName); return; }
+  const old = nameRuleOf(data, key);
+  if (old) { rememberName(data, key, old.match, newName); return; }
   const fromFile = (data.attendance?.imports ?? []).some((imp) => analysisOf(imp).attendance.students
     .some(({ student: st }) => noOf(st.studentNo) === no && norm(st.name) === norm(student.name)));
   if (fromFile) rememberName(data, key, student.name, newName);
@@ -289,14 +288,14 @@ function mergeSignature(data, imports) {
 
 /** 缺曠匯入有沒有變（計算快取用）：匯入清單與全校名單上影響對名單的欄位 */
 export function attendanceSignature(data) {
-  applyAttendanceConfig(data.settings);
+  applyAttendanceConfig({ ...data.settings, attendanceCodes: codesOf(data) });
   const imports = data.attendance?.imports ?? [];
   return imports.length ? mergeSignature(data, imports) : '';
 }
 
 /** 全部匯入合併後的結果＋合併驗算（同一份資料只算一次，見上方快取說明） */
 export function mergedAttendance(data) {
-  applyAttendanceConfig(data.settings);
+  applyAttendanceConfig({ ...data.settings, attendanceCodes: codesOf(data) });
   const imports = data.attendance?.imports ?? [];
   const sig = mergeSignature(data, imports);
   const hit = mergedMemo.get(imports);

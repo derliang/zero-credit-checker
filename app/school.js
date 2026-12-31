@@ -1,5 +1,6 @@
 // 全校資料的匯入與維護（Issue #9）：課表、調課單、行事曆一律存全校一份（data.school），
 // 只有「0 學分檢核對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
+import { aliasesOf, removeRule, saveRule } from './rules.js';
 import { applyCalendarRules, calRulesOf, stripCalendarRules } from '../src/calendar-rules.js';
 import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
@@ -664,13 +665,11 @@ const isAliasCase = (r) => r?.status === 'mismatch' && r.cause === 'subject' && 
 
 /** 記住（班、單據寫法、課表科目）；之後匯入遇到同一組只帶入建議，仍要使用者確認 */
 export function learnAlias(data, classKey, hint, subject) {
-  const list = data.school.learnedAliases ?? [];
-  if (list.some((a) => a.classKey === classKey && a.hint === hint && a.subject === subject)) return;
-  data.school.learnedAliases = [...list, { classKey, hint, subject }];
+  saveRule(data, { kind: 'subject', scope: { file: 'moves', classKey }, match: hint, to: subject });
 }
 
 export function forgetAlias(data, index) {
-  data.school.learnedAliases = (data.school.learnedAliases ?? []).filter((_, i) => i !== index);
+  removeRule(data, aliasesOf(data)[index]?.id);
 }
 
 /**
@@ -744,7 +743,7 @@ export function recheckPendingMoves(data, classKeys = null) {
     }
   }
   if (!sheets.length) return 0;
-  const { results } = importers.checkMovesAgainstTimetable({ sheets, warnings: [], skipped: [] }, versionsByClass(data), { startDate, endDate }, movesContext(data), { learned: data.school?.learnedAliases ?? [] });
+  const { results } = importers.checkMovesAgainstTimetable({ sheets, warnings: [], skipped: [] }, versionsByClass(data), { startDate, endDate }, movesContext(data), { learned: aliasesOf(data) });
   const byKey = new Map(results.map((r) => [`${r.sheetId}|${r.moveId}`, r]));
   let freed = 0;
   for (const s of sheets) {

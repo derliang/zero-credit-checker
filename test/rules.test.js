@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DATA_VERSION, emptyData, newClass, normalizeData } from '../app/model.js';
-import { aliasesOf, codesOf, nameRuleOf, removeRule, rulesLogOf, rulesOf, saveRule } from '../app/rules.js';
+import { aliasesOf, codesOf, exportRules, importRules, nameRuleOf, removeRule, rulesLogOf, rulesOf, saveRule, setRuleOn } from '../app/rules.js';
 import { fixedName } from '../app/attendance.js';
 import { carryOver } from '../app/terms.js';
 
@@ -57,4 +57,30 @@ test('開新學期只帶代碼對照，科目寫法與姓名改正和原本一�
   const next = carryOver(normalizeData(oldSave()), { year: 116, term: 1 });
   assert.deepEqual(codesOf(next), { Ｘ: 'absent' });
   assert.equal(rulesOf(next).length, 1);
+});
+
+test('停用與啟用有紀錄，停用的不套用', () => {
+  const d = emptyData();
+  const { id } = saveRule(d, { kind: 'code', scope: { file: 'attendance' }, match: 'Ｘ', to: 'absent' });
+  assert.equal(setRuleOn(d, id, false), true);
+  assert.equal(setRuleOn(d, id, false), false);
+  assert.deepEqual(codesOf(d), {});
+  assert.equal(setRuleOn(d, id, true), true);
+  assert.deepEqual(codesOf(d), { Ｘ: 'absent' });
+  assert.deepEqual(rulesLogOf(d).map((l) => l.act), ['add', 'off', 'on']);
+});
+
+test('匯出不帶姓名改正；匯入不蓋掉現有規則，衝突列出來；格式不對什麼都不改', () => {
+  const file = JSON.parse(JSON.stringify(exportRules(normalizeData(oldSave()))));
+  assert.deepEqual(file.rules.map((r) => r.kind).sort(), ['code', 'subject', 'subject']);
+  assert.ok(!JSON.stringify(file).includes('王'));
+  const d = emptyData();
+  saveRule(d, { kind: 'code', scope: { file: 'attendance' }, match: 'Ｘ', to: 'personal' });
+  const out = importRules(d, file);
+  assert.deepEqual([out.added, out.same, out.conflicts.length], [2, 0, 1]);
+  assert.deepEqual(codesOf(d), { Ｘ: 'personal' });
+  assert.deepEqual(importRules(d, file).same, 2);
+  const before = JSON.stringify(d);
+  assert.throws(() => importRules(d, { zccRules: 1, rules: [file.rules[0], { kind: 'code' }] }), /沒有匯入/);
+  assert.equal(JSON.stringify(d), before);
 });

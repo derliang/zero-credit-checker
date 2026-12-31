@@ -63,6 +63,8 @@ import { parseLeavePaste, toAbsences, makeResolver, rowEffect } from './leavepas
 import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
 import { originalsDialog, staleNote } from './views/originals.js';
+import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, verdictChanges } from './verdicts.js';
+import { verdictLogDialog } from './views/verdictcard.js';
 import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
 import { rememberName, rememberNameEdit, confirmSameName } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
@@ -132,6 +134,18 @@ function change(fn, { rerender = true } = {}) {
   if (app.mode === 'folder' && app.saver) app.saver.schedule(app.data);
   else if (app.mode === 'manual') app.manualDirty++;
   if (rerender) render();
+}
+/**
+ * 判定改變（#321）：打開檢核結果時記下目前判定並和基準比。這是程式自己記的，不算使用者的修改
+ * （不動 app.rev、不讓手動存檔變成「有未下載的修改」）；唯讀的舊學期只比對、不寫。
+ */
+function syncVerdicts() {
+  const current = currentVerdicts(app.data, app.rev);
+  const ro = readOnlyNow();
+  const store = ro ? { verdicts: app.data.verdicts, verdictLog: app.data.verdictLog } : app.data;
+  const wrote = updateVerdicts(store, current, sourceSignature(app.data, todayIso()));
+  if (wrote && !ro && app.mode === 'folder') app.saver?.schedule(app.data);
+  return verdictChanges(store, current);
 }
 /**
  * 套用類動作（匯入、貼上、手動新增）：先留一份套用前的資料；之後沒再改過就能整批復原（規則 14）。
@@ -810,6 +824,7 @@ function renderPage() {
       break;
     }
     case 'overview': {
+      app.verdictModel = syncVerdicts();
       if (crossOn) {
         body = all ? overviewView(app, pseudo, all, { cross: true }) : needs('還不能檢核：需要 0 學分檢核對象與學期日期', stepHead('overview', '檢核結果'));
       } else body = ready ? overviewView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能檢核：需要 0 學分檢核對象與學期日期', stepHead('overview', '檢核結果'));
@@ -845,7 +860,7 @@ function renderPage() {
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
   root.innerHTML = slotSpacing(String(nav(r.name, flow, issues, schoolOpen)) + String(body) + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
-    + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app)) + String(originalsDialog(app))
+    + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app)) + String(originalsDialog(app)) + String(verdictLogDialog(app.data.verdictLog, app.ui.verdictLog))
     + (app.ui.todoSide ? String(todoSide(issues, { stepOf: issueStep, hrefOf: issueHref, school: schoolOpen })) : '')
     + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, scopeText(app.data), app.theme, raw(String(termSheetRows({ cur: curTerm(), keys: termKeys() })) + String(menuExtra(r.name) ?? '')), under)) : '')
@@ -1575,6 +1590,14 @@ root.addEventListener('click', async (e) => {
       case 'print': window.print(); break;
       case 'orig-open': app.ui.dl = null; app.ui.pick = null; app.ui.drawer = null; app.ui.orig = { step: 'pick' }; render(); document.getElementById('orig-title')?.focus(); break;
       case 'orig-close': app.ui.orig = null; render(); break;
+      case 'verdict-ack': {
+        const current = currentVerdicts(app.data, app.rev);
+        change((data) => acknowledgeVerdicts(data, current, sourceSignature(data, todayIso())));
+        break;
+      }
+      case 'verdict-log': app.ui.verdictLog = true; render(); document.getElementById('vd-log-title')?.focus(); break;
+      case 'verdict-log-close': app.ui.verdictLog = false; render(); break;
+      case 'verdict-more': app.ui.vdAll = true; render(); break;
       case 'orig-accept': app.ui.origAccept = { names: d.missing ? app.ui.orig?.missing ?? [] : null }; render(); document.getElementById('orig-accept-title')?.focus(); break;
       case 'orig-accept-no': app.ui.origAccept = null; render(); break;
       case 'orig-accept-yes': { const names = app.ui.origAccept?.names ?? null; app.ui.origAccept = null; app.ui.orig = null; change((data) => { acceptStale(data, new Date().toISOString(), names); }); toast('已確認沿用舊資料，可以下載正式文件'); break; }
@@ -2374,6 +2397,7 @@ document.addEventListener('keydown', (e) => {
   if (app.ui.rollMenu || app.ui.rollAnchor) { app.ui.rollMenu = null; app.ui.rollAnchor = null; render(); return; }
   if (app.ui.movesAsk) { app.ui.movesAsk = null; render(); }
   else if (app.ui.origAccept) { app.ui.origAccept = null; render(); }
+  else if (app.ui.verdictLog) { app.ui.verdictLog = false; render(); }
   else if (app.ui.orig) { app.ui.orig = null; render(); }
   else if (app.ui.attWipe) { app.ui.attWipe = false; render(); }
   else if (app.ui.rosterWipe) { app.ui.rosterWipe = false; render(); }

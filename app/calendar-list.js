@@ -428,13 +428,13 @@ export function batchSetActual(data, keys, value) {
 
 /**
  * 清單勾選的幾筆一起改適用年級（#302）。grades 空陣列＝全校。
- * 固定行事表與自動列（開學日、休業式）不在這裡改。回傳改了幾筆、幾筆改不了（資料本身檢查不過）。
+ * 待確認（採用要另外按）、固定行事表與自動列（開學日、休業式）不在這裡改。回傳改了幾筆、幾筆改不了（資料本身檢查不過）。
  */
 export function batchSetGrades(data, keys, grades) {
   let done = 0, failed = 0;
   for (const key of keys) {
     // 每改一筆索引會移動，逐筆重新用內容找
-    const e = listEntries(data).find((x) => pickKey(x) === key && !x.auto && x.ref.store !== 'fixed');
+    const e = listEntries(data).find((x) => pickKey(x) === key && !x.auto && !x.pending && x.ref.store !== 'fixed');
     if (!e) continue;
     const v = formEntry({ date: e.date, endDate: e.endDate ?? '', type: e.type, followWeekday: e.followWeekday ?? null, label: e.label ?? '', periods: e.periods ?? [...ALL_PERIODS], grades: [...grades], classes: [], allSchool: !grades.length, dismiss: !!e.dismiss, ...(e.took ? { took: e.took } : {}) });
     if (saveEntry(data, e.ref, v)) failed++; else done++;

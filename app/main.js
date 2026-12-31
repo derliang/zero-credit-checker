@@ -2127,7 +2127,7 @@ root.addEventListener('click', async (e) => {
         app.ui.calPicked = []; app.ui.calGradeBulk = '';
         let out;
         changeUndoable((data) => { out = batchSetGrades(data, keys, grades); },
-          () => `已把 ${out.done} 筆改成${grades.length ? grades.map((n) => ['高一', '高二', '高三'][n - 1]).join('、') : '全校'}${out.failed ? `；${out.failed} 筆要先個別修改` : ''}${out.done + out.failed < keys.length ? '；固定行事表與自動列沒有改' : ''}`);
+          () => `已把 ${out.done} 筆改成${grades.length ? grades.map((n) => ['高一', '高二', '高三'][n - 1]).join('、') : '全校'}${out.failed ? `；${out.failed} 筆要先個別修改` : ''}${out.done + out.failed < keys.length ? '；待確認、固定行事表與自動列沒有改' : ''}`);
         break;
       }
       case 'todo-step-go': if (d.start) app.ui.todoSeq = [...document.querySelectorAll('.issue-list > li.issue:not(.issue-done)')].map((x) => x.id.replace(/^iss-/, '')); app.ui.todoAt = d.id; render(); document.getElementById('todo-step-title')?.focus(); break;

@@ -20,3 +20,13 @@ test('批次改適用年級：勾選的幾筆一起改；空陣列＝全校；�
   }
   assert.equal(listEntries(data).filter((e) => !rows.some((r) => r.date === e.date && r.label === e.label)).length, others);
 });
+
+test('批次改適用年級：待確認項目不因此被採用（採用要另外按「採用」）', () => {
+  const data = normalizeData(demoData());
+  data.school.calendar.pending = [{ date: '2026-10-01', type: 'holiday', label: '虛構待確認日', source: 'manual:pend-test' }];
+  const row = listEntries(data).find((e) => e.pending);
+  const out = batchSetGrades(data, [pickKey(row)], [2]);
+  assert.deepEqual(out, { done: 0, failed: 0 });
+  assert.equal(data.school.calendar.pending.length, 1);
+  assert.equal(listEntries(data).filter((e) => e.label === '虛構待確認日' && !e.pending).length, 0);
+});

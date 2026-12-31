@@ -1,8 +1,14 @@
 // 修正規則清單（#319）：使用者改過一次就記住的對應，集中放在 data.rules，跟著資料檔與備份走。
 // 一條規則：{ id, kind, scope: { file, classKey?, studentKey? }, match, to, from: { at, file?, row?, by? }, on }
 // kind：subject＝調課單科目寫法、name＝缺曠檔姓名改正、code＝缺曠代碼對照、
-//   student＝缺曠檔學號 match 就是名單上學號 to 的那位（改「是誰」：限一班，每份檔案確認過才套用）。
+//   student＝缺曠檔學號 match 就是名單上學號 to 的那位（改「是誰」：限一班，每份檔案確認過才套用）、
+//   class＝缺曠檔的班級寫法 match 是 classKey 為 to 的那一班（改「哪一班」：match 存 classWriting 後的形式，每份檔案確認過才套用）。
 // 新增、修改、停用、刪除都記在 data.rulesLog：{ at, act, rule, note? }。只換掉陣列，不改原物件。
+
+import { cleanClassName, cleanText } from '../src/import/clean.js';
+
+/** 班名寫法的比對用形式（缺曠檔對班與班名對應規則共用） */
+export const classWriting = (v) => cleanClassName(cleanText(v).replace(/\s+/g, ''));
 
 export const rulesOf = (data) => data.rules ?? [];
 export const rulesLogOf = (data) => data.rulesLog ?? [];
@@ -17,13 +23,17 @@ const nextId = (data) => `r${[...rulesOf(data).map((r) => r.id), ...rulesLogOf(d
   .reduce((n, id) => Math.max(n, Number(String(id).slice(1)) || 0), 0) + 1}`;
 
 /** 依影響分級：3＝改「是誰」或「算不算」、2＝改「哪一班、哪一科」、1＝只改寫法 */
-export const ruleLevel = (r) => ({ student: 3, code: 3, subject: 2, name: 1 })[r.kind] ?? 3;
+export const ruleLevel = (r) => ({ student: 3, code: 3, class: 2, subject: 2, name: 1 })[r.kind] ?? 3;
 
 /** 確認是確認「這個內容」：規則改了指到的人或班，之前的確認就不算 */
 export const ruleStamp = (r) => [r.id, r.scope?.classKey ?? '', r.match, r.to].join('|');
 
 /** 和現有規則衝突就回傳原因（同一個寫法指到不同地方是「修改」那一條，不算） */
 export function ruleConflict(data, { kind, scope, match, to }) {
+  if (kind === 'class') {
+    const taken = (data.classes ?? []).find((c) => c.classKey !== to && (classWriting(c.name) === match || classWriting(c.classKey) === match));
+    return taken ? `「${match}」已經是${taken.name}的班名。` : null;
+  }
   if (kind !== 'student') return null;
   if (!scope?.classKey) return '學生對應要限定在一個班。';
   if (match === to) return '兩個學號相同，不需要規則。';
@@ -61,6 +71,7 @@ export const codesOf = (data) => Object.fromEntries(active(data, 'code').map((r)
 export const nameRuleOf = (data, studentKey) => active(data, 'name').find((r) => r.scope.studentKey === studentKey);
 export const nameRulesOf = (data) => active(data, 'name');
 export const studentRulesOf = (data) => active(data, 'student');
+export const classRulesOf = (data) => active(data, 'class');
 
 // ---- 第 15 版：舊資料的三種修正搬進清單
 
@@ -94,7 +105,7 @@ export const exportRules = (data) => ({
 
 const str = (v) => typeof v === 'string' && v !== '';
 const valid = (r) => !!r && str(r.match) && str(r.to) && str(r.scope?.file)
-  && (r.kind === 'code' || (r.kind === 'subject' && str(r.scope.classKey)));
+  && (r.kind === 'code' || r.kind === 'class' || (r.kind === 'subject' && str(r.scope.classKey)));
 
 /**
  * 匯入規則清單。已有的規則（同一位置）不蓋掉，避免匯入悄悄改掉判定。

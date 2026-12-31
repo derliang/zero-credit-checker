@@ -11,8 +11,8 @@ import {
 } from '../src/attendance/index.js';
 import { eachDay, localDay } from '../src/date.js';
 import { periodKey } from '../src/schedule.js';
-import { cleanStudentNo, cleanText, cleanClassName } from '../src/import/clean.js';
-import { codesOf, nameRuleOf, removeRule, ruleStamp, saveRule, studentRulesOf } from './rules.js';
+import { cleanStudentNo } from '../src/import/clean.js';
+import { classRulesOf, classWriting, codesOf, nameRuleOf, removeRule, ruleStamp, saveRule, studentRulesOf } from './rules.js';
 import { uid } from './model.js';
 
 /** 解析結果 → 預覽用的結果（還沒存） */
@@ -81,15 +81,49 @@ const norm = (s) => String(s ?? '').replace(/\s+/g, '');
  * 缺曠檔寫的班級 → 名單上的班。先找班名（或班級代號）完全相同的；沒有才用開頭比對，
  * 而且名單班名在檔案班名後面的那個字不能是數字（「高一1」不會對到「高一10」，與調課單 matchOfficialClass 同一規則）。
  */
-const className = (v) => cleanClassName(norm(cleanText(v)));
-export function classesOfFile(classes, st) {
-  const names = [st.className, st.classCode].filter(Boolean).map(className).filter(Boolean);
-  const exact = classes.filter((c) => names.some((n) => n === className(c.name) || n === norm(c.classKey)));
+const writingsOf = (st) => [st.className, st.classCode].filter(Boolean).map(classWriting).filter(Boolean);
+/** @param {Map<string, object>} [aliases] 確認過的班名對應（寫法 → 班）；名單本身認得的寫法優先 */
+export function classesOfFile(classes, st, aliases) {
+  const names = writingsOf(st);
+  const exact = classes.filter((c) => names.some((n) => n === classWriting(c.name) || n === norm(c.classKey)));
   if (exact.length) return exact;
-  return classes.filter((c) => names.some((n) => {
-    const full = className(c.name);
+  const prefix = classes.filter((c) => names.some((n) => {
+    const full = classWriting(c.name);
     return n.length >= 3 && full.startsWith(n) && !/^\d/.test(full.slice(n.length));
   }));
+  if (prefix.length || !aliases) return prefix;
+  return [...new Set(names.map((n) => aliases.get(n)).filter(Boolean))];
+}
+
+/**
+ * 班名對應規則（#319，改「哪一班」）套到這份檔案。why 為 null＝可以套用；否則不套用。
+ * why：unconfirmed＝這份檔案還沒確認；seatover＝檔案的座號超過那班人數；known＝這個寫法名單本身就認得別班；
+ *   target＝規則指的班不在名單上。
+ * @returns {Map<string, { rule, cls, why: string|null }>} key＝classWriting 後的寫法
+ */
+export function classRuleHits(data, analysis) {
+  const out = new Map();
+  const rules = classRulesOf(data);
+  if (!rules.length) return out;
+  const ok = new Set(analysis.ruleOk);
+  for (const rule of rules) {
+    const students = analysis.attendance.students.map((x) => x.student).filter((st) => writingsOf(st).includes(rule.match));
+    if (!students.length) continue;
+    const cls = data.classes.find((c) => c.classKey === rule.to) ?? null;
+    const size = Math.max(cls?.students?.length ?? 0, ...(cls?.students ?? []).map((s) => Number(s.seat) || 0));
+    const why = !cls ? 'target'
+      : classesOfFile(data.classes, { className: rule.match }).some((c) => c !== cls) ? 'known'
+        : size && students.some((st) => Number(st.seat) > size) ? 'seatover'
+          : ok.has(ruleStamp(rule)) ? null : 'unconfirmed';
+    out.set(rule.match, { rule, cls, why });
+  }
+  return out;
+}
+
+/** 這份檔案的「學生 → 名單上的班」：含確認過的班名對應 */
+export function classFinder(data, analysis) {
+  const aliases = new Map([...classRuleHits(data, analysis)].filter(([, x]) => !x.why).map(([k, x]) => [k, x.cls]));
+  return (st) => classesOfFile(data.classes, st, aliases);
 }
 
 /** 比對用的學號：去空白；純數字的去掉前導零（Excel 可能把學號存成數字） */
@@ -176,8 +210,9 @@ export function matchStudents(data, analysis) {
     for (const e of list) if (e.no) { if (byNo.has(e.no)) byNo.get(e.no).push(e); else byNo.set(e.no, [e]); }
   }
   const ruled = studentRuleHits(data, analysis);
+  const classesFor = classFinder(data, analysis);
   for (const { student: st } of analysis.attendance.students) {
-    const inFile = new Set(classesOfFile(data.classes, st));
+    const inFile = new Set(classesFor(st));
     let hit = null;
     const no = noOf(st.studentNo);
     const same = no ? byNo.get(no) ?? [] : [];
@@ -208,11 +243,12 @@ export function studentRuleHits(data, analysis) {
   const inFileNos = new Set(analysis.attendance.students.map((x) => noOf(x.student.studentNo)).filter(Boolean));
   const known = new Set(data.classes.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo))).filter(Boolean));
   const ok = new Set(analysis.ruleOk);
+  const classesFor = classFinder(data, analysis);
   for (const { student: st } of analysis.attendance.students) {
     const no = noOf(st.studentNo);
     const mine = no ? rules.filter((r) => noOf(r.match) === no) : [];
     if (!mine.length) continue;
-    const inFile = classesOfFile(data.classes, st);
+    const inFile = classesFor(st);
     // 同一個號碼在好幾班都有規則：用檔案寫的班挑
     const here = mine.filter((r) => inFile.some((c) => c.classKey === r.scope.classKey));
     const rule = (here.length ? here : mine)[0];
@@ -252,10 +288,11 @@ export function seatCandidates(data, analysis) {
   const known = new Set(all.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo))).filter(Boolean));
   const inFileNo = new Set(analysis.attendance.students.map((x) => noOf(x.student.studentNo)).filter(Boolean));
   const ruled = studentRuleHits(data, analysis);
+  const classesFor = classFinder(data, analysis);
   return analysis.attendance.students.flatMap(({ student: st }) => {
     const no = noOf(st.studentNo);
     if (!no || !st.seat || known.has(no) || ruled.has(st.key)) return [];
-    const hit = seatCandidate(byClass, new Set(classesOfFile(all, st)), st);
+    const hit = seatCandidate(byClass, new Set(classesFor(st)), st);
     // 那一位自己的學號也在檔案裡：這一列是別人
     return hit && !(hit.no && inFileNo.has(hit.no)) ? [{ st, cls: hit.c, student: hit.s }] : [];
   });
@@ -265,9 +302,10 @@ export function seatCandidates(data, analysis) {
 function whoOf(data, analysis) {
   const matched = matchStudents(data, analysis);
   const who = new Map();
+  const classesFor = classFinder(data, analysis);
   for (const { student: st } of analysis.attendance.students) {
     const m = matched.get(st.key);
-    const inFile = classesOfFile(data.classes, st);
+    const inFile = classesFor(st);
     const fileClass = inFile.length === 1 ? inFile[0].id : null;
     who.set(st.key, {
       sid: m?.student.id ?? null,
@@ -297,11 +335,29 @@ function lostOf(data, analysis) {
   if (!lost.length) return held;
   const people = new Map(lost.filter((x) => x.student).map((x) => [x.student.key, { student: x.student }]));
   const matched = matchStudents(data, { attendance: { students: [...people.values()] } });
+  const classesFor = classFinder(data, analysis);
   return [...held, ...lost.map((x) => {
-    const inFile = classesOfFile(data.classes, x.student ?? { className: x.className });
+    const inFile = classesFor(x.student ?? { className: x.className });
     const m = x.student && matched.get(x.student.key);
     return { row: x.row, date: x.date, cells: x.cells, why: x.why, known: !!x.student && x.why !== 'merged', sid: m?.student.id ?? null, coverClass: inFile.length === 1 ? inFile[0].id : m?.cls.id ?? null, classIds: m ? [m.cls.id] : inFile.map((c) => c.id) };
   })];
+}
+
+/** 班名對應沒套用時：照規則那一班、座號對得到（姓名沒有不同）的那一位，可能就是他 */
+function classRuleHeld(data, analysis) {
+  const out = new Map();
+  const off = [...classRuleHits(data, analysis).values()].filter((x) => x.why && x.cls);
+  if (!off.length) return out;
+  const matched = matchStudents(data, analysis);
+  for (const { rule, cls, why } of off) {
+    const byClass = new Map([[cls, (cls.students ?? []).map((s) => ({ c: cls, s }))]]);
+    for (const { student: st } of analysis.attendance.students) {
+      if (matched.has(st.key) || !st.seat || !writingsOf(st).includes(rule.match)) continue;
+      const hit = seatCandidate(byClass, new Set([cls]), st);
+      if (hit) out.set(st.key, { cls, student: hit.s, why: 'rule', rule, blocked: why });
+    }
+  }
+  return out;
 }
 
 /**
@@ -311,6 +367,7 @@ function lostOf(data, analysis) {
 function heldRows(data, analysis) {
   const found = new Map((analysis.seatMatch ? [] : seatCandidates(data, analysis)).map((x) => [x.st.key, { ...x, why: 'seat' }]));
   for (const [key, x] of studentRuleHits(data, analysis)) if (x.why && x.student) found.set(key, { ...x, why: 'rule', blocked: x.why });
+  for (const [key, x] of classRuleHeld(data, analysis)) if (!found.has(key)) found.set(key, x);
   if (!found.size) return [];
   const counted = new Set(analysis.rules.countedPeriods);
   const countedTypes = new Set(analysis.rules.countedTypes);
@@ -328,6 +385,7 @@ function heldRows(data, analysis) {
 const RULE_BLOCKED = {
   unconfirmed: '這份檔案還沒有確認', name: '但檔案的姓名和名單不同', class: '但檔案的班級和規則不同',
   owned: '但這個學號現在是名單上另一位的', many: '但有一個以上的學號指到同一位',
+  seatover: '但檔案的座號超過那班人數', known: '但這個班級寫法名單上是別班',
 };
 
 // 合併結果快取（Issue #62）：全校合併＋驗算很重，計算、畫面、流程導覽每次都會呼叫。
@@ -340,7 +398,7 @@ let impSeq = 0;
 const impId = (imp) => impSerial.get(imp) ?? (impSerial.set(imp, ++impSeq), impSeq);
 function mergeSignature(data, imports) {
   const roster = (data.classes ?? []).map((c) => [c.id, c.name, c.classKey, c.scope === 'none' ? 'x' : '', ...(c.students ?? []).map((s) => `${s.id}:${s.seat ?? ''}:${s.studentNo ?? ''}:${s.name ?? ''}`)].join('\u0001'));
-  return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}\u0002${studentRulesOf(data).map(ruleStamp).join('\u0002')}`;
+  return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}\u0002${[...studentRulesOf(data), ...classRulesOf(data)].map(ruleStamp).join('\u0002')}`;
 }
 
 /** 缺曠匯入有沒有變（計算快取用）：匯入清單與全校名單上影響對名單的欄位 */
@@ -563,7 +621,7 @@ export function attendanceFor(data, cls, trackedIds) {
       if (redone) continue;
       if (x.sid && roster.has(x.sid) && trackedIds.has(x.sid)) {
         const why = x.why === 'merged' ? '的學號、座號、姓名空白，匯入時沒有勾「沿用上一列」' : x.why === 'seat' ? '的學號和名單不同，匯入時沒有勾「改用班級＋座號對名單」'
-          : x.why === 'rule' ? `的學號要靠規則 ${x.rule.toUpperCase()} 才對得到名單，${RULE_BLOCKED[x.blocked]}` : '的日期看不懂';
+          : x.why === 'rule' ? `要靠規則 ${x.rule.toUpperCase()} 才對得到名單，${RULE_BLOCKED[x.blocked]}` : '的日期看不懂';
         const fix = x.why === 'rule' ? '請確認或停用這條規則，或更正檔案後重新匯入' : x.why ? '請重新匯入並勾選，或更正檔案' : '請更正後重新匯入';
         for (const c of x.cells) res.unreadable.push({ id: `lost-${i}-${x.row}-${c.period}`, studentId: x.sid, date: '', period: c.period, type: 'absent', source: '缺曠匯入', invalidReason: `缺曠檔「${file}」第 ${x.row} 列${why}（第 ${c.period} 節「${c.code}」），不知道${x.why ? '要不要算' : '是哪一科'}；${fix}` });
       }

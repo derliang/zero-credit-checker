@@ -4,7 +4,7 @@ import { aliasesOf } from './rules.js';
 import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
-import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classesOfFile, noOf, nameKey, fixedName, rememberName } from './attendance.js';
+import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classFinder, noOf, nameKey, fixedName, rememberName } from './attendance.js';
 import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
 import { verdictView, officialResult } from './ui.js';
@@ -62,7 +62,7 @@ export function rosterCandidates(data, reads) {
     const odd = new Set((analysis.preview.anomalies.find((a) => a.code === 'name_extended_chars')?.students ?? []).map(nameKey));
     for (const { student: st } of analysis.attendance.students) {
       if (matched.has(st.key)) continue;
-      const hits = classesOfFile(data.classes, st);
+      const hits = classFinder(data, analysis)(st);
       const fileClass = plain(st.className);
       const cls = hits.length === 1 ? hits[0] : hits.length ? null : data.classes.find((c) => fileClass && c.classKey === classKeyOf(fileClass)) ?? null;
       const name = cls?.name ?? fileClass;

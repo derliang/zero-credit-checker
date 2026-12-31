@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
 import { attendanceState, engineInput, normalizeData } from '../app/model.js';
-import { applyAttendanceImport, matchStudents, readAttendanceFile, studentRuleHits, withFixes } from '../app/attendance.js';
+import { applyAttendanceImport, classRuleHits, matchStudents, readAttendanceFile, studentRuleHits, withFixes } from '../app/attendance.js';
 import { exportRules, ruleLevel, ruleStamp, rulesOf, saveRule, setRuleOn } from '../app/rules.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 
@@ -102,4 +102,42 @@ test('資料指紋：有學生對應規則才帶，只帶這一班的', () => {
   assert.deepEqual(engineInput(d, cls).rules, [ruleStamp(rule)]);
   setRuleOn(d, rule.id, false);
   assert.ok(!('rules' in engineInput(d, cls)));
+});
+
+// ---- 班名對應（改「哪一班」）：缺曠檔沒有學號、班級寫成名單不認得的樣子
+
+const ODD = { cls: '', clsName: '一年甲班', seat: 1, no: '', name: '林一帆' };
+function classSetup() {
+  const d = demoData();
+  const cls = d.classes[0];
+  const rule = saveRule(d, { kind: 'class', scope: { file: 'attendance' }, match: '一年甲班', to: cls.classKey });
+  return { d, cls, rule };
+}
+const classWhy = (d, r) => [...classRuleHits(d, r.analysis).values()].map((x) => x.why);
+
+test('班名對應沒確認：不算給任何人，座號對得到的那位暫停判定', () => {
+  const { d, cls } = classSetup();
+  const r = read(ODD);
+  assert.deepEqual(classWhy(d, r), ['unconfirmed']);
+  assert.equal(matchStudents(d, r.analysis).size, 0);
+  store(d, r);
+  assert.deepEqual([state(d, cls).held, state(d, cls).sent], [['s1'], []]);
+});
+
+test('班名對應確認過：照座號對到那一班；停用後回到沒有規則的樣子', () => {
+  const { d, cls, rule } = classSetup();
+  store(d, withFixes(read(ODD), { ruleOk: [ruleStamp(rule)] }));
+  assert.deepEqual([state(d, cls).held, state(d, cls).sent], [[], ['s1']]);
+  assert.deepEqual(engineInput(d, cls).rules, [ruleStamp(rule)]);
+  setRuleOn(d, rule.id, false);
+  assert.deepEqual([state(d, cls).held, state(d, cls).sent], [[], []]);
+});
+
+test('班名對應：座號超過那班人數就整條不套用；名單認得的班名新增時擋下', () => {
+  const { d, cls, rule } = classSetup();
+  const r = withFixes(read(ODD, { ...ODD, seat: 90, name: '虛構生' }), { ruleOk: [ruleStamp(rule)] });
+  assert.deepEqual(classWhy(d, r), ['seatover']);
+  assert.equal(matchStudents(d, r.analysis).size, 0);
+  assert.throws(() => saveRule(d, { kind: 'class', scope: { file: 'attendance' }, match: cls.name, to: '別班' }), /已經是/);
+  assert.equal(ruleLevel(rule), 2);
 });

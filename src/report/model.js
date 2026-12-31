@@ -8,7 +8,8 @@ import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, E
 import { enrollmentText } from '../enrollment.js';
 import { missingNote } from '../pending-leave.js';
 import { REPORT_SECTIONS, cleanOmit } from './items.js';
-import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE, MISSING_RULE } from '../wording.js';
+import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE, MOVED_IN_TALLY, MISSING_RULE } from '../wording.js';
+import { ABSENT_TALLY_TYPES } from '../engine.js';
 
 /** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
 export const COUNTED_LEAVE_TEXT = COUNTED_LEAVE_TYPES.map((t) => LEAVE_TYPES[t]).join('、');
@@ -185,6 +186,7 @@ export function buildSubjectReport(result, opts) {
     a.dateText = fd(a.date);
     a.shortDate = `${formatShortDate(a.date)}(${a.weekday})`;
     a.statusLabel = a.planned ? `預排${a.typeLabel}（日期未到，未計入）` : STATUS_LABELS[a.status] ?? a.status;
+    if (a.status === 'moved_non_counted' && ABSENT_TALLY_TYPES.includes(a.type)) a.statusLabel += `；${MOVED_IN_TALLY}`;
     a.countsIn = {};
     a.countsInExcluded = {};
     a.countsIn[mode] = used[`${mode}.noExclusion`].has(a.id);

@@ -60,6 +60,7 @@ export function applyHolds(result, { crosscheck = null, classIssues = [] } = {})
     const perStudent = new Set(crosscheck.mismatches.filter((m) => m.kind === 'student').map((m) => m.subject));
     for (const m of crosscheck.mismatches) {
       const r = { kind: 'crosscheck', message: `第二套算法驗算不一致：${m.message}` };
+      if (m.kind === 'absentTotal') continue;   // 曠課累計不影響 1/3：列在待辦核對，不暫停任何科目
       if (m.kind === 'total') { if (!perStudent.has(m.subject)) push(bySubject, m.subject, r); }
       else if (m.kind === 'student') {
         const key = `${m.studentId}|${m.subject}`;

@@ -20,7 +20,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 - 扣除依實際課表（含調課）逐節判斷；一節同時符合多個扣除類別只扣一次。
 - **調課跨過不計節次**（2026-12-29、12-30 裁決）：原訂位置（追到最早一次調課前，週一到週五）或現在的位置任一邊不在計入節次（第 8、9、0 節、沒勾的節次、休業式下午），那一堂不進分母、也不進分子。
   - 調出（原訂計入、現在不計）：分母減 1（歸原訂那一週）。零星週的基準是數原始課表的，原訂節次不在該課表上時不扣。結果附 `movedOut`（`{ week, date, period, toDate, toPeriod }`）；逐節計數的科目本來就是實數，`movedOut` 為空。
-  - 調入（原訂不計、現在計入）：不列入實際節次（分母、分子、第26條修習節數都沒有）。結果附 `movedIn`（只供說明）與 `movedFromUncounted`（Map：`date#period` → `{ subject, week, date, period, toDate, toPeriod }`，`date`／`period` 是原訂）。該節的缺席狀態為 `moved_non_counted`、帶 `movedFrom`，不進事曠累計與曠課累計。
+  - 調入（原訂不計、現在計入）：不列入實際節次（分母、分子、第26條修習節數都沒有）。結果附 `movedIn`（只供說明）與 `movedFromUncounted`（Map：`date#period` → `{ subject, week, date, period, toDate, toPeriod }`，`date`／`period` 是原訂）。該節的缺席狀態為 `moved_non_counted`、帶 `movedFrom`，不進分子分母；曠課、缺仍進曠課累計（事曠累計跟著），事假不進（使用者 2026-12-31，#313）。驗算端另算曠課累計，不一致時 `crosscheck` 的 `kind: 'absentTotal'` 列在待辦，不暫停科目。
   - `weeklyBreakdown` 的列有 `movedOut`（筆數）；`enrollment.js` 整週不在校時一併減回。
   - 轉入、休學：跨週調課（兩頭都算節數）記在科目的 `crossWeek`（`{ week, toWeek, date, period }`，只有班上有人填了在校日期才附）。整週不在校時份額跟著調課走；和不在校週有關的週次，`weeklyBreakdown` 的列多 `shifted`（正＝移入、負＝移出）。兩套算法各自實作。
 - 週末補課（2026-12-15 使用者定案）：週六、週日上課的節次（行事曆補課日、或調課移到週末），只要該模式有扣除項目（到校都算），就把這些節次**加回總節數**：總節數＝學分×週數 − 扣除 ＋ 週末補課。照學分算不扣也不加。調課連鎖時看最早的原訂日期：原本就在週末的課被調走再調回來，仍算週末補課。結果附 `added`（各模式加回節數）與 `makeupCount`。

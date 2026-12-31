@@ -97,9 +97,9 @@ for (const totalBasis of ['credits', 'slots']) {
     for (const mode of ['broad', 'loose']) assert.equal(studentSubject(r, '數學').modes[mode].noExclusion.numerator, 0);
     assert.equal(rec(r).status, 'moved_non_counted');
     assert.deepEqual(rec(r).movedFrom, { date: MON, period: 'after1' });
-    // 不算缺席：曠課累計、事曠累計也不算
-    assert.equal(r.students[0].absentTotal, 0);
-    assert.equal(r.students[0].leaveAbsentTotal, 0);
+    // 分子分母不算，但曠課仍進第 26 條的曠課累計（#313），事曠累計跟著（事假 0 節）
+    assert.equal(r.students[0].absentTotal, 1);
+    assert.equal(r.students[0].leaveAbsentTotal, 1);
     assert.ok(!math(r).sessions.some((x) => x.date === WED && x.period === '4'));
   });
 }
@@ -284,4 +284,26 @@ test('單科明細畫出來的內容沒有未內插的 ${，逐週表下方印�
   const pages = result.students.flatMap((st) => st.subjects.map((sr) => String(subjectView(app, cls, result, st.student.id, sr.subject))));
   for (const p of pages) assert.ok(!p.includes('${'), p.match(/.{0,60}\$\{.{0,60}/)?.[0]);
   assert.ok(pages.some((p) => p.includes(`週末補課加回；${MOVED_IN_NOTE}）`)), '示範資料要有照學分算的科目');
+});
+
+test('曠課累計（第26條 42 節）：調進第 1～7 節的曠課、缺都算，事假不算；分子分母照舊不收（#313）', () => {
+  for (const [type, total] of [['曠課', 1], ['缺', 1], ['事假', 0]]) {
+    const r = run({ moves: [intoFour()], absences: [absentAt(WED, 4, type)] });
+    assert.equal(r.students[0].absentTotal, total, type);
+    assert.equal(r.students[0].leaveAbsentTotal, total, `${type}：事曠累計裡的曠課和曠課累計一致`);
+    assert.equal(studentSubject(r, '數學').modes.broad.noExclusion.numerator, 0, type);
+  }
+  const report = buildSubjectReport(run({ moves: [intoFour()], absences: [absentAt(WED, 4)] }), { studentId: 's1', subject: '數學', input: input({ moves: [intoFour()], absences: [absentAt(WED, 4)] }) });
+  assert.match(JSON.stringify(report), /曠課仍算進曠課累計/);
+  // 原本就在第 8、9 節上的曠課照舊不算
+  assert.equal(run({ moves: [move('m1', [MON, 1], [WED, 8])], absences: [absentAt(WED, 8)] }).students[0].absentTotal, 0);
+});
+
+test('曠課累計由第二套算法自己算：引擎數字不同會被抓出來', () => {
+  const i = input({ moves: [intoFour()], absences: [absentAt(WED, 4)] });
+  const r = computeClass(i);
+  r.students[0].absentTotal = 0;
+  const [m, ...rest] = crossCheck(i, r).mismatches;
+  assert.equal(rest.length, 0);
+  assert.deepEqual([m.kind, m.expected, m.actual, m.step], ['absentTotal', 1, 0, '曠課累計']);
 });

@@ -3,6 +3,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyData, normalizeData, DATA_VERSION } from '../app/model.js';
 import { demoData } from '../app/demo.js';
+import { demoData as demoFixture } from './helpers/demo-fixture.js';
+import { attendanceState } from '../app/model.js';
+import { readAttendanceFile } from '../app/attendance.js';
+import { prepareAttendance, applyAttendanceBatch } from '../app/importbatch.js';
+import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
 import { canFinalize, finalChecks, finalFacts, finalize, isClassDay, lastClassDay, lockedFinal, unfinalize, waitDeadline, waitOf } from '../app/final.js';
 
 const cls = { name: '甲班', lastDay: '2027-01-20', deadline: '2027-01-29', coveredTo: '2027-01-20', exportedOn: '2027-02-01', blocked: '', held: 0 };
@@ -69,4 +74,14 @@ test('舊存檔升級：等待期用預設、沒有定案紀錄', () => {
   const d = normalizeData(old);
   assert.equal(d.dataVersion, DATA_VERSION);
   assert.deepEqual([d.finals, d.settings.finalWait], [[], { n: 7, unit: 'school' }]);
+});
+
+test('缺曠匯入後讀得到涵蓋日與匯出日；匯入那天不算匯出日', () => {
+  const d = demoFixture();
+  const read = readAttendanceFile(buildXls([{ name: '缺曠', rows: [ATTENDANCE_HEADER, attendanceRow({ cls: '101', clsName: '高一甲班', seat: 1, no: '915001', name: '林一帆', date: '2026-09-15', cells: { 1: '曠' } })] }]), '缺曠.xls');
+  applyAttendanceBatch(d, prepareAttendance(d, [read]));
+  const registered = attendanceState(d, d.classes[0]);
+  assert.equal(registered.coveredTo, '2026-09-15');
+  d.attendance.imports[0] = { ...d.attendance.imports[0], modified: new Date(2027, 1, 3, 12).getTime() };
+  assert.equal(attendanceState(d, d.classes[0]).exportedOn, '2027-02-03');
 });

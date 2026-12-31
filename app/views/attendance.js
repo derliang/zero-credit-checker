@@ -73,7 +73,9 @@ function staleAsk(app, items) {
 }
 
 /** 讀不了的檔案：一定列出來，不能默默少匯入 */
-export const failedFiles = (list) => (list?.length ? html`<div class="note danger">✕ ${list.length} 個檔案讀不了，不會匯入：<ul>${list.map((f) => html`<li>${f.message}</li>`)}</ul></div>` : '');
+/** 沒預期到的錯誤：原始訊息收在可展開的細節裡（#316） */
+export const errorDetail = (detail) => (detail ? html`<details class="small"><summary>技術細節</summary>${detail}</details>` : '');
+export const failedFiles = (list) => (list?.length ? html`<div class="note danger">✕ ${list.length} 個檔案讀不了，不會匯入：<ul>${list.map((f) => html`<li>${f.message}${errorDetail(f.detail)}</li>`)}</ul></div>` : '');
 
 const SKIP_REASON = { same_no: '學號已在名單上', same_name: '同班有同名的人', same_seat: '同班有人用這個座號', many_class: '班名對到不只一班', no_class: '檔案沒寫班名' };
 

@@ -1,5 +1,6 @@
 // 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
 import { errorHelp } from './errorhelp.js';
+import { importError } from '../src/import/common.js';
 import { remindFor, DEFAULT_COUNTED_PERIODS, DELIVERY_MARKERS } from '../src/constants.js';
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, halfDayPeriods, normalizeLeaveType } from '../src/index.js';
 import { appFoot } from './foot.js';
@@ -1488,7 +1489,7 @@ root.addEventListener('click', async (e) => {
     e.preventDefault();
     const file = await pickFromDownloads(window, { description: '行事曆檔（.ics）', accept: { 'text/calendar': ['.ics'] } });
     if (file === undefined) icsInput.click();
-    else if (file) await readImport('ics', [file]).catch((err) => { console.error(err); problem(`發生錯誤：${err.message}`); });
+    else if (file) await readImport('ics', [file]).catch((err) => { console.error(err); problem(`發生錯誤：${importError(err).message}`); });
     return;
   }
   if (!t || t.tagName === 'INPUT' || t.tagName === 'SELECT') return;
@@ -2971,7 +2972,7 @@ async function nextImport(next) {
 }
 /** 套用完這一步：後面還有就接著讀，沒有就重畫 */
 function continueImport(next) {
-  if (next) nextImport(next).catch((err) => { console.error(err); problem(`發生錯誤：${err.message}`); });
+  if (next) nextImport(next).catch((err) => { console.error(err); problem(`發生錯誤：${importError(err).message}`); });
   render();
 }
 
@@ -3029,11 +3030,12 @@ async function readImport(kind, files, next = null, zipNote = null) {
       else read.push(await parseImport(kind, file));
     } catch (err) {
       console.error(err);
-      failed.push({ fileName: file.name, message: `無法讀取「${file.name}」：${err.message}` });
+      const why = importError(err);
+      failed.push({ fileName: file.name, message: `無法讀取「${file.name}」：${why.message}`, detail: why.detail });
     }
   }
   if (app.ui.imp !== mine) return;   // 讀檔期間又選了別的檔，或已經換成別份資料
-  if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, failed }); }
+  if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, detail: failed[0].detail, failed }); }
   else try {
     if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
     else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
@@ -3044,7 +3046,8 @@ async function readImport(kind, files, next = null, zipNote = null) {
     if (kind === 'tt' && mine.tt) { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; app.ui.impDiffOpen = {}; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
     console.error(err);
-    app.ui.imp = { error: `無法預覽：${err.message}`, next, kind };
+    const why = importError(err);
+    app.ui.imp = { error: `無法預覽：${why.message}`, detail: why.detail, next, kind };
   }
   render();
   document.getElementById('imp-title')?.focus();
@@ -3097,7 +3100,7 @@ window.addEventListener('drop', (e) => {
   showDropHint(false);
   if (!draggingFiles(e)) return;
   e.preventDefault();
-  const fail = (err) => { console.error(err); problem(`發生錯誤：${err.message}`); };
+  const fail = (err) => { console.error(err); problem(`發生錯誤：${importError(err).message}`); };
   // 拖進來的是資料夾：items 只在事件當下讀得到，要先取出來
   const entries = [...(e.dataTransfer.items ?? [])].map((i) => i.webkitGetAsEntry?.()).filter(Boolean);
   if (entries.some((x) => x.isDirectory)) {

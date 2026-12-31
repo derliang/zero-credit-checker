@@ -1,6 +1,7 @@
 // 匯入時直接選 .zip：在瀏覽器裡解開，取出裡面（含子資料夾）的 Word／PDF，其他檔列名說明略過。
 // 一樣用 zip.js 的上限（項目數、單檔與總量）。同內容的檔（同一個檔放兩個資料夾、同一包選兩次）只算一次。
 import { openZip } from './zip.js';
+import { importError } from './common.js';
 
 const extOf = (name) => (/\.([^.\\/]+)$/.exec(name)?.[1] ?? '').toLowerCase();
 const baseOf = (path) => path.split('/').filter(Boolean).at(-1) ?? path;
@@ -67,7 +68,7 @@ export async function expandArchives(list, { accept = ['docx', 'pdf'] } = {}) {
       if (!got.files.length && !got.skipped.length) skipped.push({ path, reason: '壓縮檔裡沒有檔案' });
       else if (!got.files.length) skipped.push({ path, reason: '壓縮檔裡沒有 Word 或 PDF' });
     } catch (err) {
-      skipped.push({ path, reason: err.message.replace(/^「[^」]*」/, '').replace(/^是 /, '') || '讀不了這個壓縮檔' });
+      skipped.push({ path, reason: importError(err).message.replace(/^「[^」]*」/, '').replace(/^是 /, '') || '讀不了這個壓縮檔' });
     }
   }
   if (!archives) return { list: list.map(({ file, path = file.name }) => ({ file, path })), skipped, duplicates, archives };

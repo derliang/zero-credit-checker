@@ -39,6 +39,7 @@ export function crumbsFor(data, { route, args = [], ui = {} }) {
   if (route === 'roll') return [{ label: step('leave').label, href: '#/leave' }, { label: '週課表補登' }];
   if (STEPS.some((s) => s.key === route)) return [step(route)];
   if (route === 'todo') return [{ label: '待處理' }];
+  if (route === 'copyright') return [{ label: '版權聲明' }];
   if (route === 'settings') {
     const want = TAB_ALIAS[ui.setTab] ?? ui.setTab;
     const tab = SETTINGS_TABS.find(([k]) => k === want) ?? SETTINGS_TABS[0];

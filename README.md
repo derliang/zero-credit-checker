@@ -80,4 +80,6 @@ npm test
 
 ## 授權
 
-本程式為聖功女中開發。歡迎非商業用途自由使用，不得修改原始碼或作為商業用途，條款見 [LICENSE](LICENSE)。需求與建議請到 [Issues](https://github.com/derliang/zero-credit-checker/issues)（公開頁面，請勿附上任何學生資料）。
+本程式為聖功女中開發。歡迎非商業用途自由使用，不得修改原始碼或作為商業用途。本程式依現狀提供，不附任何明示或默示的擔保；檢核結果僅供參考，實際成績與學分以學校核定為準。匯入的資料只在瀏覽器裡處理，不會上傳。
+
+完整版權聲明見 [LICENSE](LICENSE)，和網頁頁尾「版權聲明」是同一份（條文只在 `app/copyright.js` 維護）。需求與建議請到 [Issues](https://github.com/derliang/zero-credit-checker/issues)（公開頁面，請勿附上任何學生資料）。

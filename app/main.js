@@ -4,6 +4,7 @@ import { importError } from '../src/import/common.js';
 import { remindFor, DEFAULT_COUNTED_PERIODS, DELIVERY_MARKERS } from '../src/constants.js';
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, halfDayPeriods, normalizeLeaveType } from '../src/index.js';
 import { appFoot } from './foot.js';
+import { copyrightView } from './copyright.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm, termFileName, listTermFiles, migrateLegacyFile, DATA_FILE } from './storage.js';
 import { dataTermKey, termKey, parseTermKey, longName, carryOver, termPrompt, suggestTerm, isReadOnly, readOnlySafe, snoozeUntil } from './terms.js';
 import { termMenu, termSheetRows, termPromptBar, readOnlyBar, termWizard } from './views/termview.js';
@@ -696,6 +697,11 @@ function renderPage() {
   useSchoolClassOrder(app.data);   // 班序照全校課表（學校自己的順序）
   if (app.data && app.ui.cross === undefined) openingView();
   const r = parseRoute();
+  // 版權聲明不需要資料：還沒載入也能從網址直接開
+  if (!app.data && r.name === 'copyright') {
+    root.innerHTML = String(copyrightView({ home: true })) + String(appFoot());
+    document.title = '版權聲明・0 學分檢核小幫手'; return;
+  }
   if (!app.data || r.name === 'setup') {
     const f = captureFocus();
     root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() })) + String(appFoot());
@@ -821,6 +827,7 @@ function renderPage() {
     case 'roll': body = rollView(app, view, ready ? result : null, scoped); break;
     case 'settings': body = settingsView(app, view, ready ? result : null, scoped); break;
     case 'classes': body = classesView(app, scoped); break;
+    case 'copyright': body = copyrightView(); break;
     default: body = notFound((app.ui.trail ?? []).at(-1) ?? null);
   }
   if (crossOn ? all : ready) verdicts = countVerdicts(crossOn ? all : result);
@@ -872,12 +879,12 @@ function renderPage() {
   watchSticky(() => root);
   restoreFocus(focus);
   paintProblem();
-  const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生' })[r.name] ?? '';
+  const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核小幫手`;
 }
 
-const PAGE_NAMES = { todo: '待處理', overview: '檢核結果', roll: '週課表補登', settings: '設定' };
-const KNOWN_ROUTES = ['todo', 'overview', 'student', 'subject', 'timetable', 'calendar', 'moves', 'leave', 'roll', 'settings', 'classes'];
+const PAGE_NAMES = { todo: '待處理', overview: '檢核結果', roll: '週課表補登', settings: '設定', copyright: '版權聲明' };
+const KNOWN_ROUTES = ['todo', 'overview', 'student', 'subject', 'timetable', 'calendar', 'moves', 'leave', 'roll', 'settings', 'classes', 'copyright'];
 const ROUTE_ALIAS = { semester: 'calendar', term: 'calendar', absences: 'leave', attendance: 'leave', results: 'overview', check: 'overview' };
 /** 不存在的網址：有名字的頁面、回得去的按鈕（設計稿第二份第 24 項） */
 function notFound(back) {

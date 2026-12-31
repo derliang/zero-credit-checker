@@ -141,3 +141,9 @@ test('換時區、隔幾個月重算結果相同（含預排請假）', () => {
     assert.deepEqual(JSON.parse(out), { diffs: [], same: true }, TZ);
   }
 });
+
+test('舊學期唯讀時仍能重現報表、看規則紀錄與匯出規則清單（只讀不改資料）', async () => {
+  const { readOnlySafe } = await import('../app/terms.js');
+  for (const a of ['proof-run', 'proof-find', 'proof-find-clear', 'proof-close', 'proof-backdrop', 'proof-file', 'proof-originals', 'rules-export', 'rule-log', 'rule-dlg-close']) assert.ok(readOnlySafe(a), a);
+  for (const a of ['rule-ask', 'rule-apply', 'rules-file']) assert.ok(!readOnlySafe(a), a);
+});

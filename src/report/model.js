@@ -56,6 +56,7 @@ const LEVEL_LABELS = { reached: '已達 1/3', near: '預警', remind: '提醒', 
 const STATUS_LABELS = {
   counted: '計入',
   not_counted_type: '不計入（假別）',
+  planned: '預排請假（日期未到，未計入）',
   activity_skipped: '活動上的曠課，導師設為不計',
   no_class: '該節無課',
   non_counted_period: '非計算節次',
@@ -183,7 +184,7 @@ export function buildSubjectReport(result, opts) {
     a.weekday = weekdayLabel(a.date);
     a.dateText = fd(a.date);
     a.shortDate = `${formatShortDate(a.date)}(${a.weekday})`;
-    a.statusLabel = STATUS_LABELS[a.status] ?? a.status;
+    a.statusLabel = a.planned ? `預排${a.typeLabel}（日期未到，未計入）` : STATUS_LABELS[a.status] ?? a.status;
     a.countsIn = {};
     a.countsInExcluded = {};
     a.countsIn[mode] = used[`${mode}.noExclusion`].has(a.id);

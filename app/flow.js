@@ -1,5 +1,5 @@
 // 工作流程導覽（DESIGN.md §1 第 6 條、§3、§4）：六個步驟的完成狀態與一行摘要。純函式，不碰畫面。
-import { monthDay as md } from '../src/date.js';
+import { monthDay as md, localDay } from '../src/date.js';
 import { overlayOf, rollAbsences } from './roll.js';
 import { creditStats, creditCheck } from './credits.js';
 import { trackedStudents, schoolClassOf, movesOf } from './model.js';
@@ -64,7 +64,8 @@ export function flowStatus(data, verdicts = null, issues = null, final = null) {
   const pending = active.flatMap((c) => movesOf(data, c, { withPending: true })).filter((m) => m.pending).length;
   const noMoves = !!data.settings?.noMoves;
   const absences = active.flatMap((c) => { const ids = trackedIds(c); return (c.absences ?? []).filter((a) => ids.has(a.studentId)); });
-  const lastAbs = absences.reduce((m, a) => (a.date > m ? a.date : m), '');
+  const today = localDay();
+  const lastAbs = absences.reduce((m, a) => (a.date > m && a.date <= today ? a.date : m), '');   // 預排的未來請假不算「登記到」
   const rolled = active.reduce((n, c) => n + rollAbsences(overlayOf(c), trackedIds(c)).length, 0);
 
   const creditMismatch = active.some((c) => schoolClassOf(data, c)?.timetableVersions?.length && ['over', 'under', 'unfilled'].includes(creditCheck(creditStats(data, c)).state));

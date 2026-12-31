@@ -4,7 +4,7 @@ import { leaveCounts } from './leavecounts.js';
 import { buildActualSchedule } from '../src/schedule.js';
 import { UNAPPLIED_MOVES } from '../src/move-notices.js';
 import { buildWarningSlip } from '../src/report/warning.js';
-import { coverRanges } from '../src/attendance/index.js';
+import { knownRanges } from '../src/attendance/index.js';
 import { officialModeOf } from '../src/constants.js';
 import { monthDay as md } from '../src/date.js';
 import { compute, canCompute, readableDates, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, movesOf, autoSupersededOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
@@ -103,7 +103,7 @@ export function attendanceCoverage(data) {
   const out = new Map();
   if (!(data.attendance?.imports ?? []).length) return out;
   for (const src of mergedAttendance(data).sources) {
-    for (const [id, range] of coverRanges(src)) {
+    for (const [id, range] of knownRanges(src)) {
       const hit = out.get(id) ?? { ranges: [], lastImport: '' };
       hit.ranges.push({ from: range.from, to: range.to });
       for (const d of range.extra ?? []) hit.ranges.push({ from: d, to: d });   // 重匯時一併清掉的日期也算這次匯出涵蓋
@@ -139,7 +139,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
   const ok = !!result && !result.error;
   const imported = !!cov || (ok && (result.attendance?.students.length ?? 0) > 0);
   const hasData = imported || manual.length > 0;
-  const through = ok ? result.students.flatMap((s) => s.absences.map((a) => a.date)).reduce((m, d) => (d > m ? d : m), '') : '';
+  const through = ok ? result.students.flatMap((s) => s.absences.filter((a) => !a.planned).map((a) => a.date)).reduce((m, d) => (d > m ? d : m), '') : '';
   const lastCovered = cov?.ranges.at(-1)?.to ?? '';
 
   const students = roster.map((s) => {

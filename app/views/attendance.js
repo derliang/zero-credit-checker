@@ -3,7 +3,7 @@
 // - 學生缺曠清單（#/leave 主畫面）：全部缺曠、計入 1/3、驗算；欄頭可排序；不一致的學生列 danger、計入欄「✕ 不一致」。
 // - 學生頁「缺曠檢核」分頁：假別 × 節次檢核表、點格看明細、驗算結果、計入的缺席交給各科。
 import { pickAll, pickToggle } from '../pickall.js';
-import { html, fmtDate, verdictView, readableDates, officialResult } from '../ui.js';
+import { html, fmtDate, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
 import { dayGrid, groupByDay, DAY_GRID_HINT } from './daygrid.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails, isStatPeriod, statRecords, statTotal } from '../../src/attendance/index.js';
 import { subjectOrder, countedPeriodsOf } from '../model.js';
@@ -312,6 +312,8 @@ export function attendanceTab(app, cls, st, att) {
   }
   const a = eff?.att ?? row.att;
   const baseA = row?.att ?? a;
+  const today = todayIso();
+  const planned = statRecords(a).filter((r) => r.date > today).length;   // 日期未到的請假（#312）
   const pend = st.pendingVerify ?? att.pending.get(st.student.id);
   const mism = row?.mismatches ?? [];
   const sel = app.ui.attSel?.sid === st.student.id ? app.ui.attSel : null;   // { sid, type, period } period＝null 為整列
@@ -351,6 +353,7 @@ export function attendanceTab(app, cls, st, att) {
         ${pend || !row ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">${eff ? `學務處底稿的兩條路徑都是 ${row.countedB} 節；補登後符合缺課條件 ${a.counted} 節` : `兩條路徑都是 ${row.countedB} 節`}</span></span>`}</div>
       ${eff ? html`<div class="note info">● 這位學生有週課表補登：${eff.rolled} 節補登的缺曠已併入下表${eff.cleared ? `，並取代了學務處底稿的 ${eff.cleared} 節` : ''}；明細裡標「補登」的就是。「符合缺課條件」的節數已含補登。<a href="#/roll">到週課表補登</a></div>` : ''}
       <p class="small muted">${eligibleNote([...countedPeriods])}其他節次與假別完整列出，灰底標「不計入」。${NO_STAT_NOTE}點假別或任一格看明細。</p>
+      ${planned ? html`<div class="note info">● 表內有 ${planned} 節是日期未到的預排請假：還沒缺課，日期到了才算進各科缺課。</div>` : ''}
       <div class="scroll"><table class="t att-stat stack">
         <thead><tr><th>假別</th>${PERIODS.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${Number(p) === 0 ? '晨讀' : `第 ${p} 節`}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">假別統計合計</th><th class="num cnt">符合缺課條件</th></tr></thead>
         <tbody>${types.map((t) => { const tag = typeTag(t); return html`<tr class="${t.type ? '' : 'row-warn'}">
@@ -371,12 +374,12 @@ export function attendanceTab(app, cls, st, att) {
         days: groupByDay(details),
         cell: (r) => ({ text: r.code, counted: r.counted, title: `第 ${r.period} 節 ${r.code} ${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}` }),
         week: (day) => day.list[0].week ?? '',
-        notes: (day) => [...new Set(day.list.flatMap((r) => [r.counted ? (pend ? '待驗算' : '') : r.reasonText ? `第 ${r.period} 節：${r.reasonText}` : '', r.roll ? `補登|第 ${r.period} 節${r.rollReason ? `：${r.rollReason}` : ''}` : '']))].map((n) => (n.startsWith('補登|') ? html`<span class="tag ed-tag">補登</span> ${n.slice(3)}` : n)),
+        notes: (day) => [...new Set(day.list.flatMap((r) => [r.date > today ? `第 ${r.period} 節預排（日期未到）` : '', r.counted ? (pend ? '待驗算' : '') : r.reasonText ? `第 ${r.period} 節：${r.reasonText}` : '', r.roll ? `補登|第 ${r.period} 節${r.rollReason ? `：${r.rollReason}` : ''}` : '']))].map((n) => (n.startsWith('補登|') ? html`<span class="tag ed-tag">補登</span> ${n.slice(3)}` : n)),
       })}
     </section>` : ''}
     ${pend ? '' : html`<section class="card">
       <h2>計入的缺席交給各科判定</h2>
-      <p class="small muted">${a.counted} 節依當天實際課表分到各科${eff ? '（含週課表補登）' : ''}。</p>
+      <p class="small muted">${a.counted} 節依當天實際課表分到各科${eff ? '（含週課表補登）' : ''}${planned ? '；日期未到的預排請假還不算' : ''}。</p>
       <div class="chips">${subs.map((sr) => { const v = verdictView(sr, app.ui.variant); const n = officialResult(sr, app.ui.variant).numerator;
         return html`<a class="chip ${v.cls === 'all' ? 'absent' : v.cls === 'near' ? 'personal' : ''}" href="#/subject/${encodeURIComponent(st.student.id)}/${encodeURIComponent(sr.subject)}">${sr.subject} ${n}${v.cls === 'all' ? ` ${v.badge}` : ''}</a>`; })}
         <button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="subjects">各科判定 ›</button></div>

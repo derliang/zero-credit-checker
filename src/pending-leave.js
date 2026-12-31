@@ -38,8 +38,9 @@ export function returnDate(date, { through, absentAt, schoolPeriods, known = () 
  * @param records 這位學生的請假紀錄（computeStudent 整理過的，含 status）
  * @param others  不送進計算的其他缺曠紀錄（病假、公假等，判斷返校用）
  * @param coverage 缺曠資料涵蓋的日期範圍 [{ from, to, extra? }]；沒有匯入資料就是空的（全部暫定）
+ * @param asOf     今天；晚於今天的涵蓋日期不算（還沒發生，看不出有沒有請假，#312）
  */
-export function resolveMissing(records, { others = [], coverage = [], semesterEnd, countedPeriods, schedule, marksAt, enrolled = () => true }) {
+export function resolveMissing(records, { others = [], coverage = [], semesterEnd, countedPeriods, schedule, marksAt, enrolled = () => true, asOf = null }) {
   const missing = records.filter((r) => r.type === 'missing' && r.status === 'counted');
   if (!missing.length) return;
   const absentAt = new Set();
@@ -57,7 +58,8 @@ export function resolveMissing(records, { others = [], coverage = [], semesterEn
     }
     return cache.get(d);
   };
-  const through = coverage.flatMap((c) => [c.to, ...(c.extra ?? [])]).reduce((a, d) => (d && (!a || d > a) ? d : a), null);
+  const last = coverage.flatMap((c) => [c.to, ...(c.extra ?? [])]).reduce((a, d) => (d && (!a || d > a) ? d : a), null);
+  const through = asOf && last && last > asOf ? asOf : last;
   const known = (d) => coverage.some((c) => (d >= c.from && d <= c.to) || !!c.extra?.includes(d));
   const limit = through && semesterEnd && through > semesterEnd ? semesterEnd : through;
   for (const r of missing) {

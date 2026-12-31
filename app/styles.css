@@ -2095,3 +2095,7 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .row-pick { margin: 0 var(--sp-1h) 0 0; vertical-align: middle; }
 .toast .btn { margin-left: var(--sp-sm); }
 td:has(> .row-pick) { white-space: nowrap; }
+
+/* 我的規則：一條一列，窄畫面自動換行 */
+.rule-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.rule-row>span:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}

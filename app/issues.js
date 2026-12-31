@@ -161,10 +161,10 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
   for (const [key, list] of cc) {
     const at = list[0].where?.[0];
     const item = make('crosscheck', key, {
-      title: `${list[0].subject ?? '科目清單'}：兩套算法在「${list[0].step ?? '節數'}」不一致${at ? `（${short(at.date, at.period)}）` : ''}`,
+      title: `${list[0].subject ?? (list[0].kind === 'absentTotal' ? '全部科目' : '科目清單')}：兩套算法在「${list[0].step ?? '節數'}」不一致${at ? `（${short(at.date, at.period)}）` : ''}`,
       detail: `影響 ${list.length} 處`,
       lines: list.map((m) => m.message),
-      links: list.filter((m) => m.studentId).map((m) => ({ studentId: m.studentId, subject: m.subject })),
+      links: list.filter((m) => m.studentId && m.subject).map((m) => ({ studentId: m.studentId, subject: m.subject })),
     });
     for (const st of students) for (const sr of st.subjects) if (sr.subject === list[0].subject && (sr.hold ?? []).some((r) => r.kind === 'crosscheck')) touch(item, st, sr.subject);
   }

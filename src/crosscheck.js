@@ -17,6 +17,8 @@ const LEAVE_CODE = {
 const CODES = ['absent', 'personal', 'sick', 'official', 'bereavement', 'menstrual', 'wellbeing', 'maternity', 'disaster', 'missing', 'late', 'early', 'self', 'other'];
 /** 計入 1/3：曠課、事假、缺 */
 const COUNTED = ['absent', 'personal', 'missing'];
+/** 第 26 條曠課累計：曠課、缺 */
+const TALLIED = ['absent', 'missing'];
 // 有學分的課（另外實作，不引用 credit-rules.js）：課名含這些字不算；不看時段
 const NON_CREDIT_WORDS = ['彈性', '充實', '自主學習', '社團', '自治', '(輔)', '（輔）', '課後'];
 const BUILTIN_MARKS = ['holiday', 'typhoon', 'exam', 'mock', 'activity', 'opening', 'closing'];
@@ -580,7 +582,9 @@ export function recompute(input) {
 
   // 學生：同一節重複登記以第一筆為準；學期外、沒課、不計入節次、無學分科目、不計入假別都不算
   const students = new Map();
+  const tallies = new Map();   // 學生 → 曠課累計節數
   for (const st of input.students ?? []) {
+    let tally = 0;
     const n = new Map([...sessions.keys()].map((s) => [s, Object.fromEntries(MODES.map((m) => [m, { noExclusion: 0, majorExcluded: 0 }]))]));
     const seen = new Set();
     const here = attends(st);
@@ -597,6 +601,10 @@ export function recompute(input) {
       const d = dayNo(a.date);
       if (d < s0 || d > s1) continue;
       if (here && !here(a.date)) continue;
+      // 曠課累計：全部科目，含沒對到科目的節次；第 0、8、9 節不算（學校自訂計入節次時只算那幾節）。
+      // 不看分母：不計節次調進來的那一堂，曠課照算（使用者 2026-12-31）。休業式中午以後沒有課
+      const inTally = input.countedPeriods ? !/^\d+$/.test(p) || counted.has(p) : !['0', '8', '9'].includes(p);
+      if (TALLIED.includes(type) && inTally && !noClassAt(a.date, p)) tally++;
       const subject = actual.get(a.date)?.get(p);
       if (!subject || !counted.has(p) || noClassAt(a.date, p) || !credited(subject) || !COUNTED.includes(type) || fromUncounted.has(key)) continue;
       const inMode = sessions.get(subject).get(key);
@@ -621,14 +629,15 @@ export function recompute(input) {
       out.set(subject, r);
     }
     students.set(st.id, out);
+    tallies.set(st.id, tally);
   }
-  return { skipped: null, totals, students, sessions, moved: new Set(here.keys()) };
+  return { skipped: null, totals, students, tallies, sessions, moved: new Set(here.keys()) };
 }
 
 /**
  * 用第二套算法驗算 computeClass 的結果。
  * @returns {{ skipped: string|null, ok: boolean, checked: number, mismatches: object[] }}
- *   mismatches：{ kind:'subjects'|'total'|'student', subject?, studentId?, mode?, variant?, expected, actual, message }
+ *   mismatches：{ kind:'subjects'|'total'|'student'|'absentTotal', subject?, studentId?, mode?, variant?, expected, actual, message }
  *   checked：比對過的數字個數
  */
 export function crossCheck(rawInput, result) {
@@ -655,6 +664,11 @@ export function crossCheck(rawInput, result) {
   for (const st of result.students ?? []) {
     const mine = me.students.get(st.student.id);
     if (!mine) continue;
+    const tally = me.tallies.get(st.student.id);
+    checked++;
+    if (tally !== st.absentTotal) {
+      mismatches.push({ kind: 'absentTotal', studentId: st.student.id, expected: tally, actual: st.absentTotal, message: `${st.student.name ?? st.student.id} 曠課累計：第二套算法 ${tally} 節，計算引擎 ${st.absentTotal} 節` });
+    }
     for (const sr of st.subjects) {
       const m = mine.get(sr.subject);
       if (!m) continue;
@@ -675,6 +689,7 @@ export function crossCheck(rawInput, result) {
   // 追查用：差在哪一步、哪一天哪一節（課表／調課／行事曆扣除／缺曠對應）
   for (const m of mismatches) {
     if (m.kind === 'subjects') { m.step = '課表'; m.where = []; continue; }
+    if (m.kind === 'absentTotal') { m.step = '曠課累計'; m.where = []; continue; }
     m.where = slotDiffs(me, engineSubjects.get(m.subject), m.subject, m.mode);
     m.step = m.where[0]?.step ?? (m.kind === 'student' && m.expected.total === m.actual.total ? '缺曠對應' : '週數與學分換算');
   }

@@ -49,6 +49,8 @@ export const gapSentence = (remaining) => { const g = gapOf(remaining); return g
 export const MOVED_OUT_LABEL = '調到不計節次';
 export const MOVED_IN_LABEL = '不計節次調入';
 export const MOVED_IN_REASON = '不算授課、也不算缺課';
+/** 調進來那一節的曠課、缺仍要算第 26 條曠課累計（#313） */
+export const MOVED_IN_TALLY = '曠課仍算進曠課累計';
 /** 公式下方的一句：調進來的那一節為什麼沒有列進公式 */
 export const MOVED_IN_NOTE = `從不計節次調進來的課${MOVED_IN_REASON}`;
 /**

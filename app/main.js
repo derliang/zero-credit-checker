@@ -21,7 +21,7 @@ import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords,
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
-import { exportRules, importRules, removeRule, rulesOf, saveRule } from './rules.js';
+import { classRulesOf, exportRules, importRules, removeRule, ruleStamp, rulesOf, saveRule } from './rules.js';
 import { trackDecisions } from './decisions.js';
 import { applyRuleChange, ruleImpact } from './views/myrules.js';
 import { demoData } from './demo.js';
@@ -78,7 +78,7 @@ import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, 
 import { verdictLogDialog } from './views/verdictcard.js';
 import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
 import { rememberName, rememberNameEdit, confirmSameName, withFixes } from './attendance.js';
-import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, keepPick } from './rulepicks.js';
+import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, keepPick, rosterAliases, rememberRosterPicks } from './rulepicks.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
@@ -1698,6 +1698,7 @@ root.addEventListener('click', async (e) => {
       case 'pick-group': await pickAllOf(t); break;
       // 姓名不同的學生：一次全部當同一人／全部取消（全選按鈕，data-value＝'1' 全選）
       case 'att-same-pick': { app.ui.impAttRules = pickSame(app.ui.impAttRules, d.key, d.value ? JSON.parse(d.value) : null); later(reprepareAttendance); render(); break; }
+      case 'roster-rule-off': { app.ui.impRosterRules = toggleRule(app.ui.impRosterRules ?? noChoices(), d.key, '2', !!d.value); if (d.value) chooseRosterClass(classRulesOf(app.data).find((r) => ruleStamp(r) === d.key)?.to); render(); break; }
       case 'att-rule-off': { app.ui.impAttRules = toggleRule(app.ui.impAttRules, d.key, '2', !!d.value); later(reprepareAttendance); render(); break; }
       case 'att-name-keep': {
         const s = new Set(app.ui.impAttSame ?? []);
@@ -2582,7 +2583,7 @@ root.addEventListener('click', async (e) => {
         app.ui.impMvConfirm = suggestedKeys(imp.mv);
         render(); break;
       }
-      case 'roster-all': app.ui.impRoster = d.value ? rosterFileCandidates(app.data, app.ui.imp.roster).groups.map((g) => g.key) : []; render(); break;
+      case 'roster-all': app.ui.impRoster = d.value ? rosterFileCandidates(app.data, rosterNow()).groups.map((g) => g.key) : []; render(); break;
       case 'roster-apply': applyRoster(); break;
       case 'folder-all': app.ui.impFolder = d.value ? app.ui.imp.folder.items.filter((i) => i.kind).map((i) => i.id) : []; render(); break;
       case 'folder-start': await startFolder(); break;
@@ -3235,7 +3236,7 @@ async function applyChange(t) {
       case 'proof-file': { const f = t.files?.[0]; t.value = ''; if (f) await openProofFile(f); break; }
       case 'folder-choose': { const s = new Set(app.ui.impFolder ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impFolder = [...s]; render(); break; }
       case 'roster-choose': {
-        const s = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, rosterFileCandidates(app.data, app.ui.imp.roster).groups));
+        const s = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, rosterFileCandidates(app.data, rosterNow()).groups));
         if (t.checked) s.add(d.key); else s.delete(d.key);
         app.ui.impRoster = [...s]; render(); break;
       }
@@ -3262,6 +3263,8 @@ async function applyChange(t) {
       case 'wipe-manual': { if (app.ui.wipe) app.ui.wipe.manual = t.checked; render(); break; }
       case 'att-rule': { app.ui.impAttRules = toggleRule(app.ui.impAttRules, d.stamp, d.level, t.checked); later(reprepareAttendance); render(); break; }
       case 'att-class-as': { app.ui.impAttRules = pickClass(app.ui.impAttRules, d.key, t.value); later(reprepareAttendance); render(); break; }
+      case 'roster-class-as': { app.ui.impRosterRules = pickClass(app.ui.impRosterRules ?? noChoices(), d.key, t.value); chooseRosterClass(t.value); render(); break; }
+      case 'roster-class-keep': { app.ui.impRosterRules = keepPick(app.ui.impRosterRules, 'cls', d.key, t.checked); render(); break; }
       case 'att-class-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'cls', d.key, t.checked); render(); break; }
       case 'att-same-keep': { app.ui.impAttRules = keepPick(app.ui.impAttRules, 'same', d.key, t.checked); render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; later(reprepareAttendance); render(); break; }
@@ -3624,7 +3627,7 @@ async function readImport(kind, files, next = null, zipNote = null) {
     else if (kind === 'att') { const items = prepareAttendance(app.data, read.map((x) => withFixes(x, ruleChoices(app.data, x.analysis, noChoices())))); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttRules = noChoices(); app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
     else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
     else mine[kind] = read[0];
-    if (kind === 'roster') app.ui.impRoster = null;
+    if (kind === 'roster') { app.ui.impRoster = null; app.ui.impRosterRules = noChoices(); }
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
     if (kind === 'tt' && mine.tt) { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; app.ui.impDiffOpen = {}; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
@@ -3823,13 +3826,19 @@ function applyTimetableList() {
   toast(`已匯入 ${n} 份課表：新增 ${out.versions ?? 0} 個版本${out.unchanged ? `（${out.unchanged} 班次已經匯入過，沒有重複新增）` : ''}${out.added ? `，新增檢核班級 ${out.added} 個` : ''}${out.replaced ? `；取代 ${out.replaced} 個舊版本` : ''}${out.freed ? `；解除待確認的調課 ${out.freed} 筆` : ''}${timeNoteTail()}`);
   continueImport(next);
 }
+/** 預覽中的名單：班名對應併完之後的樣子 */
+const rosterNow = () => rosterAliases(app.data, app.ui.imp.roster, app.ui.impRosterRules ?? noChoices()).roster;
+/** 指定或改回班名之後，那一班預設要勾 */
+const chooseRosterClass = (key) => { if (key && app.ui.impRoster) app.ui.impRoster = [...new Set([...app.ui.impRoster, key])]; };
+
 function applyRoster() {
-  const { roster, next } = app.ui.imp;
+  const { roster: file, next } = app.ui.imp;
+  const roster = rosterNow();
   const { groups } = rosterFileCandidates(app.data, roster);
   const keys = app.ui.impRoster ?? defaultRosterChoice(app.data, groups);
   let n = 0;
   const skipKeys = groups.map((g) => g.key).filter((k) => !keys.includes(k));
-  const undo = applyUndoable((data) => { n = addRoster(data, groups, keys); applyVacantSeats(data, roster, skipKeys); });
+  const undo = applyUndoable((data) => { rememberRosterPicks(data, file, app.ui.impRosterRules); n = addRoster(data, groups, keys); applyVacantSeats(data, roster, skipKeys); });
   undo.label = `名單加入 ${n} 位學生`;
   app.ui.imp = {};
   const { problems: bad, vacant } = rosterProblemsFor(roster, keys);

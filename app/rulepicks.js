@@ -3,7 +3,8 @@
 //   { on: [確認的學生對應 ruleStamp], off: [這次不要用的班名對應 ruleStamp],
 //     cls: { 班級寫法: { to, keep } }, same: { 鍵: { classKey, match, to, keep } } }
 import { classFinder, classRuleHits, fixedName, matchStudents, noOf, studentRuleHits, withFixes } from './attendance.js';
-import { classWriting, ruleConflict, ruleStamp, saveRule } from './rules.js';
+import { classRulesOf, classWriting, ruleConflict, ruleStamp, saveRule } from './rules.js';
+import { rosterWarnings } from '../src/import/clean.js';
 
 export const noChoices = () => ({ on: [], off: [], cls: {}, same: {} });
 
@@ -160,4 +161,69 @@ export function rememberPicks(data, items, c = noChoices()) {
 function usedBy(data, analysis, p) {
   const hits = p.kind === 'class' ? classRuleHits(data, analysis) : studentRuleHits(data, analysis);
   return [...hits.values()].some((x) => x.rule.once && x.rule.match === p.match && x.rule.to === p.to && !x.why);
+}
+
+// ---- 名單匯入的班名對應（#319）
+
+/** 名單匯入可以指定的班：名單上的、全校課表的、這個檔案裡讀到的 */
+export function rosterClassOptions(data, roster) {
+  const out = new Map();
+  for (const c of data.classes) out.set(c.classKey, c.name);
+  for (const [key, sc] of Object.entries(data.school?.classes ?? {})) if (!out.has(key)) out.set(key, sc.className);
+  for (const g of roster.classes) if (g.classKey && !out.has(g.classKey)) out.set(g.classKey, g.name);
+  return [...out].map(([classKey, name]) => ({ classKey, name }));
+}
+
+/**
+ * 認不出班名的學生，照班名對應規則或這次指定併到那一班。不改動 data 與傳入的 roster。
+ * @returns {{ roster: object, applied: Array<{ rule, cls, cells, on }>, unknown: Array<{ writing, cells, pick }> }}
+ *   cells＝人數；roster.classes／problems／warnings 是併完之後的
+ */
+export function rosterAliases(data, roster, c = noChoices()) {
+  const strangers = roster.unknown ?? [];
+  const names = new Map(rosterClassOptions(data, roster).map((x) => [x.classKey, x.name]));
+  const rules = new Map(classRulesOf(data).map((r) => [r.match, r]));
+  const off = new Set(c.off);
+  const applied = [];
+  const unknown = [];
+  const mapped = new Map();   // 班名寫法 → classKey
+  for (const u of strangers) {
+    const pick = c.cls[u.writing] ?? null;
+    const rule = pick ? null : rules.get(u.writing);
+    if (rule && names.has(rule.to)) {
+      const on = !off.has(ruleStamp(rule));
+      applied.push({ rule, cls: { name: names.get(rule.to) }, cells: u.students.length, on });
+      if (on) mapped.set(u.writing, rule.to);
+    } else {
+      unknown.push({ writing: u.writing, cells: u.students.length, pick });
+      if (pick && names.has(pick.to)) mapped.set(u.writing, pick.to);
+    }
+  }
+  if (!mapped.size) return { roster, applied, unknown };
+  const classes = roster.classes.map((g) => ({ ...g, students: [...g.students] }));
+  const seen = new Set(classes.flatMap((g) => g.students.map((s) => s.studentNo).filter(Boolean)));
+  const repeated = [];
+  for (const u of strangers) {
+    const key = mapped.get(u.writing);
+    if (!key) continue;
+    let group = classes.find((g) => g.classKey === key);
+    for (const s of u.students) {
+      if (s.studentNo && seen.has(s.studentNo)) { repeated.push({ where: `「${u.sheet}」${u.writing}`, reason: `學號 ${s.studentNo} 重複，沒有再讀一次`, classKey: key }); continue; }
+      if (s.studentNo) seen.add(s.studentNo);
+      if (!group) classes.push(group = { name: names.get(key), classKey: key, sheet: u.sheet, students: [], vacant: [] });
+      group.students.push(s);
+    }
+  }
+  const problems = [...roster.problems.filter((p) => !(p.writing && mapped.has(p.writing))), ...repeated];
+  return { roster: { ...roster, classes, problems, warnings: rosterWarnings(classes) }, applied, unknown };
+}
+
+/** 套用名單時：勾了「以後都這樣」的班名記成規則（會改 data）。和現有班名衝突的不記 */
+export function rememberRosterPicks(data, roster, c = noChoices()) {
+  for (const u of roster.unknown ?? []) {
+    const pick = c.cls[u.writing];
+    if (!pick?.keep) continue;
+    const rule = { kind: 'class', scope: { file: 'attendance' }, match: u.writing, to: pick.to };
+    if (!ruleConflict(data, rule)) saveRule(data, { ...rule, from: { file: roster.fileName } });
+  }
 }

@@ -11,6 +11,8 @@ import { diffTimetableImport, diffTimetableFiles, timetableAftermath } from '../
 const GRADE = { 1: '高一', 2: '高二', 3: '高三' };
 import { attPreview, failedFiles, errorDetail } from './attendance.js';
 import { cleanBlock } from './cleanblock.js';
+import { appliedList, unknownList } from './rulereview.js';
+import { noChoices, rosterAliases, rosterClassOptions } from '../rulepicks.js';
 import { askable, reviewBlock } from './mvreview.js';
 import { seatName } from './overview.js';
 import { carryBlock } from './deductions.js';
@@ -64,7 +66,8 @@ const prevDay = (iso) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(
 const WHY = { same_no: '學號已在名單上', same_name: '同班已有同名', same_seat: '同班同座號、又沒有學號可比對', no_class: '檔案沒寫班名，先在「班級與學生」新增班級再匯入' };
 
 /** 名單檔預覽：逐班勾選要加入的學生；讀不準的列與重複的人都列出來 */
-function rosterFilePreview(app, roster) {
+function rosterFilePreview(app, file) {
+  const { roster, applied, unknown } = rosterAliases(app.data, file, app.ui.impRosterRules ?? noChoices());
   const { groups, skipped } = rosterFileCandidates(app.data, roster);
   const chosen = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, groups));
   const picked = groups.filter((g) => chosen.has(g.key));
@@ -78,6 +81,7 @@ function rosterFilePreview(app, roster) {
     body: html`
       <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會一併新增。</p>
       ${cleanBlock({ warnings: (roster.warnings ?? []).filter((w) => !w.classKey || chosen.has(w.classKey)).map((w) => `${w.text}。`), cleaned: [roster.cleaned] })}
+      ${applied.length || unknown.length ? html`<div class="rule-review">${applied.length ? appliedList(app.data, applied, { unit: '人', act: 'roster-rule-off' }) : ''}${unknown.length ? unknownList(rosterClassOptions(app.data, file), unknown, { unit: '人', prefix: 'roster' }) : ''}</div>` : ''}
       ${roster.notes.length ? html`<div class="note ${roster.notes.some((t) => t.includes('請')) ? 'warn' : 'info'}">${roster.notes.some((t) => t.includes('請')) ? '!' : '●'} ${roster.notes.join('；')}。</div>` : ''}
       ${problems.length ? html`<h3>無法辨識、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
         <tbody>${problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}

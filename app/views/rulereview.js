@@ -10,8 +10,8 @@ const BLOCKED = {
 };
 const who = (cls, s) => `${cls.name}${s.seat ? ` ${s.seat} 號` : ''} ${s.name ?? ''}`;
 const code = (r) => r.id.toUpperCase();
-const ruleText = (data, r) => (r.kind === 'class'
-  ? html`班名 <code>${r.match}</code> → ${data.classes.find((c) => c.classKey === r.to)?.name ?? r.to}`
+const ruleText = (data, r, cls) => (r.kind === 'class'
+  ? html`班名 <code>${r.match}</code> → ${cls?.name ?? data.classes.find((c) => c.classKey === r.to)?.name ?? r.to}`
   : html`學號 <code>${r.match}</code> ＝ <code>${r.to}</code>`);
 
 function confirmList(list) {
@@ -27,19 +27,20 @@ function blockedList(data, list) {
     <span class="small muted">規則在「設定 → 我的規則」查看、停用或修改。</span></div>`;
 }
 
-function appliedList(data, list) {
+/** 依你的規則整理；unit＝缺曠檔算「格」、名單算「人」；act＝按鈕的動作 */
+export function appliedList(data, list, { unit = '格', act = 'att-rule-off' } = {}) {
   if (!list.length) return '';
   const cells = list.reduce((n, x) => n + (x.on ? x.cells : 0), 0);
-  return html`<details class="rule-applied" ${list.some((x) => !x.on) ? 'open' : ''}><summary class="pick-row">依你的規則整理 ${list.filter((x) => x.on).length} 條、${cells} 格</summary>
-    ${list.map((x) => html`<div class="rule-pick"><span>${code(x.rule)}　${ruleText(data, x.rule)}　${x.cells} 格${x.on ? '' : html`　<span class="pill warn">! 這次不用</span>`}</span>
-      <button class="btn small" data-action="att-rule-off" data-key="${ruleStamp(x.rule)}" data-value="${x.on ? '' : '1'}">${x.on ? '這次不要用' : '改回使用'}</button></div>`)}</details>`;
+  return html`<details class="rule-applied" ${list.some((x) => !x.on) ? 'open' : ''}><summary class="pick-row">依你的規則整理 ${list.filter((x) => x.on).length} 條、${cells} ${unit}</summary>
+    ${list.map((x) => html`<div class="rule-pick"><span>${code(x.rule)}　${ruleText(data, x.rule, x.cls)}　${x.cells} ${unit}${x.on ? '' : html`　<span class="pill warn">! 這次不用</span>`}</span>
+      <button class="btn small" data-action="${act}" data-key="${ruleStamp(x.rule)}" data-value="${x.on ? '' : '1'}">${x.on ? '這次不要用' : '改回使用'}</button></div>`)}</details>`;
 }
 
-function unknownList(data, list) {
+export function unknownList(classes, list, { unit = '格', prefix = 'att' } = {}) {
   if (!list.length) return '';
-  const rows = list.map((x) => html`<div class="rule-pick"><span class="strong">看不懂的班名 <code>${x.writing}</code>　${x.cells} 格</span>
-    <span class="rule-pick-do"><select class="btn" data-action="att-class-as" data-key="${x.writing}" aria-label="${x.writing} 對應的班級"><option value="">不指定</option>${data.classes.map((c) => html`<option value="${c.classKey}" ${x.pick?.to === c.classKey ? 'selected' : ''}>${c.name}</option>`)}</select>
-      ${x.pick ? html`<label class="check"><input type="checkbox" data-action="att-class-keep" data-key="${x.writing}" ${x.pick.keep ? 'checked' : ''}> 以後都這樣</label>` : ''}</span></div>`);
+  const rows = list.map((x) => html`<div class="rule-pick"><span class="strong">看不懂的班名 <code>${x.writing}</code>　${x.cells} ${unit}</span>
+    <span class="rule-pick-do"><select class="btn" data-action="${prefix}-class-as" data-key="${x.writing}" aria-label="${x.writing} 對應的班級"><option value="">不指定</option>${classes.map((c) => html`<option value="${c.classKey}" ${x.pick?.to === c.classKey ? 'selected' : ''}>${c.name}</option>`)}</select>
+      ${x.pick ? html`<label class="check"><input type="checkbox" data-action="${prefix}-class-keep" data-key="${x.writing}" ${x.pick.keep ? 'checked' : ''}> 以後都這樣</label>` : ''}</span></div>`);
   // 全校匯出的檔可能有很多班不在名單上：多的時候收起來
   return list.length > 3 && !list.some((x) => x.pick)
     ? html`<details><summary class="pick-row">看不懂的班名 ${list.length} 個（名單上沒有這些班就不用處理）</summary>${rows}</details>`
@@ -55,5 +56,5 @@ function similarList(list) {
 export function ruleBlock(app, items) {
   const r = ruleReview(app.data, items, app.ui.impAttRules ?? noChoices());
   if (!Object.values(r).some((x) => x.length)) return '';
-  return html`<div class="rule-review">${confirmList(r.confirm)}${blockedList(app.data, r.blocked)}${appliedList(app.data, r.applied)}${unknownList(app.data, r.unknown)}${similarList(r.similar)}</div>`;
+  return html`<div class="rule-review">${confirmList(r.confirm)}${blockedList(app.data, r.blocked)}${appliedList(app.data, r.applied)}${unknownList(app.data.classes, r.unknown)}${similarList(r.similar)}</div>`;
 }

@@ -160,6 +160,8 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .crumbs.loc [aria-current="page"] { color: var(--ink); font-weight: 700; }
 .loc-back { white-space: nowrap; }
 .crumbs.loc .loc-more { display: none; }
+.crumbs.loc.tight li.mid:not(:first-child) { display: none; }
+.crumbs.loc.tight .loc-more { display: inline-flex; min-height: 44px; min-width: 44px; justify-content: center; }
 .todo-btn { white-space: nowrap; }
 @media screen and (max-width: 719px) {
   /* 手機只留「‹ 上一層」和目前這層，「…」展開完整路徑 */
@@ -527,6 +529,7 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 /* 明細頁：所屬步驟只畫淡框，不加寬（DESIGN.md §38） */
 .st.under { border: 1px solid var(--select); }
 .st small.st-under { grid-column: 2; grid-row: 3; color: var(--select); white-space: normal; }
+.st.on small.st-sum { -webkit-line-clamp: 2; line-clamp: 2; }
 .st.on.ok small.st-sum { color: var(--ok-text); }
 .st.on.warn { background: var(--warn-soft); border-color: var(--warn); }
 .st.on.warn, .st.on.warn small.st-sum { color: var(--warn-text); }
@@ -1497,7 +1500,7 @@ a.ov-line::after { content: none; }
 .stu-summary dl > div.wide, .stu-summary dl > div.sub-row { grid-column: 1 / -1; }
 table.stu-subj th.on, table.stu-subj td.on { background: var(--select-soft); }
 @media screen and (max-width: 719px) { .stu-summary dl { grid-template-columns: minmax(0, 1fr); } }
-.reason .one-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reason .one-line { display: block; overflow-wrap: anywhere; }
 .ov-matrix .c b, .ov-matrix .c span { display: block; white-space: nowrap; }
 .doubt { display: block; }
 .mv-note { margin-top: var(--sp-xs); }
@@ -1605,6 +1608,7 @@ table.t.moves-t td .actions { gap: var(--sp-1h); }
 
 /* ===== v1.19 全校版（第 1、6～8、11、15 項） ===== */
 /* 標題旁的範圍標籤：範圍只由頁首「目前查看」決定 */
+.scope-how { font-weight: 400; color: var(--muted); }
 .scope-tag { display: inline-flex; align-items: center; margin-left: var(--sp-sm); padding: var(--sp-2xs) var(--sp-2h); border-radius: var(--radius-pill); font-size: var(--fs-sm); line-height: var(--lh-sm); vertical-align: middle; background: var(--select-soft); color: var(--select); border: 1px solid var(--line-strong); }
 .scope-only { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1h) var(--sp-md); }
 /* 只能一班一班看的頁：全校時的選班格 */
@@ -2095,3 +2099,15 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .row-pick { margin: 0 var(--sp-1h) 0 0; vertical-align: middle; }
 .toast .btn { margin-left: var(--sp-sm); }
 td:has(> .row-pick) { white-space: nowrap; }
+
+/* 請假與缺曠：寬螢幕用表頭排序，只留一顆捷徑；窄螢幕表頭收起，改用下拉 */
+@media screen and (min-width: 720px) { .leave-sort { display: none; } }
+@media screen and (max-width: 719px) { .leave-near { display: none; } }
+
+/* 我的規則：一條一列，窄畫面自動換行 */
+.rule-row{display:flex;flex-wrap:wrap;gap:var(--sp-sm) var(--sp-lg);align-items:center;padding:var(--sp-md) 0;border-top:1px solid var(--line)}
+.rule-row>span:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+
+/* 逐件處理抽屜、批次改適用年級 */
+.drawer.todo-step { width: min(640px, 100%); }
+.cal-grade-bulk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-xs) var(--sp-md); }

@@ -21,8 +21,9 @@ import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords,
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
-import { removeRule, rulesOf, saveRule } from './rules.js';
+import { exportRules, importRules, removeRule, rulesOf, saveRule } from './rules.js';
 import { trackDecisions } from './decisions.js';
+import { applyRuleChange, ruleImpact } from './views/myrules.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -52,13 +53,13 @@ import { calendarView } from './views/calendar.js';
 import { syncFixed, fixedRows, setFixedDates, semesterDateEdited, removeFixedItem, restoreFixedItems, addFixedItem, isRange, termOf } from './fixed.js';
 import { termRange } from '../src/fixed-events.js';
 import { refKey, schoolEntries, formPreview } from './views/deductions.js';
-import { ALL_PERIODS, formEntry, quickPressed, pickScope, saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending, batchSetActual, takeKey, untakeEntry } from './calendar-list.js';
+import { ALL_PERIODS, formEntry, quickPressed, pickScope, saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending, batchSetActual, batchSetGrades, takeKey, untakeEntry } from './calendar-list.js';
 import { movesView, manualValue, weekdayNote } from './views/moves.js';
 import { manualCheck, sideNote, goBlock } from './views/movecheck.js';
 import { leaveView } from './views/leave.js';
 import { rollView, weekModel, fullDiff } from './views/roll.js';
 import { PRESENT, RESET, BRUSHES, overlayOf, baseCodes, cellKey, effectiveCode, sameCode, planBrush, strokeMode, toEvents, undoLast, diffCsv, parseSeats, planCopyWeek, planCopyUntil, rectCells } from './roll.js';
-import { nextTrail, locBar } from './trail.js';
+import { nextTrail, locBar, fitCrumbs } from './trail.js';
 import { crumbsFor, STUDENT_TABS } from './crumbs.js';
 import { enhanceWideTables, watchWideTables } from './widetable.js';
 import { measureSticky, watchSticky } from './stickylist.js';
@@ -988,6 +989,7 @@ function renderPage() {
   watchWideTables(() => root);
   measureSticky(root);
   watchSticky(() => root);
+  fitCrumbs(root);
   restoreFocus(focus);
   paintProblem();
   const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
@@ -1132,7 +1134,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; app.ui.todoAt = ''; app.ui.calGradeBulk = ''; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -2117,6 +2119,19 @@ root.addEventListener('click', async (e) => {
           () => (a === 'cal-batch-del' ? `已移到「已刪除」 ${n} 筆` : `已把 ${n} 筆設為${d.value ? '不上課' : '照常上課'}`));
         break;
       }
+      case 'cal-batch-grade': {
+        const chosen = [...document.querySelectorAll('input[name="bulk-grade"]:checked')].map((x) => x.value);
+        if (!chosen.length) { problem('先勾要適用的年級（或全校）'); break; }
+        const grades = chosen.includes('all') || chosen.length === 3 ? [] : chosen.map(Number);
+        const keys = shownPendingKeys().filter((k) => (app.ui.calPicked ?? []).includes(k));
+        app.ui.calPicked = []; app.ui.calGradeBulk = '';
+        let out;
+        changeUndoable((data) => { out = batchSetGrades(data, keys, grades); },
+          () => `已把 ${out.done} 筆改成${grades.length ? grades.map((n) => ['高一', '高二', '高三'][n - 1]).join('、') : '全校'}${out.failed ? `；${out.failed} 筆要先個別修改` : ''}${out.done + out.failed < keys.length ? '；待確認、固定行事表與自動列沒有改' : ''}`);
+        break;
+      }
+      case 'todo-step-go': if (d.start) app.ui.todoSeq = [...document.querySelectorAll('.issue-list > li.issue:not(.issue-done)')].map((x) => x.id.replace(/^iss-/, '')); app.ui.todoAt = d.id; render(); document.getElementById('todo-step-title')?.focus(); break;
+      case 'todo-step-close': app.ui.todoAt = ''; render(); break;
       case 'cal-new': app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues(d.scope === 'class' ? { classes: [c.name] } : undefined) }; render(); break;
       case 'cal-edit': {
         if (d.store === 'fixed') { openFxDate(d.which); break; }
@@ -2230,6 +2245,24 @@ root.addEventListener('click', async (e) => {
         if (!code) { toast('請先填代碼'); break; }
         change((data) => { saveRule(data, { kind: 'code', scope: { file: 'attendance' }, match: code, to: type }); });
         toast(`已加入：${code}`); break;
+      }
+      case 'rule-log': app.ui.rulesDlg = { kind: 'log' }; render(); break;
+      case 'rule-dlg-close': app.ui.rulesDlg = null; render(); break;
+      case 'rule-ask': {
+        if (d.act === 'edit') { app.ui.rulesDlg = { kind: 'edit', id: d.id }; render(); break; }
+        const act = d.act === 'edit-preview' ? 'edit' : d.act;
+        const to = act === 'edit' ? document.getElementById('rule-to').value.trim() : undefined;
+        try { app.ui.rulesDlg = { kind: 'confirm', id: d.id, act, to, impact: ruleImpact(app.data, d.id, act, to) }; render(); }
+        catch (err) { problem(err.message); }
+        break;
+      }
+      case 'rule-apply': { const dlg = app.ui.rulesDlg; app.ui.rulesDlg = null; change((data) => { applyRuleChange(data, dlg); }); break; }
+      case 'rules-export': {
+        const url = URL.createObjectURL(new Blob([JSON.stringify(exportRules(app.data), null, 2)], { type: 'application/json' }));
+        const a = Object.assign(document.createElement('a'), { href: url, download: `0學分-修正規則-${todayIso()}.json` });
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        break;
       }
       case 'attcode-del': change((data) => { removeRule(data, rulesOf(data).find((r) => r.kind === 'code' && r.match === d.code)?.id); }); break;
       case 'settings-reset': if (!armed('settings-reset')) break; change((data) => { data.settings.modeRules = { broad: [...DEFAULT_MODE_RULES.broad], loose: [] }; }); break;
@@ -2382,6 +2415,7 @@ root.addEventListener('click', async (e) => {
       case 'apply-undo-close': app.ui.undo = null; render(); break;
       case 'leave-clear': app.ui.leavePreview = null; app.ui.leaveText = ''; app.ui.leaveReplace = []; app.ui.leavePaste = false; render(); break;
       case 'att-sort': if (app.ui.attSort === d.value) app.ui.attDir = -(app.ui.attDir ?? 1); else { app.ui.attSort = d.value; app.ui.attDir = d.value === 'seat' ? 1 : -1; } render(); break;
+      case 'att-sort-near': app.ui.attSort = 'near'; app.ui.attDir = -1; render(); break;
       case 'att-sel': app.ui.attSel = d.type ? { sid: parseRoute().args[0], type: d.type, period: d.period === '' || d.period == null ? null : Number(d.period) } : null; render(); break;
       case 'att-apply': applyAttendance(); break;
 
@@ -2564,6 +2598,7 @@ document.addEventListener('keydown', (e) => {
 const closeMore = (keep) => document.querySelectorAll('details.head-more[open]').forEach((d) => { if (!d.contains(keep)) d.open = false; });
 document.addEventListener('click', (e) => closeMore(e.target));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(null); });
+window.addEventListener('resize', () => fitCrumbs(document));
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
@@ -2590,6 +2625,8 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.pick) { app.ui.pick = null; render(); }
   else if (app.ui.drawer) { app.ui.drawer = null; render(); }
   else if (app.ui.peek) { app.ui.peek = null; render(); }
+  else if (app.ui.ttSel && parseRoute().name === 'timetable') { app.ui.ttSel = ''; render(); }
+  else if (app.ui.todoAt) { app.ui.todoAt = ''; render(); }
   else if (app.ui.stepMenu) { app.ui.stepMenu = false; render(); }
   else if (app.ui.helpSide) { app.ui.helpSide = ''; render(); }
   else if (app.ui.todoSide) { app.ui.todoSide = false; render(); }
@@ -3131,6 +3168,20 @@ async function applyChange(t) {
         if (!(await okToSwitchSource('manual-open'))) return;
         try { app.data = loadData(await readDataFile(f)); app.ui = resetUi(app.ui); app.mode = 'manual'; app.termKey = null; app.manualDirty = 0; app.manualDownloaded = false; app.rev++; location.hash = '#/overview'; render(); showMigration(app.data); }
         catch (err) { problem(err.message); } break;
+      }
+      case 'rules-file': {
+        const f = t.files?.[0];
+        t.value = '';
+        if (!f) break;
+        try {
+          let file;
+          try { file = JSON.parse(await f.text()); } catch { file = null; }
+          const draft = structuredClone(app.data);
+          const result = importRules(draft, file);
+          app.ui.rulesDlg = { kind: 'imported', result };
+          change((data) => { data.rules = draft.rules; data.rulesLog = draft.rulesLog; });
+        } catch (err) { problem(err.message); }
+        break;
       }
       case 'import-file': { const files = [...(t.files ?? [])]; t.value = ''; await readImport(d.kind, files); break; }
       case 'ics-accept': {

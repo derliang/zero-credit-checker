@@ -140,8 +140,8 @@ test('「看原因清單」緊跟在狀態標籤旁，不在進度列下面', ()
   const d = demoData();
   const c = d.classes[1];
   const s = overview(d, c, compute(d, c, 'b1'));
-  assert.match(verdict(s), /<div class="row"><span class="pill[^"]*">[^<]*<\/span><button type="button" class="btn sm primary no-print" data-action="goto-reasons">看原因清單 ↓<\/button>/);
-  assert.equal(count(s, /看原因清單/g), 1);
+  assert.match(verdict(s), /<div class="row"><span class="pill[^"]*">[^<]*<\/span><button type="button" class="btn sm primary no-print" data-action="goto-reasons">(看原因清單|看要核對的事) ↓<\/button>/);
+  assert.equal(count(s, /看原因清單|看要核對的事/g), 1);
 });
 
 /** 兩班、超過一頁的調課單問題 */

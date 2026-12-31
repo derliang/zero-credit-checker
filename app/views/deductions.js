@@ -427,7 +427,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
     if (!mine.has(refKey(e.ref))) return html`<span class="muted">不適用</span>`;
     const by = perSubject(e);
     if (!by.length) return html`0 節${openButton(e)}`;
-    return html`<details class="ded-by"><summary>${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</summary><span class="small">${by.map(([s, n]) => `${s} ${n}`).join('、')}</span></details>${openButton(e)}`;
+    return html`<span class="ded-by">${whole ? '整天＝' : ''}${by.reduce((a, x) => a + x[1], 0)} 節</span><div class="small muted">${by.map(([s, n]) => `${s} ${n}`).join('、')}</div>${openButton(e)}`;
   };
   const picked = new Set(app.ui.calPicked ?? []);
   const pickable = rows.filter((e) => e.ref?.store !== 'fixed');
@@ -440,6 +440,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
       <label class="field">依類型勾選<select data-action="cal-pick-type">${opt('', '選一類…', '')}${[...new Set(pickable.map((e) => e.type))].map((k) => opt(k, typeName(types, k), ''))}</select></label>
       ${waitingN ? html`<button class="btn sm primary" data-action="cal-batch-adopt">採用勾選的 ${waitingN} 筆</button>` : ''}
       ${switchN ? html`<button class="btn sm" data-action="cal-batch-set" data-value="1">${switchN} 筆設為不上課</button><button class="btn sm" data-action="cal-batch-set" data-value="">${switchN} 筆照常上課</button>` : ''}
+      ${pickedN ? (app.ui.calGradeBulk ? html`<span class="cal-grade-bulk" role="group" aria-label="改適用年級"><label class="check"><input type="checkbox" name="bulk-grade" value="all">全校</label>${[1, 2, 3].map((n) => html`<label class="check"><input type="checkbox" name="bulk-grade" value="${n}">${GRADE[n]}</label>`)}<button class="btn sm primary" data-action="cal-batch-grade">套用到 ${pickedN} 筆</button><button class="btn sm ghost" data-action="ui" data-key="calGradeBulk" data-value="">取消</button></span>` : html`<button class="btn sm" data-action="ui" data-key="calGradeBulk" data-value="1">${pickedN} 筆改適用年級…</button>`) : ''}
       ${pickedN ? html`<button class="btn sm row-del" data-action="cal-batch-del">${icon('trash', 16)}刪除勾選的 ${pickedN} 筆</button>` : ''}
     </div>` : '';
   const pickBox = (e) => (e.ref?.store !== 'fixed' ? html`<label class="check no-print"><input type="checkbox" data-action="cal-pick" data-key="${pickKey(e)}" aria-label="勾選 ${e.label}" ${picked.has(pickKey(e)) ? 'checked' : ''}></label> ` : '');

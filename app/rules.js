@@ -86,7 +86,18 @@ export function migrateRules(data) {
   if (data.settings) delete data.settings.attendanceCodes;
 }
 
-// ---- 停用、匯出、匯入
+// ---- 停用、修改、匯出、匯入
+
+/** 只改「改成什麼」；衝突丟中文訊息，沒改回傳 false */
+export function editRule(data, id, to) {
+  const old = rulesOf(data).find((r) => r.id === id);
+  if (!old || !to || old.to === to) return false;
+  const conflict = ruleConflict({ ...data, rules: rulesOf(data).filter((r) => r !== old) }, { ...old, to });
+  if (conflict) throw new Error(conflict);
+  data.rules = rulesOf(data).map((r) => (r === old ? { ...old, to } : r));
+  log(data, 'edit', id);
+  return true;
+}
 
 /** 停用（on=false）或重新啟用；狀態沒變回傳 false */
 export function setRuleOn(data, id, on, note) {
@@ -117,7 +128,8 @@ export function importRules(data, file) {
   for (const r of file.rules) {
     const { kind, scope, match, to } = r;
     const old = rulesOf(data).find((x) => slotOf(x) === slotOf({ kind, scope, match, to }));
-    if (!old) { saveRule(data, { kind, scope: { file: scope.file, ...(scope.classKey ? { classKey: scope.classKey } : {}) }, match, to, from: { by: '匯入規則清單' } }); out.added++; }
+    if (!old && ruleConflict(data, r)) out.conflicts.push({ kind, scope, match, to });
+    else if (!old) { saveRule(data, { kind, scope: { file: scope.file, ...(scope.classKey ? { classKey: scope.classKey } : {}) }, match, to, from: { by: '匯入規則清單' } }); out.added++; }
     else if (old.to === to) out.same++;
     else out.conflicts.push({ kind, scope, match, to });
   }

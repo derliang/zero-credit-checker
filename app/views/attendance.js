@@ -303,7 +303,7 @@ export function attendanceList(app, cls, att, tracked) {
           return html`<tr class="${pend ? 'row-danger' : ''}${!showAll && i >= 30 ? ' att-more' : ''}"><td>${r.student.seat ?? ''}</td><td class="td-name"><a class="strong" href="${href('subjects')}">${r.student.name}</a></td>
             ${types.map((t) => html`<td class="num td-type ${num(r, t) ? '' : 'zero'}" data-label="${typeLabel(t)}">${num(r, t)}</td>`)}
             <td class="num td-counted" data-label="符合缺課條件">${pend ? html`<span class="t-danger strong">✕ 不一致</span>` : r.att?.counted ?? 0}</td>
-            <td class="td-ok">${pend ? html`<span class="pill danger" title="${att.pending.get(r.student.id)}">✕ 不一致</span>` : html`<span class="pill ok">✓ 通過</span>`}</td>
+            <td class="td-ok">${pend ? html`<span class="pill danger">✕ 不一致</span><div class="small t-danger">${att.pending.get(r.student.id)}</div>` : html`<span class="pill ok">✓ 通過</span>`}</td>
             <td class="td-go"><div class="actions"><a class="btn sm" href="${href('att')}" aria-label="${r.student.name} 缺曠檢核">缺曠檢核</a><a class="btn sm" href="${href('leave')}" aria-label="${r.student.name} 缺曠紀錄">缺曠紀錄</a></div></td></tr>`;
         })}
         ${showAll ? '' : html`<tr class="no-print"><td colspan="${types.length + 5}" class="small muted td-all">⋯ 另外 ${list.length - 30} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>

@@ -3,7 +3,6 @@ import { html, fmtDate } from '../ui.js';
 import { subjectOrder, countedPeriodsOf } from '../model.js';
 import { periodsText } from '../../src/wording.js';
 import { creditStats, creditCheck, creditDoubt, weeklyText, versionNo } from '../credits.js';
-import { pickAll } from '../pickall.js';
 
 const PILL = { ok: 'ok', over: 'danger', under: 'danger', unfilled: 'warn', nograde: 'info' };
 
@@ -29,22 +28,15 @@ export function sortedRows(cls, rows) {
   return [...rows].sort((a, b) => Number(b.credited) - Number(a.credited) || order(a.subject) - order(b.subject));
 }
 
-/** 課表頁下方的檢核卡。version＝節數看哪一版 */
+/** 課表頁下方的檢核卡：只看合計與要處理的科目，修改一律到「設定 → 科目與學分」（#306）。version＝節數看哪一版 */
 export function creditStatsCard(app, cls, version) {
   const stats = creditStats(app.data, cls, version);
   if (!stats.rows.length) return '';
   const v = stats.version;
-  const rows = sortedRows(cls, stats.rows);
+  const bad = sortedRows(cls, stats.rows).filter((r) => r.credited && (r.credits == null || creditDoubt(r)));
   return html`<section class="card" id="credit-stats">
-    <div class="card-head"><h2>每週節數與學分</h2>${creditBadge(stats)}<a class="small" href="#/settings?tab=rules">到設定看學分 ›</a></div>
-    <p class="small muted">節數看的是版本 ${versionNo(stats.versions, v.id)}（${fmtDate(v.startDate, false)} 起），只算${periodsText(countedPeriodsOf(app.data.settings))}。學分可直接改；不計學分的科目是 0（灰底），填大於 0 就會納入檢核。${stats.expected == null ? html`<a href="#/classes">到第 1 步設定年級</a>後才能核對應有學分。` : '應有學分：高一每學期 31、高二高三每學期 30，三年 182。'}</p>
-    <div class="toolbar">${pickAll('credited', { what: '納入檢核的科目', unit: '科', lead: '納入檢核' })}</div>
-    <div class="scroll" data-pick="credited"><table class="t stack stats-credit">
-      <thead><tr><th>科目</th><th>每週節數</th><th>學分</th><th>納入檢核</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr class="${r.credited && r.credits == null ? 'row-warn' : r.credited ? '' : 'row-zero'}">
-        <td class="td-head nw">${r.subject}${alsoAs(r)}</td><td class="nw" data-label="每週節數">${weeklyText(r.weekly)}</td>
-        <td data-label="學分">${creditInput(r, cls)}${creditDoubt(r) ? html`<div class="small st-warn">! 需確認學分：${creditDoubt(r)}</div>` : ''}</td><td class="nw" data-label="納入檢核">${creditedBox(r, { compact: true })}</td></tr>`)}
-        <tr class="tot"><td class="td-head">合計</td><td data-label="每週節數">${weeklyText(rows.reduce((n, r) => ({ odd: n.odd + r.weekly.odd, even: n.even + r.weekly.even }), { odd: 0, even: 0 }))}</td><td data-label="學分">${stats.total}</td><td></td></tr>
-      </tbody></table></div>
+    <div class="card-head"><h2>每週節數與學分</h2>${creditBadge(stats)}<a class="small" href="#/settings?tab=rules">到設定改學分 ›</a></div>
+    <p class="small muted">節數看的是版本 ${versionNo(stats.versions, v.id)}（${fmtDate(v.startDate, false)} 起），只算${periodsText(countedPeriodsOf(app.data.settings))}。${stats.expected == null ? html`<a href="#/classes">到第 1 步設定年級</a>後才能核對應有學分。` : '應有學分：高一每學期 31、高二高三每學期 30，三年 182。'}</p>
+    ${bad.length ? html`<ul class="small">${bad.map((r) => html`<li><b>${r.subject}</b>${alsoAs(r)}：每週 ${weeklyText(r.weekly)} 節<span class="st-warn">　! ${creditDoubt(r) || '算不出學分'}</span></li>`)}</ul>` : ''}
   </section>`;
 }

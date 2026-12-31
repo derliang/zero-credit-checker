@@ -156,7 +156,8 @@ function leaveTable(app, classes, multi) {
     ${bad.length ? html`<div class="note danger">✕ 驗算：${rows.length} 人中 ${rows.length - bad.length} 人通過、${bad.length} 人不一致（${bad.slice(0, 5).map((r) => r.s.name).join('、')}${bad.length > 5 ? '⋯' : ''}）。不一致的學生不顯示計入數字，也不出報告。</div>` : ''}
     <section class="card flush leave-card sticky-list">
       <div class="card-head"><h2>檢核對象 ${rows.length} 人</h2><span class="small muted">${last ? `缺曠檔最後匯入 ${fmtDate(String(last.importedAt ?? '').slice(0, 10), false)}` : ''}</span><span class="spacer"></span>
-        <label class="field-inline no-print"><span class="small muted">排序</span><select data-action="att-sort-pick">${SORT_PICKS.map(([k, label]) => html`<option value="${k}" ${sort === k ? raw('selected') : ''}>${label}</option>`)}${sort.startsWith('t:') ? html`<option value="${sort}" selected>依${typeLabel(sort.slice(2))}</option>` : ''}</select></label></div>
+        <button type="button" class="btn sm leave-near no-print" aria-pressed="${sort === 'near' && dir < 0}" data-action="att-sort-near">最需要注意的在前</button>
+        <label class="field-inline leave-sort no-print"><span class="small muted">排序</span><select data-action="att-sort-pick">${SORT_PICKS.map(([k, label]) => html`<option value="${k}" ${sort === k ? raw('selected') : ''}>${label}</option>`)}${sort.startsWith('t:') ? html`<option value="${sort}" selected>依${typeLabel(sort.slice(2))}</option>` : ''}</select></label></div>
       <div class="scroll"><table class="t stack leave-t" data-freeze="${multi ? 3 : 2}">
         <thead><tr>${multi ? html`<th>班級</th>` : ''}${head('seat')}<th>姓名</th>${types.map((t) => head(`t:${t}`, typeLabel(t)))}${head('counted')}<th>核對</th><th class="no-print"></th></tr></thead>
         <tbody>${rows.map((r, i) => html`<tr class="${r.pend ? 'row-danger' : ''}${!showAll && i >= size ? ' att-more' : ''}">

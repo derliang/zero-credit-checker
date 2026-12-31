@@ -17,7 +17,7 @@ import { absentAlertOf, DELIVERY_MARKERS } from '../src/constants.js';
 /** 每一頁裡「按了本頁還原預設值就改回」的設定 */
 export const SECTION_KEYS = {
   rules: ['officialMode', 'calRules', 'modeRules', 'weekRule', 'weekCount', 'amLast', 'countedPeriods', 'creditRules', 'semesterCredits'],
-  remind: ['near', 'absentAlert', 'defaultScope', 'defaultPage', 'defaultSort', 'listSize'],
+  remind: ['near', 'absentAlert', 'defaultScope', 'defaultPage', 'homeroomClass', 'defaultSort', 'listSize'],
   school: ['schoolSummarySign', 'reportSections', 'finalWait'],
   import: ['autoSeat', 'deliveryMarkers'],
   data: ['backupKeep', 'backupDays'],
@@ -52,7 +52,8 @@ const FIELDS = {
   near: ['「預警」門檻', (s) => `≥ ${s.near.numerator}/${s.near.denominator}`],
   absentAlert: ['曠課提示節數', (s) => `${absentAlertOf(s.absentAlert)} 節`],
   defaultScope: ['打開時的範圍', (s) => (s.defaultScope === 'last' ? '上次看的班' : '全校')],
-  defaultPage: ['打開時的頁面', (s) => (s.defaultPage === 'todo' ? '待處理' : '檢核結果')],
+  defaultPage: ['打開時的頁面', (s) => ({ results: '檢核結果', todo: '待處理' })[s.defaultPage] ?? '首頁'],
+  homeroomClass: ['我是哪一班的導師', (s) => s.homeroomClass || '不指定'],
   defaultSort: ['名單預設排序', (s) => SORT[s.defaultSort] ?? SORT.seat],
   listSize: ['名單一次顯示', (s) => ((s.listSize ?? 50) === 9999 ? '全部' : `${s.listSize ?? 50} 人`)],
   schoolSummarySign: ['全校總表印簽核欄', (s) => (s.schoolSummarySign ? '印' : '不印')],

@@ -34,7 +34,7 @@ const CHANGE = {
     });
     syncCalendar(d);
   },
-  remind: (d) => Object.assign(d.settings, { near: { numerator: 1, denominator: 5 }, absentAlert: 30, defaultScope: 'last', defaultPage: 'todo', defaultSort: 'near', listSize: 100 }),
+  remind: (d) => Object.assign(d.settings, { near: { numerator: 1, denominator: 5 }, absentAlert: 30, defaultScope: 'last', defaultPage: 'todo', defaultSort: 'near', listSize: 100, homeroomClass: '高一甲班' }),
   school: (d) => Object.assign(d.settings, { schoolSummarySign: true, reportSections: [REPORT_SECTIONS[0].key], finalWait: { n: 1, unit: 'month' } }),
   import: (d) => Object.assign(d.settings, { autoSeat: false, deliveryMarkers: ['英語授課'] }),
   data: (d) => Object.assign(d.settings, { backupKeep: 30, backupDays: 60 }),

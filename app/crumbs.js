@@ -17,7 +17,23 @@ const gradeCrumb = (g) => (g ? [{ label: GRADE_NAMES[g], href: gradeHref(g) }] :
  * @param {{ route: string, args?: string[], ui?: object }} where
  * @returns {{ label: string, href?: string, action?: string }[]} 最後一層是本頁（沒有 href）
  */
-export function crumbsFor(data, { route, args = [], ui = {} }) {
+export function crumbsFor(data, where) {
+  const HOME = { label: '首頁', href: '#/home' };
+  if (where.route === 'home') return homeCrumbs(data, where);
+  return [HOME, ...pageCrumbs(data, where)];
+}
+
+/** 首頁：「首頁」「首頁 › 高一甲」「首頁 › 高一甲 › 1 號 林一帆」 */
+function homeCrumbs(data, { args = [], ui = {} }) {
+  const owner = args[0] ? data.classes.find((c) => c.students.some((s) => s.id === args[0])) : null;
+  const cls = owner ?? (ui.cross ? null : data.classes.find((c) => c.id === data.currentClassId));
+  const home = { label: '首頁', href: '#/home?range=school' };
+  if (owner) return [home, { label: owner.name, href: `#/home?class=${encodeURIComponent(owner.id)}` }, { label: seatName(owner.students.find((s) => s.id === args[0])) }];
+  if (ui.cross && ui.range) return [home, { label: rangeName(data, ui) }];
+  return cls ? [home, { label: cls.name }] : [{ label: '首頁' }];
+}
+
+function pageCrumbs(data, { route, args = [], ui = {} }) {
   const cur = data.classes.find((c) => c.id === data.currentClassId);
   const result = { label: step('overview').label, href: SCHOOL_HREF };
   const last = (list) => list.map((x, i) => (i === list.length - 1 ? { label: x.label } : x));

@@ -2105,5 +2105,9 @@ td:has(> .row-pick) { white-space: nowrap; }
 @media screen and (max-width: 719px) { .leave-near { display: none; } }
 
 /* 我的規則：一條一列，窄畫面自動換行 */
-.rule-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.rule-row{display:flex;flex-wrap:wrap;gap:var(--sp-sm) var(--sp-lg);align-items:center;padding:var(--sp-md) 0;border-top:1px solid var(--line)}
 .rule-row>span:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+
+/* 逐件處理抽屜、批次改適用年級 */
+.drawer.todo-step { width: min(640px, 100%); }
+.cal-grade-bulk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-xs) var(--sp-md); }

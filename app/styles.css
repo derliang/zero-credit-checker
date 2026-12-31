@@ -512,7 +512,7 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
   .st:not(.on) > .num, .st:not(.on) b { grid-column: 1; }
   .st:not(.on) b { grid-row: 2; font-size: var(--fs-xs); }
   .st:not(.on) small { display: none; }
-  .st.under small.st-under { display: block; }
+  .st.under small.st-under { display: block; grid-column: 1; }
   .flow-next { min-width: 0; padding: var(--sp-xs) var(--sp-md); }
 }
 @container flow (max-width: 820px) {

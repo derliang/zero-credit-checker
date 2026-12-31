@@ -2092,3 +2092,4 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .batch-bar.idle { position: static; background: none; border-color: transparent; padding-left: 0; }
 .row-pick { margin: 0 var(--sp-1h) 0 0; vertical-align: middle; }
 .toast .btn { margin-left: var(--sp-sm); }
+td:has(> .row-pick) { white-space: nowrap; }

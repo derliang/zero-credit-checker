@@ -143,8 +143,8 @@ test('預警改 1/5 時提醒跟著變 1/6；畫面文字照設定', () => {
   d.settings.near = { numerator: 1, denominator: 5 };
   const c = d.classes[0];
   const view = String(overviewView({ data: d, rev: 1, ui: freshUi() }, classView(d, c), compute(d, c, 7100)));
-  assert.match(view, /要預警（缺課達 1\/5）/);
-  assert.doesNotMatch(view, /達 1\/5 提醒|提醒（1\/5）|達 1\/4/);
+  assert.match(view, /! 預警 1\/5<\/h2>/);
+  assert.doesNotMatch(view, /達 1\/5 提醒|提醒（1\/5）|△ 提醒 1\/5|達 1\/4/);
 });
 
 // ───────── 學分不四捨五入、合計不符擋步驟（第 07 項、規則 19） ─────────

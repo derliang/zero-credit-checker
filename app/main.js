@@ -1565,6 +1565,7 @@ root.addEventListener('click', async (e) => {
       case 'credit-rules-reset': change((data) => { data.settings.creditRules = null; }); toast('「哪些課沒有學分」已還原預設'); break;
       case 'ui': app.ui[d.key] = d.value; if (['mvIssue', 'mvCls', 'mvKind', 'mvView'].includes(d.key)) app.ui.sheetPin = null; if (d.key === 'ttTool') app.ui.ttSel = ''; if (d.key.startsWith('roll')) { app.ui.rollMenu = null; app.ui.rollAnchor = null; } render(); break;
       case 'ui-toggle': app.ui[d.key] = !app.ui[d.key]; render(); break;
+      case 'ov-all': app.ui.ovAll = { ...app.ui.ovAll, [d.v]: !app.ui.ovAll?.[d.v] }; render(); break;
       case 'ov-class': e.preventDefault(); app.ui.ovClosed = (app.ui.ovClosed ?? []).includes(d.id) ? app.ui.ovClosed.filter((x) => x !== d.id) : [...(app.ui.ovClosed ?? []), d.id]; render(); break;
       case 'help-open': app.ui.helpSide = d.v; app.ui.todoSide = false; render(); document.getElementById('help-side-title')?.focus(); break;
       case 'help-close': app.ui.helpSide = ''; render(); break;
@@ -2275,9 +2276,11 @@ root.addEventListener('click', async (e) => {
       case 'exc-reason': app.ui.excReason = d.v; render(); document.querySelector('.exc-drawer .exc-chip[aria-pressed="true"]')?.focus(); break;
       case 'peek-close': app.ui.peek = null; render(); break;
       case 'goto-reasons': {   // 結論卡的數字格也用這個跳到名單
+        // #307：手機一次只看一欄，按數字卡要先切到那一欄
+        if (t.classList.contains('ov-tile')) { app.ui.ovTab = d.v; render(); }
         const target = document.getElementById(d.v || 'reasons');
         target?.scrollIntoView({ block: 'start' });
-        if (target && t.classList.contains('ov-tile')) markJump(target);
+        if (target && d.v) markJump(target);
         break;
       }
       case 'slip-all': downloadSlips(c, d.students.split(','), d.mode); break;

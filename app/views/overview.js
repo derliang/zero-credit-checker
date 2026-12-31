@@ -25,6 +25,9 @@ import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
 
+/** #307：三欄名單各先列幾人 */
+export const OV_CAP = 10;
+
 /** 標題與清單裡的學生寫法：「1 號 林一帆」（DESIGN.md §6） */
 export const seatName = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name}`;
 
@@ -195,13 +198,21 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const emptyList = (text) => html`<p class="muted">${unknown ? `—（${unknown}）` : `${text}${left ? `（${left}，不列在名單裡）` : ''}`}</p>`;
 
   const reachedTimes = reached.reduce((n, x) => n + x.reached.length, 0);
-  const reachedCard = html`<section class="card ov-card ov-reached" id="ov-reached" aria-label="已達 1/3">
-    <div class="card-head"><h2>✕ 已達 1/3，這科 0 分</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
-    ${reached.map(({ st, reached: list }) => html`<div class="ov-person">
+  // #307：三欄和上方三張數字卡一一對應。人多的欄先列前 10 人，列印一律印全部
+  const capped = (id, list, render) => {
+    const open = Boolean(ui.ovAll?.[id]);
+    return html`${list.map((x, i) => html`<div class="ov-person${!open && i >= OV_CAP ? ' ov-extra' : ''}">${render(x)}</div>`)}`;
+  };
+  const more = (id, ...lengths) => (lengths.some((n) => n > OV_CAP) ? html`<button type="button" class="btn sm no-print" data-action="ov-all" data-v="${id}" aria-expanded="${Boolean(ui.ovAll?.[id])}">${ui.ovAll?.[id] ? `只看前 ${OV_CAP} 人` : `看全部 ${lengths.reduce((a, b) => a + b, 0)} 人`}</button>` : '');
+  const tab = ui.ovTab ?? 'ov-reached';
+  const colClass = (id) => (tab === id ? '' : ' ov-off');
+  const reachedCard = html`<section class="card ov-card ov-reached${colClass('ov-reached')}" id="ov-reached" aria-label="已達 1/3">
+    <div class="card-head"><h2>✕ 已達 1/3</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
+    ${capped('ov-reached', reached, ({ st, reached: list }) => html`
       <div class="row">${nameBtn(st, list[0].subject)}${own(st)}</div>
       ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), subjectName(st, sr.subject), over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
-      <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
-    </div>`)}
+      <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`)}
+    ${more('ov-reached', reached.length)}
     ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : emptyList('目前沒有人達 1/3。')}
   </section>`;
 
@@ -209,30 +220,30 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const times = (list) => list.reduce((n, x) => n + x.near.length, 0);
   const warnCount = times(warnOnly);
   const alsoNear = warn.filter((x) => !warnOnly.includes(x));
-  const warnPerson = ({ st, near: list }) => html`<div class="ov-person">
+  const warnPerson = ({ st, near: list }) => html`
       <div class="row">${nameBtn(st, list[0].subject)}</div>
       ${list.map((sr) => { const r = numbers(sr); return ovLine('warn', subjHref(st, sr.subject), subjectName(st, sr.subject), gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
-      <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
-    </div>`;
+      <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`;
   const remindCount = remindOnly.reduce((n, x) => n + x.remind.length, 0);
   const remindText = `${remindFor(near).numerator}/${remindFor(near).denominator}`;
-  const warnCard = html`<section class="card ov-card ov-near" id="ov-near" aria-label="要預警">
-    <div class="card-head"><h2>! 要預警（缺課達 ${near.numerator}/${near.denominator}）</h2><span class="small muted">${unknown && !warn.length ? '—' : headCount(warnOnly.length, warnCount)}${alsoNear.length ? '（已達的人列在左邊）' : ''}</span></div>
-    ${warnOnly.map(warnPerson)}
+  const warnCard = html`<section class="card ov-card ov-near${colClass('ov-near')}" id="ov-near" aria-label="預警">
+    <div class="card-head"><h2>! 預警 ${near.numerator}/${near.denominator}</h2><span class="small muted">${unknown && !warn.length ? '—' : headCount(warnOnly.length, warnCount)}${alsoNear.length ? '（已達的人列在左邊）' : ''}</span></div>
+    ${capped('ov-near', warnOnly, warnPerson)}
     ${warnOnly.length ? '' : emptyList(alsoNear.length ? '沒有其他人要預警；已達 1/3 的人另有科目要預警，列在下面。' : '目前沒有人要預警。')}
     ${alsoNear.length ? html`<div class="ov-remind">
       <div class="card-head"><h3>! 已達的人，另有這些科要預警</h3><span class="small muted">${headCount(alsoNear.length, times(alsoNear))}</span></div>
-      ${alsoNear.map(warnPerson)}
+      ${capped('ov-near', alsoNear, warnPerson)}
     </div>` : ''}
-    <div class="ov-remind" id="ov-remind">
-      <div class="card-head"><h3>△ 只達提醒（缺課達 ${remindText}）</h3><span class="small muted">${unknown && !remindOnly.length ? '—' : headCount(remindOnly.length, remindCount)}</span></div>
-      ${remindOnly.map(({ st, remind: list }) => html`<div class="ov-person">
+    ${more('ov-near', warnOnly.length, alsoNear.length)}
+  </section>`;
+  const remindCard = html`<section class="card ov-card ov-remind-col${colClass('ov-remind')}" id="ov-remind" aria-label="提醒">
+      <div class="card-head"><h2>△ 提醒 ${remindText}</h2><span class="small muted">${unknown && !remindOnly.length ? '—' : headCount(remindOnly.length, remindCount)}</span></div>
+      ${capped('ov-remind', remindOnly, ({ st, remind: list }) => html`
         <div class="row">${nameBtn(st, list[0].subject)}</div>
         ${list.map((sr) => { const r = numbers(sr); return ovLine('', subjHref(st, sr.subject), subjectName(st, sr.subject), gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
-        <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>
-      </div>`)}
+        <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`)}
+      ${more('ov-remind', remindOnly.length)}
       ${remindOnly.length ? '' : emptyList(remindElsewhere ? '沒有人只達提醒；有科目達提醒的人已列在已達或預警名單。' : '目前沒有人只達提醒。')}
-    </div>
   </section>`;
 
   const most = Math.max(1, ...alerts.map((s) => s.absentTotal));
@@ -268,7 +279,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         <div class="ov-tiles">
           <button type="button" class="ov-tile danger" data-action="goto-reasons" data-v="ov-reached"><span>✕ 已達 1/3</span><b>${count(reached.length, reachedTimes)}</b></button>
           <button type="button" class="ov-tile warn" data-action="goto-reasons" data-v="ov-near"><span>! 預警 ${near.numerator}/${near.denominator}</span><b>${count(warnOnly.length, warnCount)}</b></button>
-          <button type="button" class="ov-tile info" data-action="goto-reasons" data-v="ov-remind"><span>提醒 ${remindText}</span><b>${count(remindOnly.length, remindCount)}</b></button>
+          <button type="button" class="ov-tile info" data-action="goto-reasons" data-v="ov-remind"><span>△ 提醒 ${remindText}</span><b>${count(remindOnly.length, remindCount)}</b></button>
         </div>
         ${lacking.length ? html`<p class="small muted">沒有課表或缺曠紀錄的班不列入人數；課表不完整的班照算、是暫定的。見下方「各班資料還缺什麼」。</p>` : ''}
         ${heldNames.length ? html`<p class="small st-warn">! ${heldCount}：${heldShort}</p>` : ''}
@@ -281,7 +292,9 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
 
     ${lackCard(app, lacking)}
 
-    <div class="ov-cards">${reachedCard}${warnCard}${absentCard}</div>
+    <div class="ov-tabs no-print" role="group" aria-label="名單">${[['ov-reached', '✕ 已達', reached.length], ['ov-near', '! 預警', warnOnly.length], ['ov-remind', '△ 提醒', remindOnly.length]].map(([id, label, n]) => html`<button type="button" class="cap" aria-pressed="${tab === id}" data-action="ui" data-key="ovTab" data-value="${id}">${label}${unknown && !n ? '' : ` ${n}`}</button>`)}</div>
+    <div class="ov-cards">${reachedCard}${warnCard}${remindCard}</div>
+    ${absentCard}
     ${cross ? heldByClass.map((g) => { const item = issues.open.find((x) => x.classId === g.classId && g.ids.some((s) => x.subjects.has(s))); const list = g.subjects.length > 4 ? `${g.subjects.slice(0, 4).join('、')}等 ${g.subjects.length} 科` : g.subjects.join('、'); return html`<p class="note ov-held">暫停　<b>${g.className}</b> ${list}暫停判定：${g.why}，修好前這班名單不含這些科目。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; }) : ''}
     ${cross ? '' : heldNames.map((s) => { const item = issueOf(s); const why = held.find((x) => x.sr.subject === s).sr.hold[0].message; return html`<p class="note ov-held">暫停　<b>${subjectLabel(s, creditsOf(result, held.find((x) => x.sr.subject === s).st, s))}</b>暫停判定：${why}，修好前名單不含這一科。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; })}
     ${pend.length ? html`<p class="note ov-held">${pend.length} 位學生的缺曠驗算不一致（${pend.slice(0, 5).map((st) => seatName(st.student)).join('、')}${pend.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入名單。</p>` : ''}

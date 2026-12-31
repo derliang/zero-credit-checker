@@ -65,3 +65,24 @@ test('抽屜清單的焦點框畫在留白裡，不壓到座號', async () => {
   const inset = -Number(css.match(/\.exc-scroll:focus-visible \{ outline-offset: (-\d+)px/)[1]);
   assert.ok(sm > inset, `留白 ${sm}px 要大於焦點框內縮 ${inset}px`);
 });
+
+test('#307 三欄和三張數字卡同順序、同名稱；曠課達提示節數移到三欄下方', () => {
+  const out = setup().view();
+  const tiles = [...out.matchAll(/class="ov-tile [a-z]+"[^>]*><span>([^<]+)<\/span>/g)].map((m) => m[1]);
+  const heads = [...out.matchAll(/class="card ov-card ov-(?:reached|near|remind-col)[^"]*"[^>]*>\s*<div class="card-head"><h2>([^<]+)<\/h2>/g)].map((m) => m[1]);
+  assert.deepEqual(heads, tiles);
+  assert.ok(out.indexOf('ov-card ov-absent') > out.indexOf('</section></div>', out.indexOf('class="ov-cards"')));
+});
+
+test('#307 一欄超過 10 人先列前 10 人，按「看全部」列全部', () => {
+  const { data, cls, result } = setup();
+  setAll(result, () => 'reached');
+  const app = { data, rev: 1, ui: freshUi() };
+  const n = result.students.length;
+  assert.ok(n > 10);
+  const out = part(String(overviewView(app, classView(data, cls), result)), 'ov-reached');
+  assert.equal(out.split('ov-person ov-extra').length - 1, n - 10);
+  assert.match(out, new RegExp(`data-action="ov-all" data-v="ov-reached"[^>]*>看全部 ${n} 人<`));
+  app.ui.ovAll = { 'ov-reached': true };
+  assert.doesNotMatch(part(String(overviewView(app, classView(data, cls), result)), 'ov-reached'), /ov-extra/);
+});

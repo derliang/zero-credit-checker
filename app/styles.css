@@ -512,7 +512,7 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
   .st:not(.on) > .num, .st:not(.on) b { grid-column: 1; }
   .st:not(.on) b { grid-row: 2; font-size: var(--fs-xs); }
   .st:not(.on) small { display: none; }
-  .st.under small.st-under { display: block; }
+  .st.under small.st-under { display: block; grid-column: 1; }
   .flow-next { min-width: 0; padding: var(--sp-xs) var(--sp-md); }
 }
 @container flow (max-width: 820px) {
@@ -1356,7 +1356,17 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 @media screen and (max-width: 559px) { .ov-tiles { grid-template-columns: 1fr; } }
 .ov-progress { display: flex; flex: 1 1 240px; align-items: center; gap: var(--sp-md); }
 .ov-progress progress { width: min(320px, 60%); height: 10px; accent-color: var(--ok); }
-.ov-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--sp-lg); align-items: start; }
+.ov-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-lg); align-items: start; }
+.ov-tabs { display: none; }
+@media screen and (min-width: 720px) and (max-width: 1100px) { .ov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ov-remind-col { grid-column: 1 / -1; } }
+@media screen and (min-width: 720px) { .ov-card > .card-head { position: sticky; top: var(--nav-h); z-index: 4; background: var(--surface); padding-block: var(--sp-xs); } }
+@media screen and (max-width: 719px) {
+  .ov-cards { grid-template-columns: minmax(0, 1fr); }
+  .ov-tabs { display: flex; flex-wrap: wrap; gap: var(--sp-sm); }
+  .ov-tabs .cap { min-height: 44px; }
+  .ov-card.ov-off { display: none; }
+}
+@media screen { .ov-extra { display: none; } }
 .ov-card { display: flex; flex-direction: column; gap: var(--sp-2h); min-width: 0; }
 .ov-card h2 { font-size: var(--fs-md); line-height: var(--lh-base); }
 .ov-remind { display: flex; flex-direction: column; gap: var(--sp-2h); border-top: 1px solid var(--line); padding-top: var(--sp-md); }
@@ -1365,6 +1375,7 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .jump-hit { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ov-reached { border-top: 4px solid var(--danger); }
 .ov-near { border-top: 4px solid var(--warn); }
+.ov-remind-col { border-top: 4px solid var(--control-border); }
 .ov-absent { border-top: 4px solid var(--line); }
 .ov-person { border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--sp-sm) var(--sp-2h); display: flex; flex-direction: column; gap: var(--sp-1h); }
 .ov-person .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-sm); }

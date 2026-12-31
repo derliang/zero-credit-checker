@@ -37,9 +37,9 @@ test('#258 三張數字卡都寫「N 人・M 人次」，兩數相同也寫', ()
   for (const t of tiles) assert.match(t, /<span>\d+ 人<\/span>・<span>\d+ 人次/);
 });
 
-test('#259 只達提醒的人列在要預警區下方，提醒卡跳到那一段', () => {
+test('#307 提醒自成第三欄（取代 #259 放在預警欄下方），提醒卡跳到那一欄', () => {
   const out = setup().view();
-  assert.match(out, /<div class="ov-remind" id="ov-remind">[\s\S]*?只達提醒（缺課達 1\/5）[\s\S]*?\d+ 人・\d+ 人次[\s\S]*?看明細/);
+  assert.match(out, /<section class="card ov-card ov-remind-col[^"]*" id="ov-remind"[\s\S]*?△ 提醒 1\/5<\/h2>[\s\S]*?\d+ 人・\d+ 人次[\s\S]*?看明細/);
   assert.match(out, /class="ov-tile info" data-action="goto-reasons" data-v="ov-remind"/);
   assert.doesNotMatch(out, /另有 \d+ 人達/);
 });

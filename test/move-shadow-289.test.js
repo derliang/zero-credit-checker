@@ -11,6 +11,7 @@ import { confirmPendingMove, rejectPendingMoves, cancelPendingSheet } from '../a
 import { emptyData, newClass, newSchoolClass, compute, engineInput, classView } from '../app/model.js';
 import { issuesFor } from '../app/issues.js';
 import { freshUi } from '../app/ui.js';
+import { movesView } from '../app/views/moves.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2026-10-30' };
 // 節位 0..9：0–4＝週一到週五第 1 節（國數英物化），5–9＝第 2 節（生地歷公體）
@@ -181,4 +182,15 @@ test('#292：教師聯和班級通知單同一條換課鏈上的列都不套用�
 test('#292：和班級通知單沒有交集的教師聯列照常套用', () => {
   const d = together(data(), notice(swap(0, 1)), copy([...swap(0, 1), ...swap(3, 4)]));
   assert.deepEqual(grid(d), after({ 0: '數學', 1: '國文', 3: '化學', 4: '物理' }));
+});
+
+test('當天課表小表的「套用前」＝實際課表：扣下的列不讓舊單在小表裡復活', () => {
+  const d = together(data(), slip(1, 1, swap(0, 1)), slip(2, 2, [...swap(0, 2), ...swap(3, 4)]), slip(3, 3, swap(3, 8)));
+  assert.equal(grid(d)[0], '國文', '實際課表：週一第 1 節是原本的科目');
+  const row = heldRows(d).find((m) => m.from.date === DAYS[0]);
+  assert.ok(row, '第 2 張整張待確認');
+  const app = { data: d, rev: 1, ui: { ...freshUi(), mvDay: `${ck(d)}|${row.id}` } };
+  const out = String(movesView(app, classView(d, d.classes[0]), compute(d, d.classes[0], 'day')));
+  assert.match(out, /9\/14（一） 第 1 節<\/span>：國文 → <b>空堂/);
+  assert.match(out, /<caption>[^<]*9\/14（一）<\/caption>[\s\S]*?<th scope="row">套用前<\/th><td class="">國文</);
 });

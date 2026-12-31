@@ -249,7 +249,7 @@ function unappliedMoveIds(data) {
   for (const sc of Object.values(data.school?.classes ?? {})) {
     if (!sc.moves?.length) continue;
     try {
-      const s = buildActualSchedule({ semester: data.semester, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending), dayMarks: data.school.calendar?.dayMarks ?? [] });
+      const s = buildActualSchedule({ semester: data.semester, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held), dayMarks: data.school.calendar?.dayMarks ?? [] });
       for (const x of s.moveLog) if (UNAPPLIED_MOVES.has(x.status)) out.add(x.id);
     } catch { /* 沒有學期起訖：分不出套不套得上 */ }
   }

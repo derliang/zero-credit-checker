@@ -41,6 +41,12 @@ export function weekdayOf(iso) {
 /** '2026-09-01' → '9/1'；空值回傳空字串。src/crosscheck.js 刻意不共用本檔 */
 export const monthDay = (iso) => (iso ? `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}` : '');
 
+/** 這台電腦的某個時間點（預設現在）是哪一天。只有「今天」「匯入那天」這類需要時鐘的地方用 */
+export function localDay(when = Date.now()) {
+  const d = new Date(when);
+  return Number.isNaN(d.getTime()) ? '' : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 export function addDays(iso, k) {
   return fromDayNumber(toDayNumber(iso) + k);
 }

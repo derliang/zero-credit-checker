@@ -9,5 +9,5 @@ export {
   NO_STAT_PERIODS, isStatPeriod, statRecords, statTotal,
 } from './engine.js';
 export { verifyAttendance, recountFromRows } from './verify.js';
-export { mergeSources, coverRanges, inRange, rawCellKey } from './merge.js';
+export { mergeSources, coverRanges, knownRanges, inRange, rawCellKey } from './merge.js';
 export { verifyMerged } from './merge-verify.js';

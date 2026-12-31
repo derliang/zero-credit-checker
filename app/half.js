@@ -68,7 +68,9 @@ export function halfAbsences(data, cls, result) {
   // 有轉入／休學日期的學生，應出席節數只算在校期間（st.enrolled）
   const own = new Map((result.students ?? []).filter((st) => st.enrolled).map((st) => [st.student.id, st.enrolled]));
   const missed = new Map();
+  const { asOf } = result.meta ?? {};
   for (const c of cells.values()) {
+    if (asOf && c.at.slice(0, 10) > asOf) continue;   // 預排的未來請假還沒缺課（#312）
     if (!c.type || NOT_ABSENCE.has(c.type) || !(own.get(c.sid) ?? enrolled).slots.has(c.at)) continue;
     missed.set(c.sid, (missed.get(c.sid) ?? 0) + 1);
   }

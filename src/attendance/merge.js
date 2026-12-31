@@ -9,6 +9,8 @@
 //   coverClass：這筆紀錄當初匯出檔所屬的班。新檔蓋掉哪一班的日期範圍、舊紀錄會被哪一班的範圍蓋掉，都看 coverClass
 //   （轉班生：甲班檔裡的舊紀錄只會被之後的甲班檔取代，不會被乙班檔取代；與匯入先後無關）。
 
+import { isValidDate } from '../date.js';
+
 // 檔案沒有某一節的欄位，就不能說那一節沒有缺曠：給了 period 時，range.periods（檔案有的節次）也要包含它。
 // 不是數字的節次（課後輔導等）缺曠檔本來就不會有，照日期判斷。
 const hasPeriod = (range, period) => period == null || !range.periods || !Number.isInteger(Number(period)) || range.periods.has(Number(period));
@@ -32,6 +34,24 @@ export function coverRanges(source) {
   return out;
 }
 
+/**
+ * 這份匯入實際記到的範圍：和 coverRanges 一樣，但不含預先登記的未來請假（#312）。
+ * 只用在「缺曠資料涵蓋到哪天」；取代舊紀錄的範圍仍用 coverRanges（新檔的預排請假照樣取代舊檔的）。
+ * 資料到哪一天：匯入那天（source.importDay）和檔案裡最晚的「登錄日期」取早的；晚於這天的列一定是先登記的。
+ * 登錄日期看不懂、或比檔案第一天還早（不像登錄日期）就只看匯入那天。
+ * 使用者勾「一併清掉」的日期只用匯入那天把關：更正檔裡最近的紀錄銷掉後，最晚的登錄日期會比匯出日早。
+ */
+export function knownRanges(source) {
+  const { importDay } = source;
+  if (!importDay) return coverRanges(source);
+  const rows = source.preview.rowDates;
+  const first = rows.reduce((m, r) => (!m || r.date < m ? r.date : m), '');
+  const registered = rows.reduce((m, r) => (isValidDate(r.registered ?? '') && r.registered > m ? r.registered : m), '');
+  const to = registered && registered >= first && registered < importDay ? registered : importDay;
+  const clears = Object.fromEntries(Object.entries(source.imp?.clears ?? {}).map(([k, v]) => [k, v.filter((d) => d <= importDay)]));
+  return coverRanges({ ...source, imp: { ...source.imp, clears }, preview: { ...source.preview, rowDates: rows.filter((r) => r.date <= to) } });
+}
+
 /** 合併用的格子鍵：節次照原值，不正規化（畫面與補登用的 cellKey 在 app/roll.js，會正規化節次） */
 export const rawCellKey = (sid, date, period) => `${sid}|${date}|${period}`;
 
@@ -41,6 +61,7 @@ export const rawCellKey = (sid, date, period) => `${sid}|${date}|${period}`;
  *   records: Map<string, object>,   // rawCellKey → 生效的紀錄（原紀錄＋sid、sourceIndex）
  *   removed: Array<object>,         // 被取代掉的紀錄（＋sid、classId、sourceIndex、coveredBy）
  *   ranges: Array<Map>,             // 每份的 coverRanges
+ *   known: Array<Map>,              // 每份的 knownRanges
  * }}
  */
 export function mergeSources(sources) {
@@ -61,5 +82,5 @@ export function mergeSources(sources) {
       if (!had || had.sourceIndex < i) records.set(k, rec);   // 同一份裡先出現的列為準
     }
   });
-  return { records, removed, ranges };
+  return { records, removed, ranges, known: sources.map(knownRanges) };
 }

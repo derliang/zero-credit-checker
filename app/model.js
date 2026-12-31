@@ -1,6 +1,6 @@
 // 資料模型：存檔的資料結構、預設值、組成計算引擎的輸入。
 import { DEFAULT_AM_LAST, DEFAULT_MODE_RULES, DEFAULT_OFFICIAL_MODE, MARK_TYPES, computeClass, dates, importers, officialModeOf, MODE_LABELS } from '../src/index.js';
-import { migrateRules } from './rules.js';
+import { migrateRules, ruleStamp, studentRulesOf } from './rules.js';
 import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, reconcileAttendance } from './attendance.js';
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
@@ -644,6 +644,9 @@ function buildInput(data, clsOrView) {
   if (absentAlertOf(s.absentAlert) !== ABSENT_ALERT_THRESHOLD) input.absentAlert = s.absentAlert;
   // 上下午分界（休業式下午沒有課）：改過才帶
   if (s.amLast !== DEFAULT_AM_LAST) input.amLast = s.amLast;
+  // 這班的學生對應規則決定紀錄算給誰：有才帶，沒有的資料報告指紋不變
+  const rules = studentRulesOf(data).filter((r) => r.scope.classKey === cls.classKey).map(ruleStamp).sort();
+  if (rules.length) input.rules = rules;
   // 預設值不帶，同上：沒改過正式算法的資料，報告指紋不變
   if (officialModeOf(s.officialMode) !== DEFAULT_OFFICIAL_MODE) input.officialMode = officialModeOf(s.officialMode);
   return { input, att };

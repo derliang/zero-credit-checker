@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { demoData } from './helpers/demo-fixture.js';
 import { buildProof, replayProof, hashText, sourcesOf, findByPrint, proofLabel } from '../app/proof.js';
-import { saveProof, listProofs, loadProofData, saveOriginal, checkOriginals, ORIGINAL_DIR, PROOF_DIR } from '../app/proofstore.js';
+import { saveProof, listProofs, loadProofData, saveOriginal, checkOriginals, clearArchive, ORIGINAL_DIR, PROOF_DIR } from '../app/proofstore.js';
 
 const TODAY = '2026-11-30';
 
@@ -31,6 +31,7 @@ function fakeDir() {
         },
       };
     },
+    async removeEntry(name) { if (!files.delete(name) && !dirs.delete(name)) throw missing(); },
     async *entries() {
       for (const name of files.keys()) yield [name, { kind: 'file' }];
       for (const name of dirs.keys()) yield [name, { kind: 'directory' }];
@@ -146,4 +147,19 @@ test('舊學期唯讀時仍能重現報表、看規則紀錄與匯出規則清�
   const { readOnlySafe } = await import('../app/terms.js');
   for (const a of ['proof-run', 'proof-find', 'proof-find-clear', 'proof-close', 'proof-backdrop', 'proof-file', 'proof-originals', 'rules-export', 'rule-log', 'rule-dlg-close']) assert.ok(readOnlySafe(a), a);
   for (const a of ['rule-ask', 'rule-apply', 'rules-file']) assert.ok(!readOnlySafe(a), a);
+});
+
+test('整批刪除勾了才清：只刪本程式寫的檔，別的檔與資料檔留著', async () => {
+  const dir = fakeDir();
+  const { record, dataText } = make(demoData());
+  record.dataHash = await hashText(dataText);
+  await saveProof(dir, record, dataText);
+  await saveOriginal(dir, { kind: 'attendance', name: '虛構缺曠.xls', bytes: new Uint8Array([1, 2, 3]) });
+  dir.files.set('0學分資料-115-1.json', '{}');
+  dir.dirs.get(ORIGINAL_DIR).files.set('我自己的筆記.txt', 'x');
+  assert.equal(await clearArchive(dir), 3);
+  assert.equal(dir.dirs.has(PROOF_DIR), false);
+  assert.deepEqual([...dir.dirs.get(ORIGINAL_DIR).files.keys()], ['我自己的筆記.txt']);
+  assert.ok(dir.files.has('0學分資料-115-1.json'));
+  assert.equal(await clearArchive(dir), 0);
 });

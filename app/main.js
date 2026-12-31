@@ -71,7 +71,7 @@ import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
 import { originalsDialog, staleNote } from './views/originals.js';
 import { buildProof, hashText, sourcesOf, replayProof, findByPrint, proofLabel } from './proof.js';
-import { saveOriginal, saveProof, listProofs, loadProofData, checkOriginals, isProof } from './proofstore.js';
+import { clearArchive, saveOriginal, saveProof, listProofs, loadProofData, checkOriginals, isProof } from './proofstore.js';
 import { proofDialog } from './views/proofs.js';
 import { localDay } from '../src/date.js';
 import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, verdictChanges } from './verdicts.js';
@@ -1818,7 +1818,7 @@ root.addEventListener('click', async (e) => {
         app.ui.confirmDelAbs = '';
         change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); toast('已刪除'); break;
       case 'abs-month': app.ui.absMonths = { ...app.ui.absMonths, [d.key]: d.value === '1' }; render(); break;
-      case 'wipe-open': app.ui.wipe = { kind: d.kind, manual: false }; render(); break;
+      case 'wipe-open': app.ui.wipeFiles = false; app.ui.wipe = { kind: d.kind, manual: false }; render(); break;
       case 'wipe-cancel': app.ui.wipe = null; render(); break;
       case 'wipe-confirm': {
         const { kind, manual } = app.ui.wipe ?? {};
@@ -1828,6 +1828,7 @@ root.addEventListener('click', async (e) => {
         change((data) => wipe(data, kind, { includeManual: manual }), { rerender: false });
         app.ui.wipeUndo = { kind, before, rev: app.rev };   // 只有下一步之前可以復原
         render();
+        wipeArchive();
         break;
       }
       case 'wipe-undo': {
@@ -1838,7 +1839,7 @@ root.addEventListener('click', async (e) => {
         toast('已復原');
         break;
       }
-      case 'att-wipe-open': app.ui.attWipe = true; render(); break;
+      case 'att-wipe-open': app.ui.wipeFiles = false; app.ui.attWipe = true; render(); break;
       case 'att-wipe-cancel': app.ui.attWipe = false; render(); break;
       case 'att-wipe-confirm': {
         if (!app.ui.attWipe) break;
@@ -1848,6 +1849,7 @@ root.addEventListener('click', async (e) => {
         change((data) => wipe(data, 'attendance', { includeManual: true }), { rerender: false });
         app.ui.attUndo = { before, rev: app.rev };   // 只有下一步之前可以復原
         refreshLeavePreview(); render();
+        wipeArchive();
         break;
       }
       case 'att-wipe-undo': {
@@ -1858,7 +1860,7 @@ root.addEventListener('click', async (e) => {
         toast('已復原');
         break;
       }
-      case 'roster-wipe-open': app.ui.rosterWipe = d.all ? 'all' : true; render(); break;
+      case 'roster-wipe-open': app.ui.wipeFiles = false; app.ui.rosterWipe = d.all ? 'all' : true; render(); break;
       case 'roster-wipe-cancel': app.ui.rosterWipe = false; render(); break;
       case 'roster-wipe-confirm': {
         if (!app.ui.rosterWipe) break;
@@ -1869,6 +1871,7 @@ root.addEventListener('click', async (e) => {
         change((data) => wipeRoster(data, ids), { rerender: false });
         app.ui.rosterUndo = { name, before, rev: app.rev };   // 只有下一步之前可以復原
         render();
+        wipeArchive();
         break;
       }
       case 'roster-wipe-undo': {
@@ -3255,6 +3258,7 @@ async function applyChange(t) {
         break;
       }
 
+      case 'wipe-files': { app.ui.wipeFiles = t.checked; render(); break; }
       case 'wipe-manual': { if (app.ui.wipe) app.ui.wipe.manual = t.checked; render(); break; }
       case 'att-rule': { app.ui.impAttRules = toggleRule(app.ui.impAttRules, d.stamp, d.level, t.checked); later(reprepareAttendance); render(); break; }
       case 'att-class-as': { app.ui.impAttRules = pickClass(app.ui.impAttRules, d.key, t.value); later(reprepareAttendance); render(); break; }
@@ -3302,6 +3306,19 @@ function removePeriod(marks, date, p) {
 async function keepOriginal(kind, file) {
   if (app.mode !== 'folder' || otherTabNow()) return;
   try { await saveOriginal(app.store.dir, { kind, name: file.name, bytes: await file.arrayBuffer() }); } catch (err) { console.error(err); }
+}
+/** 整批刪除勾了「連存證與原始檔一起刪」：資料刪完再清檔案（不能復原） */
+async function wipeArchive() {
+  const on = app.ui.wipeFiles;
+  app.ui.wipeFiles = false;
+  if (!on || app.mode !== 'folder' || otherTabNow() || readOnlyNow()) return;
+  try {
+    if (!(await app.store.ensurePermission(false))) throw new Error('沒有資料夾的存取權限');
+    const n = await clearArchive(app.store.dir);
+    app.proofs = null;
+    toast(`已刪除報表存證與原始檔 ${n} 個`);
+    render();
+  } catch (err) { console.error(err); problem(`資料已刪除，但報表存證與原始檔沒有刪乾淨：${err.message}`); }
 }
 const pairsOf = (items) => items.map((x) => [x.studentId, x.subject]);
 /** 下載正式報表時存一份當時的資料與數字（使用者裁示）。同步取下當下內容，寫檔在背景；失敗只提示，不擋下載 */

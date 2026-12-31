@@ -60,8 +60,8 @@ function describe(data, rec, x) {
     case 'rule': return { what: verb('修正規則'), basis: '' };
     case 'setting': return { what: `修改設定：${settingLabel(x.a)}`, basis: '' };
     case 'semester': return { what: `${verb('學期資料')}：${{ startDate: '開學日', endDate: '休業式日', label: '學期名稱' }[x.a] ?? x.a}${v ? ` ${v}` : ''}`, basis: '' };
-    case 'warning': return { what: `${verb('預警通知')}：${who()} ${md(v?.date)} ${v?.method ?? ''}`, basis: v?.subject ?? '' };
-    case 'appeal': return { what: `${verb('申復結果')}：${who()} ${v?.subject ?? ''} ${APPEAL_RESULTS[v?.result] ?? ''}`, basis: v?.basis ?? '' };
+    case 'warning': return { what: `${verb('預警通知')}：${who()} ${md(v?.date)} ${v?.method ?? ''}（${v?.subject || '不分科'}）`, basis: '—' };
+    case 'appeal': return { what: `${verb('申復結果')}：${who()} ${md(v?.date)} ${v?.subject ?? ''} ${APPEAL_RESULTS[v?.result] ?? ''}`, basis: v?.basis ?? '' };
     case 'final': return { what: v?.unlocked ? '解除學期最終定案' : '學期最終定案', basis: v?.unlocked?.reason ?? '' };
     default: return { what: rec.key, basis: '' };
   }
@@ -94,28 +94,36 @@ export function decisionCsv(rows) {
 
 // ---- 事實與學校決定
 
+/** 同一科有多筆申復結果時，以日期最晚的為準（同一天以後記的為準） */
+export function latestAppeal(data, classId, studentId, subject) {
+  return appealsOf(data).filter((a) => a.classId === classId && a.studentId === studentId && a.subject === subject)
+    .sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
+}
+
 /**
  * 某學生某科的「學校決定」：有審議通過的重大變故不計、或有申復結果時才有；沒有回傳 null。
  * result 要用正式結果（model.js 的 formalResult：沒審議的重大變故不算）。
- * @returns {{ excluded: number, numerator: number, total: number, reached: boolean, appeal: object|null, basis: string[] }|null}
+ * 暫停判定的科目算不出事實，只帶申復結果（numerator、total 是 null）。
+ * @returns {{ excluded: number, numerator: number|null, total: number|null, reached: boolean|null, appeal: object|null, basis: string[] }|null}
  */
 export function schoolDecision(data, cls, result, studentId, subject, mode) {
   const st = result?.students?.find((s) => s.student.id === studentId);
   const sr = st?.subjects.find((s) => s.subject === subject);
-  if (!sr || sr.hold?.length) return null;
-  const appeal = appealsOf(data).filter((a) => a.classId === cls.id && a.studentId === studentId && a.subject === subject).at(-1) ?? null;
-  const m = sr.modes[mode].majorExcluded;
-  if (!m.excludedMajor && !appeal) return null;
+  if (!sr) return null;
+  const appeal = latestAppeal(data, cls.id, studentId, subject);
+  const m = sr.hold?.length ? null : sr.modes[mode].majorExcluded;
+  if (!m?.excludedMajor && !appeal) return null;
   const used = st.absences.filter((a) => a.subject === subject && a.majorEvent && a.type === 'personal' && a.counted?.[mode]);
   const basis = [...new Set(used.map((a) => reviewText(majorReviewOf(cls, studentId, a.date, a.period))).filter(Boolean))];
   if (appeal) basis.push(`${md(appeal.date)} ${appeal.basis}`);
-  return { excluded: m.excludedMajor, numerator: m.numerator, total: m.total, reached: appeal?.result === 'changed' ? false : m.reached, appeal, basis };
+  return { excluded: m?.excludedMajor ?? 0, numerator: m?.numerator ?? null, total: m?.total ?? null, reached: appeal?.result === 'changed' ? false : m?.reached ?? null, appeal, basis };
 }
 
-/** 一句話：「不計 2 節（重大變故）→ 24／72，未達」 */
+/** 一句話：「不計 2 節（重大變故）→ 24／72，未達」。申復改判後一律只寫「不以零分計」（使用者 2027-01-01） */
 export function decisionText(d) {
+  if (d.appeal?.result === 'changed') return '改判：不以零分計';
   const parts = [];
   if (d.excluded) parts.push(`不計 ${d.excluded} 節（重大變故）→ ${d.numerator}／${d.total}，${d.reached ? '已達 1/3' : '未達 1/3'}`);
-  if (d.appeal) parts.push(d.appeal.result === 'changed' ? '申復改判：不以零分計' : '申復維持原判定');
+  if (d.appeal) parts.push('申復維持原判定');
   return parts.join('；');
 }

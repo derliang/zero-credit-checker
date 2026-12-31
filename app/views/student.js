@@ -29,6 +29,7 @@ import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleNote } from './originals.js';
 import { majorReviewCard, factCard } from './decisions.js';
+import { warningCard, appealCard } from './notices.js';
 
 export const STATUS = { counted: '', planned: '預排請假（日期未到）', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -195,7 +196,9 @@ export function studentView(app, cls, result, studentId) {
       </table></div>
       ${st.absences.some((a) => a.majorEvent) || variant === 'majorExcluded' ? html`<div class="actions no-print">${variantSeg(app.ui)}</div>` : ''}
     </section>
-    ${pend ? '' : factCard(app, cls, result, studentId)}
+    ${factCard(app, cls, result, studentId, pend)}
+    ${warningCard(app, cls, studentId, subs.map((sr) => sr.subject))}
+    ${appealCard(app, cls, studentId, subs.map((sr) => sr.subject))}
     <section class="card stu-summary" aria-label="摘要">
       <dl>
         <div><dt>學號</dt><dd>${st.student.studentNo || '—'}</dd></div>

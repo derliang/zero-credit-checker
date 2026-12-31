@@ -215,6 +215,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
     generatedAt: now.toISOString(),
     fingerprint: inputs.length ? dataFingerprint({ classes: inputs, variant }) : '',
     signers: s.schoolSummarySign ? splitSigners(s.signers) : null,
+    appendix: basisFor(data, classes),   // 最後一頁「判定依據」（#327）
     omit,
   });
 }

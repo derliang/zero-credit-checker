@@ -7,9 +7,9 @@
 // - 同一節手動登記和匯入檔都有：以匯入檔為準，手動那筆不送進計算（畫面會列出筆數）。
 import {
   parseAttendanceXls, parseAttendanceFile, parseAttendanceWorkbook, parseAttendanceRows, analyzeAttendance, buildAttendance, toEngineAbsences, reconcileWithEngine, normalizeRules, configureAttendance,
-  mergeSources, coverRanges, inRange, rawCellKey, verifyMerged,
+  mergeSources, coverRanges, knownRanges, inRange, rawCellKey, verifyMerged,
 } from '../src/attendance/index.js';
-import { eachDay } from '../src/date.js';
+import { eachDay, localDay } from '../src/date.js';
 import { periodKey } from '../src/schedule.js';
 import { uid } from './model.js';
 
@@ -187,8 +187,11 @@ function whoOf(data, analysis) {
   return who;
 }
 
+/** 匯入那天（預覽中還沒存的當成今天） */
+const importDayOf = (imp) => localDay(imp?.importedAt ?? Date.now());
+
 function sourceOf(data, imp, analysis) {
-  return { imp, analysis, preview: analysis.preview, attendance: analysis.attendance, rows: imp?.rows, date1904: !!imp?.date1904, who: whoOf(data, analysis), lost: lostOf(data, analysis) };
+  return { imp, analysis, importDay: importDayOf(imp), preview: analysis.preview, attendance: analysis.attendance, rows: imp?.rows, date1904: !!imp?.date1904, who: whoOf(data, analysis), lost: lostOf(data, analysis) };
 }
 
 /**
@@ -366,8 +369,8 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
   // 沒有移除舊匯入時，合併的來源和預覽完全相同（只差存檔用的 id 與時間）：結果直接給下一份用。有移除就照舊重算
   if (preview && !drop.size) {
     const { imports } = data.attendance;
-    const merged = [...preview.sources.slice(0, -1), { ...preview.sources.at(-1), imp: saved }];
-    mergedMemo.set(imports, { sig: mergeSignature(data, imports), result: { sources: merged, merged: preview.merged, check: preview.mergedCheck } });
+    const merged = [...preview.sources.slice(0, -1), { ...preview.sources.at(-1), imp: saved, importDay: importDayOf(saved) }];
+    mergedMemo.set(imports, { sig: mergeSignature(data, imports), result: { sources: merged, merged: { ...preview.merged, known: merged.map(knownRanges) }, check: preview.mergedCheck } });
   }
   lastPreview = null;
   const sum = (k) => plan.reduce((n, p) => n + p[k], 0);
@@ -445,15 +448,15 @@ export function attendanceFor(data, cls, trackedIds) {
     }
   });
 
-  // 每位學生被缺曠檔涵蓋的日期範圍（手動登記落在範圍內就以缺曠檔為準）：
+  // 每位學生被缺曠檔涵蓋的日期範圍（手動登記落在範圍內就以缺曠檔為準；預排的未來請假不算涵蓋，#312）：
   // - 本班的檔涵蓋全班，沒出現在檔案裡的學生也算（那幾天沒有缺曠；使用者 2026-12-25 裁示）。驗算沒過的檔不能這樣推論
   // - 出現在別班檔案裡的學生（轉班生）另加那一班的範圍
   sources.forEach((src, i) => {
     const add = (sid, r) => (res.coverOf.get(sid) ?? res.coverOf.set(sid, []).get(sid)).push(r);
-    const own = blockOf[i] ? null : merged.ranges[i].get(cls.id);
+    const own = blockOf[i] ? null : merged.known[i].get(cls.id);
     if (own) for (const sid of roster.keys()) add(sid, own);
     for (const w of src.who.values()) {
-      const r = w.sid && roster.has(w.sid) ? merged.ranges[i].get(w.coverClass) : null;
+      const r = w.sid && roster.has(w.sid) ? merged.known[i].get(w.coverClass) : null;
       if (r && r !== own) add(w.sid, r);
     }
   });
@@ -493,17 +496,20 @@ export function attachOtherRecords(att, result) {
   const { startDate, endDate } = result.meta.semester;
   const countedPeriods = new Set(result.meta.countedPeriods);
   const credited = new Set(result.subjects.map((s) => s.subject));
+  const { asOf } = result.meta;
   for (const st of result.students ?? []) {
     const taken = new Set((st.absences ?? []).map((a) => `${a.date}#${a.period}`));
     st.otherRecords = att.others.filter((r) => r.studentId === st.student.id && r.date >= startDate && r.date <= endDate).map((r) => {
       const period = periodKey(r.period);
       const slot = result.schedule.days.get(r.date)?.get(period);
       const from = result.movedFromUncounted?.get(`${r.date}#${period}`);
+      const planned = !!asOf && r.date > asOf;   // 預排的病假、公假等（#312）
       const status = !countedPeriods.has(period) ? 'non_counted_period' : from ? 'moved_non_counted' : !slot ? 'no_class' : !credited.has(slot.subject) ? 'non_credit' : 'not_counted_type';
       return {
         id: r.id, date: r.date, period, type: r.type, typeLabel: r.typeLabel, status,
         subject: slot?.subject ?? null, teacher: slot?.teacher ?? null, slotOrigin: slot?.origin ?? null, move: slot?.move ?? null,
         majorEvent: false, note: '', source: '缺曠匯入', deductions: [], counted: { broad: false, loose: false },
+        ...(planned ? { planned: true } : {}),
         ...(status === 'moved_non_counted' ? { movedFrom: { date: from.date, period: from.period } } : {}),
       };
     }).filter((r) => !taken.has(`${r.date}#${r.period}`));

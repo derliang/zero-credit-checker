@@ -506,6 +506,7 @@ export function computeClass(rawInput) {
     wholeTerm: new Map(),   // 科目 → 全學期在校學生共用的分母（#177）
     customCounted: !!input.countedPeriods, knownPeriods, semester, schedule, marksAt, countedPeriods, subjectSettings, credited, subjectIndex, subjectList, modeRules, near, remind, officialMode, absentAlert, otherEnrolled, movedFromUncounted,
     weekOneMonday: schedule.weekOneMonday, otherLeaves: input.otherLeaves ?? [], coverage: input.attendanceCoverage ?? {},
+    asOf: input.asOf ?? null,   // 今天：之後的缺曠是預排請假，不算缺課（#312）
   };
   const studentResults = students.map((st) => computeStudent(st, absencesByStudent.get(st.id), ctx));
 
@@ -515,6 +516,7 @@ export function computeClass(rawInput) {
       semester: { ...semester, weekOneMonday: schedule.weekOneMonday },
       weeks, fullWeeks, firstWeek, lastWeek, weekRule, weekPlan: weekPlan.map(({ week, monday, full }) => ({ week, monday, full })), totalBasis: basis,
       modeRules, officialMode, markTypes, near, remind, absentAlert, countedPeriods: [...countedPeriods], ceremonies: ceremonies.list,
+      ...(input.asOf ? { asOf: input.asOf } : {}),
     },
     subjects: subjectList,
     nonCreditSubjects: [...nonCredit].sort(),
@@ -576,6 +578,7 @@ function computeStudent(student, rawAbsences, ctx) {
       subject: null, teacher: null, slotOrigin: null, move: null, deductions: [], status: null,
       counted: { broad: false, loose: false },
     };
+    if (ctx.asOf && a.date > ctx.asOf) rec.planned = true;
     mapped.push(rec);
     const flag = (code, severity, message) => anomalies.push({ code, severity, absenceId: a.id, date: a.date, period, message });
 
@@ -650,6 +653,8 @@ function computeStudent(student, rawAbsences, ctx) {
     if (from) { rec.status = 'moved_non_counted'; rec.movedFrom = { date: from.date, period: from.period }; continue; }
     if (!credited(slot.subject)) { rec.status = 'non_credit'; continue; }
     if (!COUNTED_LEAVE_TYPES.includes(type)) { rec.status = 'not_counted_type'; continue; }
+    // 預排的未來請假：科目照標（畫面與報表看得到），但還沒發生，不算缺課；日期到了才計入（#312）
+    if (rec.planned) { rec.status = 'planned'; continue; }
     rec.status = 'counted';
     const session = subjectIndex.get(slot.subject).sessions.find((s) => s.date === a.date && s.period === period);
     for (const mode of MODES) rec.counted[mode] = session.inMode[mode];
@@ -659,7 +664,7 @@ function computeStudent(student, rawAbsences, ctx) {
   // 第 0、8、9 節不算（使用者 2026-12-27；第 0 節不排課）
   // 學校自訂計入節次（設定頁「計入節次範圍」）時，曠課累計也只算那幾節（數字節次以外的照舊算）
   const tallyOut = ctx.customCounted ? (p) => /^\d+$/.test(String(p)) && !countedPeriods.has(periodKey(p)) : (p) => ABSENT_TALLY_EXCLUDED_PERIODS.includes(String(p));
-  const tallied = (types) => mapped.filter((r) => types.includes(r.type) && !tallyOut(r.period)
+  const tallied = (types) => mapped.filter((r) => types.includes(r.type) && !tallyOut(r.period) && !r.planned
     && !['duplicate', 'invalid', 'outside_semester', 'superseded', 'not_enrolled', 'activity_skipped', 'moved_non_counted'].includes(r.status)
     && !r.deductions.some((d) => d.noClass)).length;
   const absentTotal = tallied(ABSENT_TALLY_TYPES);
@@ -670,7 +675,7 @@ function computeStudent(student, rawAbsences, ctx) {
   resolveMissing(mapped, {
     others: ctx.otherLeaves.filter((r) => r.studentId === student.id),
     coverage: ctx.coverage[student.id] ?? [],
-    semesterEnd: semester.endDate, countedPeriods, schedule, marksAt, enrolled: (d) => isEnrolled(student, d),
+    semesterEnd: semester.endDate, countedPeriods, schedule, marksAt, enrolled: (d) => isEnrolled(student, d), asOf: ctx.asOf,
   });
 
   // 各科結果

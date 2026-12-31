@@ -145,7 +145,7 @@ export function buildWarningSlip(result, opts) {
   const other = new Map(['sick', 'official', 'menstrual', 'bereavement', 'wellbeing', 'late'].map((t) => [LEAVE_TYPES[t] ?? t, 0]));
   for (const a of [...st.absences, ...(st.otherRecords ?? [])]) {
     if (isCounted(a) || a.status === 'duplicate' || (pick && a.subject && !pick.has(a.subject))) continue;
-    const type = a.typeLabel ?? LEAVE_TYPES[a.type] ?? a.type;
+    const type = `${a.planned ? '預排' : ''}${a.typeLabel ?? LEAVE_TYPES[a.type] ?? a.type}`;   // 日期未到的請假另列（#312）
     other.set(type, (other.get(type) ?? 0) + 1);
   }
 
@@ -174,6 +174,7 @@ export function buildWarningSlip(result, opts) {
     dataDates: opts.dataDates ?? '',
     mode, modeLabel: trial ? `${MODE_LABELS[mode]}（參考試算）` : MODE_LABELS[mode], trial,
     nearText, periodText,
+    ...([...st.absences, ...(st.otherRecords ?? [])].some((a) => a.planned && (!pick || !a.subject || pick.has(a.subject))) ? { planned: true } : {}),
     ...(schoolNote ? { schoolNote } : {}),
     ...(omit.length ? { omit } : {}),
     held: held.map((s) => { const r = s.modes[mode][variant]; return { subject: s.subject, counted: r.numerator, absent: r.absent, personal: r.personal, missing: r.missing, reasons: s.hold }; }),
@@ -293,7 +294,7 @@ export function renderWarningDocx(m) {
       appendix ? para(APPENDIX_NOTE) : table(fit(detailRows(m, head, tight ? d.sz : SZ.dense)), fitWidths(detailWidths(), width), { headerRows: 1, sz: tight ? d.sz : SZ.dense, padV: 0, borderColor: LINE }),
     );
   }
-  if (m.other && has('other')) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課）：${m.other}。`, { sz: SZ.note, before: 60, after: 60, shade: NOTE_BG }));
+  if (m.other && has('other')) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課${m.planned ? '，以及日期未到的預排請假' : ''}）：${m.other}。`, { sz: SZ.note, before: 60, after: 60, shade: NOTE_BG }));
   if (has('notes')) body.push(section(2, '說明'), ...m.notes.map((n) => para(n, { sz: SZ.note, after: 20, line: 240 })));
   if (appendix) {
     body.push(
@@ -379,7 +380,7 @@ function warningSheets(m, appendix) {
   }
   r++;
   if (m.other && has('other')) {
-    full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課）：${m.other}。`);
+    full(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課${m.planned ? '，以及日期未到的預排請假' : ''}）：${m.other}。`);
     r++;
   }
   if (has('notes')) {

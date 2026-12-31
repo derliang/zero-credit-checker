@@ -593,6 +593,7 @@ export function recompute(input) {
       if (seen.has(key)) continue;
       seen.add(key);
       if (a.activitySkipped) continue;   // 活動上的曠課登記設為不計
+      if (input.asOf && a.date > input.asOf) continue;   // 今天以後的是預排請假，還沒缺課
       const d = dayNo(a.date);
       if (d < s0 || d > s1) continue;
       if (here && !here(a.date)) continue;

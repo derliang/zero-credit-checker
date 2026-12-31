@@ -4,7 +4,7 @@ import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, r
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
 import { issuedDateOf, autoSupersede } from '../src/schedule.js';
-import { monthDay } from '../src/date.js';
+import { monthDay, localDay } from '../src/date.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
 import { applyMoveNotices, moveNotices, isMoveProblem } from '../src/move-notices.js';
@@ -602,6 +602,9 @@ function buildInput(data, clsOrView) {
     input.attendanceCoverage = Object.fromEntries([...att.coverOf].filter(([id]) => ids.has(id))
       .map(([id, ranges]) => [id, ranges.map((r) => ({ from: r.from, to: r.to, ...(r.extra ? { extra: [...r.extra].sort() } : {}) }))]));
   }
+  // 今天以後的缺曠是預排請假，不算缺課（#312）；沒有這種紀錄就不帶，報告指紋不變
+  const today = localDay();
+  if ([...input.absences, ...att.others].some((a) => a.date > today)) input.asOf = today;
   // 沒動過就不帶：引擎照開學日、休業式日期自動扣，舊資料的輸入（與報告指紋）也不變
   if (Object.keys(s.ceremonies ?? {}).length) input.ceremonies = s.ceremonies;
   // 行事曆判讀規則「活動一律不扣」：開學典禮當天正式上課，不自動扣始業式
@@ -900,8 +903,9 @@ const cache = new Map();   // 班級 id → { rev, sig, result }
 export function compute(data, cls, rev) {
   if (!canCompute(data, cls)) return null;
   const hit = cache.get(cls.id);
-  if (hit && hit.rev === rev) return hit.result;
-  const sig = inputSignature(data, cls);
+  const day = localDay();   // 換一天，預排請假可能到期（#312）
+  if (hit && hit.rev === rev && hit.day === day) return hit.result;
+  const sig = `${day}\u0003${inputSignature(data, cls)}`;
   if (hit && hit.sig === sig) { hit.rev = rev; return hit.result; }
   let result;
   try {
@@ -933,7 +937,7 @@ export function compute(data, cls, rev) {
     if (blocked) { result.blocked = blocked; for (const st of result.students ?? []) st.blocked = blocked; }
     readableResult(result, data.semester);
   } catch (e) { result = { error: e }; }
-  cache.set(cls.id, { rev, sig, result });
+  cache.set(cls.id, { rev, day, sig, result });
   return result;
 }
 

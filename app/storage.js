@@ -139,10 +139,16 @@ export class FolderStore {
   async save(data) {
     const now = this.now();
     const disk = await this.readCurrent();
-    const changed = !!disk && this.lastText !== undefined && disk !== this.lastText;
+    let changed = !!disk && this.lastText !== undefined && disk !== this.lastText;
     const due = this.lastBackupAt === null || now - this.lastBackupAt >= this.backupIntervalMs;
     // 保留份數取「磁碟上」和「要存的」兩邊較大的：剛調小的那一次存檔不刪，下一次才照新的數字清
-    const name = disk && (due || changed) ? await this.backup(disk, now, retentionOf(data)) : null;
+    let name = disk && (due || changed) ? await this.backup(disk, now, retentionOf(data)) : null;
+    // 寫入前再讀一次：讀和寫之間又有人存過（另一台電腦）就連那一份也備份，不直接蓋掉
+    const latest = await this.readCurrent();
+    if (latest && latest !== disk) {
+      name = await this.backup(latest, now, retentionOf(data));
+      changed = true;
+    }
     const text = serialize(data, { now, appVersion: this.appVersion });
     await writeText(this.dir, this.file, text);
     const back = await readText(this.dir, this.file);

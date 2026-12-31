@@ -370,7 +370,7 @@ export function settingsView(app, cls, result, scoped = {}) {
   const s = app.data.settings;
   const plan = resetPlan(app.data, tab, app.theme);
   const body = tab === 'rules' ? html`${officialCard(app)}${calRulesCard(app)}${fixedSettingsCard(app)}${fixedNewDialog(app)}${rulesTab(app)}${periodsCard(app)}${creditsTab(app, cls, result, scoped)}`
-    : tab === 'remind' ? remindTab(app) : tab === 'school' ? schoolTab(app) : tab === 'import' ? html`${seatCard(app)}${markerCard(app)}${codesCard(app)}${aliasCard(app)}` : html`${unlockCard({ ...(app.termInfo ?? {}), armed: app.ui.armed === 'term-unlock' ? 1 : app.ui.armed === 'term-unlock-2' ? 2 : 0 })}${dataPlaceCard(app)}${backupTab(app)}${retentionCard(app)}${wipeCards(app, {
+    : tab === 'remind' ? remindTab(app) : tab === 'school' ? schoolTab(app) : tab === 'import' ? html`${seatCard(app)}${markerCard(app)}${codesCard(app)}${aliasCard(app)}` : html`${unlockCard({ ...(app.termInfo ?? {}), readOnly: !!app.termInfo?.oldTerm, armed: app.ui.armed === 'term-unlock' ? 1 : app.ui.armed === 'term-unlock-2' ? 2 : 0 })}${dataPlaceCard(app)}${backupTab(app)}${retentionCard(app)}${wipeCards(app, {
       calendar: fileButton('ics', '重新匯入行事曆…', '.ics,text/calendar'),
       moves: fileButton('mv', '匯入調課單…', '.docx'),
       timetable: fileButton('tt', '匯入課表…', '.docx'),

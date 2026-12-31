@@ -9,6 +9,7 @@ import { appFoot } from './foot.js';
 import { copyrightView } from './copyright.js';
 import { consentDialog, hasConsent, saveConsent } from './consent.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm, termFileName, listTermFiles, migrateLegacyFile, DATA_FILE } from './storage.js';
+import { EditLock, editKey } from './tablock.js';
 import { dataTermKey, termKey, parseTermKey, longName, carryOver, termPrompt, suggestTerm, isReadOnly, readOnlySafe, snoozeUntil } from './terms.js';
 import { termMenu, termSheetRows, termPromptBar, readOnlyBar, termWizard } from './views/termview.js';
 import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
@@ -101,6 +102,7 @@ const app = {
   termKey: null,           // 範例、手動存檔模式目前的學期（資料夾模式看 store.term）
   demoTerms: null,         // 範例模式：分頁裡的各學期資料 Map
   unlocked: new Set(),     // 這次解除唯讀的舊學期（不存檔，重新打開又唯讀）
+  otherTab: false,         // 另一個分頁正在編輯這個資料檔，這裡只能看（#323）
 };
 
 // ---------- 學期（第 21 項） ----------
@@ -119,18 +121,74 @@ function termKeys() {
 }
 /** 舊學期唯讀：開了新學期才鎖（手動存檔看不到別的學期檔，不鎖） */
 function readOnlyNow() {
+  return otherTabNow() || oldTermNow();
+}
+function oldTermNow() {
   return app.mode !== 'manual' && !!app.data && isReadOnly(curTerm(), termKeys(), app.unlocked.has(curTerm()));
 }
+function otherTabNow() { return app.mode === 'folder' && app.otherTab; }
+const OTHER_TAB = '另一個分頁正在編輯，這裡只能看。要在這裡改請按上方的「改由這裡編輯」。';
+const readOnlyMessage = () => otherTabNow() ? OTHER_TAB : `${curTerm()} 是唯讀的舊學期，資料不能修改。要改請到「設定 → 資料與備份」解除唯讀。`;
 /** 唯讀時擋下所有會改資料的動作（畫面上的按鈕已停用；這裡是最後一道） */
 class ReadOnlyError extends Error {}
 const termFileStore = (dir, key) => new FolderStore(dir, { file: termFileName(key), appVersion: ENGINE_VERSION });
+
+// ---------- 一次只讓一個分頁編輯（#323） ----------
+const editLock = new EditLock({ onYield: yieldEditing, onSaved: reloadFromFolder });
+/** 換到某個資料檔：拿得到編輯權就能改，拿不到就唯讀 */
+async function claimEditing(store) {
+  app.otherTab = !(await editLock.claim(editKey(store)));
+  editLock.keepOnly(editKey(store));
+}
+/** 另一個分頁要接手：先擋住新的修改，把還沒寫入的寫完；寫不進去就不交出 */
+async function yieldEditing(key) {
+  if (!app.store || editKey(app.store) !== key) return true;
+  app.otherTab = true;
+  await app.saver?.flush().catch(() => {});
+  if (app.saver?.dirty) { app.otherTab = false; return false; }
+  app.rev++;          // 讓先前的「復原」失效
+  app.ui.undo = null;
+  if (app.mode === 'folder') { render(); toast('編輯權已交給另一個分頁'); }
+  return true;
+}
+/** 編輯中的分頁存檔後，唯讀分頁重讀資料檔 */
+async function reloadFromFolder(key) {
+  const store = app.store;
+  if (!otherTabNow() || !store || editKey(store) !== key) return;
+  let data;
+  try { data = await store.load(); if (data) data = loadData(data); } catch { return; }   // 下次存檔通知再讀
+  if (!data || app.store !== store || !otherTabNow()) return;
+  showReloaded(data);
+  render();
+}
+/** 目前看的班級不跟著另一個分頁跳 */
+function showReloaded(data) {
+  const here = app.data?.currentClassId;
+  if (data.classes.some((c) => c.id === here)) data.currentClassId = here;
+  app.data = data;
+  app.save = { state: 'saved', savedAt: null, loaded: true };
+  app.rev++;
+}
+/** 唯讀分頁按「改由這裡編輯」：對方存檔交出後，重讀資料檔才開放修改 */
+async function takeOverEditing() {
+  const store = app.store;
+  const key = editKey(store);
+  if (!(await editLock.takeOver(key))) { problem('無法改由這裡編輯：另一個分頁沒有回應，或還有修改沒寫入。請切到那個分頁看一下，或把它關掉後再按一次。'); render(); return; }
+  let data;
+  try { data = await store.load(); if (data) data = loadData(data); } catch (e) { editLock.release(key); problem(`讀取失敗：${e.message}`); render(); return; }
+  if (app.store !== store) { editLock.release(key); return; }
+  if (data) showReloaded(data);
+  app.otherTab = false;
+  render();
+  toast('已改由這個分頁編輯');
+}
 
 // ---------- 資料變更與儲存 ----------
 function cls() { return app.data?.classes.find((c) => c.id === app.data.currentClassId) ?? null; }
 /** 目前班級在全校資料裡的課表與調課（必要時建立） */
 function sch(c) { return ensureSchoolClass(app.data, c.classKey, c.name); }
 function change(fn, { rerender = true } = {}) {
-  if (readOnlyNow()) throw new ReadOnlyError(`${curTerm()} 是唯讀的舊學期，資料不能修改。要改請到「設定 → 資料與備份」解除唯讀。`);
+  if (readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
   app.ui.problem = null;
   fn(app.data);
   syncFixed(app.data);   // 第 20 項：固定行事表產生的扣除項目跟著資料重算
@@ -213,7 +271,7 @@ function removeStudents(c, ids) {
 }
 /** 按一下就做、提示裡給「復原」（#302）：之後沒再改過資料才能復原 */
 function changeUndoable(fn, msg) {
-  if (readOnlyNow()) throw new ReadOnlyError(`${curTerm()} 是唯讀的舊學期，資料不能修改。要改請到「設定 → 資料與備份」解除唯讀。`);
+  if (readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
   const before = JSON.stringify(app.data);
   change(fn);
   const rev = app.rev;
@@ -247,7 +305,8 @@ async function backupBeforeReplace() {
 }
 function setStatus(s) {
   app.save = s;
-  if (s.conflict) problem(`資料夾裡的存檔被另一個分頁或另一台電腦改過。那一份已備份成「${s.conflict}」，目前存的是這個分頁的內容。請只留一個分頁使用。`);
+  if (s.state === 'saved' && app.store) editLock.saved(editKey(app.store));
+  if (s.conflict) problem(`資料夾裡的存檔被另一台電腦或另一個瀏覽器改過。那一份已備份成「${s.conflict}」，目前存的是這個分頁的內容。請只留一處編輯。`);
   const el = document.getElementById('save-status');
   if (!el) return;
   el.parentElement.classList.toggle('quiet', saveQuiet());
@@ -306,11 +365,14 @@ async function switchFolder(how) {
   }
   // 寫過去的是學期檔（目前學期；建立空白資料就是今天所在的學期）
   const target = termFileStore(store.dir, how === 'blank' ? dataTermKey(emptyData()) : curTerm());
+  if (!(await editLock.claim(editKey(target)))) { problem('沒有換資料夾：另一個分頁正在編輯那個資料夾，請先把那個分頁關掉。'); return; }
   let out;
   try {
     out = await applyFolderChoice(target, how, { current: app.data, blank: emptyData });
-  } catch (e) { problem(`沒有換資料夾：${e.message}`); return; }
+  } catch (e) { editLock.keepOnly(editKey(app.store)); problem(`沒有換資料夾：${e.message}`); return; }
   app.store = target;
+  app.otherTab = false;
+  editLock.keepOnly(editKey(target));
   app.terms = (await listTermFiles(target.dir).catch(() => ({ keys: [target.term] }))).keys;
   app.termKey = null;
   app.unlocked = new Set();
@@ -352,6 +414,7 @@ async function useFolder(dir, { fresh = false, intent = '' } = {}) {
   if (data && intent === 'new') problem('這個資料夾裡已經有資料，已經載入，沒有覆蓋。');
   if (!data && (!app.data || fresh)) { app.data = emptyData(); app.ui = resetUi(app.ui); }   // 沿用目前資料（換到空資料夾）時畫面暫存不動
   if (!data) store = termFileStore(dir, dataTermKey(app.data));
+  await claimEditing(store);
   app.store = store;
   app.saver = new AutoSaver(store, { onStatus: setStatus });
   app.mode = 'folder';
@@ -360,12 +423,12 @@ async function useFolder(dir, { fresh = false, intent = '' } = {}) {
   app.termKey = null;
   app.unlocked = new Set();
   const moved = data && migrationNoteOf(data);
-  if (moved && !isReadOnly(store.term, listed.keys)) {
+  if (moved && !app.otherTab && !isReadOnly(store.term, listed.keys)) {
     // 一次性移轉（改成全校檢核）：先把資料夾裡移轉前的存檔備份一份，再存新版
     try { await store.backupCurrent(); } catch (e) { problem(`無法先備份移轉前的存檔（${e.message}），沒有開啟。請先把資料夾裡的存檔另存一份再試。`); return; }
   }
   if (data) { app.data = data; app.save = { state: 'saved', savedAt: null, loaded: true }; app.ui = resetUi(app.ui); if (moved && !readOnlyNow()) app.saver.schedule(app.data); }
-  else app.saver.schedule(app.data);
+  else if (!app.otherTab) app.saver.schedule(app.data);
   app.rev++;
   if (!location.hash || location.hash === '#/setup') location.hash = app.data.classes.length ? '#/overview' : '#/classes';
   render();
@@ -385,6 +448,7 @@ async function openTerm(key) {
     let data;
     try { data = await store.load(); } catch (e) { problem(`讀不了 ${termFileName(key)}：${e.message}`); render(); return; }
     if (!data) { problem(`資料夾裡找不到 ${termFileName(key)}`); render(); return; }
+    await claimEditing(store);
     app.store = store;
     app.saver = new AutoSaver(store, { onStatus: setStatus });
     app.data = loadData(data);
@@ -407,6 +471,7 @@ async function openTerm(key) {
 async function openTermWizard() {
   app.ui.termMenu = false;
   app.ui.stepMenu = false;
+  if (otherTabNow()) { problem(OTHER_TAB); render(); return; }
   try { app.ui.termWizBase = await termWizBase(); } catch (e) { problem(`讀不了最新學期的存檔：${e.message}`); render(); return; }
   const newest = termKeys()[0];
   const sug = suggestTerm(newest, todayIso());
@@ -429,6 +494,7 @@ function termWizCtx() {
 }
 /** 精靈按「建立」：新學期的資料以最新學期為底，依規則帶過去／清空；舊學期的檔不動 */
 async function createTerm() {
+  if (otherTabNow()) { problem(OTHER_TAB); render(); return; }
   const w = app.ui.termWiz;
   const to = { year: Number(w.year), term: Number(w.term) };
   const key = termKey(to);
@@ -440,7 +506,9 @@ async function createTerm() {
     const store = termFileStore(app.store.dir, key);
     if (!(await store.ensurePermission(true))) { problem('沒有取得資料夾的存取權限'); render(); return; }
     if ((await store.readCurrent()) !== null) { problem(`資料夾裡已經有 ${termFileName(key)}，沒有覆蓋。到頁首學期選單切過去。`); render(); return; }
-    try { await store.save(next); } catch (e) { problem(`建立 ${termFileName(key)} 失敗：${e.message}`); render(); return; }
+    if (!(await editLock.claim(editKey(store)))) { problem(`另一個分頁正在建立或編輯 ${termFileName(key)}，沒有建立。`); render(); return; }
+    try { await store.save(next); } catch (e) { editLock.release(editKey(store)); problem(`建立 ${termFileName(key)} 失敗：${e.message}`); render(); return; }
+    editLock.keepOnly(editKey(store));
     app.store = store;
     app.saver = new AutoSaver(store, { onStatus: setStatus });
     app.save = { state: 'saved', savedAt: new Date() };
@@ -551,7 +619,7 @@ function nav(route, flow, issues, schoolOpen = null) {
     ${flowNav(flow, cur, stepDates(), pageWarn(cur), under)}
     ${flowMobile(flow, cur, app.ui.stepMenu, pageWarn(cur), under)}
   </header>
-  ${readOnlyBar({ cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), unlocked: app.unlocked.has(curTerm()) && !readOnlyNow() && termKeys()[0] !== curTerm() })}
+  ${readOnlyBar({ otherTab: otherTabNow(), cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), unlocked: app.unlocked.has(curTerm()) && !readOnlyNow() && termKeys()[0] !== curTerm() })}
   ${['overview', 'todo'].includes(route) && !readOnlyNow() ? termPromptBar(termPrompt(curTerm(), termKeys(), todayIso(), app.data.settings.termSnooze), curTerm()) : ''}
   ${app.data.settings.denomNotice ? html`<div class="banner note info no-print" role="status">● 應出席節數的算法已更新：「到校都算」只把假日、天災停課、考試節次算不上課（始業式、休業式上午改回照常上課），正式判定改依「到校都算」，應出席節數與判定會跟著變。可到<a href="#/settings">設定</a>查看或改選。<button class="u-ml8 btn sm" data-action="denom-notice-ok">知道了</button></div>` : ''}
   ${app.data.settings.weekNotice ? html`<div class="banner note info no-print" role="status">● 節數算法已更新：開學週、休業式週改按實際上課日算（不再算整週），休業式中午以後不列入。應出席節數通常變少、門檻跟著變嚴，判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="week-notice-ok">知道了</button></div>` : ''}
@@ -749,7 +817,7 @@ function renderPage() {
     paintProblem();
     document.title = '0 學分檢核小幫手'; return;
   }
-  app.termInfo = { cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), unlocked: app.unlocked.has(curTerm()) && termKeys()[0] !== curTerm() };
+  app.termInfo = { cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), oldTerm: oldTermNow(), unlocked: app.unlocked.has(curTerm()) && termKeys()[0] !== curTerm() };
   if (r.name === 'import') { location.replace('#/classes'); return; }   // 舊「匯入資料」頁已取消：入口分散到各步驟
   // 常見的舊名稱轉到現在對應的頁（設計稿第二份第 24 項）
   if (ROUTE_ALIAS[r.name]) { location.replace(`#/${ROUTE_ALIAS[r.name]}`); return; }
@@ -1677,6 +1745,7 @@ root.addEventListener('click', async (e) => {
         app.ui.armed = ''; app.unlocked.add(curTerm()); render(); toast(`${curTerm()} 已解除唯讀，這次可以修改；重新打開後又會唯讀`); break;
       }
       case 'term-unlock-cancel': app.ui.armed = ''; render(); break;
+      case 'tab-takeover': await takeOverEditing(); break;
       case 'tw-backdrop': if (e.target !== t) break;   // falls through
       case 'tw-cancel': app.ui.termWiz = null; app.ui.termWizBase = null; render(); break;
       case 'tw-next': app.ui.termWiz.step = 2; render(); document.getElementById('tw-title')?.focus(); break;

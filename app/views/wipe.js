@@ -3,18 +3,6 @@ import { html, raw, icon } from '../ui.js';
 import { WIPE_KINDS, wipeCounts, wipeSummary, rosterWipeCounts, attendanceWipeCounts } from '../wipe.js';
 import { rangeClasses, rangeName } from './rangecard.js';
 
-const ROUTE_KIND = { calendar: 'calendar', moves: 'moves', timetable: 'timetable', leave: 'attendance' };
-
-export function wipeZone(app, route) {
-  const kind = ROUTE_KIND[route];
-  if (!kind) return '';
-  const { name } = WIPE_KINDS[kind];
-  const n = wipeCounts(app.data, kind);
-  if (!n.imported && !n.manual) return '';
-  // 第 15 項：整批重新匯入在「設定 → 資料與備份」；這裡留一行看得到的入口（不收合）
-  return html`<div class="page wipe-zone no-print"><p class="small muted">${name}匯入錯了要整批重來？<a class="link" href="#/settings?tab=data#bulk">到「設定 → 資料與備份」整批刪除或重新匯入</a></p></div>`;
-}
-
 /** 課表、調課單、行事曆頁首的「刪除全部○○」（使用者 2026-12-29）：和設定裡的整批刪除同一個確認窗，清全校 */
 export function wipeButton(app, kind) {
   const n = wipeCounts(app.data, kind);

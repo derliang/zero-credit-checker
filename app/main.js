@@ -24,7 +24,7 @@ import { overviewView, isClassHold, seatName } from './views/overview.js';
 import { todoView } from './views/todo.js';
 import { issuesFor, finalStatus, issueStep, issueHref, issueState, GROUPS } from './issues.js';
 import { askable, sheetKeys, suggestedKeys, sheetCauses, groupOf } from './views/mvreview.js';
-import { wipeZone, wipeDialog, rosterWipeDialog, rosterWipeScope, attendanceWipeDialog } from './views/wipe.js';
+import { wipeDialog, rosterWipeDialog, rosterWipeScope, attendanceWipeDialog } from './views/wipe.js';
 import { wipe, wipeRoster } from './wipe.js';
 import { subjectView } from './views/subject.js';
 import { studentView } from './views/student.js';
@@ -841,7 +841,7 @@ function renderPage() {
   const focus = captureFocus();
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
-  root.innerHTML = slotSpacing(String(nav(r.name, flow, issues, schoolOpen)) + String(body) + String(wipeZone(app, r.name)) + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
+  root.innerHTML = slotSpacing(String(nav(r.name, flow, issues, schoolOpen)) + String(body) + + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
     + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app))
     + (app.ui.todoSide ? String(todoSide(issues, { stepOf: issueStep, hrefOf: issueHref, school: schoolOpen })) : '')
     + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
@@ -2339,6 +2339,11 @@ document.addEventListener('keydown', (e) => {
   if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches?.('tr[data-action]')) return;
   e.preventDefault(); e.target.click();
 });
+
+// #303：頁首「更多 ▾」點外面或按 Esc 收起
+const closeMore = (keep) => document.querySelectorAll('details.head-more[open]').forEach((d) => { if (!d.contains(keep)) d.open = false; });
+document.addEventListener('click', (e) => closeMore(e.target));
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(null); });
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

@@ -30,7 +30,7 @@ export function stepStatus(flow, key, pageWarn = '') {
   if (key === 'overview') return { kind: s.state === 'attn' || s.state === 'blocked' ? 'warn' : s.state === 'done' ? 'ok' : 'info', text: summaryOf(s, key) };
   // 「有資料」不是完成：寫明缺什麼、目前用的是哪些資料，不能說「已完成」
   if (s.state === 'info') return { kind: 'info', text: `● ${INFO_TITLE[key] ?? STATE_WORD.info}・${s.detail ?? s.summary}` };
-  if (complete(s)) return { kind: 'ok', text: `✓ 已完成・${DONE_WHEN[key]}` };
+  if (complete(s)) return { kind: 'ok', text: '✓ 已完成' };   // #301：步驟卡一行短摘要；完成條件在「這頁怎麼用」
   if (s.state === 'todo') return { kind: 'info', text: `● 還沒開始・${NOT_YET[key]?.[0] ?? s.summary}` };
   return { kind: 'warn', text: `! 還差：${s.summary}` };
 }
@@ -118,7 +118,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system', extra = ''
 /** 步驟頁首：h1 → 一句說明；右邊放頁首按鈕。「第 N 步」寫在上面的位置列（設計稿第 7 項） */
 /** 有檔案可匯入的步驟都能一次選整個資料夾 */
 const FOLDER_STEPS = new Set(['timetable', 'moves', 'calendar', 'leave']);
-const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label>`;
+const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label><span class="small muted">檔案只在這台電腦讀取，不會傳出去</span>`;
 
 /**
  * 同一區的提示合成一則（設計稿第 19 項）：依嚴重度排序，先「要處理」（danger、warn）再「資訊」（info、ok）。
@@ -129,7 +129,9 @@ export function noteStack(...parts) {
   const list = parts.map(String).filter((x) => x.trim());
   if (list.length < 2) return raw(list[0] ?? '');
   const rank = (x) => NOTE_RANK[/class="note (danger|warn|info|ok)\b/.exec(x)?.[1]] ?? 2;
-  return raw(`<div class="note-stack">${list.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x).join('')}</div>`);
+  const [first, ...rest] = list.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
+  // #301：資料狀態合成一張，只露出最重要的一則，其他收合
+  return raw(`<div class="note-stack">${first}<details class="note-rest"><summary>資料狀態還有 ${rest.length} 則</summary>${rest.join('')}</details></div>`);
 }
 
 /** 同一個動作的不同格式（例如下載 PDF／Excel）才收進下拉（第 13 項）；會做事的功能不要用這個 */
@@ -139,16 +141,17 @@ export function moreMenu(items, label = '其他方式') {
 }
 
 /**
- * 步驟頁頁首：actions 放這一步最該做的事（主要按鈕）；more 是其他做法。
- * 第 13 項（通案）：會做事的功能一律是看得到的按鈕，不收進下拉選單；次要做法用 ghost 樣式排在主要按鈕後面。
+ * 步驟頁頁首（#303，DESIGN.md §44.2）：actions 是一顆主要＋最多兩顆次要；more、匯入整個資料夾、整批刪除收進「更多 ▾」，
+ * 刪除在選單最底、和其他項目用分隔線隔開。「這頁怎麼用」固定在最右。
  */
 export function stepHead(key, title, desc, actions = '', more = [], danger = '') {
   const extra = [...more, FOLDER_STEPS.has(key) ? folderButton() : ''].filter(Boolean);
-  const menu = extra.length ? html`<span class="head-more">${extra}</span>` : '';
+  const wipe = danger ? html`<div class="more-danger"><a class="link" href="#/settings?tab=data#bulk">到「設定 → 資料與備份」整批刪除或重新匯入</a>${danger}</div>` : '';
+  const menu = extra.length || wipe ? html`<details class="more head-more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">${extra}${wipe}</div></details>` : '';
   // 說明文字三層（使用者 2026-12-28 定案的設計稿）：標題下一句話；完成條件變成狀態列（main 畫在 page-head 後面）；細節規則在「這頁怎麼用」
   return html`<div class="page-head" ${key ? raw(`data-step="${key}"`) : ''}>
     <div class="ph-main"><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
-    <div class="actions no-print">${actions}${menu}${danger}${helpButton(key ?? 'settings')}</div>
+    <div class="actions no-print">${actions}${menu}${helpButton(key ?? 'settings')}</div>
   </div>`;
 }
 

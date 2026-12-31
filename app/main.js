@@ -3614,6 +3614,7 @@ function detachCalendar(data, c, pred, kind) {
   setTheme(readTheme());
   if (supportsFolderAccess()) app.recalled = await recallFolder().catch(() => null);
   render();
+  window.zccBooted?.();
   watchForUpdate({ current: ENGINE_VERSION, box: document.getElementById('update-bar') });
 })();
 

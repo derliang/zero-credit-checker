@@ -156,6 +156,8 @@ export function buildWarningSlip(result, opts) {
   const pendingMissing = st.absences.filter((a) => a.pendingLeave && isCounted(a)).length;
   const electives = result.subjects.filter((s) => s.elective && subjects.some((x) => x.subject === s.subject));
   const enrolledText = enrollmentText(st.student);
+  // 表上學分取自開學版課表的科目（短期補充課表期間，#320）：和畫面單科明細一樣寫明
+  const opening = subjects.filter((s) => result.subjects.some((x) => x.subject === s.subject && x.creditsSource === 'opening'));
   const nearText = fractionText(result.meta?.near);
   const periodText = periodsText(result.meta?.countedPeriods);
   const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
@@ -190,6 +192,7 @@ export function buildWarningSlip(result, opts) {
       ...(pendingMissing ? [`上表含暫定的「缺」${pendingMissing} 節：返校日起超過一個月仍未請假才轉曠課（本校學生請假規則第十三點），完成請假後節數會減少。`] : []),
       ...(enrolledText ? [`在校期間：${enrolledText}；應出席節數與缺課只算在校期間。`] : []),
       ...(electives.length ? [`${electives.map((s) => `${s.subject}（${ELECTIVE_NAMES[s.elective]}）`).join('、')}：${ELECTIVE_NOTE}。`] : []),
+      ...(opening.length ? [`${opening.map((s) => `「${s.subject}」`).join('、')}的學分（依開學版課表）。`] : []),
       `${REGULATIONS[1].title}：${REGULATIONS[1].text}`,
       '學期成績未達及格基準時：依同辦法第10條，及格基準 50～60 分者達 40 分以上、40～49 分者達 30 分以上才予補考；第11條，可申請重修。',
       ...(schoolNote ? [`本校附註：${schoolNote}`] : []),

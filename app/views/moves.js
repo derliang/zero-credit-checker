@@ -55,11 +55,9 @@ export function movesView(app, cls, result, scoped = {}) {
   const confirmed = movesConfirmed(app.data);
   return html`<div class="page">${head()}${wipeUndoNote(app, 'moves')}
     ${problemHint(app.data, count, !!issues)}
-    ${noteStack(scoped.cross ? '' : moveNote(app))}
-    ${count && confirmed ? '' : movesStatus(app.data)}
-    ${only}
-    ${auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：較新的調課單和先前的不一致，以較新的為準（發單日較晚；同一天或沒寫看後匯入）；被取代的那筆標「已由…取代」，按「恢復這筆」可改回。</div>` : ''}
-    ${leftoverNotes(app, keys)}
+    ${noteStack(scoped.cross ? '' : moveNote(app), count && confirmed ? '' : movesStatus(app.data), only,
+      auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：較新的調課單和先前的不一致，以較新的為準（發單日較晚；同一天或沒寫看後匯入）；被取代的那筆標「已由…取代」，按「恢復這筆」可改回。</div>` : '',
+      ...leftoverNotes(app, keys))}
     ${moveIssueCard(app, list, (r) => pendRow(app, r, rows))}
     ${uncountedCard(app, extra, rows, !!issues)}
     ${movesBody(app, cls, result, rows, scoped, flaggedMoves(list))}

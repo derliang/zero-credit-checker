@@ -363,6 +363,22 @@ table.grid thead th { background: var(--surface-sunk); font-size: var(--fs-base)
 .tag.nc { background: var(--surface-sunk); color: var(--muted); border: 1px solid var(--line-strong); }
 .tag.conflict { background: var(--danger); color: var(--on-danger); }
 .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); padding: var(--sp-md); background: var(--surface-sunk); border-radius: var(--radius-md); }
+.tools-fold > summary { list-style: none; cursor: pointer; }
+.tools-fold[open] { flex-basis: 100%; }
+.tools-fold[open] > summary { margin-bottom: var(--sp-sm); }
+.toolbar > .marking-note { flex-basis: 100%; }
+/* 課表與調課單頁第一屏先看到資料 */
+@media screen and (min-width: 720px) {
+  .page:has(> .page-head[data-step="timetable"]), .page:has(> .page-head[data-step="moves"]) { gap: var(--sp-md); padding-top: var(--sp-md); }
+  .tt .dh { min-height: 52px; }
+}
+.tools-fold > summary::-webkit-details-marker { display: none; }
+@media screen and (max-width: 719px) { .tools-fold > summary { min-height: 44px; } }
+.note-rest > summary { cursor: pointer; padding: var(--sp-xs) var(--sp-md); background: var(--surface-sunk); font-size: var(--fs-sm); line-height: var(--lh-sm); min-height: 36px; box-sizing: border-box; }
+.note-rest > .note { border-radius: 0; margin: 0; border-top: 1px solid var(--line); }
+.tabs-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-sm); border-bottom: 1px solid var(--line); }
+.tabs-row > .tabs { border-bottom: 0; }
+.tabs-row > .btn { margin-bottom: var(--sp-xs); }
 .tools .btn[aria-pressed="true"] { background: var(--select); color: var(--on-select); border-color: var(--select); }
 .tabs { display: flex; gap: var(--sp-xs); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .tabs button { font: inherit; font-weight: 400; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--radius-md) var(--radius-md) 0 0; background: var(--tab-back); color: var(--ink); cursor: pointer; }
@@ -491,14 +507,14 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 .flow-next.own { padding: 0; border: 0; background: none; min-width: 0; }
 .flow-next.own > .btn { height: 100%; }
 /* 兩組之間的淡分隔線：和步驟卡同高（貼齊卡片列，不含上方組名） */
-:root { --st-h: calc(var(--lh-base) + 2 * var(--lh-xs) + 2 * var(--sp-sm)); }
-/* 步驟卡：六張同高（標題一行＋狀態兩行），號碼圈和標題同一列、垂直置中，位置在六張卡都一樣 */
-.st { flex: 1 1 0; min-width: 0; box-sizing: border-box; height: var(--st-h); display: grid; grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: var(--lh-base) calc(2 * var(--lh-xs)); column-gap: var(--sp-sm); align-content: center; align-items: center; padding: 0 var(--sp-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); text-decoration: none; color: var(--ink); }
+:root { --st-h: calc(var(--lh-base) + var(--lh-xs) + 2 * var(--sp-md)); }
+/* 步驟卡：六張同高（標題一行＋狀態一行），號碼圈和標題同一列、垂直置中，位置在六張卡都一樣 */
+.st { flex: 1 1 0; min-width: 0; box-sizing: border-box; height: var(--st-h); display: grid; grid-template-columns: 28px minmax(0, 1fr); grid-template-rows: var(--lh-base) var(--lh-xs); column-gap: var(--sp-sm); align-content: center; align-items: center; padding: 0 var(--sp-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); text-decoration: none; color: var(--ink); }
 .st > .num { grid-column: 1; grid-row: 1; }
 .st b { grid-column: 2; grid-row: 1; display: block; min-width: 0; font-weight: 700; line-height: var(--lh-base); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st:hover { background: var(--surface-sunk); color: var(--ink); }
 .st small { display: block; font-size: var(--fs-xs); line-height: var(--lh-xs); color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.st small.st-sum { grid-column: 2; grid-row: 2; align-self: start; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.st small.st-sum { grid-column: 2; grid-row: 2; align-self: start; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
 .st.on { flex-grow: 2.6; background: var(--select-soft); border: 2px solid var(--select); color: var(--select); }
 .st.on small { color: var(--select); }
 /* 明細頁：所屬步驟只畫淡框，不加寬（DESIGN.md §38） */

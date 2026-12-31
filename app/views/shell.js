@@ -30,7 +30,7 @@ export function stepStatus(flow, key, pageWarn = '') {
   if (key === 'overview') return { kind: s.state === 'attn' || s.state === 'blocked' ? 'warn' : s.state === 'done' ? 'ok' : 'info', text: summaryOf(s, key) };
   // 「有資料」不是完成：寫明缺什麼、目前用的是哪些資料，不能說「已完成」
   if (s.state === 'info') return { kind: 'info', text: `● ${INFO_TITLE[key] ?? STATE_WORD.info}・${s.detail ?? s.summary}` };
-  if (complete(s)) return { kind: 'ok', text: `✓ 已完成・${DONE_WHEN[key]}` };
+  if (complete(s)) return { kind: 'ok', text: '✓ 已完成' };   // #301：步驟卡一行短摘要；完成條件在「這頁怎麼用」
   if (s.state === 'todo') return { kind: 'info', text: `● 還沒開始・${NOT_YET[key]?.[0] ?? s.summary}` };
   return { kind: 'warn', text: `! 還差：${s.summary}` };
 }
@@ -129,7 +129,9 @@ export function noteStack(...parts) {
   const list = parts.map(String).filter((x) => x.trim());
   if (list.length < 2) return raw(list[0] ?? '');
   const rank = (x) => NOTE_RANK[/class="note (danger|warn|info|ok)\b/.exec(x)?.[1]] ?? 2;
-  return raw(`<div class="note-stack">${list.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x).join('')}</div>`);
+  const [first, ...rest] = list.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
+  // #301：資料狀態合成一張，只露出最重要的一則，其他收合
+  return raw(`<div class="note-stack">${first}<details class="note-rest"><summary>資料狀態還有 ${rest.length} 則</summary>${rest.join('')}</details></div>`);
 }
 
 /** 同一個動作的不同格式（例如下載 PDF／Excel）才收進下拉（第 13 項）；會做事的功能不要用這個 */

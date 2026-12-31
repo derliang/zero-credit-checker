@@ -83,7 +83,7 @@ test('待辦只在有事時出現一行（設計稿第 13 項）', () => {
 
 test('同一區提示合成一則、依嚴重度排；頁首最多一顆主要按鈕，其他收進「其他方式」（設計稿第 19 項）', () => {
   const merged = String(noteStack('<p class="note info">● 資訊</p>', '', '<div class="note warn">! 要處理</div>', '<div class="note ok">✓ 完成</div>'));
-  assert.match(merged, /^<div class="note-stack"><div class="note warn">! 要處理<\/div><p class="note info">● 資訊<\/p><div class="note ok">✓ 完成<\/div><\/div>$/);
+  assert.match(merged, /^<div class="note-stack"><div class="note warn">! 要處理<\/div><details class="note-rest"><summary>資料狀態還有 2 則<\/summary><p class="note info">● 資訊<\/p><div class="note ok">✓ 完成<\/div><\/details><\/div>$/);
   assert.equal(String(noteStack('', '<p class="note info">x</p>')), '<p class="note info">x</p>');
   const head = String(stepHead('moves', '調課單', '說明', '<label class="btn primary">匯入</label>', ['<button class="btn ghost">手動</button>']));
   assert.equal((head.match(/btn primary/g) ?? []).length, 1);

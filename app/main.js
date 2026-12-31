@@ -701,6 +701,18 @@ function leaveHomeStudent() {
   const r = parseRoute();
   if (r.name === 'home' && r.args.length) history.replaceState(null, '', '#/home');
 }
+// 圖表卡分頁籤：左右方向鍵、Home、End 換頁（role=tablist）
+document.addEventListener('keydown', (e) => {
+  const tab = e.target.closest?.('.chart-tabs [role="tab"]');
+  if (!tab || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const all = [...tab.parentElement.children];
+  const i = all.indexOf(tab);
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length;
+  all[next].click();
+});
+// 首頁折線圖依寬度畫兩種版本
+window.matchMedia?.('(max-width: 719px)').addEventListener?.('change', () => { if (app.data && parseRoute().name === 'home') render(); });
 /** 目前範圍的代號：用來判斷「範圍被換掉了」（#300） */
 const scopeKey = () => (app.ui.cross ? `r:${app.ui.range?.grade ?? ''}:${app.ui.range?.ids?.join(',') ?? ''}` : `c:${app.data.currentClassId}`);
 /** 不是用頁首選單、而是點卡片或連結把範圍縮小了：記下來，畫面上說一次 */
@@ -974,6 +986,7 @@ function renderPage() {
   const final = issues ? finalStatus(crossOn ? all : result, issues) : null;
   const flow = flowStatus(app.data, verdicts, issues, final);
   if (r.name === 'home') {
+    app.ui.narrow = !!window.matchMedia?.('(max-width: 719px)').matches;
     const scopeMembers = crossOn ? members : c ? [c] : [];
     body = homeView(app, {
       flow, issues, members: scopeMembers, model: homeModel(app.data, app.rev, { classIds: scopeMembers.map((x) => x.id) }),
@@ -1795,7 +1808,7 @@ root.addEventListener('click', async (e) => {
       case 'sel-abs': app.ui.selAbs = app.ui.selAbs === d.id ? '' : d.id; render(); break;
       case 'confirm-source': app.ui.confirmSource = d.value; render(); break;
       case 'demo': if (!(await okToSwitchSource('demo'))) break;
-        app.data = demoData(); app.mode = 'demo'; app.demoTerms = new Map([[dataTermKey(app.data), app.data]]); app.termKey = null; app.unlocked = new Set(); app.rev++; app.ui = resetUi(app.ui); app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = '#/overview'; render(); break;
+        app.data = demoData(); app.mode = 'demo'; app.demoTerms = new Map([[dataTermKey(app.data), app.data]]); app.termKey = null; app.unlocked = new Set(); app.rev++; app.ui = resetUi(app.ui); app.ui.ttDate = '2026-11-23'; app.ui.absDate = '2026-11-26'; location.hash = startHash(); render(); break;
       case 'goto-setup': app.recalled = await recallFolder().catch(() => null); location.hash = '#/setup'; render(); break;
       case 'pick-folder': { let dir; try { dir = await pickFolder(); } catch (err) { if (err.name !== 'AbortError') problem(`無法開啟資料夾：${err.message}`); return; }
         await useFolder(dir, { fresh: app.mode === 'demo', intent: d.intent }); break; }
@@ -2422,7 +2435,7 @@ root.addEventListener('click', async (e) => {
       }
 
       // 自訂下載（清單第 22 項）
-      case 'dl-open-dialog': openDl(d.scope, d.cls, d.student); if (d.report) dlPrefs((p) => { p.reports = [d.report]; }); break;
+      case 'dl-open-dialog': openDl(d.scope, d.cls, d.student); if (d.report) { app.ui.dl.prefs = { ...app.ui.dl.prefs, reports: [d.report] }; renderDl(); } break;   // 首頁常用下載：只這次預選，不改記住的勾選
       case 'dl-backdrop': if (e.target === t) closeDl(); break;
       case 'dl-close': closeDl(); break;
       case 'dl-all': dlSelect(() => !!d.value); break;
@@ -3238,7 +3251,7 @@ async function applyChange(t) {
         const f = t.files?.[0]; if (!f) return;
         t.value = '';
         if (!(await okToSwitchSource('manual-open'))) return;
-        try { app.data = loadData(await readDataFile(f)); app.ui = resetUi(app.ui); app.mode = 'manual'; app.termKey = null; app.manualDirty = 0; app.manualDownloaded = false; app.rev++; location.hash = '#/overview'; render(); showMigration(app.data); }
+        try { app.data = loadData(await readDataFile(f)); app.ui = resetUi(app.ui); app.mode = 'manual'; app.termKey = null; app.manualDirty = 0; app.manualDownloaded = false; app.rev++; location.hash = startHash(); render(); showMigration(app.data); }
         catch (err) { problem(err.message); } break;
       }
       case 'rules-file': {

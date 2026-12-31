@@ -65,28 +65,31 @@ function stats(app, model, leaves, view) {
 
 // ---------- 圖 ----------
 
-function trendChart(data, model, leaves) {
+function trendChart(data, model, leaves, narrow) {
   const weeks = weekly(data, leaves, model.week);
   const total = model.totalWeeks;
   if (!weeks.length) return { body: html`<p class="muted">還沒有缺曠資料。</p>`, table: null, point: '匯入缺曠檔後，這裡顯示每週的請假節數。' };
   const max = Math.max(1, ...weeks.flatMap((w) => [w.hard, w.soft]));
   const top = Math.ceil(max / 10) * 10;
-  const x = (w) => 40 + ((w - 1) / Math.max(1, total - 1)) * 560;
+  // 手機用窄的畫布（字才不會縮到看不清），兩條線的名稱改寫在圖下
+  const width = narrow ? 340 : 720;
+  const right = narrow ? 328 : 600;
+  const x = (w) => 40 + ((w - 1) / Math.max(1, total - 1)) * (right - 40);
   const y = (n) => 200 - (n / top) * 180;
   const line = (key) => weeks.map((w) => `${x(w.week).toFixed(1)},${y(w[key]).toFixed(1)}`).join(' ');
   const last = weeks.at(-1);
   const missing = model.stale?.weeks ?? [];
   const ticks = [0, top / 2, top];
-  const svg = html`<div class="chart-scroll"><svg class="trend" viewBox="0 0 720 220" role="img" aria-label="每週請假節數折線圖，第 1 到第 ${model.week} 週">
+  const svg = html`<div><svg class="trend" viewBox="0 0 ${width} 220" role="img" aria-label="每週請假節數折線圖，第 1 到第 ${model.week} 週">
     <defs><pattern id="nodata" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" class="hatch"/></pattern></defs>
-    ${ticks.map((t) => html`<line class="axis" x1="40" x2="600" y1="${y(t)}" y2="${y(t)}"/><text x="34" y="${y(t) + 4}" text-anchor="end">${t}</text>`)}
+    ${ticks.map((t) => html`<line class="axis" x1="40" x2="${right}" y1="${y(t)}" y2="${y(t)}"/><text x="34" y="${y(t) + 4}" text-anchor="end">${t}</text>`)}
     ${missing.length ? html`<rect x="${x(missing[0]) - 10}" y="20" width="${x(missing.at(-1)) - x(missing[0]) + 20}" height="180" fill="url(#nodata)"/>` : ''}
     ${Array.from({ length: total }, (_, i) => i + 1).filter((w) => w === 1 || w % 5 === 0).map((w) => html`<text x="${x(w)}" y="216" text-anchor="middle">${w}</text>`)}
     <polyline class="soft" points="${line('soft')}"/><polyline class="hard" points="${line('hard')}"/>
     <circle class="soft" cx="${x(last.week)}" cy="${y(last.soft)}" r="4"/><circle class="hard" cx="${x(last.week)}" cy="${y(last.hard)}" r="4"/>
-    <text class="lab" x="610" y="${y(last.hard) + 4}">曠課・事假・缺 ${last.hard}</text>
-    <text class="lab" x="610" y="${y(last.soft) + (Math.abs(y(last.soft) - y(last.hard)) < 14 ? 20 : 4)}">其他假別 ${last.soft}</text>
-  </svg></div>`;
+    ${narrow ? '' : html`<text class="lab" x="610" y="${y(last.hard) + 4}">曠課・事假・缺 ${last.hard}</text>
+    <text class="lab" x="610" y="${y(last.soft) + (Math.abs(y(last.soft) - y(last.hard)) < 14 ? 20 : 4)}">其他假別 ${last.soft}</text>`}
+  </svg>${narrow ? html`<p class="small muted">實線＝曠課・事假・缺（第 ${last.week} 週 ${last.hard} 節）；虛線＝其他假別（${last.soft} 節）。</p>` : ''}</div>`;
   const table = html`<div class="scroll"><table class="t"><thead><tr><th>週次</th><th>曠課・事假・缺</th><th>其他假別</th><th>合計</th></tr></thead>
     <tbody>${weeks.map((w) => html`<tr><td>${w.week}</td><td>${w.hard}</td><td>${w.soft}</td><td>${w.hard + w.soft}</td></tr>`)}</tbody></table></div>`;
   const peak = weeks.reduce((a, b) => (b.hard + b.soft > a.hard + a.soft ? b : a));
@@ -184,10 +187,10 @@ function chartFor(app, model, leaves, view) {
   } else if (view.kind === 'class') {
     title = `${view.cls.name}・學生×週`;
     tabs = [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(data, model, view.cls) }, { key: 'slot', label: '節次熱度', ...slotTab(data, leaves) },
-      { key: 'trend', label: '每週趨勢', ...trendChart(data, model, leaves) }, { key: 'mix', label: '假別組成', ...mixTab(data, model, leaves) }];
+      { key: 'trend', label: '每週趨勢', ...trendChart(data, model, leaves, ui.narrow) }, { key: 'mix', label: '假別組成', ...mixTab(data, model, leaves) }];
   } else {
     title = `${view.label}・每週請假`;
-    tabs = [{ key: 'trend', label: '每週趨勢', ...trendChart(data, model, leaves) }, { key: 'rank', label: '班級排行', ...rankTab(model) },
+    tabs = [{ key: 'trend', label: '每週趨勢', ...trendChart(data, model, leaves, ui.narrow) }, { key: 'rank', label: '班級排行', ...rankTab(model) },
       { key: 'slot', label: '星期×節次', ...slotTab(data, leaves) }, { key: 'mix', label: '假別組成', ...mixTab(data, model, leaves) }];
   }
   return chartCard({ title, tabs, active: ui.homeTab, folded: ui.homeFold, asTable: ui.homeTable });

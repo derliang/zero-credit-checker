@@ -2138,8 +2138,7 @@ td:has(> .row-pick) { white-space: nowrap; }
 .chart-tabs .seg button[aria-selected="true"] { background: var(--select); color: var(--on-select); font-weight: 700; }
 .chart-body { min-width: 0; }
 .chart-point { margin: 0; padding: var(--sp-sm) var(--sp-2h); border-radius: var(--radius-sm); background: var(--surface-sunk); font-size: var(--fs-sm); line-height: var(--lh-sm); }
-.chart-scroll { overflow-x: auto; }
-.trend { display: block; width: 100%; min-width: 540px; height: auto; }
+.trend { display: block; width: 100%; height: auto; }
 .trend text { font-size: var(--fs-xs); fill: var(--muted); }
 .trend text.lab { fill: var(--ink); font-weight: 700; }
 .trend .axis { stroke: var(--line); }
@@ -2168,12 +2167,14 @@ td.heat5 { background: var(--select); color: var(--on-select); }
 .home-bar i.gov { border: 1px dashed var(--control-border); }
 .home-bar i.near { background: var(--warn); }
 .home-bar i.over { background: var(--danger); }
+table.t.home-rank td { white-space: nowrap; }
 table.t.home-rank td.l { min-width: 6em; }
 .home-top li { display: grid; grid-template-columns: minmax(4.5em, auto) 1fr auto; gap: var(--sp-sm); align-items: center; min-height: 36px; }
 .home-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--sp-2h); }
 .home-tile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1h); padding: var(--sp-md); min-height: 96px; border: 1px solid var(--line); border-radius: var(--radius-lg); background: var(--surface); color: var(--ink); text-decoration: none; }
 .home-tile:hover { border-color: var(--select); }
 .home-tile.warn { border-color: var(--warn); background: var(--warn-soft); }
+.home-tile.warn .pill { background: var(--surface); }
 .home-tile.gap { border: 2px dashed var(--warn); background: transparent; }
 .home-bottom { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-xl); }
 .home-week, .home-downloads { display: flex; flex-direction: column; align-items: stretch; gap: var(--sp-sm); }
@@ -2189,4 +2190,10 @@ details.home-center > summary { cursor: pointer; min-height: 44px; display: flex
   .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-top li { grid-template-columns: 1fr auto; }
   .home-top li .home-bar { grid-column: 1 / -1; grid-row: 2; }
+  .home-num { font-size: var(--fs-lg); line-height: var(--lh-lg); }
+  .chart-tabs .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .home-bar { min-width: 40px; }
+  table.t.home-rank thead th { white-space: normal; }
+  table.t.home-rank td.l { min-width: 0; }
 }
+@media screen and (max-width: 719px) { .home .btn.sm { min-height: 44px; } }

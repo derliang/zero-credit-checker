@@ -1,4 +1,5 @@
 // 設定頁「本頁還原預設值」與這次開放的四個設定（使用者 2026-12-30）。全部用虛構資料。
+import { aliasesOf, codesOf, saveRule } from '../app/rules.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
@@ -47,12 +48,15 @@ const FILL = {
     d.classes[0].subjectSettings = { 國文: { credits: 3, credited: true } };
   },
   school: (d) => Object.assign(d.settings, { schoolName: '虛構高中', signers: '製表人、導師', warningNote: '有疑問請洽註冊組' }),
-  import: (d) => { d.settings.attendanceCodes = { 遲: 'absent' }; d.school.learnedAliases = [{ classKey: d.classes[0].classKey, hint: '體', subject: '體育' }]; },
+  import: (d) => {
+    saveRule(d, { kind: 'code', scope: { file: 'attendance' }, match: '遲', to: 'absent' });
+    saveRule(d, { kind: 'subject', scope: { file: 'moves', classKey: d.classes[0].classKey }, match: '體', to: '體育' });
+  },
 };
 const userValues = (d) => structuredClone({
   markTypes: d.settings.markTypes, fixedItems: d.settings.fixedItems, subjects: d.classes.map((c) => c.subjectSettings),
   schoolName: d.settings.schoolName, signers: d.settings.signers, warningNote: d.settings.warningNote,
-  codes: d.settings.attendanceCodes, aliases: d.school.learnedAliases,
+  codes: codesOf(d), aliases: aliasesOf(d),
 });
 
 test('設定分頁都有自己的還原清單，清單裡的設定都有預設值', () => {

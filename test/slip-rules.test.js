@@ -123,17 +123,18 @@ test('早於最早課表版本、推定的科目對不上：歸課表版本問�
 test('使用者確認過的科目寫法：記住、下次只帶入建議、可刪除', async () => {
   const { emptyData, newSchoolClass } = await import('../app/model.js');
   const { applyMovesImport, forgetAlias } = await import('../app/school.js');
+  const { aliasesOf } = await import('../app/rules.js');
   const p = () => preview(sheet(1, '2026-09-01', [['史', MON, TUE], ['數', TUE, MON]]));
   const d = emptyData();
   d.school.classes.甲 = newSchoolClass('甲班', { timetableVersions: [V] });
   const first = check(p());
   assert.equal(first.results[0].status, 'mismatch');
   applyMovesImport(d, p(), first, { confirmedIds: first.results.map((r) => r.moveId) });
-  assert.deepEqual(d.school.learnedAliases, [{ classKey: '甲', hint: '史', subject: '國文' }]);
-  const again = checkMovesAgainstTimetable(p(), { 甲: [V] }, SEM, {}, { learned: d.school.learnedAliases });
+  assert.deepEqual(aliasesOf(d).map(({ id, ...a }) => a), [{ classKey: '甲', hint: '史', subject: '國文' }]);
+  const again = checkMovesAgainstTimetable(p(), { 甲: [V] }, SEM, {}, { learned: aliasesOf(d) });
   assert.deepEqual([again.results[0].status, again.results[0].suggested, again.results[0].accepted], ['mismatch', true, false]);
   forgetAlias(d, 0);
-  assert.deepEqual(d.school.learnedAliases, []);
+  assert.deepEqual(aliasesOf(d), []);
 });
 
 test('公式和逐節計數的差：單雙週能解釋只寫明細；學分與課表不合才列待確認；驗算不一致指出哪一節、哪一步', () => {

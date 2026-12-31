@@ -20,6 +20,7 @@ import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords,
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
+import { removeRule, rulesOf, saveRule } from './rules.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -2155,10 +2156,10 @@ root.addEventListener('click', async (e) => {
         const code = document.getElementById('new-attcode')?.value.trim();
         const type = document.getElementById('new-atttype')?.value;
         if (!code) { toast('請先填代碼'); break; }
-        change((data) => { data.settings.attendanceCodes = { ...(data.settings.attendanceCodes ?? {}), [code]: type }; });
+        change((data) => { saveRule(data, { kind: 'code', scope: { file: 'attendance' }, match: code, to: type }); });
         toast(`已加入：${code}`); break;
       }
-      case 'attcode-del': change((data) => { const m = { ...(data.settings.attendanceCodes ?? {}) }; delete m[d.code]; data.settings.attendanceCodes = m; }); break;
+      case 'attcode-del': change((data) => { removeRule(data, rulesOf(data).find((r) => r.kind === 'code' && r.match === d.code)?.id); }); break;
       case 'settings-reset': if (!armed('settings-reset')) break; change((data) => { data.settings.modeRules = { broad: [...DEFAULT_MODE_RULES.broad], loose: [] }; }); break;
       case 'marktype-add': {
         const name = val('new-marktype').trim();

@@ -259,6 +259,7 @@ export function buildDownload(data, plan, ctx) {
         studentId: st.student.id, mode: ctx.mode, variant: ctx.variant, subjects: e.subjects,
         className: e.cls.name, termLabel: data.semester?.label ?? '',
         homeroom: homeroomOf(data, e.cls),
+        actualCourses: e.cls.actualCourses,
         generatedAt: ctx.today, dataDates: dd, schoolNote: data.settings?.warningNote, omit: plan.omit?.slip,
       });
       if (!model.subjects.length) return [];

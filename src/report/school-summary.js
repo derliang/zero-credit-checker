@@ -2,7 +2,7 @@
 // buildSchoolSummary 把各班的計算結果整理成一串版面區塊；Word 與列印（PDF）兩種輸出都吃同一份區塊，文字只寫一份。
 // 不做新的判定，節數與等級直接取自引擎結果。
 
-import { DEFAULT_NEAR, DEFAULT_OFFICIAL_MODE, MODE_LABELS, deductedLabels, remindFor } from '../constants.js';
+import { DEFAULT_NEAR, DEFAULT_OFFICIAL_MODE, MODE_LABELS, deductedLabels, remindFor, ELECTIVE_NOTE, electiveMark, actualCourseOf } from '../constants.js';
 import { gapOf, GAP_HEAD, denominatorFormula, MOVED_IN_NOTE } from '../wording.js';
 import { taiwanDate } from './model.js';
 import { addDays } from '../date.js';
@@ -52,7 +52,9 @@ function readClass(part, mode, variant) {
       const gap = r.level === 'reached' ? null : gapOf(r.remaining);
       if (gap != null && gap <= 3) soon = true;
       if (LEVELS.includes(r.level)) {
-        subjects.push({ subject: sr.subject, level: r.level, numerator: r.numerator, total: r.total, absent, personal: r.personal, gap, crossing: r.crossing?.date ?? '' });
+        const elective = r.level === 'reached' ? part.result.subjects?.find((x) => x.subject === sr.subject)?.elective : null;
+        const label = elective ? `${sr.subject}（${electiveMark(elective, true, actualCourseOf(part.actualCourses, st.student.id, sr.subject))}）` : sr.subject;
+        subjects.push({ subject: sr.subject, label, level: r.level, numerator: r.numerator, total: r.total, absent, personal: r.personal, gap, crossing: r.crossing?.date ?? '' });
       }
     }
     subjects.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
@@ -239,7 +241,7 @@ export function buildSchoolSummary(parts, opts = {}) {
         rows: byLevel[level].length ? byLevel[level].map((p) => ({
           cells: [
             cell(p.cls), cell(String(p.seat)), cell(p.name, { wrap: true }),
-            stack(p.subjects.map((s) => [sym(s.level), s.subject]), { align: 'left' }),
+            stack(p.subjects.map((s) => [sym(s.level), s.label]), { align: 'left' }),
             stack(p.subjects.map((s) => `${s.numerator}／${s.total}`)),
             stack(p.subjects.map((s) => `${s.absent}・${s.personal}`)),
             stack(p.subjects.map((s) => {
@@ -338,7 +340,7 @@ export function buildSchoolSummary(parts, opts = {}) {
       ['缺課算哪些', `曠課（含「缺」）與事假，${periods}；病假、公假等不計`],
       ['應出席節數', `${MODE_LABELS[mode]}：${denominatorFormula(deductedLabels(opts.modeRules, opts.markTypes ?? {}, mode))}。${MOVED_IN_NOTE}`],
       ['重大變故事假', variant === 'majorExcluded' ? '本表已排除勾選「重大變故」的事假。是否排除須經學生事務相關會議通過（第 25 條第 1 項但書）' : '本表不排除。是否排除須經學生事務相關會議通過（第 25 條第 1 項但書）'],
-      ['跨班選修、分組', '照該時段的課表名稱計算，學生實際修的課請自行對照'],
+      ['多元選修、分組課程', ELECTIVE_NOTE],
       ['法規', '高級中等學校學生學習評量辦法第 25 條'],
       ['資料指紋', `${opts.fingerprint ? opts.fingerprint.slice(0, 16) : DASH}（同一份資料重新下載會相同）`],
     ].map(([k, v]) => ({ cells: [left(k), left(v, { wrap: true })] })),

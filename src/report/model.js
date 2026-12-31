@@ -4,7 +4,7 @@
 import { noticeSummary } from '../move-notices.js';
 import { rangeText } from '../uncertainty.js';
 import { weeklyBreakdown, ENGINE_VERSION } from '../engine.js';
-import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NAMES, ELECTIVE_NOTE, CLOSING_PM_LABEL, CLOSING_PM_SOURCE, ABSENT_ALERT_THRESHOLD, typeCounts } from '../constants.js';
+import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, ELECTIVE_NOTE, electiveMark, actualCourseOf, CLOSING_PM_LABEL, CLOSING_PM_SOURCE, ABSENT_ALERT_THRESHOLD, typeCounts } from '../constants.js';
 import { enrollmentText } from '../enrollment.js';
 import { missingNote } from '../pending-leave.js';
 import { REPORT_SECTIONS, cleanOmit } from './items.js';
@@ -450,7 +450,7 @@ export function buildSubjectReport(result, opts) {
       subject, teachers: subj.teachers, credits: subj.credits, creditsSource: subj.creditsSource,
       // 轉入／休學的在校期間、跨班選修與分組上課的提醒（沒有就是空字串）
       note: [enrollmentText(st.student) ? `在校期間：${enrollmentText(st.student)}，缺課和應出席節數只算在校期間` : '',
-        subj.elective ? `${ELECTIVE_NAMES[subj.elective]}：${ELECTIVE_NOTE}` : ''].filter(Boolean).join('；'),
+        subj.elective ? `${electiveMark(subj.elective, sr.modes[mode].noExclusion.reached, actualCourseOf(opts.actualCourses, st.student.id, subject))}（${ELECTIVE_NOTE}）` : ''].filter(Boolean).join('；'),
       semester: { ...meta.semester, rangeText: `${fd(meta.semester.startDate)} ～ ${fd(meta.semester.endDate)}` },
       generatedAt, generatedAtText: formatDateTime(generatedAt, ds),
       engineVersion: meta.engineVersion ?? ENGINE_VERSION,

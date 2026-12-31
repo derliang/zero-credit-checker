@@ -154,6 +154,7 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
       row.model = buildWarningSlip(result, {
         studentId: s.id, mode, variant, className: c.name, termLabel: data.semester.label ?? '',
         homeroom: homeroomOf(data, c),
+        actualCourses: c.actualCourses,
         through, generatedAt, skipHeld: true,
       });
     } catch (e) { row.pending = true; row.problem = e.message; return row; }

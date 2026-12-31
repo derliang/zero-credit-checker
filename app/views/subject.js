@@ -1,5 +1,6 @@
 // 單科缺課明細：判定、兩種算法算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
 import { modeTag } from './shell.js';
+import { actualCourseField } from './actualcourse.js';
 import { totalDoubts } from '../credits.js';
 import { doubtMark } from './doubt.js';
 import { fixLink } from './fixlink.js';
@@ -7,7 +8,7 @@ import { remindFor } from '../../src/constants.js';
 import { weeklyBreakdown, LEAVE_TYPES, MODES, dates, isDeducted, deductionText } from '../../src/index.js';
 import { typeCounts } from '../../src/constants.js';
 import { html, fmtDate, periodLabel, modeLabel, verdictView, todayIso, officialOf, officialResult, remainingText, reportModeOf, reportGate, blockedNote, provisionalText, icon } from '../ui.js';
-import { ELECTIVE_NAMES, ELECTIVE_NOTE, ELECTIVE_REACHED } from '../../src/constants.js';
+import { ELECTIVE_NOTE, electiveTag } from '../../src/constants.js';
 import { enrollmentText, isEnrolled } from '../../src/enrollment.js';
 import { rangeText, uncertainNote } from '../../src/uncertainty.js';
 import { allMarkTypes, classView, modeRulesOf, movesConfirmed } from '../model.js';
@@ -167,9 +168,7 @@ export function subjectView(app, cls, result, studentId, subject) {
     ${sr.uncertain?.length && !held ? html`<div class="note info">▲ ${uncertainNote(sr, official, variant)}。${rangeText(sr.range?.[official]?.[variant])}
       <ul class="list-tight">${sr.uncertain.map((i) => html`<li>${i.title} <a class="fix-link" href="${i.href}">去確認</a></li>`)}</ul></div>` : ''}
     ${enrollmentText(st.student) ? html`<div class="note info">● 在校期間：${enrollmentText(st.student)}；應出席節數與缺課只算在校期間。</div>` : ''}
-    ${!s.elective ? '' : v.cls === 'all'
-      ? html`<div class="note warn">! ${ELECTIVE_NAMES[s.elective]}：${ELECTIVE_REACHED}。學生該時段實際修的課請自行對照。</div>`
-      : html`<div class="note info">● ${ELECTIVE_NAMES[s.elective]}：${ELECTIVE_NOTE}。</div>`}
+    ${!s.elective ? '' : html`<div class="note ${v.cls === 'all' ? 'warn' : 'info'}">${v.cls === 'all' ? '!' : '●'} ${electiveTag(s.elective, v.cls === 'all')}：${ELECTIVE_NOTE}。${actualCourseField(cls, studentId, subject)}</div>`}
     ${!held && v.text && officialResult(sr, variant, shown).provisionalMissing ? html`<div class="note warn">! ${provisionalText(officialResult(sr, variant, shown))}。「缺」自返校日起超過一個月仍未請假才轉曠課。</div>` : ''}
     ${held ? html`<div class="note danger">✕ 這一科暫停判定，不顯示是否達 1/3，也不出缺課明細表。下面的數字只供核對，處理好以下問題後會自動重新判定：
       <ul class="list-tight">${held.map((h) => html`<li>${h.message}${h.items ? h.items.map((i) => html` <a class="fix-link" href="${i.href}">去確認：${i.title} ›</a>`) : fixLink(h, { studentId, classId: cls.id })}</li>`)}</ul>

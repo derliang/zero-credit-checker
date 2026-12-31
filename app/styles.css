@@ -2051,3 +2051,9 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .orig-group > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
 .orig-group .actions { margin-bottom: var(--sp-sm); }
 @media screen and (max-width: 720px) { .orig-row { grid-template-columns: minmax(0, 1fr); } .orig-row .seg button { min-height: 44px; flex: 1; } }
+
+/* 匯入清洗預覽（§41） */
+.clean-block { display: grid; gap: var(--sp-md); }
+.clean-group { display: grid; gap: var(--sp-xs); justify-items: start; border-top: 1px solid var(--line); padding: var(--sp-2h) 0; }
+.check.clean-ask { display: flex; align-items: flex-start; padding: var(--sp-sm) 0; }
+.check.clean-ask input { margin-top: var(--sp-xs); flex: none; }

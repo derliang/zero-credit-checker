@@ -11,12 +11,31 @@ import {
 } from '../src/attendance/index.js';
 import { eachDay, localDay } from '../src/date.js';
 import { periodKey } from '../src/schedule.js';
+import { cleanStudentNo, cleanText, cleanClassName } from '../src/import/clean.js';
 import { uid } from './model.js';
 
 /** 解析結果 → 預覽用的結果（還沒存） */
 function previewOf(parsed, fileName) {
   const imp = { id: null, fileName, rows: parsed.rows, date1904: !!parsed.workbook?.date1904, sheetName: parsed.preview.sheetName ?? null };
-  return { imp, analysis: analyzeAttendance(parsed) };
+  // file＝只有讀活頁簿時才知道的事（隱藏列、刪除線、多張工作表…）：改清洗勾選重新解析時要帶著
+  const file = { sheetCells: parsed.sheetCells, notes: parsed.preview.anomalies.filter((a) => FILE_NOTES.has(a.code)) };
+  return { imp, analysis: { ...analyzeAttendance(parsed), file } };
+}
+const FILE_NOTES = new Set(['hidden_sheet', 'hidden_row', 'struck_cell', 'multiple_sheets', 'name_extended_chars']);
+
+/** 預覽改了清洗勾選（#318）：用同一批原始格子重新解析。fillDown＝空白列沿用上一列；seatMatch＝學號對不到改用班級＋座號 */
+export function withFixes(read, { fillDown = false, seatMatch = false } = {}) {
+  if (!!read.imp.fillDown === fillDown && !!read.imp.seatMatch === seatMatch) return read;
+  const { fillDown: _f, seatMatch: _s, ...base } = read.imp;
+  const imp = { ...base, ...(fillDown ? { fillDown: true } : {}), ...(seatMatch ? { seatMatch: true } : {}) };
+  return { ...read, imp, analysis: parseStored(imp, read.analysis.file) };
+}
+
+function parseStored(imp, file) {
+  const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName, fillDown: !!imp.fillDown });
+  if (file) preview.anomalies.unshift(...file.notes);
+  const analysis = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904, fillDown: !!imp.fillDown, sheetCells: file?.sheetCells });
+  return { ...analysis, seatMatch: !!imp.seatMatch, ...(file ? { file } : {}) };
 }
 
 /** 讀 .xls（同步） */
@@ -47,8 +66,7 @@ export function applyAttendanceConfig(settings = {}) {
 export function analysisOf(imp) {
   let a = memo.get(imp);
   if (!a) {
-    const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName });
-    a = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904 });
+    a = parseStored(imp);
     memo.set(imp, a);
   }
   return a;
@@ -59,18 +77,19 @@ const norm = (s) => String(s ?? '').replace(/\s+/g, '');
  * 缺曠檔寫的班級 → 名單上的班。先找班名（或班級代號）完全相同的；沒有才用開頭比對，
  * 而且名單班名在檔案班名後面的那個字不能是數字（「高一1」不會對到「高一10」，與調課單 matchOfficialClass 同一規則）。
  */
+const className = (v) => cleanClassName(norm(cleanText(v)));
 export function classesOfFile(classes, st) {
-  const names = [st.className, st.classCode].filter(Boolean).map(norm).filter(Boolean);
-  const exact = classes.filter((c) => names.some((n) => n === norm(c.name) || n === norm(c.classKey)));
+  const names = [st.className, st.classCode].filter(Boolean).map(className).filter(Boolean);
+  const exact = classes.filter((c) => names.some((n) => n === className(c.name) || n === norm(c.classKey)));
   if (exact.length) return exact;
   return classes.filter((c) => names.some((n) => {
-    const full = norm(c.name);
+    const full = className(c.name);
     return n.length >= 3 && full.startsWith(n) && !/^\d/.test(full.slice(n.length));
   }));
 }
 
 /** 比對用的學號：去空白；純數字的去掉前導零（Excel 可能把學號存成數字） */
-export const noOf = (v) => { const t = norm(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
+export const noOf = (v) => { const t = cleanStudentNo(v); return /^\d+$/.test(t) ? t.replace(/^0+(?=\d)/, '') : t; };
 
 // ---------------------------------------------------------------- 姓名改正（#131）
 // 缺曠檔的造字、擴充字可能解成別的字。使用者改過一次就記在 data.nameFixes：{ 鍵: { from: 檔案解出的姓名, to: 正確姓名 } }。
@@ -160,6 +179,7 @@ export function matchStudents(data, analysis) {
     const no = noOf(st.studentNo);
     const same = no ? byNo.get(no) ?? [] : [];
     if (same.length) hit = pickSameNo(same, inFile, st);
+    else if (no && st.seat && analysis.seatMatch) hit = seatCandidate(byClass, inFile, st);
     else if (st.seat) {
       const h = [...inFile].flatMap((c) => byClass.get(c) ?? []).filter((e) => Number(e.s.seat) === Number(st.seat) && !(no && e.no));
       if (h.length === 1) hit = h[0];
@@ -167,6 +187,31 @@ export function matchStudents(data, analysis) {
     if (hit) out.set(st.key, { cls: hit.c, student: hit.s, nameDiffers: !!st.name && !!hit.s.name && norm(fixedName(data, st)) !== norm(hit.s.name) });
   }
   return out;
+}
+
+/**
+ * 學號對不到、班級＋座號對得到的那一位（#318，要使用者勾了才採用）。姓名不同的當成別人（轉出後座號遞補），不列。
+ */
+function seatCandidate(byClass, inFile, st) {
+  const h = [...inFile].flatMap((c) => byClass.get(c) ?? []).filter((e) => Number(e.s.seat) === Number(st.seat));
+  if (h.length !== 1) return null;
+  const name = norm(h[0].s.name);
+  return !st.name || !name || norm(st.name) === name ? h[0] : null;
+}
+
+/** 檔案裡「學號對不到、但班級＋座號對得到」的人：[{ st, cls, student }] */
+export function seatCandidates(data, analysis) {
+  const all = data.classes;
+  const byClass = new Map(all.map((c) => [c, (c.students ?? []).map((s) => ({ c, s, no: noOf(s.studentNo) }))]));
+  const known = new Set(all.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo))).filter(Boolean));
+  const inFileNo = new Set(analysis.attendance.students.map((x) => noOf(x.student.studentNo)).filter(Boolean));
+  return analysis.attendance.students.flatMap(({ student: st }) => {
+    const no = noOf(st.studentNo);
+    if (!no || !st.seat || known.has(no)) return [];
+    const hit = seatCandidate(byClass, new Set(classesOfFile(all, st)), st);
+    // 那一位自己的學號也在檔案裡：這一列是別人
+    return hit && !(hit.no && inFileNo.has(hit.no)) ? [{ st, cls: hit.c, student: hit.s }] : [];
+  });
 }
 
 /** 缺曠檔的學生 → 合併要用的歸屬（who，見 src/attendance/merge.js） */
@@ -200,14 +245,32 @@ function sourceOf(data, imp, analysis) {
  *   sid＝null：看不出是誰，或名單上沒有這個人（known＝檔案有寫是誰）；classIds＝可能的班
  */
 function lostOf(data, analysis) {
+  const held = analysis.seatMatch ? [] : heldBySeat(data, analysis);
   const lost = analysis.preview.lostRows ?? [];
-  if (!lost.length) return [];
+  if (!lost.length) return held;
   const people = new Map(lost.filter((x) => x.student).map((x) => [x.student.key, { student: x.student }]));
   const matched = matchStudents(data, { attendance: { students: [...people.values()] } });
-  return lost.map((x) => {
+  return [...held, ...lost.map((x) => {
     const inFile = classesOfFile(data.classes, x.student ?? { className: x.className });
     const m = x.student && matched.get(x.student.key);
-    return { row: x.row, date: x.date, cells: x.cells, known: !!x.student, sid: m?.student.id ?? null, coverClass: inFile.length === 1 ? inFile[0].id : m?.cls.id ?? null, classIds: m ? [m.cls.id] : inFile.map((c) => c.id) };
+    return { row: x.row, date: x.date, cells: x.cells, why: x.why, known: !!x.student && x.why !== 'merged', sid: m?.student.id ?? null, coverClass: inFile.length === 1 ? inFile[0].id : m?.cls.id ?? null, classIds: m ? [m.cls.id] : inFile.map((c) => c.id) };
+  })];
+}
+
+/** 學號對不到、又沒勾「改用班級＋座號」的列：可能是那位學生的缺曠，不能當他全勤 */
+function heldBySeat(data, analysis) {
+  const found = new Map(seatCandidates(data, analysis).map((x) => [x.st.key, x]));
+  if (!found.size) return [];
+  const counted = new Set(analysis.rules.countedPeriods);
+  const countedTypes = new Set(analysis.rules.countedTypes);
+  const rows = new Map();
+  for (const r of analysis.preview.records) {
+    if (!found.has(r.studentKey) || r.duplicate || !counted.has(r.period) || (r.type && !countedTypes.has(r.type))) continue;
+    (rows.get(r.row) ?? rows.set(r.row, { studentKey: r.studentKey, date: r.date, cells: [] }).get(r.row)).cells.push({ period: r.period, code: r.code });
+  }
+  return [...rows].map(([row, x]) => {
+    const { cls, student } = found.get(x.studentKey);
+    return { row, date: x.date, cells: x.cells, why: 'seat', known: true, sid: student.id, coverClass: cls.id, classIds: [cls.id] };
   });
 }
 
@@ -361,7 +424,7 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
   preview ??= reusablePreview(data, analysis, imp);
   const { sources } = mergedAttendance(data);
   const ranges = coverRanges(sourceOf(data, imp, analysis));
-  const trusted = analysis.verification?.ok === true && mergedCheck?.ok !== false && !analysis.preview.lostRows?.length;
+  const trusted = analysis.verification?.ok === true && mergedCheck?.ok !== false && !lostOf(data, analysis).length;
   const drop = new Set(trusted ? sources.filter((src) => fullyCovered(src, ranges)).map((src) => src.imp.id) : []);
   const saved = { ...imp, id, importedAt: now };
   memo.set(saved, analysis);   // 預覽已解析過，不用再算
@@ -443,8 +506,12 @@ export function attendanceFor(data, cls, trackedIds) {
       const redone = mine && merged.ranges.slice(i + 1).some((m, k) => { const r = m.get(x.coverClass); return r && !blockOf[i + 1 + k] && !sources[i + 1 + k].lost.length && r.from <= mine.from && r.to >= mine.to && (!x.date || inRange(r, x.date)); });
       if (redone) continue;
       if (x.sid && roster.has(x.sid) && trackedIds.has(x.sid)) {
-        for (const c of x.cells) res.unreadable.push({ id: `lost-${i}-${x.row}-${c.period}`, studentId: x.sid, date: '', period: c.period, type: 'absent', source: '缺曠匯入', invalidReason: `缺曠檔「${file}」第 ${x.row} 列的日期看不懂（第 ${c.period} 節「${c.code}」），不知道是哪一科；請更正後重新匯入` });
-      } else if (!x.known && (x.classIds.includes(cls.id) || (!x.classIds.length && res.imports.some((m) => m.imp === src.imp)))) res.ownerless.push({ file, row: x.row, cells: x.cells });
+        const why = x.why === 'merged' ? '的學號、座號、姓名空白，匯入時沒有勾「沿用上一列」' : x.why === 'seat' ? '的學號和名單不同，匯入時沒有勾「改用班級＋座號對名單」' : '的日期看不懂';
+        const fix = x.why ? '請重新匯入並勾選，或更正檔案' : '請更正後重新匯入';
+        for (const c of x.cells) res.unreadable.push({ id: `lost-${i}-${x.row}-${c.period}`, studentId: x.sid, date: '', period: c.period, type: 'absent', source: '缺曠匯入', invalidReason: `缺曠檔「${file}」第 ${x.row} 列${why}（第 ${c.period} 節「${c.code}」），不知道${x.why ? '要不要算' : '是哪一科'}；${fix}` });
+      }
+      // 合併儲存格沒勾的列：上一列那位暫停判定之外，檢核表仍列出（不能確定就是他）
+      if (!x.known && (x.classIds.includes(cls.id) || (!x.classIds.length && res.imports.some((m) => m.imp === src.imp)))) res.ownerless.push({ file, row: x.row, cells: x.cells });
     }
   });
 

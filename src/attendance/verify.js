@@ -13,13 +13,24 @@ const PERIOD_HEADERS = new Map([
 ]);
 // 有名字的欄（這些欄不會被當成節次欄）
 const FIELD_NAMES = {
-  no: ['學號'], seat: ['座號'], cls: ['班級', '班級代碼', '班級代號'], clsName: ['班級名稱'], date: ['日期', '缺曠日期', '請假日期'],
-  other: ['姓名', '學生姓名', '導師姓名', '導師', '週別', '週次', '星期', '登錄日期', '登錄時間'],
+  no: ['學號', '學生學號', '學生證號'], seat: ['座號', '號碼', '座位號碼'], cls: ['班級', '班級代碼', '班級代號'], clsName: ['班級名稱', '班別'], date: ['日期', '缺曠日期', '請假日期'],
+  name: ['姓名', '學生姓名', '中文姓名'],
+  other: ['導師姓名', '導師', '週別', '週次', '星期', '登錄日期', '登錄時間'],
 };
 
 const txt = (v) => (v == null ? '' : String(v).trim());
-/** 全形數字、英文字母折成半形，全形空白成半形 */
-const half = (s) => s.replace(/[\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' ');
+/** 全形折成半形（含括號），全形空白、不換行空白成半形，零寬字元拿掉 */
+const half = (s) => s.replace(/[\u200b-\u200d\u2060\ufeff]/g, '').replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/[\u3000\u00a0]/g, ' ');
+/** 欄名：拿掉括號註記和所有空白 */
+const bare = (v) => half(txt(v)).replace(/[(【[][^)】\]]*[)】\]]/g, '').split(/\s+/).join('');
+/** 學號：拿掉引號、空白 */
+const studentNoOf = (v) => half(txt(v)).split(/\s+/).join('').replace(/^['’‘`´"]+/, '').replace(/['’‘`´"]+$/, '');
+/** 頁尾列的開頭字樣 */
+const FOOTERS = ['合計', '總計', '小計', '共計', '製表', '製單', '列印', '印表', '頁次', '承辦人', '備註'];
+const isFooter = (row) => {
+  const first = half(txt(row.find((v) => half(txt(v)).trim() !== ''))).split(/\s+/).join('');
+  return FOOTERS.some((w) => first.startsWith(w)) || /^第\d+頁/.test(first);
+};
 
 function headerPeriod(h) {
   let t = half(txt(h)).trim();
@@ -30,17 +41,18 @@ function headerPeriod(h) {
 
 /**
  * 路徑 B 自己找標頭列：前 30 列中第一個「有日期欄、至少一個節次欄、有學號或座號欄」的列。
- * @returns {{ hi: number, cNo, cSeat, cClass, cClassName, cDate, pcols: Array<{p, idx}>, twins: Array<{p, idx, first}> } | null}
+ * @returns {{ hi: number, cNo, cSeat, cClass, cClassName, cDate, cName, pcols: Array<{p, idx}>, twins: Array<{p, idx, first}> } | null}
  */
 export function locateColumns(rows) {
   for (let i = 0; i < Math.min(rows.length, 30); i++) {
-    const head = (rows[i] ?? []).map(txt);
-    const col = (names) => head.findIndex((c) => names.includes(c));
-    const c = { hi: i, cNo: col(FIELD_NAMES.no), cSeat: col(FIELD_NAMES.seat), cClass: col(FIELD_NAMES.cls), cClassName: col(FIELD_NAMES.clsName), cDate: col(FIELD_NAMES.date) };
+    const raw = (rows[i] ?? []).map(txt);
+    const head = raw.map(bare);
+    const col = (names) => { const x = raw.findIndex((c) => names.includes(c)); return x >= 0 ? x : head.findIndex((c) => names.includes(c)); };
+    const c = { hi: i, cNo: col(FIELD_NAMES.no), cSeat: col(FIELD_NAMES.seat), cClass: col(FIELD_NAMES.cls), cClassName: col(FIELD_NAMES.clsName), cDate: col(FIELD_NAMES.date), cName: col(FIELD_NAMES.name) };
     const named = new Set(Object.values(FIELD_NAMES).map((names) => col(names)).filter((x) => x >= 0));
     const pcols = [];
     const twins = [];   // 同一節的第二欄以後：{ p, idx, first }
-    head.forEach((h, idx) => {
+    raw.forEach((h, idx) => {
       const p = headerPeriod(h);
       if (p == null || named.has(idx)) return;
       const first = pcols.find((x) => x.p === p);
@@ -76,7 +88,12 @@ export function isoOfCell(v, date1904 = false) {
     const y = t.getUTCFullYear();
     return y >= 1912 && y <= 2199 ? t.toISOString().slice(0, 10) : null;
   }
-  const t = half(txt(v)).replace(/日$/, '');
+  const t = half(txt(v)).trim()
+    .replace(/^(中華)?民國\s*/, '')
+    .replace(/[\sT]+\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?$/, '')
+    .replace(/\s*\((週|周|星期|禮拜)?[一二三四五六日天]\)$/, '')
+    .replace(/\s*(星期|週|周|禮拜)[一二三四五六日天]$/, '')
+    .replace(/日$/, '');
   const parts = t.split(/[/.\-年月]/);
   let y, m, d;
   if (parts.length === 3 && parts.every((x) => /^\d+$/.test(x)) && parts[0].length >= 2 && parts[0].length <= 4 && parts[1].length <= 2 && parts[2].length <= 2) [y, m, d] = parts.map(Number);
@@ -85,43 +102,69 @@ export function isoOfCell(v, date1904 = false) {
   return ymd(y < 1000 ? y + 1911 : y, m, d);
 }
 
+/**
+ * 路徑 B 自己把標題列以下分成：略過（換頁重複標題、頁尾）與資料列；資料列讀出學號、座號、班級，並判斷能不能採用。
+ * fillDown＝學號、座號、姓名都空白的列沿用上一筆可採用的列（使用者勾了才做）。
+ * 能採用：要有學號或座號，日期要看得懂。
+ */
+export function readDataRows(rows, loc, date1904 = false, fillDown = false) {
+  const { hi, cNo, cSeat, cClass, cClassName, cDate, cName, pcols } = loc;
+  const out = [];
+  let previous = null;
+  for (let i = hi + 1; i < rows.length; i++) {
+    const row = rows[i] ?? [];
+    const filled = pcols.filter(({ idx }) => txt(row[idx]) !== '');
+    const date = isoOfCell(row[cDate], date1904);
+    const skipped = date == null && (FIELD_NAMES.date.includes(bare(row[cDate])) || isFooter(row));
+    let no = studentNoOf(row[cNo]);
+    let seat = half(txt(row[cSeat])).trim();
+    let cls = txt(row[cClass]);
+    let clsName = txt(row[cClassName]);
+    const adjacent = previous?.last === i - 1;
+    if (skipped) { if (adjacent) previous.last = i; }
+    else if (adjacent && !no && !seat && !txt(row[cName]) && (!cls || cls === previous.cls) && (!clsName || clsName === previous.clsName)) {
+      previous.last = i;
+      if (fillDown && filled.length) {
+        ({ no, seat } = previous);
+        cls ||= previous.cls;
+        clsName ||= previous.clsName;
+      }
+    }
+    const usable = !skipped && (no !== '' || seat !== '') && date != null;
+    if (!skipped && (no !== '' || seat !== '')) previous = { no, seat, cls, clsName, last: i };
+    out.push({ index: i, row, filled, date, skipped, usable, no, seat, key: no || `${cls || clsName}#${seat}` });
+  }
+  return out;
+}
+
 /** 一張工作表裡節次欄的非空格數（多張接起來之後，用來核對沒有漏掉或多出格子） */
 export function countLeaveCells(rows) {
   const loc = locateColumns(rows);
-  let n = 0;
-  if (loc) for (let i = loc.hi + 1; i < rows.length; i++) for (const { idx } of loc.pcols) if (txt(rows[i]?.[idx]) !== '') n++;
-  return n;
+  return loc ? readDataRows(rows, loc).reduce((n, r) => n + (r.skipped ? 0 : r.filled.length), 0) : 0;
 }
 
-/** 路徑 B 自己判斷這一列能不能採用：要有學號或座號，日期要看得懂 */
-export const usableRow = (row, { cNo, cSeat, cDate }, date1904) => (txt(row[cNo]) !== '' || txt(row[cSeat]) !== '') && isoOfCell(row[cDate], date1904) != null;
-
 /** 路徑 B：逐格重算。回傳每生 { cells: Map('類別鍵|節次' → 數), total, counted } 與全檔格數 */
-export function recountFromRows(rows, preview, rules, date1904 = false) {
+export function recountFromRows(rows, preview, rules, date1904 = false, fillDown = false) {
   const loc = locateColumns(rows);
   if (!loc) return null;
-  const { hi, cNo, cSeat, cClass, cClassName, cDate, pcols, twins } = loc;
+  const { pcols, twins } = loc;
   const invalidRows = [];
+  const skippedRows = [];
   const twinDiffs = new Set();   // 有兩欄而且內容不同的節次
   const seen = new Set();
   const per = new Map();
   let cellsAll = 0, cellsInInvalid = 0, dupCells = 0;
-  for (let i = hi + 1; i < rows.length; i++) {
-    const row = rows[i] ?? [];
-    const filled = pcols.filter(({ idx }) => txt(row[idx]) !== '');
+  for (const { index: i, row, filled, date, skipped, usable, key } of readDataRows(rows, loc, date1904, fillDown)) {
+    if (skipped) { skippedRows.push(i + 1); continue; }
     cellsAll += filled.length;
     for (const { p, idx, first } of twins) if (txt(row[idx]) !== '' && txt(row[idx]) !== txt(row[first])) twinDiffs.add(p);
-    if (!usableRow(row, loc, date1904)) {
+    if (!usable) {
       if (row.some((v) => txt(v) !== '')) invalidRows.push(i + 1);
       cellsInInvalid += filled.length;
       continue;
     }
     if (!filled.length) continue;
-    const no = txt(row[cNo] ?? '');
-    const seat = txt(row[cSeat] ?? '');
-    const key = no || `${txt(row[cClass] ?? '') || txt(row[cClassName] ?? '')}#${seat}`;
-    // 去重前先把日期正規化：同一天一列寫序號、一列寫「115/09/07」也是同一天
-    const date = isoOfCell(row[cDate], date1904);
+    // 去重前日期已正規化：同一天一列寫序號、一列寫「115/09/07」也是同一天
     if (!per.has(key)) per.set(key, { cells: new Map(), total: 0, counted: 0 });
     const s = per.get(key);
     for (const { p, idx } of filled) {
@@ -137,7 +180,7 @@ export function recountFromRows(rows, preview, rules, date1904 = false) {
       if (type && rules.countedPeriods.includes(p) && rules.countedTypes.includes(type)) s.counted++;
     }
   }
-  return { per, cellsAll, cellsInInvalid, dupCells, invalidRows, twinDiffs: [...twinDiffs].sort((a, b) => a - b), periods: pcols.map((x) => x.p) };
+  return { per, cellsAll, cellsInInvalid, dupCells, invalidRows, skippedRows, twinDiffs: [...twinDiffs].sort((a, b) => a - b), periods: pcols.map((x) => x.p) };
 }
 
 /**
@@ -146,13 +189,13 @@ export function recountFromRows(rows, preview, rules, date1904 = false) {
  * @param {{ sheetCells?: number|null }} [opts] sheetCells＝各工作表原本的格數總和（多張接成一張時）
  * @returns {{ ok: boolean, source: string[], checks: Array<{name, expected, actual, ok}>, mismatches: Array<{studentKey, item, expected, actual}>, studentOk: Record<string, boolean> }}
  */
-export function verifyAttendance(rows, preview, attendance, rules, date1904 = false, { sheetCells = null } = {}) {
+export function verifyAttendance(rows, preview, attendance, rules, date1904 = false, { sheetCells = null, fillDown = false } = {}) {
   const source = [];
   const checks = [];
   const mismatches = [];
   const studentOk = {};
   const check = (name, expected, actual) => { const ok = expected === actual; checks.push({ name, expected, actual, ok }); return ok; };
-  const B = recountFromRows(rows, preview, rules, date1904);
+  const B = recountFromRows(rows, preview, rules, date1904, fillDown);
   if (!B) {
     check('驗算路徑找得到標頭列', true, false);
     return { ok: false, source, checks, mismatches, studentOk };
@@ -162,6 +205,7 @@ export function verifyAttendance(rows, preview, attendance, rules, date1904 = fa
   if (!check('同一節有兩欄而且內容不同的節次數', 0, B.twinDiffs.length)) source.push(`第 ${B.twinDiffs.join('、')} 節在檔案裡有兩欄，內容不同，無法判斷要用哪一欄`);
   if (sheetCells != null && !check('各工作表原本的非空格數總和＝接起來之後的格數', sheetCells, B.cellsAll)) source.push('多張工作表接起來後，格數和原本不同');
   check('無效的列（兩條路徑各自判斷）', B.invalidRows.join('、'), (preview.invalidRows ?? []).join('、'));
+  check('略過的標題與頁尾列（兩條路徑各自判斷）', B.skippedRows.join('、'), (preview.cleaned?.skipped.rows ?? []).join('、'));
 
   // 1. 全檔格數守恆：原始非空格數 ＝ 採用記錄 ＋ 重複格 ＋ 無效列的格
   check('原始非空格數＝採用記錄＋重複＋無效列', B.cellsAll, attendance.totals.records + attendance.totals.duplicates + (preview.stats?.droppedCells ?? 0));

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>原始檔核對（定案 3a）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.grp{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.8fr) auto;gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.off{color:var(--muted)}
+.ex{font-size:13px;line-height:20px;color:var(--muted)}code{background:var(--sunk);padding:1px 4px;border-radius:4px;color:var(--ink)}
+label.chk{display:flex;gap:10px;min-height:44px;align-items:flex-start;padding:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.seg{display:inline-flex;gap:0;flex-wrap:wrap}.seg label{min-height:44px;display:flex;gap:6px;align-items:center;padding:0 12px;border:1px solid var(--line-strong);background:var(--surface)}.seg label:first-child{border-radius:8px 0 0 8px}.seg label:last-child{border-radius:0 8px 8px 0;border-left:0}.seg label:has(:checked){background:var(--select);color:var(--on-select)}
+.btn:disabled{opacity:.45;cursor:not-allowed}.acts{margin-top:4px}
+.pair{display:grid;gap:2px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>原始檔核對（定案 3a，#310）</h1><p class="muted small">全部虛構資料。用目前規則重讀原始檔，和存檔逐格比對；按「套用選擇」才改資料。</p></header>
+<section class="frame"><h2>① 提示與擋下載</h2>
+<p class="small muted">檢核結果照常顯示，最上面一條黃色提示；正式文件不能下載。</p>
+<div class="note"><strong>! 有資料是舊版規則讀的，正式文件暫時不能下載</strong><br>課表 2 份、調課 8 張、缺曠 1 份。畫面判定照常顯示。<div class="acts"><button class="btn primary">去原始檔核對</button><button class="btn">確認沿用舊資料…</button></div></div>
+<div class="card"><h3>下載正式文件</h3><p class="note">! 有資料是舊版規則讀的，請先核對。</p><div class="acts"><button class="btn" disabled>下載 Word</button><button class="btn" disabled>下載 Excel</button><button class="btn primary">去原始檔核對</button><button class="btn">確認沿用舊資料…</button></div></div>
+<div class="card"><h3>確認沿用舊資料？</h3><p>課表 2 份、調課 8 張、缺曠 1 份沒有用目前規則核對過，應出席節數或缺課節數可能不同。</p><p class="small muted">確認後可以下載正式文件，程式記下確認時間。之後匯入的新資料不受影響。</p><div class="head"><span class="sp"></span><button class="btn">取消</button><button class="btn primary">確認沿用</button></div></div>
+<p class="small muted">● 已於 12/31 14:05 確認沿用舊資料。<button class="btn">去原始檔核對</button></p></section>
+<section class="frame"><h2>② 選原始資料夾</h2><div class="card"><h3>原始檔核對</h3><p>選放課表、調課單、缺曠檔的資料夾。檔案只在這台電腦讀取，不會傳出去，也不會被改動。</p><div class="acts"><button class="btn primary">選擇資料夾…</button></div><p class="small muted">讀取中：9／14 份</p></div></section>
+<section class="frame"><h2>③ 有差異</h2>
+<h3>依資料種類分組</h3><p class="small muted">同一類的判斷方式一樣，可整組一起選。</p>
+<div class="card"><h3>核對結果：4 處不同</h3><p>讀了 14 份：課表 3、調課單 8、缺曠檔 3。</p><p class="note">! 有 1 份找不到：<code>缺曠明細_9月.xlsx</code>。這份讀的資料沒有核對到，仍算舊規則讀的。</p>
+<details open><summary>課表格子　2 處不同</summary><p class="small muted">預選原始檔：舊版漏讀的格子。</p><div class="acts"><button class="btn">這組全部用原始檔</button><button class="btn">這組全部用存檔</button></div><div class="row"><span><b>高一甲班・週一第 8 節</b><br><span class=ex>課表（9/1 起）</span></span><span class="pair"><span class="ex">存檔</span>（空白）</span><span class="pair"><span class="ex">原始檔</span><b>課後(輔) 數學</b></span><span class="seg" role="radiogroup" aria-label="採用哪一邊"><label><input type="radio" name="p1">用存檔</label><label><input type="radio" name="p1" checked>用原始檔</label></span></div><div class="row"><span><b>高一甲班・整個版本</b><br><span class=ex>同名檔案的另一版</span></span><span class="pair"><span class="ex">存檔</span>沒有這一版</span><span class="pair"><span class="ex">原始檔</span><b>10/12 起的課表</b></span><span class="seg" role="radiogroup" aria-label="採用哪一邊"><label><input type="radio" name="p2">用存檔</label><label><input type="radio" name="p2" checked>用原始檔</label></span></div></details>
+<details open><summary>調課狀態　1 處不同</summary><p class="small muted">預選存檔：可能是你手動取消或恢復過的，舊存檔分不出來。</p><div class="acts"><button class="btn">這組全部用原始檔</button><button class="btn">這組全部用存檔</button></div><div class="row"><span><b>高一甲班・10/20 第 3 節 → 10/21 第 1 節</b><br><span class=ex>調課單 10/15</span></span><span class="pair"><span class="ex">存檔</span>已取消</span><span class="pair"><span class="ex">原始檔</span><b>套用</b></span><span class="seg" role="radiogroup" aria-label="採用哪一邊"><label><input type="radio" name="p3" checked>用存檔</label><label><input type="radio" name="p3">用原始檔</label></span></div></details>
+<details open><summary>缺曠格　1 處不同</summary><p class="small muted">預選原始檔。</p><div class="acts"><button class="btn">這組全部用原始檔</button><button class="btn">這組全部用存檔</button></div><div class="row"><span><b>高一甲班 3 號 陳小明・10/6 第 2 節</b><br><span class=ex>缺曠檔</span></span><span class="pair"><span class="ex">存檔</span>沒有紀錄</span><span class="pair"><span class="ex">原始檔</span><b>曠課</b></span><span class="seg" role="radiogroup" aria-label="採用哪一邊"><label><input type="radio" name="p4">用存檔</label><label><input type="radio" name="p4" checked>用原始檔</label></span></div></details>
+<div class="head"><span class="small muted">核對只讀不寫；按「套用選擇」後才改資料。</span><span class="sp"></span><button class="btn">取消</button><button class="btn">先看會改變什麼</button><button class="btn primary">套用選擇（4 處）</button></div></div>
+</section>
+<section class="frame"><h2>④ 套用前看影響</h2><div class="card"><h3>套用後會改變 2 科</h3>
+<div class="row"><span><b>高一甲班 3 號 陳小明・數學</b></span><span>缺 22／72 → 缺 23／72</span><span>未達 → 未達</span><span></span></div>
+<div class="row"><span><b>高一甲班 7 號 林小華・數學</b></span><span>缺 24／74 → 缺 24／72</span><span>未達 → 已達 1/3</span><span></span></div>
+<div class="head"><span class="sp"></span><button class="btn">回上一步</button><button class="btn primary">套用</button></div></div></section>
+<section class="frame"><h2>⑤ 沒有差異／找不到檔案</h2>
+<div class="card"><h3>與原始檔一致</h3><p>讀了 15 份，沒有不同。提示已解除。</p></div>
+<div class="card"><h3>找到的 14 份與原始檔一致</h3><p class="note">! 有 1 份找不到：<code>缺曠明細_9月.xlsx</code>，正式文件仍不能下載。</p><div class="acts"><button class="btn primary">再選一次資料夾</button><button class="btn">這份確認沿用舊資料…</button></div></div></section>
+<section class="frame phone"><h2>手機 390</h2><div class="note"><strong>! 有資料是舊版規則讀的，正式文件暫時不能下載</strong><div class="acts"><button class="btn primary">去原始檔核對</button><button class="btn">確認沿用舊資料…</button></div></div><div class="card"><h3>核對結果：4 處不同</h3><details open><summary>調課狀態　1 處不同</summary><p class="small muted">預選存檔。</p><div class="acts"><button class="btn">這組全部用原始檔</button><button class="btn">這組全部用存檔</button></div><div class="row"><span><b>高一甲班・10/20 第 3 節 → 10/21 第 1 節</b><br><span class=ex>調課單 10/15</span></span><span class="pair"><span class="ex">存檔</span>已取消</span><span class="pair"><span class="ex">原始檔</span><b>套用</b></span><span class="seg" role="radiogroup" aria-label="採用哪一邊"><label><input type="radio" name="m3" checked>用存檔</label><label><input type="radio" name="m3">用原始檔</label></span></div></details><div class="head"><button class="btn">取消</button><span class="sp"></span><button class="btn primary">套用選擇（4 處）</button></div></div></section>
+</main>
+</body>
+</html>

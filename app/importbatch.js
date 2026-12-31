@@ -1,6 +1,7 @@
 // 一次匯入多個檔案（調課單、缺曠檔）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
 import { aliasesOf } from './rules.js';
+import { withClassCodes } from './classcodes.js';
 import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
@@ -212,10 +213,11 @@ export function prepareAttendance(input, reads, { clearStale = false, roster = n
       .filter((s) => s.recordDates.some((d) => !claimed.has(`${s.classId}|${d}`)));
     for (const s of stale) for (const d of s.recordDates) claimed.add(`${s.classId}|${d}`);
     const imp = clearStale && stale.length ? { ...r.imp, clears: Object.fromEntries(stale.map((s) => [s.classId, s.dates])) } : r.imp;
-    const summary = importSummary(sim, r.analysis, imp);
-    const skip = summary.matched ? r.analysis.verification.source[0] ?? null : '名單上找不到這個檔案裡的任何人';
-    if (!skip) applyAttendanceImport(sim, imp, r.analysis);
-    return { ...r, imp, summary, skip, stale };
+    const analysis = withClassCodes(data, imp, r.analysis);
+    const summary = importSummary(sim, analysis, imp);
+    const skip = summary.matched ? analysis.verification.source[0] ?? null : '名單上找不到這個檔案裡的任何人';
+    if (!skip) applyAttendanceImport(sim, imp, analysis);
+    return { ...r, analysis, imp, summary, skip, stale };
   });
 }
 

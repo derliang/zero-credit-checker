@@ -57,7 +57,7 @@ export function carryOver(prev, to, { roster = sameSchoolYear(termOf(prev), to) 
   for (const k of ['noMoves', 'movesConfirmed', 'ceremonies']) settings[k] = base.settings[k];
   settings.fixedItems = structuredClone(prev.settings?.fixedItems ?? emptyFixedSettings());
   const out = { ...base, settings, semester: { year: to.year, term: to.term, startDate: '', endDate: '', label: termName(to) } };
-  out.rules = structuredClone(rulesOf(prev).filter((r) => r.kind === 'code'));   // 代碼對照是全校的，帶到下學期
+  out.rules = structuredClone(rulesOf(prev).filter((r) => r.kind === 'code' && !r.scope.classKey));   // 代碼對照是全校的，帶到下學期；限班的不帶（班級換了）
   if (prev.demo) out.demo = prev.demo;
   if (roster) {
     out.school = emptySchool();

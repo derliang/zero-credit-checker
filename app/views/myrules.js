@@ -25,7 +25,7 @@ const studentText = (data, classKey, no) => {
 export function ruleText(data, r) {
   if (r.kind === 'student') return [`學號 ${r.match}`, studentText(data, r.scope.classKey, r.to), `${classNameOf(data, r.scope.classKey)}・缺曠檔`];
   if (r.kind === 'class') return [`班名 ${r.match}`, classNameOf(data, r.to), '缺曠檔'];
-  if (r.kind === 'code') return [`代碼 ${r.match}`, ATTENDANCE_TYPE_LABELS[r.to] ?? r.to, '全校・缺曠檔'];
+  if (r.kind === 'code') return [`代碼 ${r.match}`, ATTENDANCE_TYPE_LABELS[r.to] ?? r.to, `${r.scope.classKey ? classNameOf(data, r.scope.classKey) : '全校'}・缺曠檔`];
   if (r.kind === 'subject') return [`科目寫法 ${r.match}`, r.to, `${classNameOf(data, r.scope.classKey)}・調課單`];
   return [`姓名 ${r.match}`, r.to, '缺曠檔'];
 }

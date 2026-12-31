@@ -12,7 +12,8 @@ import {
 import { eachDay, localDay } from '../src/date.js';
 import { periodKey } from '../src/schedule.js';
 import { cleanStudentNo } from '../src/import/clean.js';
-import { classRulesOf, classWriting, codesOf, nameRuleOf, removeRule, ruleStamp, saveRule, studentRulesOf } from './rules.js';
+import { withClassCodes, classCodeHits, holidaysOf } from './classcodes.js';
+import { classCodeRulesOf, classRulesOf, classWriting, codesOf, nameRuleOf, removeRule, ruleStamp, saveRule, studentRulesOf } from './rules.js';
 import { uid } from './model.js';
 
 /** 解析結果 → 預覽用的結果（還沒存） */
@@ -98,11 +99,11 @@ export function classesOfFile(classes, st, aliases) {
 }
 
 /** 這份檔案適用的規則：本次指定（視為已確認）蓋過清單裡同一個寫法的規則 */
-function rulesFor(data, analysis, kind) {
+export function rulesFor(data, analysis, kind) {
   const once = (analysis.picks ?? []).filter((p) => p.kind === kind)
     .map((p) => ({ id: '本次指定', kind, scope: { file: 'attendance', ...(p.classKey ? { classKey: p.classKey } : {}) }, match: p.match, to: p.to, once: true }));
   const taken = new Set(once.map((r) => `${r.scope.classKey ?? ''}|${r.match}`));
-  const saved = kind === 'class' ? classRulesOf(data) : studentRulesOf(data);
+  const saved = kind === 'class' ? classRulesOf(data) : kind === 'code' ? classCodeRulesOf(data) : studentRulesOf(data);
   return [...once, ...saved.filter((r) => !taken.has(`${r.scope.classKey ?? ''}|${r.match}`))];
 }
 
@@ -331,7 +332,8 @@ function whoOf(data, analysis) {
 /** 匯入那天（預覽中還沒存的當成今天） */
 const importDayOf = (imp) => localDay(imp?.importedAt ?? Date.now());
 
-function sourceOf(data, imp, analysis) {
+function sourceOf(data, imp, read) {
+  const analysis = imp?.rows ? withClassCodes(data, imp, read) : read;
   return { imp, analysis, importDay: importDayOf(imp), preview: analysis.preview, attendance: analysis.attendance, rows: imp?.rows, date1904: !!imp?.date1904, who: whoOf(data, analysis), lost: lostOf(data, analysis) };
 }
 
@@ -379,7 +381,8 @@ function heldRows(data, analysis) {
   const found = new Map((analysis.seatMatch ? [] : seatCandidates(data, analysis)).map((x) => [x.st.key, { ...x, why: 'seat' }]));
   for (const [key, x] of studentRuleHits(data, analysis)) if (x.why && x.student) found.set(key, { ...x, why: 'rule', blocked: x.why });
   for (const [key, x] of classRuleHeld(data, analysis)) if (!found.has(key)) found.set(key, x);
-  if (!found.size) return [];
+  const codeRows = heldCodeRows(data, analysis);
+  if (!found.size) return codeRows;
   const counted = new Set(analysis.rules.countedPeriods);
   const countedTypes = new Set(analysis.rules.countedTypes);
   const rows = new Map();
@@ -387,16 +390,28 @@ function heldRows(data, analysis) {
     if (!found.has(r.studentKey) || r.duplicate || !counted.has(r.period) || (r.type && !countedTypes.has(r.type))) continue;
     (rows.get(r.row) ?? rows.set(r.row, { studentKey: r.studentKey, date: r.date, cells: [] }).get(r.row)).cells.push({ period: r.period, code: r.code });
   }
-  return [...rows].map(([row, x]) => {
+  return [...codeRows, ...[...rows].map(([row, x]) => {
     const { cls, student, why, rule, blocked } = found.get(x.studentKey);
     return { row, date: x.date, cells: x.cells, why, known: true, sid: student.id, coverClass: cls.id, classIds: [cls.id], ...(rule ? { rule: rule.id, blocked } : {}) };
-  });
+  })];
+}
+
+/** 限班代碼規則沒確認或被擋下：那些格子不知道要不要算，那位學生暫停判定 */
+function heldCodeRows(data, analysis) {
+  const off = [...classCodeHits(data, analysis).values()].filter((x) => x.why && analysis.rules.countedTypes.includes(x.rule.to));
+  if (!off.length) return [];
+  const matched = matchStudents(data, analysis.base ?? analysis);
+  const counted = new Set(analysis.rules.countedPeriods);
+  return off.flatMap(({ rule, cls, why, records }) => records.filter((r) => counted.has(r.period)).map((r) => ({
+    row: r.row, date: r.date, cells: [{ period: r.period, code: r.code }], why: 'code', known: true,
+    sid: matched.get(r.studentKey).student.id, coverClass: cls.id, classIds: [cls.id], rule: rule.id, blocked: why,
+  })));
 }
 
 const RULE_BLOCKED = {
   unconfirmed: '這份檔案還沒有確認', name: '但檔案的姓名和名單不同', class: '但檔案的班級和規則不同',
   owned: '但這個學號現在是名單上另一位的', many: '但有一個以上的學號指到同一位',
-  seatover: '但檔案的座號超過那班人數', known: '但這個班級寫法名單上是別班',
+  seatover: '但檔案的座號超過那班人數', known: '但這個班級寫法名單上是別班', offday: '但這個代碼出現在假日',
 };
 
 // 合併結果快取（Issue #62）：全校合併＋驗算很重，計算、畫面、流程導覽每次都會呼叫。
@@ -409,7 +424,9 @@ let impSeq = 0;
 const impId = (imp) => impSerial.get(imp) ?? (impSerial.set(imp, ++impSeq), impSeq);
 function mergeSignature(data, imports) {
   const roster = (data.classes ?? []).map((c) => [c.id, c.name, c.classKey, c.scope === 'none' ? 'x' : '', ...(c.students ?? []).map((s) => `${s.id}:${s.seat ?? ''}:${s.studentNo ?? ''}:${s.name ?? ''}`)].join('\u0001'));
-  return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}\u0002${[...studentRulesOf(data), ...classRulesOf(data)].map(ruleStamp).join('\u0002')}`;
+  const codes = classCodeRulesOf(data);
+  const off = codes.length ? [...holidaysOf(data)].join(',') : '';   // 限班代碼遇假日不套用
+  return `${imports.map(impId).join(',')}\u0002${roster.join('\u0002')}\u0002${[...studentRulesOf(data), ...classRulesOf(data), ...codes].map(ruleStamp).join('\u0002')}\u0002${off}`;
 }
 
 /** 缺曠匯入有沒有變（計算快取用）：匯入清單與全校名單上影響對名單的欄位 */
@@ -552,7 +569,7 @@ export function applyAttendanceImport(data, imp, analysis, { now = new Date().to
   const trusted = analysis.verification?.ok === true && mergedCheck?.ok !== false && !lostOf(data, analysis).length;
   const drop = new Set(trusted ? sources.filter((src) => fullyCovered(src, ranges)).map((src) => src.imp.id) : []);
   const saved = { ...imp, id, importedAt: now };
-  memo.set(saved, analysis);   // 預覽已解析過，不用再算
+  memo.set(saved, analysis.base ?? analysis);   // 預覽已解析過，不用再算；限班代碼每次依目前的規則套
   data.attendance = { ...(data.attendance ?? {}), imports: [...(data.attendance?.imports ?? []).filter((x) => !drop.has(x.id)), saved] };
   // 沒有移除舊匯入時，合併的來源和預覽完全相同（只差存檔用的 id 與時間）：結果直接給下一份用。有移除就照舊重算
   if (preview && !drop.size) {
@@ -632,8 +649,9 @@ export function attendanceFor(data, cls, trackedIds) {
       if (redone) continue;
       if (x.sid && roster.has(x.sid) && trackedIds.has(x.sid)) {
         const why = x.why === 'merged' ? '的學號、座號、姓名空白，匯入時沒有勾「沿用上一列」' : x.why === 'seat' ? '的學號和名單不同，匯入時沒有勾「改用班級＋座號對名單」'
-          : x.why === 'rule' ? `要靠規則 ${x.rule.toUpperCase()} 才對得到名單，${RULE_BLOCKED[x.blocked]}` : '的日期看不懂';
-        const fix = x.why === 'rule' ? '請確認或停用這條規則，或更正檔案後重新匯入' : x.why ? '請重新匯入並勾選，或更正檔案' : '請更正後重新匯入';
+          : x.why === 'rule' ? `要靠規則 ${x.rule.toUpperCase()} 才對得到名單，${RULE_BLOCKED[x.blocked]}`
+            : x.why === 'code' ? `的代碼要靠規則 ${x.rule.toUpperCase()} 判讀，${RULE_BLOCKED[x.blocked]}` : '的日期看不懂';
+        const fix = x.why === 'rule' || x.why === 'code' ? '請確認或停用這條規則，或更正檔案後重新匯入' : x.why ? '請重新匯入並勾選，或更正檔案' : '請更正後重新匯入';
         for (const c of x.cells) res.unreadable.push({ id: `lost-${i}-${x.row}-${c.period}`, studentId: x.sid, date: '', period: c.period, type: 'absent', source: '缺曠匯入', invalidReason: `缺曠檔「${file}」第 ${x.row} 列${why}（第 ${c.period} 節「${c.code}」），不知道${x.why ? '要不要算' : '是哪一科'}；${fix}` });
       }
       // 合併儲存格沒勾的列：上一列那位暫停判定之外，檢核表仍列出（不能確定就是他）

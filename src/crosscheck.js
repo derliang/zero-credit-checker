@@ -34,7 +34,17 @@ const VARIANTS = ['noExclusion', 'majorExcluded'];
 
 // ---- 日期：用 UTC 毫秒換算天數 ----
 const DAY = 86400000;
-function dayNo(iso) {
+// 整學期只有一百多天、十幾種節次寫法，同樣的字串轉換記下來重用（#314）。快取只屬於這套算法，不和引擎共用。
+const memo = (fn) => {
+  const cache = new Map();
+  return (key) => {
+    let v = cache.get(key);
+    if (v === undefined) cache.set(key, v = fn(key));
+    return v;
+  };
+};
+const dayNo = memo(parseDay);
+function parseDay(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
   if (!m) return null;
   const t = Date.UTC(+m[1], +m[2] - 1, +m[3]);
@@ -42,12 +52,13 @@ function dayNo(iso) {
   if (d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
   return t / DAY;
 }
-const isoOf = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const isoOf = memo((n) => new Date(n * DAY).toISOString().slice(0, 10));
 const okDate = (iso) => dayNo(iso) != null;
 /** 1＝週一 … 7＝週日 */
 const isoWeekday = (n) => { const w = new Date(n * DAY).getUTCDay(); return w === 0 ? 7 : w; };
 // 節次鍵：全形轉半形、去空白（另外實作，不引用 schedule.js）
-const pk = (p) => String(p).replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' ').trim();
+const plainKey = memo((s) => s.replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replace(/\u3000/g, ' ').trim());
+const pk = (p) => plainKey(String(p));
 
 function leaveCode(t) {
   if (t == null) return null;

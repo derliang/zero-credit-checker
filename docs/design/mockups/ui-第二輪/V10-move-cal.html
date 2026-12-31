@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>調課週曆</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1100px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">V10　調課週曆</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">調課單頁用週曆畫出每天有幾筆調課、哪些待確認，看得出哪幾週調課特別多；點一天，下面的清單只留那天。（範例資料，數字為示意）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">調課單・調課紀錄</b>
+<div class="sm" style="display:flex;flex-direction:column;gap:4px"><span>單號 115-031　12/15（二）第 3 節 數學 ↔ 12/16（三）第 5 節 英文</span><span>單號 115-032　12/17（四）第 2 節 國文 ↔ 12/17（四）第 6 節 物理</span><span>單號 115-033　12/17（四）第 4 節 ……</span><span>……</span></div>
+<span class="tag-bad">✕ 一長串清單，哪幾週、哪幾天調課特別多看不出來</span>
+<span class="tag-bad">✕ 待確認的要捲到另一區找</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div class="" style="display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #E2E5E9;border-radius:12px;background:#FFFFFF">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px;line-height:24px">調課週曆（全校）</b><span class="sm">收合 ▴</span></div>
+<div role="tablist" style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden;align-self:flex-start"><button role="tab" aria-selected="true" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 週曆</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">各班筆數</button></div><table class="t"><thead><tr><th scope="col" style="width:16%">週＼星期</th><th scope="col">一</th><th scope="col">二</th><th scope="col">三</th><th scope="col">四</th><th scope="col">五</th><th scope="col">本週</th></tr></thead><tbody><tr><th scope="row" style="background:#F8F9FA;text-align:left">第 12 週</th><td style="background:#C9CED5;color:#1E2430;font-weight:700">2</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#878E99;color:#1E2430;font-weight:700">3 <span class="pill" style="background:#FBF1DC;color:#6E4A0C">!1</span></td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td><b>6</b></td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">第 13 週</th><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#4F5765;color:#FFFFFF;font-weight:700">4</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td style="background:#C9CED5;color:#1E2430;font-weight:700">2</td><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td><b>8</b></td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">第 14 週</th><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700">6 <span class="pill" style="background:#FBF1DC;color:#6E4A0C">!2</span></td><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td><b>8</b></td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">第 15 週</th><td style="background:#878E99;color:#1E2430;font-weight:700">3</td><td style="background:#C9CED5;color:#1E2430;font-weight:700">2 <span class="pill" style="background:#FBF1DC;color:#6E4A0C">!1</span></td><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td style="background:#C9CED5;color:#1E2430;font-weight:700">2</td><td><b>8</b></td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">第 16 週</th><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td style="background:#E6E8EC;color:#1E2430;font-weight:700">1</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700">·</td><td><b>2</b></td></tr></tbody></table><div class="sm" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center"><span>筆數</span><span style="display:inline-block;width:20px;height:12px;background:#E6E8EC;border:1px solid #E2E5E9"></span><span style="display:inline-block;width:20px;height:12px;background:#C9CED5;border:1px solid #E2E5E9"></span><span style="display:inline-block;width:20px;height:12px;background:#878E99;border:1px solid #E2E5E9"></span><span style="display:inline-block;width:20px;height:12px;background:#4F5765;border:1px solid #E2E5E9"></span><span style="display:inline-block;width:20px;height:12px;background:#2E3A4B;border:1px solid #E2E5E9"></span><span>1 → 5 筆以上</span><span><span class="pill" style="background:#FBF1DC;color:#6E4A0C">!n</span> 待確認</span><span>點格子列出當天的調課</span></div>
+<div style="font-size:13px;line-height:20px;padding:8px 10px;border-radius:6px;background:#F8F9FA"><b>重點：</b>第 14 週週三調課最多（6 筆，2 筆待確認），接近期中考那週。</div></div>
+<span class="tag-good">✓ 顏色深淺＝當天調課筆數（單一色階），待確認另外用黃色標籤</span>
+<span class="tag-good">✓ 依「目前查看」換資料：全校、年級看全部班級，班級只看那一班</span>
+<div class="sm">點格子後，下方清單只留那一天的調課，可以直接逐筆確認（接 #308）。週曆和學期週曆（V6）用同一套週次。</div></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>調課紀錄只有清單</li><li>待確認和已套用分在不同區</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>週曆格子：深淺＝筆數，黃色標籤＝待確認</li><li>點格子篩選下方清單</li><li>週次和學期週曆一致</li><li>班級視角只顯示那一班</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

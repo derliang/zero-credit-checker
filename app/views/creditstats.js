@@ -1,6 +1,7 @@
 // 每週節數與學分表（課表頁、計算設定共用；DESIGN.md §5 第 25 輪頁面規則）
 import { html, fmtDate } from '../ui.js';
-import { subjectOrder, countedPeriodsOf } from '../model.js';
+import { countedPeriodsOf } from '../model.js';
+import { compareSubjectRows } from '../../src/subject-order.js';
 import { periodsText } from '../../src/wording.js';
 import { creditStats, creditCheck, creditDoubt, weeklyText, versionNo } from '../credits.js';
 
@@ -24,8 +25,8 @@ export function creditInput(row, cls) {
 export const creditedBox = (row, { compact = false } = {}) => html`<label class="check"><input type="checkbox" data-action="subj-credited" data-subject="${row.subject}" ${row.credited ? 'checked' : ''}>${compact ? html`<span class="sr-only">${row.subject} 納入檢核</span>` : ' 納入檢核'}</label>`;
 
 export function sortedRows(cls, rows) {
-  const order = subjectOrder(cls);
-  return [...rows].sort((a, b) => Number(b.credited) - Number(a.credited) || order(a.subject) - order(b.subject));
+  const shown = (r) => ({ subject: r.subject, credits: cls.subjectSettings?.[r.subject]?.credits ?? r.credits });   // 畫面上顯示的學分
+  return [...rows].sort((a, b) => Number(b.credited) - Number(a.credited) || compareSubjectRows(shown(a), shown(b)));
 }
 
 /** 課表頁下方的檢核卡：只看合計與要處理的科目，修改一律到「設定 → 科目與學分」（#306）。version＝節數看哪一版 */

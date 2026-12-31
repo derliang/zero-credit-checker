@@ -160,7 +160,8 @@ function classData(data, c, rev, coverage, { mode, variant, generatedAt }) {
     } catch (e) { row.pending = true; row.problem = e.message; return row; }
     // 暫停判定的科目不判達標，其他科照常；計入節數兩邊都算，缺曠資料本身沒有問題（#81）
     row.held = row.model.held;
-    row.top = row.model.subjects[0] ?? null;
+    // 最嚴重的那一科（科目列照共用順序排，第一列不一定最嚴重）
+    row.top = [...row.model.subjects].sort((a, b) => RANK[a.level] - RANK[b.level] || (a.left ?? 0) - (b.left ?? 0))[0] ?? null;
     row.level = row.top?.level ?? (row.held.length ? 'held' : 'none');
     row.counted = [...row.model.subjects, ...row.held].reduce((n, x) => n + x.counted, 0);
     // 沒計入的紀錄各是什麼原因：讓「登記幾節」和「計入幾節」對得起來（第三批回饋第 23 項）

@@ -718,6 +718,7 @@ document.addEventListener('keydown', (e) => {
   const all = [...tab.parentElement.children];
   const i = all.indexOf(tab);
   const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length;
+  all[next].focus();   // 重繪後焦點照 id 找回這一顆
   all[next].click();
 });
 // 首頁折線圖依寬度畫兩種版本
@@ -2590,7 +2591,6 @@ root.addEventListener('click', async (e) => {
         syncCalendar(data);
       }); toast('「不上課的類別」已還原預設值'); break;
       case 'projection': setProjection(!projectionOn()); render(); break;
-      case 'home-tab': app.ui.homeTab = d.v; app.ui.homeTable = false; render(); document.getElementById(`chart-tab-${d.v}`)?.focus(); break;
       case 'view-school': leaveHomeStudent(); app.ui.cross = true; app.ui.range = null; app.ui.scopeNote = ''; render(); break;
       case 'todo-school':
         app.ui.cross = true; app.ui.range = null; app.ui.scopeNote = '';

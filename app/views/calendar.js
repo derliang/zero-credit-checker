@@ -1,7 +1,7 @@
 // 第 3 步 學期與行事曆：開學日、休業式、學期週數；匯入行事曆（預覽對話框）；行事曆標記清單
 import { html, icon } from '../ui.js';
 import { wipeButton, wipeUndoNote } from './wipe.js';
-import { mondayOf, addDays } from '../model.js';
+import { semesterWeeks } from '../../src/weeks.js';
 import { listEntries } from '../calendar-list.js';
 import { schoolDeductions, deductionDialogs } from './deductions.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
@@ -10,14 +10,6 @@ import { canStartInDownloads } from '../pickfile.js';
 import { fixedTable, semesterNote, fixedDateDialog, fixedNewDialog } from './fixedtable.js';
 
 const ICS = '.ics,text/calendar';
-
-/** 學期涵蓋幾週（含零星週） */
-export function semesterWeeks(startDate, endDate) {
-  if (!startDate || !endDate || startDate > endDate) return 0;
-  let n = 0;
-  for (let d = mondayOf(startDate); d <= endDate; d = addDays(d, 7)) n++;
-  return n;
-}
 
 const downloadLinks = (links) => links.map((href, i) => html` <a class="btn sm" href="${href}" target="_blank" rel="noopener noreferrer">${icon('download', 16)} 下載 .ics${links.length > 1 ? ` ${i + 1}` : ''}</a>`);
 const PICK = '選剛下載的行事曆檔…';

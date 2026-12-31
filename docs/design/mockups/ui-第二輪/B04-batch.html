@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>減少重複操作：批次勾選、一次套用</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1320px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">04　減少重複操作：批次勾選、一次套用</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">一批資料要改時，只能一筆一筆按，刪除每筆還要按兩下；處理待處理事項要跳頁、再回來找下一件。</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">不上課的節次（行事曆）</b>
+<div class="bad" style="padding:2px"><table class="t"><thead><tr><th scope="col" style="width:15%">日期</th><th scope="col" style="width:21%">事由</th><th scope="col" style="width:9%">類別</th><th scope="col" style="width:24%">上不上課</th><th scope="col" style="width:31%">操作</th></tr></thead><tbody><tr><td>9/28（一）</td><td style="text-align:left">教師節</td><td>假日</td><td><span style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden"><span style="padding:4px 8px;background:#2E3A4B;color:#FFFFFF;font-weight:700">不上課</span><span style="padding:4px 8px">照常上課</span></span></td><td><span style="display:inline-flex;gap:4px"><button class="b" style="height:32px">修改</button><button class="b bd" style="height:32px">刪除</button></span></td></tr><tr><td>10/9（五）</td><td style="text-align:left">國慶日補假</td><td>假日</td><td><span style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden"><span style="padding:4px 8px;background:#2E3A4B;color:#FFFFFF;font-weight:700">不上課</span><span style="padding:4px 8px">照常上課</span></span></td><td><span style="display:inline-flex;gap:4px"><button class="b" style="height:32px">修改</button><button class="b" style="height:32px;background:#A8382F;border-color:#A8382F;color:#FFFFFF;font-weight:700">確定刪除？</button></span></td></tr><tr><td>10/14～10/15</td><td style="text-align:left">第一次期中考</td><td>考試</td><td><span style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden"><span style="padding:4px 8px;background:#2E3A4B;color:#FFFFFF;font-weight:700">不上課</span><span style="padding:4px 8px">照常上課</span></span></td><td><span style="display:inline-flex;gap:4px"><button class="b" style="height:32px">修改</button><button class="b bd" style="height:32px">刪除</button></span></td></tr><tr><td>12/2～12/3</td><td style="text-align:left">高一二第二次期中考</td><td>考試</td><td><span style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden"><span style="padding:4px 8px;background:#2E3A4B;color:#FFFFFF;font-weight:700">不上課</span><span style="padding:4px 8px">照常上課</span></span></td><td><span style="display:inline-flex;gap:4px"><button class="b" style="height:32px">修改</button><button class="b bd" style="height:32px">刪除</button></span></td></tr><tr><td>1/1（五）</td><td style="text-align:left">元旦</td><td>假日</td><td><span style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden"><span style="padding:4px 8px;background:#2E3A4B;color:#FFFFFF;font-weight:700">不上課</span><span style="padding:4px 8px">照常上課</span></span></td><td><span style="display:inline-flex;gap:4px"><button class="b" style="height:32px">修改</button><button class="b bd" style="height:32px">刪除</button></span></td></tr><tr><td>1/15（五）</td><td style="text-align:left">高一二期末考 Day1</td><td>考試</td><td><span style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden"><span style="padding:4px 8px;background:#2E3A4B;color:#FFFFFF;font-weight:700">不上課</span><span style="padding:4px 8px">照常上課</span></span></td><td><span style="display:inline-flex;gap:4px"><button class="b" style="height:32px">修改</button><button class="b bd" style="height:32px">刪除</button></span></td></tr></tbody></table></div>
+<span class="tag-bad">✕ 每列各點一次；刪除每列要按兩下（「確定刪除？」）</span>
+<div style="display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:8px;background:#F8F9FA"><b style="font-size:13px;line-height:20px">待處理頁</b><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;line-height:20px"><span>! 高一乙班 12/4 第 5 張調課單：整張待確認</span><a href="#" class="b" style="text-decoration:none">前往處理</a></div><span class="tag-bad">✕ 跳到別頁處理，處理完要自己回來找下一件</span></div>
+<div style="padding:10px 12px;border-radius:8px;background:#F9E5E2;color:#7D2A23;font-size:15px;line-height:24px"><b>改 5 筆：10 下；刪 5 筆：10 下</b>，每次動作後整頁重畫，展開的區塊可能收起（#256）</div>
+</div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">不上課的節次（行事曆）</b>
+<div class="good" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-radius:8px;background:#2E3A4B;color:#FFFFFF;font-size:13px;line-height:20px"><b>已選 3／6 筆</b><button class="b" style="height:32px">全選</button><button class="b" style="height:32px">清除選取</button><span style="width:1px;height:24px;background:#878E99"></span><button class="b" style="height:32px">設為不上課</button><button class="b" style="height:32px">設為照常上課</button><button class="b" style="height:32px">改適用年級…</button><button class="b" style="height:32px;color:#A8382F;border-color:#A8382F">刪除 3 筆</button></div>
+<span class="tag-good" style="margin-top:-6px">✓ 勾 1 筆以上才出現，捲動時黏在上方；Shift＋點選可選一段</span>
+<table class="t"><thead><tr><th scope="col" style="width:8%"><input type="checkbox" aria-label="全選" style="width:18px;height:18px"></th><th scope="col" style="width:18%">日期</th><th scope="col" style="width:32%">事由</th><th scope="col" style="width:10%">類別</th><th scope="col" style="width:14%">上不上課</th><th scope="col" style="width:18%">操作</th></tr></thead><tbody><tr><td style="background:#EAEDF1;"><input type="checkbox" aria-label="選取 教師節" checked style="width:18px;height:18px"></td><td style="background:#EAEDF1;">9/28（一）</td><td style="background:#EAEDF1;text-align:left">教師節</td><td style="background:#EAEDF1;">假日</td><td style="background:#EAEDF1;">不上課</td><td style="background:#EAEDF1;"><button class="b" style="height:32px">修改</button></td></tr><tr><td style="background:#EAEDF1;"><input type="checkbox" aria-label="選取 國慶日補假" checked style="width:18px;height:18px"></td><td style="background:#EAEDF1;">10/9（五）</td><td style="background:#EAEDF1;text-align:left">國慶日補假</td><td style="background:#EAEDF1;">假日</td><td style="background:#EAEDF1;">不上課</td><td style="background:#EAEDF1;"><button class="b" style="height:32px">修改</button></td></tr><tr><td style=""><input type="checkbox" aria-label="選取 第一次期中考"  style="width:18px;height:18px"></td><td style="">10/14～10/15</td><td style="text-align:left">第一次期中考</td><td style="">考試</td><td style="">不上課</td><td style=""><button class="b" style="height:32px">修改</button></td></tr><tr><td style=""><input type="checkbox" aria-label="選取 高一二第二次期中考"  style="width:18px;height:18px"></td><td style="">12/2～12/3</td><td style="text-align:left">高一二第二次期中考</td><td style="">考試</td><td style="">不上課</td><td style=""><button class="b" style="height:32px">修改</button></td></tr><tr><td style="background:#EAEDF1;"><input type="checkbox" aria-label="選取 元旦" checked style="width:18px;height:18px"></td><td style="background:#EAEDF1;">1/1（五）</td><td style="background:#EAEDF1;text-align:left">元旦</td><td style="background:#EAEDF1;">假日</td><td style="background:#EAEDF1;">不上課</td><td style="background:#EAEDF1;"><button class="b" style="height:32px">修改</button></td></tr><tr><td style=""><input type="checkbox" aria-label="選取 高一二期末考 Day1"  style="width:18px;height:18px"></td><td style="">1/15（五）</td><td style="text-align:left">高一二期末考 Day1</td><td style="">考試</td><td style="">不上課</td><td style=""><button class="b" style="height:32px">修改</button></td></tr></tbody></table>
+<div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:#1E2430;color:#FFFFFF;font-size:13px;line-height:20px;align-self:flex-start"><span>已刪除 3 筆</span><button class="b" style="height:32px">復原</button></div>
+<span class="tag-good" style="margin-top:-6px">✓ 一次確認，刪錯可復原，不必每筆按兩下</span>
+<div style="display:flex;flex-direction:column;gap:6px;padding:12px;border-radius:8px;background:#F8F9FA"><b style="font-size:13px;line-height:20px">待處理頁：右側抽屜就地處理</b><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;line-height:20px"><span>✓ 第 1 件處理完</span><button class="b bp">下一件 ›</button></div><span class="tag-good">✓ 不跳頁；處理完直接接下一件</span></div>
+</div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>待處理清單、調課單明細、行事曆清單、固定行事表、班級名單都只能逐筆</li><li>刪除要「按一下＋確定刪除？」，N 筆就是 2N 下</li><li>動作後展開狀態、捲動位置可能跑掉</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>全站共用批次列：全選／全不選／清除選取／已選 N 筆</li><li>勾選多筆後一個動作套用，按鍵數降到 3 下以內</li><li>刪除一次確認＋10 秒內可復原（需裁示是否取代按兩下）</li><li>動作後停在原處；待處理改成抽屜＋「下一件 ›」</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

@@ -9,6 +9,7 @@ import {
 import { formatShortDate } from '../src/report/model.js';
 import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput, formalResult } from './model.js';
+import { compareSubjects } from '../src/subject-order.js';
 import { basisFor } from './basis.js';
 import { reportOptions, decisionExtra, reportDatesText } from './report.js';
 import { homeroomOf } from './homeroom.js';
@@ -62,8 +63,8 @@ export function dialogRoster(parts, mode, variant) {
   return parts.filter((p) => p.result && !p.result.error).map(({ cls, result }) => ({
     cls, result,
     students: [...result.students].sort((a, b) => (a.student.seat ?? 999) - (b.student.seat ?? 999)).map((st) => {
-      const over = st.subjects.filter((sr) => OVER.has(levelOf(sr, mode, variant))).sort((a, b) => RANK[levelOf(a, mode, variant)] - RANK[levelOf(b, mode, variant)]);
-      const top = over.length ? levelOf(over[0], mode, variant) : 'safe';
+      const over = st.subjects.filter((sr) => OVER.has(levelOf(sr, mode, variant)));   // 科目照共用順序
+      const top = over.map((sr) => levelOf(sr, mode, variant)).sort((a, b) => RANK[a] - RANK[b])[0] ?? 'safe';
       return { key: studentKey(cls, st), st, over: st.pendingVerify ? [] : over.map((sr) => sr.subject), level: st.pendingVerify ? 'pending' : top };
     }),
   }));
@@ -77,20 +78,23 @@ export const onlyStudent = (roster, key) => (key ? roster.map((g) => ({ ...g, st
 
 /**
  * 科目清單與每科幾位超標（算範圍內所有學生，不只勾選的）。
- * 有人超標的科目排前面，其餘依課表順序（rankOf：科目 → 課表出現順序，沒給就照計算結果的順序）。
+ * 有人超標的科目排前面，各組內照共用的科目順序（各班學分不同時只照固定順序）。
  */
-export function subjectStats(roster, rankOf) {
-  const order = [];
+export function subjectStats(roster) {
   const count = new Map();
+  const credits = new Map();
+  let mixedCredits = false;
   for (const g of roster) {
-    for (const s of g.result.subjects ?? []) if (!count.has(s.subject)) { count.set(s.subject, 0); order.push(s.subject); }
+    for (const s of g.result.subjects ?? []) {
+      if (!credits.has(s.subject)) credits.set(s.subject, s.credits);
+      else if (credits.get(s.subject) !== s.credits) mixedCredits = true;
+      if (!count.has(s.subject)) count.set(s.subject, 0);
+    }
     for (const s of g.students) for (const subj of s.over) count.set(subj, (count.get(subj) ?? 0) + 1);
   }
-  for (const subj of count.keys()) if (!order.includes(subj)) order.push(subj);
-  const rank = (x) => (rankOf ? rankOf(x) : 0);
-  const pos = new Map(order.map((x, i) => [x, i]));
-  return order.map((subject) => ({ subject, over: count.get(subject) ?? 0 }))
-    .sort((a, b) => (b.over > 0) - (a.over > 0) || rank(a.subject) - rank(b.subject) || pos.get(a.subject) - pos.get(b.subject));
+  const creditsOf = mixedCredits ? null : (x) => credits.get(x);
+  return [...count].map(([subject, over]) => ({ subject, over }))
+    .sort((a, b) => (b.over > 0) - (a.over > 0) || compareSubjects(a.subject, b.subject, creditsOf));
 }
 
 /** 一位學生、一種報表要放哪些科目。沒有可放的科目就不產生檔案（不出空白檔） */

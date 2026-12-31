@@ -1,5 +1,6 @@
 // 一次匯入多個檔案（調課單、缺曠檔）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
+import { compareSubjects } from '../src/subject-order.js';
 import { aliasesOf } from './rules.js';
 import { logRuleUse } from './ruleuse.js';
 import { withClassCodes } from './classcodes.js';
@@ -264,7 +265,7 @@ export function levelSnapshot(data, rev, variant) {
  */
 export function newlyFlagged(before, after) {
   const list = [...after].filter(([k, x]) => x.rank > (before.get(k)?.rank ?? 0)).map(([, x]) => x);
-  list.sort((a, b) => b.rank - a.rank || compareClassName(a.className, b.className) || (a.seat ?? 999) - (b.seat ?? 999) || a.subject.localeCompare(b.subject, 'zh-Hant'));
+  list.sort((a, b) => b.rank - a.rank || compareClassName(a.className, b.className) || (a.seat ?? 999) - (b.seat ?? 999) || compareSubjects(a.subject, b.subject));
   const heldList = [...after.values()].filter((x) => x.held);
   return { list, held: heldList.length, heldInfo: heldSummary(heldList) };
 }

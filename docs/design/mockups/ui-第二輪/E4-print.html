@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>列印首頁與檢核結果（另存 PDF）</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1100px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">E4　列印首頁與檢核結果（另存 PDF）</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">完整的圖表交給網頁列印：首頁與檢核結果做一套列印樣式，拿掉按鈕與選單，圖改成灰階加文字標示，頁首寫列印時間與資料截止日；投影模式開著時不印姓名。（範例資料）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:15px;line-height:24px">現在按瀏覽器列印</b><ul class="list"><li>印出整個畫面，包含按鈕、流程列、下拉選單</li><li>彩色的狀態底色在黑白印表機上分不清</li><li>沒有寫列印時間和資料截止日</li><li>姓名一定會印出來</li></ul><span class="tag-bad">✕ 開會要另外截圖、貼到簡報</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div style="display:flex;flex-direction:column;gap:6px"><span class="sm">列印樣式（另存 PDF）（黑白列印預覽）</span><div style="width:100%;max-width:600px;min-height:600px;background:#FFFFFF;border:1px solid #B8BEC8;box-shadow:0 1px 2px rgba(0,0,0,.08);padding:28px 30px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;font-size:11px;line-height:17px;color:#1E2430;filter:grayscale(1)"><div style="font-size:10px;color:#4A5260">○○高中 115 學年度第 1 學期</div><div style="font-size:18px;line-height:24px;font-weight:700">首頁・全校請假情形</div><div style="font-size:11px;color:#4A5260">列印 12/31（四）09:10　資料到 12/30（三）　投影模式：姓名已隱藏</div><div style="border-top:2px solid #1E2430"></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"><div style="border:1px solid #B8BEC8;padding:6px 8px"><div style="font-size:9px;color:#4A5260">本週請假</div><div style="font-size:18px;font-weight:700">412 節</div></div><div style="border:1px solid #B8BEC8;padding:6px 8px"><div style="font-size:9px;color:#4A5260">已達 1/3</div><div style="font-size:18px;font-weight:700">6 人</div></div><div style="border:1px solid #B8BEC8;padding:6px 8px"><div style="font-size:9px;color:#4A5260">預警</div><div style="font-size:18px;font-weight:700">23 人</div></div><div style="border:1px solid #B8BEC8;padding:6px 8px"><div style="font-size:9px;color:#4A5260">達 1/2</div><div style="font-size:18px;font-weight:700">0 人</div></div></div><b style="font-size:13px">每週請假</b><div style="display:grid;grid-template-columns:repeat(14,1fr);gap:2px;align-items:end;border-bottom:1px solid #4A5260"><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:60px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:77px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:83px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:85px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:93px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:90px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:100px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:107px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:125px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:157px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:160px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:127px;background:#8A919C"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:117px;background:#1E2430"></span></div><div style="display:flex;align-items:flex-end;flex-direction:column;justify-content:flex-end;height:80px"><span style="width:14px;height:137px;background:#1E2430"></span></div></div><div style="display:flex;justify-content:space-between;font-size:9px;color:#4A5260"><span>第 1 週</span><span>第 14 週</span></div><div style="font-size:9px;color:#4A5260">每週請假節數；深色＝最近兩週</div><div style="font-size:11px"><b>重點：</b>第 10～11 週病假暴增，之後回落。</div><b style="font-size:13px">已達 1/3 的學生</b><table style="border-collapse:collapse;width:100%;font-size:10px;line-height:15px"><thead><tr><th style="background:#EEF0F3;border:1px solid #B8BEC8;padding:4px;font-weight:700;text-align:center">班級</th><th style="background:#EEF0F3;border:1px solid #B8BEC8;padding:4px;font-weight:700;text-align:center">學生</th><th style="background:#EEF0F3;border:1px solid #B8BEC8;padding:4px;font-weight:700;text-align:center">列入各科</th><th style="background:#EEF0F3;border:1px solid #B8BEC8;padding:4px;font-weight:700;text-align:center">狀態</th></tr></thead><tbody><tr><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">高一甲</td><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">1 號 ●●●</td><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">66</td><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">✕ 2 科</td></tr><tr><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">高二乙</td><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">7 號 ●●●</td><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">58</td><td style="border:1px solid #B8BEC8;padding:4px;text-align:center">✕ 1 科</td></tr></tbody></table></div></div></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>列印時連按鈕、選單一起印</li><li>彩色狀態在黑白印表機分不清</li><li>沒有列印時間、資料截止日</li><li>一定印出姓名</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>列印樣式只留內容：數字、圖、重點、名單</li><li>灰階＋文字標示（✕、!、%）</li><li>頁首固定寫列印時間、資料到哪天、是否隱藏姓名</li><li>每張圖不跨頁；名單換頁重印表頭</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

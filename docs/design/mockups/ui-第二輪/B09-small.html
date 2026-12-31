@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>介面小修</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1100px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:20px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">P3</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">09　介面小修 12 項</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372">每項都小，建議一個 PR 一起做。左邊紅框是現況，右邊綠框是改善後。</p>
+  </div>
+  <div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px"><span></span><span class="pill" style="background:#EAEDF1;color:#3A4556;justify-self:start">現況</span><span class="pill" style="background:#E5F1EA;color:#24583F;justify-self:start">改善後</span></div>
+  <div class="mock" style="gap:0;padding:8px 20px"><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">1. 檢核結果摘要卡</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="pill" style="background:#E5F1EA;color:#24583F">✓ 可定案</span> <span class="b bp" style="height:32px">看原因清單 ↓</span><div class="sm">▭ 已處理 0／共 1 件</div></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="pill" style="background:#E5F1EA;color:#24583F">✓ 可定案</span> <span class="b bp" style="height:32px">看要核對的事 ↓</span><div class="sm">另有 1 件可再核對（不影響結論）</div></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">2. 提醒數字卡</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="pill" style="background:#EAEDF1;color:#3A4556">提醒 1/5</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="pill" style="background:#EAEDF1;color:#3A4556">△ 提醒 1/5</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">3. 再核對清單文字</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">高一乙班：12/4（五） 發的調課單 12/4 發第5張：整張待確認</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">高一乙班：12/4（五）第 5 張調課單，整張待確認（1 筆還沒套用）</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">4. 課表版本比較鈕</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="b" style="height:32px;background:#C9CED5;border-color:#C9CED5" aria-disabled="true">比較勾選的 2 版</span><span class="sm">（一個都沒勾）</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="b" style="height:32px;color:#5A6372" aria-disabled="true">勾 2 版來比較（已勾 0）</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">5. 課表頁班數</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">全校已匯入 3 班</span>　<span class="b " style="height:32px">高一甲班</span><span class="b " style="height:32px">高一乙班</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">3 班有課表，2 班是檢核對象</span>　<span class="b " style="height:32px">高一甲班</span><span class="b " style="height:32px">高一乙班</span><span class="b" style="height:32px;color:#5A6372">高一丙班・不檢核</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">6. 行事曆每列編輯入口</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="b " style="height:32px">✎ 編輯 教師節</span><span class="b " style="height:32px">全校 ✎ 編輯</span><span class="b " style="height:32px">修改</span><span class="sm">看哪些節 ▾ ／ ▸ 整天＝6 節</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">教師節　全校　整天＝6 節 ▾</span><span class="b " style="height:32px">修改</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">7. 請假與缺曠排序</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="b" style="height:32px">排序：依座號 ▾</span><span class="sm">＋每個表頭 ⇅</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">只留表頭 ⇅</span><span class="b " style="height:32px">最需要注意的在前</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">8. 開始頁檔案說明</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><b style="font-size:13px">會用到的 5 種檔案</b><span class="sm">（流程是 6 步）</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><b style="font-size:13px">要準備的 5 種檔案</b><span class="sm">（第 6 步檢核結果自動產生）</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">9. 新增班級位置</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">名冊表格（卡片）</span><span class="sm">｜卡片外：班級名稱 ＿＿ ＋新增班級</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">名冊表格最後一列：＿＿ ＋新增班級</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">10. 單班課表右側面板</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">「這一節」面板平常是空的，佔右側 1/4 寬</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">沒點格子時收起，課表全寬；點格子才從右側滑出</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">11. 學分表重複</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">課表頁與設定頁都有可改學分的表</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="pill" style="background:#E5F1EA;color:#24583F">✓ 合計 31／應 31</span><span class="sm">只列不符的科目，修改到設定</span></div></div><div style="display:grid;grid-template-columns:220px minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:center;padding:10px 0;border-bottom:1px solid #E2E5E9">
+<b style="font-size:15px;line-height:24px">12. 矩陣空格</b>
+<div class="bad" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">— — — — ✕ 42／93 — — —（整片「—」）</span></div>
+<div class="good" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 8px;background:#FFFFFF"><span class="sm">　　　　✕ 42／93　　　（沒缺課留白）</span><span class="b " style="height:32px">只看有缺課的學生</span></div></div></div>
+</div>
+
+</body>
+</html>

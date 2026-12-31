@@ -32,7 +32,9 @@ test('學生的缺課數字和預警單一致，兩種算法、是否排除重�
         const slip = buildWarningSlip(r, { studentId: row.student.id, mode, variant });
         assert.deepEqual(row.model.subjects, slip.subjects, `${mode} ${variant} ${row.student.name}`);
         assert.equal(row.counted, slip.subjects.reduce((n, s) => n + s.counted, 0));
-        assert.equal(row.level, slip.subjects[0]?.level ?? 'none');
+        // 科目照共用順序排，row.level 仍是最嚴重的那一科
+        const worst = ['reached', 'near', 'remind', 'safe', 'no_sessions'].find((lv) => slip.subjects.some((s) => s.level === lv));
+        assert.equal(row.level, worst ?? 'none');
       }
     }
   }

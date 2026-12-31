@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>視角地圖</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:760px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的方向：資料視覺化</span><span class="pill" style="background:#EAEDF1;color:#3A4556">8 項提案全部通過</span></div>
+<h1 style="margin:0;font-size:28px;line-height:36px">資料視覺化：視角地圖</h1>
+<p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">同一種圖跟著頁首「目前查看」換資料單位，每個視角只放一張主圖（★），其他圖收在同一張圖表卡的分頁裡，頁面不會越長越亂。資料為範例與示意數字。</p></div>
+<table class="t" style="font-size:15px;line-height:24px;background:#FFFFFF"><thead><tr><th scope="col" style="width:12%">視角</th><th scope="col" style="width:17.6%">風險分布熱度圖</th><th scope="col" style="width:17.6%">每週趨勢線</th><th scope="col" style="width:17.6%">節次熱度圖</th><th scope="col" style="width:17.6%">缺曠日曆</th><th scope="col" style="width:17.6%">資料覆蓋時間軸</th></tr></thead><tbody><tr><th scope="row" style="background:#F8F9FA;font-size:15px">全校</th><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 年級×科目</td><td>已達／預警／提醒人數</td><td>週一～五×第 1～7 節</td><td style="color:#878E99">—</td><td>每班一列</td></tr><tr><th scope="row" style="background:#F8F9FA;font-size:15px">年級</th><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 班級×科目</td><td>同左（該年級）</td><td>同左</td><td style="color:#878E99">—</td><td>該年級各班</td></tr><tr><th scope="row" style="background:#F8F9FA;font-size:15px">班級</th><td>學生×科目（現有矩陣加色）</td><td>同左（該班）</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 同左（導師主圖）</td><td>學生×週（誰變嚴重）</td><td>本班一列</td></tr><tr><th scope="row" style="background:#F8F9FA;font-size:15px">學生</th><td style="color:#878E99">—</td><td>各科累計缺課</td><td>本人的節次分布</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 整學期每天一格</td><td>本班＋轉入休學日</td></tr><tr><th scope="row" style="background:#F8F9FA;font-size:15px">單科明細</th><td style="color:#878E99">—</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 累計曲線＋預估達標日</td><td>本科在哪幾節缺</td><td>本科缺課的日子</td><td>本班＋本科課表版本</td></tr></tbody></table>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+<div class="mock" style="gap:6px"><b style="font-size:16px;line-height:24px">1. 一頁一張主圖</b><span class="sm">圖表卡放在結論卡與名單之間；分頁切換其他圖，預設開該視角的 ★ 那張。卡片可收合，收合狀態記在這台電腦。</span></div>
+<div class="mock" style="gap:6px"><b style="font-size:16px;line-height:24px">2. 點圖往下一層</b><span class="sm">全校點年級列 → 年級；年級點班級列 → 班級；班級點學生 → 學生頁。「目前查看」與麵包屑跟著換，和 #298 同一套。</span></div>
+<div class="mock" style="gap:6px"><b style="font-size:16px;line-height:24px">3. 圖下一句結論</b><span class="sm">每張圖下方用一句話寫重點（例：「高二數學預警最多，7 人」），讀圖的人不用自己找；顏色一律配數字或符號。</span></div>
+</div></div>
+
+</body>
+</html>

@@ -6,6 +6,7 @@ import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
 import { issuedDateOf, autoSupersede } from '../src/schedule.js';
 import { monthDay, localDay } from '../src/date.js';
+import { compareSubjects, compareSubjectRows, subjectRank } from '../src/subject-order.js';
 import { withResumes } from '../src/import/common.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { applyHolds } from '../src/gate.js';
@@ -1052,16 +1053,18 @@ export function computeAll(data, rev, classes = trackedClasses(data)) {
   }
   if (!parts.length) return null;
   const subjects = new Map();
+  let mixedCredits = false;
   for (const { result } of parts) for (const s of result.subjects) {
     const hit = subjects.get(s.subject);
     if (!hit) subjects.set(s.subject, { ...s });
-    else if (hit.credits !== s.credits) hit.credits = null;   // 各班學分不同 → 表頭不寫學分
+    else if (hit.credits !== s.credits) { hit.credits = null; mixedCredits = true; }   // 各班學分不同 → 表頭不寫學分
   }
   const prefix = (cls, list) => list.map((a) => ({ ...a, classId: cls.id, message: `${cls.name}：${a.message}` }));
   return {
     meta: parts[0].result.meta,
     classes: parts,
-    subjects: [...subjects.values()],
+    // 各班學分不同時只照固定順序（DESIGN.md §53.1）
+    subjects: [...subjects.values()].sort(mixedCredits ? (a, b) => compareSubjects(a.subject, b.subject) : compareSubjectRows),
     students: parts.flatMap(({ cls, result }) => result.students.map((st) => ({ ...st, classId: cls.id, className: cls.name }))),
     anomalies: parts.flatMap(({ cls, result }) => prefix(cls, result.anomalies)),
     moveNotices: parts.flatMap(({ cls, result }) => (result.moveNotices ?? []).map((n) => ({ ...n, className: cls.name }))),
@@ -1069,21 +1072,7 @@ export function computeAll(data, rev, classes = trackedClasses(data)) {
   };
 }
 
-/** 依課表出現順序排科目（國英數…）；versions 可給一個班的 cls（含 timetableVersions）或版本陣列 */
-export function subjectOrder(clsOrVersions) {
-  const order = new Map();
-  let k = 0;
-  const versions = Array.isArray(clsOrVersions) ? clsOrVersions : clsOrVersions.timetableVersions ?? [];
-  for (const v of versions) {
-    for (const wd of [1, 2, 3, 4, 5]) {
-      const row = v.cells?.[wd] ?? {};
-      for (const p of Object.keys(row).sort((a, b) => Number(a) - Number(b))) {
-        const cell = row[p];
-        for (const e of [cell, cell?.odd, cell?.even]) if (e?.subject && !order.has(e.subject)) order.set(e.subject, k++);
-      }
-    }
-  }
-  return (name) => order.get(name) ?? 999;
-}
+/** 只剩 main.js 的下載視窗在呼叫（download.js 的 subjectStats 已不用它）；拆 main.js 時連呼叫端一起拿掉 */
+export const subjectOrder = () => subjectRank;
 
 export const { addDays, weekdayOf, mondayOf, compareDate, eachDay } = dates;

@@ -6,12 +6,13 @@ import { doubtMark } from './doubt.js';
 import { leaveCounts, countsText } from '../leavecounts.js';
 import { dayGrid, groupByDay, shortType, DAY_GRID_HINT } from './daygrid.js';
 import { weekIndex } from '../../src/date.js';
+import { compareSubjects } from '../../src/subject-order.js';
 import { daySlots, ELECTIVE_NOTE, electiveTag, LEAVE_TYPES } from '../../src/index.js';
 import { enrollmentError, enrollmentText, hasEnrollment } from '../../src/enrollment.js';
 import { missingNote } from '../../src/pending-leave.js';
 import { uncertainNote } from '../../src/uncertainty.js';
 import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportGate, blockedNote, splitText, countTypes, gapCell, GAP_HEAD } from '../ui.js';
-import { subjectOrder, attendanceOf, movesConfirmed, countedPeriodsOf } from '../model.js';
+import { attendanceOf, movesConfirmed, countedPeriodsOf } from '../model.js';
 import { periodsText, ratioText, MOVED_IN_TALLY } from '../../src/wording.js';
 import { ABSENT_TALLY_TYPES } from '../../src/engine.js';
 import { remindFor } from '../../src/index.js';
@@ -121,9 +122,8 @@ export function studentView(app, cls, result, studentId) {
   const st = result.students.find((s) => s.student.id === studentId);
   if (!st) return html`<div class="page"><div class="card empty-state">找不到這位學生。<a class="btn" href="#/overview">回檢核結果</a></div></div>`;
   const variant = app.ui.variant;
-  const order = subjectOrder(cls);
   const doubts = totalDoubts(app.data, cls, result);
-  const subs = [...st.subjects].sort((a, b) => order(a.subject) - order(b.subject));
+  const subs = st.subjects;
   const date = app.ui.absDate || todayIso();
   const slots = result.schedule ? daySlots(result.schedule, date) : [];
   const idx = result.students.findIndex((s) => s.student.id === studentId);
@@ -248,7 +248,8 @@ const isCounted = (app, a) => a.status === 'counted' && !!a.counted?.[officialOf
 /** 請假紀錄：一天一行、按月分段可收合，可依科目、假別篩選。收合的部分只在畫面上藏起來，列印時全部印出 */
 function leaveList(app, studentId, absences, result) {
   const uniq = (f) => [...new Set(absences.map(f))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
-  const subjects = uniq((a) => a.subject ?? '—');
+  const credits = new Map(result?.subjects.map((s) => [s.subject, s.credits]));
+  const subjects = uniq((a) => a.subject ?? '—').sort((a, b) => compareSubjects(a, b, (n) => credits.get(n)));
   const types = uniq(typeOf);
   const subject = subjects.includes(app.ui.absSubject) ? app.ui.absSubject : '';
   const type = types.includes(app.ui.absKind) ? app.ui.absKind : '';

@@ -34,7 +34,7 @@
     --ink: #E7E9ED; --muted: #A4ABB6; --faint: #98A0AC;
     --ground: #13171D; --surface: #1B2028; --surface-sunk: #222833; --tab-back: #262C36;
     --line: #2E3540; --line-strong: #454D5A; --control-border: #737B88;
-    --accent: #E08A66;
+    --accent: #E08A66; --heat3-ink: #13171D;
     --select: #C9D3E2; --select-hover: #E3E9F2; --select-soft: #2A3340; --on-select: #13171D; --focus: #C9D3E2;
     --ok: #62B68C; --ok-soft: #173022; --ok-text: #93D3B1;
     --swap: #62B68C; --swap-soft: #173022; --swap-text: #93D3B1;
@@ -54,7 +54,7 @@
     --ink: #E7E9ED; --muted: #A4ABB6; --faint: #98A0AC;
     --ground: #13171D; --surface: #1B2028; --surface-sunk: #222833; --tab-back: #262C36;
     --line: #2E3540; --line-strong: #454D5A; --control-border: #737B88;
-    --accent: #E08A66;
+    --accent: #E08A66; --heat3-ink: #13171D;
     --select: #C9D3E2; --select-hover: #E3E9F2; --select-soft: #2A3340; --on-select: #13171D; --focus: #C9D3E2;
     --ok: #62B68C; --ok-soft: #173022; --ok-text: #93D3B1;
     --swap: #62B68C; --swap-soft: #173022; --swap-text: #93D3B1;
@@ -2172,7 +2172,8 @@ td:has(> .row-pick) { white-space: nowrap; }
 .home-heat tbody th { text-align: left; white-space: nowrap; font-weight: 400; }
 td.heat1 { background: var(--holiday-soft); }
 td.heat2 { background: var(--line-strong); }
-td.heat3 { background: var(--control-border); color: var(--on-select); }
+/* 深色時 --ink 壓在第 3 階上對比不足，--heat3-ink 在深色 tokens 改成深字 */
+td.heat3 { background: var(--control-border); color: var(--heat3-ink, var(--ink)); }
 td.heat4 { background: var(--holiday); color: var(--on-select); }
 td.heat5 { background: var(--select); color: var(--on-select); }
 .home-cal td.cal-hard { background: var(--select); }

@@ -8,10 +8,10 @@ import { homeroomOf } from '../homeroom.js';
 import { mondayOf, addDays } from '../../src/date.js';
 import {
   MIX, allLeaves, weekly, weekTotals, reachedAsOf, levelStudents, halfSummary, topClasses, streaks,
-  weekdayPeriod, typeMix, heatLevel, studentWeeks, calendarGrid, subjectMargins, rollEditCount,
+  weekdayPeriod, typeMix, studentWeeks, calendarGrid, subjectMargins, rollEditCount,
 } from '../home.js';
 import { weekNo, weekMonday } from '../../src/weeks.js';
-import { chartCard, heatCell } from './chartcard.js';
+import { chartCard, heatCell, heatLevel } from './chartcard.js';
 import { seatName } from './overview.js';
 import { typeLabel } from '../leavecounts.js';
 
@@ -194,7 +194,7 @@ function chartFor(app, model, leaves, view) {
     tabs = [{ key: 'trend', label: '每週趨勢', ...trendChart(data, model, leaves, ui.narrow) }, { key: 'rank', label: '班級排行', ...rankTab(model) },
       { key: 'slot', label: '星期×節次', ...slotTab(data, leaves) }, { key: 'mix', label: '假別組成', ...mixTab(data, model, leaves) }];
   }
-  return chartCard({ title, tabs, active: ui.homeTab, folded: ui.homeFold, asTable: ui.homeTable });
+  return chartCard({ id: 'home', ui, title, tabs });
 }
 
 // ---------- 右欄 ----------

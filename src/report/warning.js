@@ -141,7 +141,6 @@ export function buildWarningSlip(result, opts) {
       ...electiveField(s.subject, m.reached),
     });
   }
-  subjects.sort((a, b) => RANK[a.level] - RANK[b.level] || (a.left ?? 0) - (b.left ?? 0));
   for (const s of subjects) {
     const mine = st.absences.filter((a) => a.subject === s.subject && isCounted(a));
     // 不印假別欄時，同一科併成一列（不然會出現好幾列看不出差別的日期）
@@ -169,7 +168,9 @@ export function buildWarningSlip(result, opts) {
   const periodText = periodsText(result.meta?.countedPeriods);
   const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
     : `「${s.subject}」還差 ${s.left} 節達 0 學分`);
-  const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near');
+  // 表格照共用的科目順序；開頭那句只點名 4 科，所以照嚴重程度挑（已達在前），不會漏掉已達的
+  const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near')
+    .sort((a, b) => RANK[a.level] - RANK[b.level] || (a.left ?? 0) - (b.left ?? 0));
   const headline = urgent.length ? `提醒您：貴子弟${urgent.slice(0, 4).map(say).join('；')}${urgent.length > 4 ? `；另有 ${urgent.length - 4} 科缺課也達${nearText}以上，見下表` : ''}。`
     : held.length ? `${subjects.length ? `其餘科目缺課都未達${nearText}；` : ''}${held.length} 科暫停判定，處理後才知道是否達到。`
       : subjects.length ? `貴子弟目前各科缺課都未達${nearText}，請留意出席。` : '目前沒有計入缺課的紀錄。';

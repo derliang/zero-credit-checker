@@ -13,6 +13,7 @@ import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './sche
 import { isDeducted } from './deduction.js';
 import { VERSION } from './version.js';
 import { movedText, thirdText } from './wording.js';
+import { compareSubjects, compareSubjectRows } from './subject-order.js';
 import { isTemporaryVersion } from './import/common.js';
 import { canonicalInput } from './subject-names.js';
 
@@ -483,7 +484,7 @@ export function computeClass(rawInput) {
         elective: electiveKind(s.subject),   // 跨班選修／分組上課：結果要提醒人工對照修課名單
       };
     })
-    .sort((a, b) => (a.subject < b.subject ? -1 : a.subject > b.subject ? 1 : 0));
+    .sort(compareSubjectRows);   // 全站共用的科目順序（畫面、報表照這個順序，不要各自重排）
   const subjectIndex = new Map(subjectList.map((s) => [s.subject, s]));
 
   // 第26條二分之一：全學期應出席節數＝有學分各科正式判定的應出席節數（與 1/3 同一套）＋無學分課在同一算法裡的節數
@@ -524,7 +525,7 @@ export function computeClass(rawInput) {
       ...(input.asOf ? { asOf: input.asOf } : {}),
     },
     subjects: subjectList,
-    nonCreditSubjects: [...nonCredit].sort(),
+    nonCreditSubjects: [...nonCredit].sort(compareSubjects),
     enrolled,   // { total, slots }：第26條用，見上
     moveLog: schedule.moveLog,
     anomalies,

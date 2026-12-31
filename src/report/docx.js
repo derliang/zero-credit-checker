@@ -53,7 +53,7 @@ export function renderDocx(model) {
   };
   body.push(table([
     ...pairRows(['學生', `${h.student.name}`], has('info.studentNo') ? ['學號／座號', `${h.student.studentNo ?? ''}／${h.student.seat ?? ''}`] : null),
-    ...pairRows(['科目', `${h.subject}（${h.credits ?? '—'} 學分）`], has('info.teachers') ? ['任課教師', h.teachers.join('、')] : null),
+    ...pairRows(['科目', `${h.subject}（${h.credits ?? '—'} 學分）${h.creditsSource === 'opening' ? '（依開學版課表）' : ''}`], has('info.teachers') ? ['任課教師', h.teachers.join('、')] : null),
     ...(has('info.semester') ? pairRows(['學期期間', h.semester.rangeText]) : []),
     ...(h.dataDates && has('info.dataDates') ? pairRows(['資料更新', h.dataDates]) : []),
     ...(h.note ? pairRows(['備註', h.note]) : []),

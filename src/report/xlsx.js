@@ -162,7 +162,7 @@ export function renderXlsx(model) {
   sum.merge(2, 1, 2, NC, { v: [h.schoolName, h.termLabel, h.className].filter(Boolean).join('　'), s: 'sub' });
   const info = [
     ['學生', `${h.student.name}（${has('info.studentNo') ? `學號 ${h.student.studentNo ?? ''}，` : ''}座號 ${h.student.seat ?? ''}）`],
-    ['科目', `${h.subject}（${h.credits ?? '—'} 學分）${has('info.teachers') ? `　任課教師：${h.teachers.join('、')}` : ''}`],
+    ['科目', `${h.subject}（${h.credits ?? '—'} 學分）${h.creditsSource === 'opening' ? '（依開學版課表）' : ''}${has('info.teachers') ? `　任課教師：${h.teachers.join('、')}` : ''}`],
     ...(has('info.semester') ? [['學期期間', h.semester.rangeText]] : []),
     ['應出席節數算法', model.basisText],
     ['週數規則', model.weekRuleText],

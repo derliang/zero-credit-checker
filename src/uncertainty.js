@@ -40,7 +40,7 @@ export function moveItems(input, result, { classId = '', pending = [], dismissed
     }
   }
   // 傳進來的調課已經做過「後發的取代先發的」；套上待確認的之後要重新判一次誰取代誰
-  const raw = moves.map(({ autoReplacedBy, autoReplaces, ...m }) => {
+  const raw = moves.filter((m) => !m.held).map(({ autoReplacedBy, autoReplaces, ...m }) => {
     if (!autoReplacedBy) return m;
     const { cancelled, ...rest } = m;
     return rest;
@@ -48,13 +48,15 @@ export function moveItems(input, result, { classId = '', pending = [], dismissed
   // 只失效一部分的舊單（held）沒有存成待確認，是每次算出來的：重算時要連其他扣下的列一起給，才和按下去的結果相同
   const partial = pending.filter((m) => m.held);
   const free = ({ held, heldBecause, pendingReason, ...m }) => ({ ...m, pending: false });
-  const judgedAs = (rows) => ({ ...input, moves: autoSupersede({ ...input, moves: [...raw, ...rows] }).moves.filter((m) => !m.pending) });
+  const judgedAs = (rows) => ({ ...input, moves: autoSupersede({ ...input, moves: [...raw, ...rows] }).moves.filter((m) => !m.pending || m.held) });
+  // 「整張不套用」：和按鈕寫進資料的一樣（扣下的列記 voided）
+  const drop = (m) => ({ ...free(m), cancelled: true, ...(m.held ? { voided: true } : {}) });
   const confirm = (m) => ({ ...free(m), confirmed: true, ...(m.held ? { partialOk: true } : {}) });
   for (const { n, list } of sheets.values()) {
     // 另一種可能＝使用者按了確認（held 的單另外算「整張不套用」和「扣下的全部確認」）
     const others = partial.filter((m) => !list.includes(m));
     const alts = [judgedAs([...others.map(free), ...list.map(confirm)])];
-    if (list.some((m) => m.held)) alts.push(judgedAs([...others.map(free), ...list.map((m) => ({ ...free(m), cancelled: true }))]), judgedAs(partial.map(confirm)));
+    if (list.some((m) => m.held)) alts.push(judgedAs([...others.map(free), ...list.map(drop)]), judgedAs(partial.map(confirm)));
     items.push({ key: n.key, title: n.title.replace(/^請再確認 /, ''), detail: n.detail, href: movesHref(list.map((m) => m.id)), alts });
   }
   for (const [date, day] of result.schedule?.days ?? []) {

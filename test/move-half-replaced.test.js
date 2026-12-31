@@ -148,8 +148,9 @@ test('#289 隨機多張重疊單：兩套算法一致，排法和期望不同時
       order.push(top); rest.splice(rest.indexOf(top), 1);
     }
     if (rest.length) continue;   // 先後有循環，沒有標準答案
+    // 被較新的單碰過原節次的舊單一律不復活（即使那張新單自己後來也失效，Issue #289 第二輪）
     const live = [];
-    for (const s of order) if (!live.some((x) => x.rows.some(([a]) => s.rows.some(([b]) => a === b)))) live.push(s);
+    for (const [n, s] of order.entries()) if (!order.slice(0, n).some((x) => x.rows.some(([a]) => s.rows.some(([b]) => a === b)))) live.push(s);
     const at = [...SUB];
     for (const s of live) for (const [f, t] of s.rows) at[t] = SUB[f];
     const d = imp(data(), ...slips.map((s) => slip(s.no, s.day, s.rows)));

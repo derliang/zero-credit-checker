@@ -396,7 +396,8 @@ export function unreadVersions(data, cls) {
 /** 調課：預設排除「待確認」的（pending），引擎不套用；withPending 給檢視用 */
 export function movesOf(data, cls, { withPending = false } = {}) {
   const list = autoSupersededOf(data, schoolClassOf(data, cls)).moves;
-  return withPending ? list : list.filter((m) => !m.pending);
+  // 扣下待確認（held）的也交給引擎：不套用，但它取代過的舊列不能復活
+  return withPending ? list : list.filter((m) => !m.pending || m.held);
 }
 
 /**

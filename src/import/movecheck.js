@@ -90,6 +90,40 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     }
   }
 
+  // 和班級通知單牽在同一條換課鏈上的教師聯列也不套用（Issue #289 第二輪）：只比原訂節次的話，
+  // 教師聯的對向列會照常匯入，再以「後匯入的」蓋掉班級通知單。內容完全相同的列不算。
+  const linked = new Map();   // 班級|發單日 → { slots: 班級通知單碰到的節次, same: 原訂>改訂, rows: 教師聯列 }
+  const group = (sh) => {
+    const k = `${sh.classKey}|${sh.issuedDate ?? ''}`;
+    return linked.get(k) ?? linked.set(k, { slots: new Set(), same: new Set(), rows: [] }).get(k);
+  };
+  const notice = (g, x) => { g.slots.add(at(x.from)).add(at(x.to)); g.same.add(`${at(x.from)}>${at(x.to)}`); };
+  for (const sh of movesPreview.sheets) {
+    for (const m of sh.moves) {
+      if (!m.from || !m.to || m.unclosed || m.cancelled) continue;
+      if (sh.teacherCopy) group(sh).rows.push(m);
+      else notice(group(sh), m);
+    }
+    if (!sh.teacherCopy || !sh.issuedDate) continue;
+    for (const x of context[sh.classKey]?.moves ?? []) {
+      if (x.from && x.to && !x.cancelled && x.issuedDate === sh.issuedDate && x.sheetId !== '人工' && !String(x.sheetId ?? '').includes('#師')) notice(group(sh), x);
+    }
+  }
+  for (const g of linked.values()) {
+    const taken = new Set(g.slots);
+    for (const m of g.rows) if (superseded.has(m.id)) taken.add(at(m.from)).add(at(m.to));
+    for (let more = g.same.size > 0; more;) {
+      more = false;
+      for (const m of g.rows) {
+        if (superseded.has(m.id) || g.same.has(`${at(m.from)}>${at(m.to)}`) || !(taken.has(at(m.from)) || taken.has(at(m.to)))) continue;
+        superseded.add(m.id);
+        taken.add(at(m.from)).add(at(m.to));
+        Object.assign(results.get(m.id), { status: 'ok', accepted: true, superseded: true, severity: 'warning', message: `教師聯寫 ${md(m.from)}→${md(m.to)}，和班級通知單的換課牽在一起；以班級通知單為準，這列不套用` });
+        more = true;
+      }
+    }
+  }
+
   for (const [ck, sheets] of classes) {
     const versions = versionsByClass[ck] ?? null;
     const ctx = context[ck] ?? {};

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>匯入清洗預覽（定案 1a）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--ok-soft:#E5F1EA;--ok-text:#24583F;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--ok-soft:#173022;--ok-text:#93D3B1;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.danger{background:var(--danger-soft);color:var(--danger-text)}.pill.warn{background:var(--warn-soft);color:var(--warn-text)}.pill.ok{background:var(--ok-soft);color:var(--ok-text)}
+.row{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(210px,1fr) minmax(120px,.6fr) minmax(220px,1.4fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:900px){.row{grid-template-columns:1fr}}
+.who{font-weight:700;text-decoration:underline;color:inherit}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.banner{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;padding:12px 16px}
+.drawer{margin-left:auto;width:min(420px,100%);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.stack{display:grid;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+.grp{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.ex{font-size:13px;line-height:20px;color:var(--muted)}code{background:var(--sunk);padding:1px 4px;border-radius:4px;color:var(--ink)}
+label.chk{display:flex;gap:10px;min-height:44px;align-items:flex-start;padding:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header><h1>匯入清洗預覽（定案 1a，#318）</h1><p class="muted small">全部虛構資料。放在現有匯入預覽清單的上方；沒有任何整理、建議或提醒時整塊不出現。</p></header>
+<section class="frame" id="1a"><h2>桌機</h2><p class="small muted">要決定的排最前，自動整理收合成一行。</p>
+<div class="card"><h3>缺曠檔預覽・缺曠明細.xlsx</h3>
+<div class="note"><strong>這 2 項會改到「是誰的紀錄」，勾選後才套用</strong>
+<label class="chk"><input type="checkbox"><span>空白的學號、座號、姓名沿用上一列（合併儲存格）　4 列<br><span class="ex">第 23 列 → 沿用「3 號 陳小明」</span></span></label>
+<label class="chk"><input type="checkbox"><span>學號對不到時，改用班級＋座號對名單　1 人<br><span class="ex">高一甲班 8 號 王大同</span></span></label>
+<span class="small">沒勾的列不採用，該生各科暫停判定。</span></div>
+<div class="grp"><strong><span class="pill warn">! 請確認</span></strong><span class="small">名單高一甲班有 2 位 5 號。</span><span class="small">姓名帶註記：<code>王小明(轉出)</code>，目前照原樣收。</span><span class="small">缺曠檔沒有認到學號欄，改用班級＋座號對名單，無法核對學號。</span></div>
+<details><summary>已自動整理 28 處</summary><div class="grp"><strong>學號全形轉半形　3 格</strong><span class="ex"><code>９１０００５</code> → <code>910005</code></span></div>
+<div class="grp"><strong>欄名去掉空白與括號　2 欄</strong><span class="ex"><code>學 號</code> → <code>學號</code>・<code>日期(民國)</code> → <code>日期</code></span></div>
+<div class="grp"><strong>日期去掉星期與時間　18 格</strong><span class="ex"><code>115/9/1(二)</code> → <code>9/1</code></span></div>
+<div class="grp"><strong>略過換頁重複標題與頁尾　5 列</strong><span class="ex">第 41、82、123 列標題；第 160、161 列「合計」「製表人」</span></div></details>
+<p class="small muted">（下面是原本的預覽清單）</p><div class="head"><span class="small muted">按套用前不會改動任何資料。</span><span class="sp"></span><button class="btn">取消</button><button class="btn primary">套用 152 節</button></div></div></section>
+<section class="frame phone"><h2>手機 390</h2><div class="card"><h3>缺曠檔預覽</h3><div class="note"><strong>這 2 項會改到「是誰的紀錄」，勾選後才套用</strong>
+<label class="chk"><input type="checkbox"><span>空白的學號、座號、姓名沿用上一列（合併儲存格）　4 列<br><span class="ex">第 23 列 → 沿用「3 號 陳小明」</span></span></label>
+<label class="chk"><input type="checkbox"><span>學號對不到時，改用班級＋座號對名單　1 人<br><span class="ex">高一甲班 8 號 王大同</span></span></label>
+<span class="small">沒勾的列不採用，該生各科暫停判定。</span></div><div class="grp"><strong><span class="pill warn">! 請確認</span></strong><span class="small">名單高一甲班有 2 位 5 號。</span><span class="small">姓名帶註記：<code>王小明(轉出)</code>，目前照原樣收。</span><span class="small">缺曠檔沒有認到學號欄，改用班級＋座號對名單，無法核對學號。</span></div><details><summary>已自動整理 28 處</summary><div class="grp"><strong>學號全形轉半形　3 格</strong><span class="ex"><code>９１０００５</code> → <code>910005</code></span></div>
+<div class="grp"><strong>欄名去掉空白與括號　2 欄</strong><span class="ex"><code>學 號</code> → <code>學號</code>・<code>日期(民國)</code> → <code>日期</code></span></div>
+<div class="grp"><strong>日期去掉星期與時間　18 格</strong><span class="ex"><code>115/9/1(二)</code> → <code>9/1</code></span></div>
+<div class="grp"><strong>略過換頁重複標題與頁尾　5 列</strong><span class="ex">第 41、82、123 列標題；第 160、161 列「合計」「製表人」</span></div></details><div class="head"><span class="small muted">按套用前不會改動任何資料。</span><span class="sp"></span><button class="btn">取消</button><button class="btn primary">套用 152 節</button></div></div></section>
+</main>
+</body>
+</html>

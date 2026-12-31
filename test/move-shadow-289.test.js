@@ -191,6 +191,10 @@ test('當天課表小表的「套用前」＝實際課表：扣下的列不讓�
   assert.ok(row, '第 2 張整張待確認');
   const app = { data: d, rev: 1, ui: { ...freshUi(), mvDay: `${ck(d)}|${row.id}` } };
   const out = String(movesView(app, classView(d, d.classes[0]), compute(d, d.classes[0], 'day')));
-  assert.match(out, /9\/14（一） 第 1 節<\/span>：國文 → <b>空堂/);
+  // 「套用後」＝整張按確認之後的實際課表（用同一個動作算一次當期望值）
+  const done = structuredClone(d);
+  confirmPendingMove(done, ck(done), row.id);
+  assert.ok(out.includes(`9/14（一） 第 1 節</span>：國文 → <b>${grid(done)[0]}</b>`), grid(done)[0]);
+  assert.doesNotMatch(grid(done)[0], /空|\+/);
   assert.match(out, /<caption>[^<]*9\/14（一）<\/caption>[\s\S]*?<th scope="row">套用前<\/th><td class="">國文</);
 });

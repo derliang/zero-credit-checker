@@ -101,7 +101,7 @@ export function buildSummary(result, opts = {}) {
     fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
     notes: [
       `算法：「${MODE_LABELS[mode]}」（${ruleText}）${trial ? `。${TRIAL_TEXT}；本校正式判定依「${MODE_LABELS[officialMode]}」` : ''}。`,
-      `上表只列缺課已達該科應出席節數三分之一的科目（合計 × 3 ≥ 應出席節數）；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。缺席明細另含預警（達預警門檻、未達 1/3）。`,
+      `上表只列缺課已達該科應出席節數三分之一的科目；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。缺席明細另含預警（達預警門檻、未達 1/3）。`,
       ...(hasMajor ? ['本表含勾選「重大變故」的事假；是否排除須經學生事務相關會議通過（評量辦法第25條第1項但書）。'] : []),
       ...(scope === 'class' ? [CLASS_WARNING] : []),
     ],

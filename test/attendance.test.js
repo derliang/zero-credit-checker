@@ -304,7 +304,7 @@ test('銜接：計入的缺席（含「缺」）交給 computeClass，逐筆核�
   assert.deepEqual(result.students[0].anomalies, [], '第 0、8 節沒課是常態，不列異常');
   const math = result.students[0].subjects.find((s) => s.subject === '數學').modes.loose.noExclusion;
   assert.deepEqual([math.absent, math.personal, math.missing, math.numerator], [1, 0, 2, 3]);
-  assert.match(math.formula, /^\(1 \+ 0 \+ 2\) × 3 = 9/);
+  assert.match(math.formula, /^缺 3 節 ÷ 應出席 /);
   // include 'all'：全部 11 格都是引擎認得的假別，都帶入；不計入的由引擎判為不計入，分子不變
   const all = toEngineAbsences(a, { include: 'all' });
   assert.equal(all.length, 11);

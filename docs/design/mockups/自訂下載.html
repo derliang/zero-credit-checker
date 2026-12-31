@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自訂下載（定案）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFFFFF;--sunk:#F8F9FA;--line:#E2E5E9;--line2:#C9CED5;--ctl:#878E99;--select:#2E3A4B;--soft:#E6E9EE;--on:#FFFFFF;--info-soft:#EAEDF1;--info-text:#3A4556;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line2:#454D5A;--ctl:#737B88;--select:#C9D3E2;--soft:#2A3340;--on:#13171D;--info-soft:#242B36;--info-text:#C3CDDA;--warn-soft:#362A12;--warn-text:#EDCB86;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line2:#454D5A;--ctl:#737B88;--select:#C9D3E2;--soft:#2A3340;--on:#13171D;--info-soft:#242B36;--info-text:#C3CDDA;--warn-soft:#362A12;--warn-text:#EDCB86;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:32px}
+h1{font-size:20px;line-height:28px;margin:0}h2{font-size:16px;margin:0}h3{font-size:15px;margin:0}
+p{margin:0;text-wrap:pretty}
+.small{font-size:13px;line-height:20px}.muted{color:var(--muted)}
+.sec{display:flex;flex-direction:column;gap:12px}
+.ask{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.ask ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line2);background:var(--surface)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on)}
+.dlg{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);container-type:inline-size;width:100%;max-width:960px;overflow:hidden}
+.phone{max-width:390px}
+.dlg>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:16px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.lab{font-weight:700;display:flex;flex-direction:column}.lab small{font-weight:400;color:var(--muted);font-size:13px}
+.body{display:flex;flex-direction:column;gap:8px;min-width:0}
+.line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ctl);border-radius:8px;padding:6px 12px;font-size:13px;line-height:20px;min-height:36px;cursor:pointer}
+.chk.fixed{border-style:dashed;color:var(--muted);cursor:default}
+.chk.off{color:var(--muted);cursor:not-allowed}
+input{accent-color:var(--select);margin:0}
+.key{font-size:13px;color:var(--muted);width:5.5em;flex:none}
+.grp{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:start}
+.grp .key{width:auto;padding-top:8px}
+.note{font-size:13px;line-height:20px;background:var(--info-soft);color:var(--info-text);border-radius:8px;padding:8px 12px}
+.note.warn{background:var(--warn-soft);color:var(--warn-text)}
+details{border:1px solid var(--line);border-radius:8px}
+summary{display:flex;gap:8px;align-items:center;min-height:44px;padding:0 12px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";color:var(--muted)}details[open]>summary::before{content:"▾"}
+summary .sp{flex:1}
+.pill{font-size:13px;line-height:20px;border-radius:999px;padding:0 10px;background:var(--soft)}
+.pill.cut{background:var(--warn-soft);color:var(--warn-text)}
+.inner{display:flex;flex-direction:column;gap:8px;padding:4px 12px 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{min-height:44px;padding:0 12px;border:0;border-radius:8px 8px 0 0;background:var(--sunk);display:inline-flex;gap:8px;align-items:center}
+.tabs button[aria-selected="true"]{background:var(--select);color:var(--on)}
+.tabs button[aria-selected="true"] .pill{background:var(--surface);color:var(--ink)}
+.panel{display:flex;flex-direction:column;gap:8px}.panel[hidden]{display:none}
+td:first-child{white-space:nowrap}
+.foot{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:16px 24px;background:var(--sunk)}
+.foot>div:first-child{flex:1 1 280px;min-width:0}
+@container (max-width:640px){.row{grid-template-columns:1fr;gap:8px;padding:12px 16px}.grp{grid-template-columns:1fr;gap:2px}.grp .key{padding-top:0}.dlg>header,.foot{padding:12px 16px}}
+.opts{display:grid;gap:16px}
+.opt{display:flex;flex-direction:column;gap:8px}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px;line-height:20px}
+th,td{border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--sunk)}
+</style>
+</head>
+<body>
+<main>
+<div class="line" style="justify-content:space-between">
+  <div><h1>自訂下載（定案）</h1><p class="small muted">零學分檢核 #260・2026-12-31 定案・全部是示範資料・沿用現有元件與色彩</p></div>
+  <button class="btn sm" id="theme">切換深淺色</button>
+</div>
+
+<section class="ask">
+  <h2>定案</h2>
+  <p>條項逐份收合；「一人一檔」的 PDF 一律合併成一個分頁檔；認出那一列用的欄固定印出；缺課明細表的產生時間與資料指紋固定印出。</p>
+</section>
+
+<section class="sec" id="1a">
+  <h2>逐份收合：勾了幾種報表，就有幾列，點開才看到段落與欄位</h2>
+  <p class="small muted">全部在同一頁，一眼看得到哪一份被刪過項目（右側黃色標籤）。</p>
+  <p class="small muted">桌機 960</p>
+  <div class="dlg" data-variant="a" data-n="d"></div>
+  <p class="small muted">手機 390</p>
+  <div class="dlg phone" data-variant="a" data-n="m"></div>
+</section>
+
+<section class="sec" id="2">
+  <h2>「一人一檔」遇上 PDF</h2>
+  <p class="small muted">PDF 是開列印視窗後「另存為 PDF」，網頁沒辦法一次自動產生很多個 PDF 檔。Word、Excel 不受影響。</p>
+  <div class="opts">
+    <div class="opt" id="2a"><h3>PDF 一律合併成一個分頁檔</h3>
+      <div class="dlg"><div class="foot"><div><b>12 位學生・預警單 12 份（Word＋PDF）</b><br><span class="small muted">Word：一人一檔，打包成 zip。PDF：12 位合併成一個檔，每人從新頁開始；按下載後開列印視窗，選「另存為 PDF」。</span></div><div class="line"><button class="btn">取消</button><button class="btn primary">下載</button></div></div></div>
+      <p class="small muted">按一次就完成。要單獨給某一位的 PDF，勾那一位再下載一次。</p></div>
+    </div>
+</section>
+
+<section class="sec" id="3">
+  <h2>每種報表可勾的條項（預設全部勾選）</h2>
+  <div class="tablewrap"><table><thead><tr><th>報表</th><th>段落</th><th>欄位</th><th>固定印出，不能取消</th></tr></thead><tbody id="list"></tbody></table></div>
+  <p class="small muted">取消段落後，小節序號照實際出現的順序重編；取消欄位後，其他欄按比例放寬。Excel 取消欄位後，原本參照那一欄的公式改存數值。</p>
+</section>
+</main>
+<script>
+const R = [
+  { id:'slip', name:'預警單', on:true,
+    sec:['提醒句','各科累計','缺曠日期明細','未列入的紀錄','說明'],
+    col:[['各科累計',['學分','學期應出席節數','1/3 門檻','已累計','還差幾節達 0 學分','缺課比例','狀態']],['日期明細',['學分','假別','節數']]],
+    cut:['缺課比例'], fixed:'抬頭（班級、座號、姓名、導師、日期）、參考試算標示；科目、日期欄' },
+  { id:'evi', name:'缺課明細表', on:true,
+    sec:['正式判定與結論算式','達標時間點','週次對照表（含每週缺席明細）','全學期應出席節數明細（含行事曆依據）','調課紀錄與課表版本','家長異議與處理結果','需人工核對的事項','規定依據與資料版本','簽核欄'],
+    col:[['基本資料',['學號','任課教師','學期期間','資料更新']],['結論表',['應出席節數','曠課','事假','缺','合計','比例','1/3 門檻','判定','還差幾節']],['週次表',['日期','原定','上課節數','計入缺課','累計缺課']]],
+    cut:[], fixed:'抬頭、參考試算標示、產生時間與資料指紋；週次欄。其他附表跟著所屬段落整段勾選' },
+  { id:'sum', name:'各科總表', on:false,
+    sec:['已達名單','缺席明細','說明'],
+    col:[['名單',['任課教師','應出席節數','曠課','事假','缺','合計','缺席比例','超過門檻','達標日期','排除重大變故後']],['缺席明細',['名單級別','缺課／應出席節數','缺席日期']]],
+    cut:[], fixed:'抬頭、參考試算標示；科目欄；「尚未能判定」清單' },
+  { id:'cls', name:'班級總表', on:true,
+    sec:['已達名單','缺席明細','說明'],
+    col:[['名單',['任課教師','應出席節數','曠課','事假','缺','合計','缺席比例','超過門檻','達標日期','排除重大變故後']],['缺席明細',['名單級別','缺課／應出席節數','缺席日期']]],
+    cut:['任課教師','排除重大變故後'], fixed:'抬頭；座號、姓名、科目欄；「尚未能判定」清單；「本表含全班資料，不可提供給家長」' },
+  { id:'sch', name:'全校總表', on:false,
+    sec:['人數總覽','要先處理的','各年級','已達名單','預警名單','提醒名單','班級分布','科目分布','資料完整度','計算依據','簽核欄'],
+    col:[['名單',['缺／應出席','曠・事','超過／還差幾節','達標日']],['班級分布',['導師','曠課節','事假節','資料狀態']],['科目分布',['班數','曠課節','事假節','科次合計']]],
+    cut:[], fixed:'抬頭、個資警語、參考試算標示、資料狀態提醒框；班級、座號、姓名、科目欄。簽核欄的預設跟著設定頁' },
+  { id:'todo', name:'待處理清單', on:false,
+    sec:[], col:[['欄位',['班級','分類','說明','狀態']]], cut:[], fixed:'抬頭；事項欄。沒有 Word 版（Excel、PDF）' },
+];
+const chip = (label, on, cls='', attr='') => `<label class="chk ${cls}"><input type="checkbox" ${on?'checked':''} ${attr}>${label}</label>`;
+const radio = (name, label, on) => `<label class="chk"><input type="radio" name="${name}" ${on?'checked':''}>${label}</label>`;
+const total = (r) => r.sec.length + r.col.reduce((n,g)=>n+g[1].length,0);
+const pill = (r) => r.cut.length ? `<span class="pill cut">少了 ${r.cut.length} 項</span>` : `<span class="pill">全部 ${total(r)} 項</span>`;
+const items = (r) => `${r.sec.length?`<div class="grp"><span class="key">段落</span><div class="line">${r.sec.map(x=>chip(x,true)).join('')}</div></div>`:''}
+  ${r.col.map(([g,list])=>`<div class="grp"><span class="key">${r.sec.length?g+'欄位':g}</span><div class="line">${list.map(x=>chip(x,!r.cut.includes(x))).join('')}</div></div>`).join('')}
+  <div class="line"><button class="btn sm">${r.cut.length?'全選':'取消選取'}</button><span class="small muted">固定：${r.fixed}</span></div>`;
+const row = (no, title, small, body) => `<div class="row"><div class="lab">${no} ${title}<small>${small}</small></div><div class="body">${body}</div></div>`;
+const picked = R.filter(r=>r.on);
+const fixedNote = '<p class="note">● 抬頭、「參考試算」標示、個資與「不得給家長」的警語固定印出。</p>';
+function sectionA(){ return row('4','條項','新增', picked.map((r,i)=>`<details ${i===0?'open':''}><summary><b>${r.name}</b><span class="sp"></span>${pill(r)}</summary><div class="inner">${items(r)}</div></details>`).join('') + fixedNote); }
+function sectionB(n){ return row('4','條項','新增', `<div class="tabs" role="tablist">${picked.map((r,i)=>`<button role="tab" aria-selected="${i===0}" data-tab="${r.id}">${r.name}${pill(r)}</button>`).join('')}</div>` + picked.map((r,i)=>`<div class="panel" data-panel="${r.id}" ${i?'hidden':''}>${items(r)}</div>`).join('') + fixedNote); }
+function dialog(variant, n){
+  const head = `<header><h2>自訂下載：全校</h2><button class="btn sm">關閉</button></header>`;
+  if (variant === 'b') return head + sectionB(n);
+  return head
+  + row('1','報表','可複選', `<div class="line">${R.map(r=>chip(r.name,r.on)).join('')}</div><div class="line"><span class="key">格式</span>${chip('Word',true)}${chip('Excel',false)}${chip('PDF',true)}</div>`)
+  + row('2','學生','已選 12 位・這區不變', `<div class="line"><span class="chk">高一甲 01 林一帆・02 周八德 …</span><button class="btn sm">只選達提醒門檻的</button></div>`)
+  + row('3','科目','這區不變', `<div class="line">${radio('s'+n,'達提醒門檻的所有科目',true)}${radio('s'+n,'指定科目',false)}</div>`)
+  + sectionA()
+  + row('5','檔案怎麼分','', `<div class="grp"><span class="key">班級</span><div class="line">${radio('c'+n,'依班分開（每班一個資料夾）',true)}${radio('c'+n,'不分班',false)}</div></div>
+      <div class="grp"><span class="key">學生</span><div class="line">${radio('u'+n,'一人一檔（多科合併）',true)}${radio('u'+n,'一人一科一檔',false)}${radio('u'+n,'合併成一檔',false)}</div></div>
+      <p class="small muted">班級總表本來就是一班一份；全校總表、待處理清單本來就一份，不受這一區影響。</p>`)
+  + `<div class="foot"><div aria-live="polite"><b>12 位學生・預警單 12 份＋缺課明細表 12 份＋班級總表 2 份（Word＋PDF）</b><br><span class="small muted">Word 打包成一個 zip，每班一個資料夾。PDF 合併成一個檔，下載後開列印視窗，選「另存為 PDF」。</span></div><div class="line"><button class="btn">取消</button><button class="btn primary">下載</button></div></div>`;
+}
+document.querySelectorAll('.dlg[data-variant]').forEach(el=>{ el.innerHTML = dialog(el.dataset.variant, el.dataset.n + el.dataset.variant); });
+document.getElementById('list').innerHTML = R.map(r=>`<tr><td><b>${r.name}</b></td><td>${r.sec.join('、')||'（只有一張表）'}</td><td>${r.col.map(([g,l])=>`${r.sec.length?g+'：':''}${l.join('、')}`).join('<br>')}</td><td>${r.fixed}</td></tr>`).join('');
+document.addEventListener('click', (e)=>{
+  const tab = e.target.closest('[data-tab]');
+  if (tab) { const d = tab.closest('.dlg'); d.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected', b===tab)); d.querySelectorAll('[data-panel]').forEach(p=>p.hidden = p.dataset.panel!==tab.dataset.tab); }
+  if (e.target.id === 'theme') { const root = document.documentElement; const dark = root.dataset.theme ? root.dataset.theme==='dark' : matchMedia('(prefers-color-scheme: dark)').matches; root.dataset.theme = dark ? 'light' : 'dark'; }
+});
+</script>
+</body>
+</html>

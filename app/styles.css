@@ -563,8 +563,8 @@ span.num.blocked { border-style: dashed; }
 .dl-q { flex: 1 1 200px; min-width: 0; }
 .dl-chk { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--control-border); border-radius: var(--radius-md); padding: 6px 12px; font-size: var(--fs-sm); min-height: 36px; cursor: pointer; }
 .dl-chk.off { color: var(--muted); cursor: not-allowed; }
-.dl-items { border: 1px solid var(--line); border-radius: var(--radius-md); }
-.dl-items > summary { display: flex; gap: var(--sp-sm); align-items: center; min-height: 44px; padding: 0 var(--sp-md); cursor: pointer; }
+.dl-items { width: 100%; border: 1px solid var(--line); border-radius: var(--radius-md); }
+.dl-items > summary { width: 100%; min-height: 44px; border: 0; background: transparent; }
 .dl-items .pill { background: var(--surface-sunk); }
 .dl-items .pill.warn { background: var(--warn-soft); }
 .dl-items-body { display: flex; flex-direction: column; gap: var(--sp-sm); padding: 0 var(--sp-md) var(--sp-md); }

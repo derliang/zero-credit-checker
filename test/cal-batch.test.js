@@ -27,17 +27,20 @@ test('批次採用、批次刪除：只動勾到的，順序不影響', () => {
   assert.equal(listEntries(data).some((e) => e.label === '示範乙'), false);
 });
 
-test('清單有全選、依類型勾選，勾了才出現採用／刪除', () => {
+test('清單有全選、依類型勾選，勾了才出現採用／刪除／不上課', () => {
   const data = setup();
   const app = { data, ui: freshUi(), rev: 1 };
   const page = () => String(calendarView(app, classView(data, data.classes[0])));
   assert.match(page(), /data-action="cal-pick-all" data-value="1"[^>]*>全選</);
-  assert.match(page(), /共 3 筆/);
+  // #302：全選涵蓋清單裡每一列（不只待確認）
+  const boxes = () => [...page().matchAll(/data-action="cal-pick" data-key="([^"]*)"/g)].map((m) => m[1]);
+  assert.ok(boxes().length > 3);
+  assert.match(page(), new RegExp(`共 ${boxes().length} 筆`));
   assert.match(page(), /data-action="cal-pick-type"/);
   assert.doesNotMatch(page(), /data-action="cal-batch-adopt"/);
   app.ui.calPicked = [pickKey(pending(data)[0])];
   assert.match(page(), /採用勾選的 1 筆/);
   assert.match(page(), /刪除勾選的 1 筆/);
-  app.ui.calPicked = pending(data).map(pickKey);
+  app.ui.calPicked = boxes();
   assert.match(page(), /data-action="cal-pick-all" data-value=""[^>]*>全不選</);
 });

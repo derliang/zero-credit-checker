@@ -1,4 +1,5 @@
 // 第 1 步 班級與學生：全校名冊檢查（有名單的班全部檢核）、目前班級的名單編輯、整批貼上、座號自動編號
+import { batchBar, pickRowBox } from '../batch.js';
 import { html, icon } from '../ui.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { trackedStudents, duplicateMessages } from '../model.js';
@@ -158,13 +159,14 @@ function rosterCard(app, cls) {
       </div>
       <div class="justify-end actions"><span class="mr-auto small muted">按加入前不會改動名單。</span><button class="btn" data-action="paste-clear">取消</button><button class="btn primary" data-action="paste-apply" ${pasteRows?.length ? '' : 'disabled'}>加入名單${pasteRows?.length ? `（${pasteRows.length} 位）` : ''}</button></div>
     </div>` : ''}
+    ${batchBar(app, 'stu', cls.students.map((s) => s.id), [{ action: 'stu-batch-del', del: true, label: (n) => `刪除 ${n} 位` }])}
     ${cls.students.length ? html`<div class="scroll"><table class="t roster stack">
       <thead><tr><th class="w100">座號</th><th>學號</th><th>姓名</th><th></th></tr></thead>
       <tbody>${withVacant(cls).map((s) => s.vacant ? html`<tr class="row-vacant"><td colspan="4" class="small muted"><span class="tag">空號</span> ${s.seat} 號：名冊上沒有這位學生，不算人數、不判定</td></tr>` : html`<tr>
-        <td data-label="座號"><input class="w80" type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${s.id}" data-key="seat"></td>
+        <td data-label="座號">${pickRowBox(app, 'stu', s.id, s.name ?? '')}<input class="w80" type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${s.id}" data-key="seat"></td>
         <td class="td-no" data-label="學號"><input type="text" value="${s.studentNo ?? ''}" aria-label="學號" data-action="student-field" data-id="${s.id}" data-key="studentNo"></td>
         <td class="td-name" data-label="姓名"><input type="text" value="${s.name ?? ''}" aria-label="姓名" data-action="student-field" data-id="${s.id}" data-key="name"></td>
-        <td class="td-end"><button class="btn sm row-del ${app.ui.confirmDelStudent === s.id ? 'confirm' : ''}" data-action="student-del" data-id="${s.id}">${app.ui.confirmDelStudent === s.id ? '確定刪除？' : '刪除'}</button></td></tr>`)}</tbody>
+        <td class="td-end"><button class="btn sm row-del" data-action="student-del" data-id="${s.id}">刪除</button></td></tr>`)}</tbody>
     </table></div>` : html`<div class="empty-state">還沒有學生，可以整批貼上或逐一新增。</div>`}
     <div class="manage"><h3 class="small">管理這一班</h3>
       <div class="manage-row"><button class="btn sm" data-action="seat-renumber" ${cls.students.length ? '' : 'disabled'}>${app.ui.armed === `renumber:${cls.id}` ? '再按一次確定重編' : '依目前順序重編座號'}</button><span class="small muted">全班座號照現在的排列順序改成 1、2、3…；姓名、學號、缺曠紀錄不變。</span></div>

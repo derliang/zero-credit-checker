@@ -107,7 +107,7 @@ test('手機：匯入後清單的長標題不把關閉鈕擠到下一行，完�
 
 test('長訊息停留久一點：兩個分頁互相覆蓋的提示 3 秒讀不完', () => {
   const src = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
-  assert.match(src, /setTimeout\(\(\) => el\.remove\(\), Math\.max\(3000, msg\.length \* 100\)\)/);
+  assert.match(src, /Math\.max\(action \? 10000 : 3000, msg\.length \* 100\)/);
 });
 
 test('整班暫停判定時，匯入完成訊息不能說「沒有學生新變成接近或已達」', () => {

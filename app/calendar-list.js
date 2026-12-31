@@ -410,12 +410,20 @@ export const pickKey = (e) => `${e.source}|${e.date}|${e.label}|${e.type}`;
 /** 批次採用（'adopt'）或刪除（'delete'）勾選的待確認項目；由後往前處理，前面的索引才不會跑掉 */
 export function batchPending(data, keys, action) {
   const want = new Set(keys);
-  const hits = listEntries(data).filter((e) => e.pending && want.has(pickKey(e))).sort((a, b) => b.ref.i - a.ref.i);
+  const hits = listEntries(data).filter((e) => (action === 'delete' || e.pending) && want.has(pickKey(e))).sort((a, b) => b.ref.i - a.ref.i);
   let done = 0, failed = 0;
   for (const e of hits) {
     if (action !== 'adopt') { deleteEntry(data, e.ref); done++; } else if (adoptEntry(data, e.ref)) failed++; else done++;
   }
   return { done, failed };
+}
+
+/** 清單勾選的幾筆一起設為不上課／照常上課（#302） */
+export function batchSetActual(data, keys, value) {
+  const want = new Set(keys);
+  let done = 0;
+  for (const e of listEntries(data).filter((x) => want.has(pickKey(x)) && !x.pending && x.type !== 'makeup' && x.ref.store !== 'fixed')) if (setActual(data, e.ref, value)) done++;
+  return done;
 }
 
 // ---------- 重新匯入時帶過單筆指定 ----------

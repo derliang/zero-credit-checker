@@ -38,3 +38,8 @@ test('接線：還沒載入資料的畫面沒同意就蓋上對話框；版權�
   const copyrightBranch = main.slice(main.indexOf("if (!app.data && r.name === 'copyright')"), main.indexOf("if (!app.data || r.name === 'setup')"));
   assert.doesNotMatch(copyrightBranch, /consentDialog/);
 });
+
+test('接線：沒同意時背景設成 inert，鍵盤 Tab 走不到後面的按鈕', () => {
+  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  assert.match(main, /if \(!hasConsent\(\)\) for \(const el of root\.children\) if \(!el\.classList\.contains\('dialog-back'\)\) el\.inert = true;/);
+});

@@ -723,6 +723,8 @@ function renderPage() {
   if (!app.data || r.name === 'setup') {
     const f = captureFocus();
     root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() })) + String(appFoot()) + String(hasConsent() ? '' : consentDialog());
+    // 還沒同意時背景整個不能操作：只蓋住畫面擋不了鍵盤 Tab
+    if (!hasConsent()) for (const el of root.children) if (!el.classList.contains('dialog-back')) el.inert = true;
     restoreFocus(f);
     paintProblem();
     document.title = '0 學分檢核小幫手'; return;

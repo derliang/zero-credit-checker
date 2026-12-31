@@ -8,7 +8,7 @@ import { MODES, MODE_LABELS, LEAVE_TYPES, COUNTED_LEAVE_TYPES, officialModeOf, E
 import { enrollmentText } from '../enrollment.js';
 import { missingNote } from '../pending-leave.js';
 import { REPORT_SECTIONS, cleanOmit } from './items.js';
-import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE, MOVED_IN_TALLY, MISSING_RULE } from '../wording.js';
+import { movedText, movedNotes, MOVED_IN_LABEL, MOVED_IN_REASON, MOVED_IN_NOTE, MOVED_IN_TALLY, MISSING_RULE, ratioPercent } from '../wording.js';
 import { ABSENT_TALLY_TYPES } from '../engine.js';
 
 /** 計入 1/3 的假別名稱（依 COUNTED_LEAVE_TYPES，報表說明文字一律用這個，不寫死） */
@@ -213,7 +213,7 @@ export function buildSubjectReport(result, opts) {
         total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator, excludedMajor: r.excludedMajor,
         threshold, reached: r.reached, remaining: r.remaining, level: r.level, levelLabel: LEVEL_LABELS[r.level] ?? r.level,
         noSessions: r.level === 'no_sessions', // 應出席節數為 0：不判定（不算達標，也沒有「還差幾節達 0 學分」）
-        percentText: r.total > 0 ? `${((r.numerator * 100) / r.total).toFixed(1)}%` : '—',
+        percentText: r.total > 0 ? ratioPercent(r.numerator, r.total) : '—',
         fractionText: `${r.numerator}／${r.total}`,
         formula: r.level === 'no_sessions' ? `應出席節數 ${r.total}，無上課節數，不判定` : r.formula,
         crossing: r.crossing ? { ...r.crossing, dateText: fd(r.crossing.date), typeLabel: absById.get(r.crossing.absenceId)?.typeLabel ?? '' } : null,

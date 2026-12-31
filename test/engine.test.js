@@ -55,7 +55,7 @@ test('剛好 1/3：數學 24 節，曠課5＋事假3＝8 → 達標，跨過點�
   assert.equal(m.reached, true);
   assert.equal(m.level, 'reached');
   assert.deepEqual(m.crossing, { absenceId: 'a8', date: '2026-09-21', period: '2', cumulative: 8 });
-  assert.equal(m.formula, '(5 + 3) × 3 = 24 ≥ 24');
+  assert.equal(m.formula, '缺 8 節 ÷ 應出席 24 節 ＝ 33.3%');
 });
 
 test('差一節：數學 24 節，缺 7 節 → 未達標、還能缺 0 節、接近', () => {
@@ -468,14 +468,14 @@ test('缺計入 1/3：數學 24 節，曠3＋事2＋缺3＝8 → 達標；病、
   const m = allModes(studentSubject(r, '數學'), 'loose');
   assert.deepEqual([m.absent, m.personal, m.missing, m.numerator, m.total], [3, 2, 3, 8, 24]);
   assert.equal(m.reached, true);
-  assert.equal(m.formula, '(3 + 2 + 3) × 3 = 24 ≥ 24');
+  assert.equal(m.formula, '缺 8 節 ÷ 應出席 24 節 ＝ 33.3%');
   assert.equal(m.crossing.cumulative, 8);
   assert.equal(m.crossing.absenceId, 'a12'); // 第 12 筆（第 3 個「缺」）跨過 1/3
   const st = r.students[0];
   assert.deepEqual(['a4', 'a7', 'a9', 'a11'].map((id) => st.absences.find((a) => a.id === id).status), ['not_counted_type', 'not_counted_type', 'not_counted_type', 'not_counted_type']);
 });
 
-test('分子不寫死假別：每個模式、兩種排除方式，分子＝計入筆數＝各假別加總＝算式各項加總', () => {
+test('分子不寫死假別：每個模式、兩種排除方式，分子＝計入筆數＝各假別加總＝算式寫的缺節數', () => {
   const slots = mathSlots();
   const types = ['缺', '缺', '事假', '曠課', '缺', '事假', '病假', '曠課', '缺'];
   const absences = absencesAt(slots, types).map((a, i) => (a.type === '事假' && i === 2 ? { ...a, majorEvent: true } : a));
@@ -487,8 +487,7 @@ test('分子不寫死假別：每個模式、兩種排除方式，分子＝計�
       assert.equal(x.numerator, x.absenceIds.length, `${mode}/${v} 分子＝計入筆數`);
       assert.equal(x.numerator, Object.values(x.byType).reduce((a, b) => a + b, 0), `${mode}/${v} 分子＝各假別加總`);
       assert.equal(x.numerator, x.absent + x.personal + x.missing, `${mode}/${v} 分子＝曠＋事＋缺`);
-      const terms = x.formula.match(/^\(([^)]*)\)/)[1].split(' + ').map(Number);
-      assert.equal(terms.reduce((a, b) => a + b, 0), x.numerator, `${mode}/${v} 算式各項加總＝分子`);
+      assert.ok(x.formula.startsWith(`缺 ${x.numerator} 節 ÷ 應出席 ${x.total} 節`), `${mode}/${v} 算式寫的缺節數＝分子`);
     }
   }
   const all = sub.modes.loose.noExclusion;

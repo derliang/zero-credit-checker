@@ -351,7 +351,7 @@ export function renderXlsx(model) {
   kv([...model.regulations.map((reg) => [reg.title, reg.text]), ['說明', model.regulationNote]]);
   br++;
   const settingRows = [
-    ['判定式', '（曠課＋事假＋缺）× 3 ≥ 應出席節數，即達 1/3（全程整數運算，剛好 1/3 算達標）'],
+    ['判定式', '缺課節數（曠課＋事假＋缺）÷ 應出席節數，達三分之一即達標（用整數比算，剛好三分之一算達標）'],
     ['計入假別', `只有${COUNTED_LEAVE_TEXT}計入；${OTHER_LEAVE_TEXT}等列出但不計入`],
     ['計入節次', `第 ${model.settings.countedPeriods.join('、')} 節`],
     ['本報告的算法', model.trial ? `${name}（參考試算，非正式判定）` : name],

@@ -133,6 +133,7 @@ export const READ_ONLY_SAFE = new Set([
   'open-ask-list', 'page-top', 'peek', 'peek-close', 'print', 'regrant', 'report', 'report-bundle', 'report-summary',
   'pick-all', 'pick-group', 'pick-class', 'pick-close', 'pick-download', 'pick-format', 'pick-mode', 'pick-open', 'pick-sec',
   'roll-export', 'roll-week', 'roll-day', 'roll-stu', 'roll-stu-step', 'roll-pick', 'slip-all', 'slip-dl', 'slip-school', 'summary-school', 'school-summary',
+  'proof-run', 'proof-find', 'proof-find-clear', 'proof-close', 'proof-backdrop', 'proof-file', 'proof-originals', 'rules-export', 'rule-log', 'rule-dlg-close',
   'theme', 'todo-export', 'todo-side-go', 'tt-week', 'tt-day', 'ui', 'ui-check', 'ui-input', 'ui-toggle', 'view-school', 'use-recalled', 'sel-abs',
   'term-menu', 'term-open', 'term-new', 'term-back', 'term-unlock', 'term-unlock-cancel', 'term-close', 'tab-takeover',
 ]);

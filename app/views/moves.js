@@ -393,11 +393,12 @@ function dayTables(app, r, rows) {
   if (!sc?.timetableVersions?.length || !app.data.semester?.startDate) return html`<p class="small muted">這班沒有課表，看不到那天的課。</p>`;
   // 套用前／套用後：照清單原本的順序（匯入先後會影響哪一筆有效）
   const saved = autoSupersededOf(app.data, sc).moves;
-  const applied = saved.filter((m) => !m.pending && !m.cancelled && m.id !== r.m.id);
+  // 扣下（held）、整張不套用（voided）的列也要交給引擎：它們不套用，但擋住自己取代過的舊列（#289）
+  const applied = saved.filter((m) => m.held || (!m.pending && m.id !== r.m.id));
   const dayMarks = app.data.school.calendar?.dayMarks ?? [];
   const build = (moves) => buildActualSchedule({ semester: app.data.semester, timetableVersions: sc.timetableVersions, moves, dayMarks });
   let before, after;
-  try { before = build(applied); after = build(saved.flatMap((m) => (m.id === r.m.id ? [{ ...r.m, pending: false }] : !m.pending && !m.cancelled ? [m] : []))); } catch { return ''; }
+  try { before = build(applied); after = build(saved.flatMap((m) => (m.id === r.m.id ? [{ ...r.m, pending: false, held: false }] : !m.pending || m.held ? [m] : []))); } catch { return ''; }
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))];
   // 一節的內容（同節兩科都列出）
   const text = (sch, date, p) => { const x = daySlots(sch, date).find((s) => String(s.period) === String(p)); return x ? [...(x.displaced ?? []).map((o) => o.subject), x.subject].join('＋') : '空堂'; };

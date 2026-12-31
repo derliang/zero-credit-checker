@@ -12,7 +12,8 @@ import { missingNote } from '../../src/pending-leave.js';
 import { uncertainNote } from '../../src/uncertainty.js';
 import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportGate, blockedNote, splitText, countTypes, gapCell, GAP_HEAD } from '../ui.js';
 import { subjectOrder, attendanceOf, movesConfirmed, countedPeriodsOf } from '../model.js';
-import { periodsText, ratioText } from '../../src/wording.js';
+import { periodsText, ratioText, MOVED_IN_TALLY } from '../../src/wording.js';
+import { ABSENT_TALLY_TYPES } from '../../src/engine.js';
 import { remindFor } from '../../src/index.js';
 import { hasAbsenceData } from '../flow.js';
 import { variantSeg, seatName } from './overview.js';
@@ -302,7 +303,8 @@ function countedCell(app, a) {
     return a.counted && Object.values(a.counted).some(Boolean) ? html`<span class="pill info">不計入</span><div class="muted">只在參考算法計入</div>` : html`<span class="pill info">不計入</span><div class="muted">當節停課</div>`;
   }
   // 不計節次調入的課寫出原訂哪一節，看得出為什麼不計
-  const why = a.planned ? `預排${a.typeLabel ?? a.type}（日期未到）` : a.movedFrom ? `${STATUS[a.status]}（原訂 ${fmtDate(a.movedFrom.date, false)} 第${a.movedFrom.period}節）` : STATUS[a.status] ?? a.status;
+  const tally = a.status === 'moved_non_counted' && ABSENT_TALLY_TYPES.includes(a.type) ? `；${MOVED_IN_TALLY}` : '';
+  const why = a.planned ? `預排${a.typeLabel ?? a.type}（日期未到）` : a.movedFrom ? `${STATUS[a.status]}（原訂 ${fmtDate(a.movedFrom.date, false)} 第${a.movedFrom.period}節）${tally}` : STATUS[a.status] ?? a.status;
   return html`<span class="pill info">不計入</span>${why ? html`<div class="muted">${String(why).replace(/^不計入（(.+)）$/, '$1')}</div>` : ''}`;
 }
 

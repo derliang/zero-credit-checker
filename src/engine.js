@@ -662,10 +662,12 @@ function computeStudent(student, rawAbsences, ctx) {
 
   // 曠課累計（曠課＋缺：使用者 2026-12-11「缺就是曠」；第 1～7 節、全部科目含沒對到科目的節次，去重後、學期內。
   // 第 0、8、9 節不算（使用者 2026-12-27；第 0 節不排課）
+  // 不計節次調進第 1～7 節的那一堂（分子分母都不算）：曠課、缺照樣算進曠課累計（使用者 2026-12-31，#313）
   // 學校自訂計入節次（設定頁「計入節次範圍」）時，曠課累計也只算那幾節（數字節次以外的照舊算）
   const tallyOut = ctx.customCounted ? (p) => /^\d+$/.test(String(p)) && !countedPeriods.has(periodKey(p)) : (p) => ABSENT_TALLY_EXCLUDED_PERIODS.includes(String(p));
   const tallied = (types) => mapped.filter((r) => types.includes(r.type) && !tallyOut(r.period) && !r.planned
-    && !['duplicate', 'invalid', 'outside_semester', 'superseded', 'not_enrolled', 'activity_skipped', 'moved_non_counted'].includes(r.status)
+    && !(r.status === 'moved_non_counted' && !ABSENT_TALLY_TYPES.includes(r.type))
+    && !['duplicate', 'invalid', 'outside_semester', 'superseded', 'not_enrolled', 'activity_skipped'].includes(r.status)
     && !r.deductions.some((d) => d.noClass)).length;
   const absentTotal = tallied(ABSENT_TALLY_TYPES);
   // 畫面與報表的「事曠累計」（使用者 2026-12-29）：事假＋曠課＋缺，範圍同上；節數提示仍只看曠課（含缺）

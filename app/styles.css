@@ -659,6 +659,7 @@ details.more > summary { list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
 .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; min-width: 220px; padding: var(--sp-sm); gap: var(--sp-xs); align-items: stretch; }
 .more-menu .btn { justify-content: flex-start; }
+.more-danger { display: flex; flex-direction: column; gap: var(--sp-xs); border-top: 1px solid var(--line); padding-top: var(--sp-sm); }
 .brand-page { display: none; }
 @media screen and (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 var(--sp-lg); } }
 
@@ -1607,7 +1608,6 @@ table.t.moves-t td .actions { gap: var(--sp-1h); }
 /* 設定：計入節次 */
 .period-pick { display: flex; flex-wrap: wrap; gap: var(--sp-1h) var(--sp-lg); margin: var(--sp-sm) 0 var(--sp-md); }
 /* 第 13 項：頁首的次要做法是看得到的按鈕（不收進「其他方式 ▾」） */
-.head-more { display: contents; }
 
 /* 第 10 項：頁首「待處理 N」與側邊清單 */
 .todo-btn { gap: var(--sp-1h); }
@@ -1952,7 +1952,6 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .tw .actions .tw-where { flex: 1 1 auto; margin-right: auto; }
 /* 舊學期唯讀：會改資料的按鈕、欄位灰掉；表格的刪除、編輯不出現 */
 .read-only .ro-off { opacity: .45; cursor: not-allowed; }
-.read-only .row-del, .read-only .edit-badge, .read-only .wipe-zone, .read-only .ro-hide { display: none !important; }
 .read-only .editable.ro-off { opacity: 1; cursor: default; padding-right: var(--sp-sm); }
 .read-only .editable.ro-off:hover { background: transparent; box-shadow: none; }
 .sheet-terms { display: flex; flex-direction: column; gap: 2px; }

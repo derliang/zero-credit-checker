@@ -34,14 +34,14 @@ export function timetableView(app, cls, result, scoped = {}) {
   if (scoped.cross && anySchool) {
     const all = app.data.classes.filter((c) => schoolClassOf(app.data, c)).sort((a, b) => compareClassName(a.name, b.name));
     const on = all.filter((c) => c.scope !== 'none');
-    return html`<div class="page">${stepHead('timetable', html`課表 ${scopeTag(scopeLabel(app, cls, scoped))}`, `全校已匯入 ${schoolN} 班。點一班看實際課表與版本。`, fileButton('tt', '新增班級課表…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    return html`<div class="page">${stepHead('timetable', html`課表 ${scopeTag(scopeLabel(app, cls, scoped))}`, `全校已匯入 ${schoolN} 班。點一班看實際課表與版本。`, fileButton('tt', '新增班級課表…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
       ${versionsCard(app)}
       ${ttCards(app, all)}
     </div>`;
   }
   // 課表已匯入但還沒選任何班：不能再顯示「匯入」空白頁，看起來像沒匯進去
   if (!cls && anySchool) {
-    return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    return html`<div class="page">${stepHead('timetable', '課表', `全校課表已匯入 ${schoolN} 班。`, fileButton('tt', '新增班級課表…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
       <div class="card empty-state">要看某一班的課表，從上方「目前查看」選單挑；有學生名冊的班都會自動檢核。<div class="actions"><a class="btn primary" href="#/classes">到第 1 步匯入名冊</a></div></div>
     </div>`;
   }
@@ -56,7 +56,7 @@ export function timetableView(app, cls, result, scoped = {}) {
   const tab = cls.timetableVersions.length ? app.ui.ttTab : 'versions';
   const tabs = [['actual', '實際課表（含調課）'], ['versions', `課表版本（共 ${cls.timetableVersions.length} 版本）`]];
   return html`<div class="page">
-    ${stepHead('timetable', html`課表 ${scopeTag(`${cls.name}${homeroomTag(app.data, cls)}`)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx'), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    ${stepHead('timetable', html`課表 ${scopeTag(`${cls.name}${homeroomTag(app.data, cls)}`)}`, html`${cls.name}・${desc}`, fileButton('tt', anySchool ? '新增班級課表…' : '匯入課表檔…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
     ${cls.timetableVersions.length ? '' : html`<div class="note warn">! 全校課表裡沒有「${cls.name}」。檢查班級名稱是否和課表檔一致，或在「課表版本」手動建立。</div>`}
     ${moveNote(app, cls)}
     <div class="tabs" role="tablist">${tabs.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="ttTab" data-value="${k}">${l}</button>`)}</div>

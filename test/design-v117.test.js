@@ -87,8 +87,7 @@ test('同一區提示合成一則、依嚴重度排；頁首最多一顆主要�
   assert.equal(String(noteStack('', '<p class="note info">x</p>')), '<p class="note info">x</p>');
   const head = String(stepHead('moves', '調課單', '說明', '<label class="btn primary">匯入</label>', ['<button class="btn ghost">手動</button>']));
   assert.equal((head.match(/btn primary/g) ?? []).length, 1);
-  assert.match(head, /<span class="head-more">[\s\S]*手動[\s\S]*匯入整個資料夾/, '第 13 項：其他做法是看得到的按鈕');
-  assert.doesNotMatch(head, /其他方式 ▾|<details/);
+  assert.match(head, /<details class="more head-more"><summary class="btn">更多 ▾<\/summary>[\s\S]*手動[\s\S]*匯入整個資料夾/, '#303（取代第 13 項）：其他做法收進「更多 ▾」');
 });
 
 test('各步驟頁頁首實際畫出來最多一顆主要按鈕（設計稿第 19 項）', async () => {

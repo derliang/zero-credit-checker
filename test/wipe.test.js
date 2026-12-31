@@ -5,7 +5,8 @@ import { wipe, wipeCounts, wipeRoster, rosterWipeCounts, attendanceWipeCounts, h
 import { emptyData, newClass, classView } from '../app/model.js';
 import { classesView } from '../app/views/classes.js';
 import { demoData } from './helpers/demo-fixture.js';
-import { wipeDialog, wipeZone, wipeCards, wipeButton, wipeUndoNote, rosterWipeDialog, attendanceWipeDialog } from '../app/views/wipe.js';
+import { stepHead } from '../app/views/shell.js';
+import { wipeDialog, wipeCards, wipeButton, wipeUndoNote, rosterWipeDialog, attendanceWipeDialog } from '../app/views/wipe.js';
 import { leaveView } from '../app/views/leave.js';
 import { calendarView } from '../app/views/calendar.js';
 import { movesView } from '../app/views/moves.js';
@@ -55,16 +56,14 @@ test('缺曠記錄：登記的請假與補登預設保留', () => {
   assert.deepEqual([d.classes[0].absences.length, d.classes[0].rollEdits.length], [0, 0]);
 });
 
-test('整批刪除集中在設定的資料與備份；各步驟頁留一行看得到的入口；按下去先出現確認視窗（v1.19 第 15 項）', () => {
+test('整批刪除集中在設定的資料與備份；各步驟頁的入口收在頁首「更多 ▾」最底；按下去先出現確認視窗（#303）', () => {
   const app = { data: demoData(), rev: 1, ui: {} };
-  for (const route of ['calendar', 'moves', 'timetable']) {
-    const z = String(wipeZone(app, route));
-    assert.match(z, /href="#\/settings\?tab=data#bulk"/);
-    assert.doesNotMatch(z, /<details/);
+  for (const kind of ['calendar', 'moves', 'timetable']) {
+    const head = String(stepHead(kind, '標題', '', '', [], wipeButton(app, kind)));
+    assert.match(head, /更多 ▾<\/summary>[\s\S]*class="more-danger"><a class="link" href="#\/settings\?tab=data#bulk">[\s\S]*data-action="wipe-open"[\s\S]*<\/details>/);
   }
   // 列序：學生名冊、課表、行事曆、調課單、缺曠（使用者 2026-12-29）
   assert.match(String(wipeCards(app)), /id="bulk"[\s\S]*data-action="roster-wipe-open" data-all="1"[\s\S]*data-kind="timetable"[\s\S]*data-kind="calendar"[\s\S]*data-kind="moves"[\s\S]*data-kind="attendance"/);
-  assert.equal(String(wipeZone(app, 'overview')), '');
   app.ui.wipe = { kind: 'calendar', manual: false };
   assert.match(String(wipeDialog(app)), /全校所有班級[\s\S]*下載備份[\s\S]*data-action="wipe-confirm"/);
 });

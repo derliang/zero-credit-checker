@@ -118,7 +118,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system', extra = ''
 /** 步驟頁首：h1 → 一句說明；右邊放頁首按鈕。「第 N 步」寫在上面的位置列（設計稿第 7 項） */
 /** 有檔案可匯入的步驟都能一次選整個資料夾 */
 const FOLDER_STEPS = new Set(['timetable', 'moves', 'calendar', 'leave']);
-const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label>`;
+const folderButton = () => html`<label class="btn ghost" title="瀏覽器可能問「要上傳檔案嗎」：檔案只在這台電腦讀取，不會傳出去。也可以把資料夾拖進視窗。">${icon('upload', 18)} 匯入整個資料夾…<input type="file" class="hidden" data-action="import-folder" webkitdirectory multiple></label><span class="small muted">檔案只在這台電腦讀取，不會傳出去</span>`;
 
 /**
  * 同一區的提示合成一則（設計稿第 19 項）：依嚴重度排序，先「要處理」（danger、warn）再「資訊」（info、ok）。
@@ -139,16 +139,17 @@ export function moreMenu(items, label = '其他方式') {
 }
 
 /**
- * 步驟頁頁首：actions 放這一步最該做的事（主要按鈕）；more 是其他做法。
- * 第 13 項（通案）：會做事的功能一律是看得到的按鈕，不收進下拉選單；次要做法用 ghost 樣式排在主要按鈕後面。
+ * 步驟頁頁首（#303，DESIGN.md §44.2）：actions 是一顆主要＋最多兩顆次要；more、匯入整個資料夾、整批刪除收進「更多 ▾」，
+ * 刪除在選單最底、和其他項目用分隔線隔開。「這頁怎麼用」固定在最右。
  */
 export function stepHead(key, title, desc, actions = '', more = [], danger = '') {
   const extra = [...more, FOLDER_STEPS.has(key) ? folderButton() : ''].filter(Boolean);
-  const menu = extra.length ? html`<span class="head-more">${extra}</span>` : '';
+  const wipe = danger ? html`<div class="more-danger"><a class="link" href="#/settings?tab=data#bulk">到「設定 → 資料與備份」整批刪除或重新匯入</a>${danger}</div>` : '';
+  const menu = extra.length || wipe ? html`<details class="more head-more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">${extra}${wipe}</div></details>` : '';
   // 說明文字三層（使用者 2026-12-28 定案的設計稿）：標題下一句話；完成條件變成狀態列（main 畫在 page-head 後面）；細節規則在「這頁怎麼用」
   return html`<div class="page-head" ${key ? raw(`data-step="${key}"`) : ''}>
     <div class="ph-main"><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
-    <div class="actions no-print">${actions}${menu}${danger}${helpButton(key ?? 'settings')}</div>
+    <div class="actions no-print">${actions}${menu}${helpButton(key ?? 'settings')}</div>
   </div>`;
 }
 

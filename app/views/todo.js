@@ -1,12 +1,23 @@
 // 待處理頁（2026-12-27 開修裁示）：唯一的處理畫面。項目來自 app/issues.js，和檢核結果頁的摘要是同一份、同一套分組與標題。
 import { sheetEvidence } from './sheetview.js';
 import { html } from '../ui.js';
+import { batchBar } from '../batch.js';
+import { pendKey, pendSource } from '../pending.js';
+import { isMoveProblem } from '../../src/move-notices.js';
 import { issuesFor, issueState } from '../issues.js';
 import { openItems, pendRow, seatName } from './overview.js';
 import { fixLink, fixTarget } from './fixlink.js';
 import { homeroomTag } from '../homeroom.js';
 
 const act = (a) => html`<button type="button" class="btn sm ${a.primary ? 'primary' : ''}" data-action="${a.action}" ${Object.entries(a.data).map(([k, v]) => html`data-${k}="${v}" `)}>${a.label}</button>`;
+
+function pendBatch(app, list) {
+  const keys = list.map(pendKey);
+  return batchBar(app, 'pend', keys, [
+    { action: 'pend-batch-ack', primary: true, label: (n) => `確認 ${n} 筆`, keys: list.filter((a) => a.severity !== 'error' || isMoveProblem(a)).map(pendKey) },
+    { action: 'pend-batch-del', del: true, label: (n) => `刪除 ${n} 筆`, keys: list.filter((a) => pendSource(app.data, a)).map(pendKey) },
+  ]);
+}
 
 function row(app, item, focus, names) {
   const open = focus === item.id;
@@ -19,7 +30,7 @@ function row(app, item, focus, names) {
   return html`<li class="note ${tone} issue ${item.status === 'done' ? 'issue-done' : ''} ${open ? 'row-focus' : ''}" id="iss-${item.id}" tabindex="-1">
     <div class="issue-head"><b>${item.status === 'done' ? '✓ ' : '! '}${item.title}</b>${app.data.demo ? html` <span class="pill info">範例示範</span>` : ''}<span class="small">${issueState(item)}</span></div>
     ${item.detail ? html`<div class="small">${item.detail}</div>` : ''}
-    ${item.anomalies && item.status === 'open' ? html`<details class="small" ${open || item.anomalies.length <= 3 ? 'open' : ''}><summary>逐筆修改、確認、刪除（${item.anomalies.length}）</summary><ul class="issue-sub">${item.anomalies.map((a) => pendRow(app, a))}</ul></details>` : ''}
+    ${item.anomalies && item.status === 'open' ? html`<details class="small" ${open || item.anomalies.length <= 3 ? 'open' : ''}><summary>逐筆修改、確認、刪除（${item.anomalies.length}）</summary>${pendBatch(app, item.anomalies)}<ul class="issue-sub">${item.anomalies.map((a) => pendRow(app, a, { pick: item.anomalies.length > 1 }))}</ul></details>` : ''}
     ${item.lines.length > 1 || item.linesTitle ? html`<details class="small" ${open || (item.linesTitle && item.lines.length <= 3) ? 'open' : ''}><summary>${item.linesTitle ?? '連帶影響'} ${item.lines.length} ${item.linesTitle ? '處' : '筆'}</summary><ul class="issue-sub">${item.lines.map((l) => html`<li>${l}</li>`)}</ul></details>` : ''}
     ${item.group === 'slip' && item.status === 'open' ? sheetEvidence(app, item, open) : ''}
     ${item.links?.length ? html`<div class="small">${item.links.slice(0, 12).map((l) => html`<a class="fix-link" href="#/subject/${encodeURIComponent(l.studentId)}/${encodeURIComponent(l.subject)}">${names.get(l.studentId) ?? l.studentId}・${l.subject} 逐週明細 ›</a> `)}</div>` : ''}

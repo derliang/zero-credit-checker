@@ -10,6 +10,7 @@ import { manualCheck, sideNote, goBlock } from './movecheck.js';
 import { stepHead, choiceCards, fileButton, noteStack } from './shell.js';
 import { trackedKeys, leftoverMovesOf, confirmPendingMove } from '../school.js';
 import { pendingKind, swapGroups, canSplitSheet } from '../move-groups.js';
+import { batchBar, pickRowBox } from '../batch.js';
 export { pendingKind };
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
@@ -290,7 +291,7 @@ function rowActions(app, r, i) {
   const { k, m, a } = r;
   const ck = html`data-ck="${k}" data-id="${m.id}"`;
   if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck} title="不再由較新的單自動取代；同一節若有兩筆會列為同節多課">恢復這筆</button>`;
-  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del ${app.ui.armed === `move-del:${m.id}` ? 'confirm' : ''}" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">${app.ui.armed === `move-del:${m.id}` ? '確定刪除？' : '刪除'}</button>`;
+  return html`${!m.pending && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認套用</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button><button class="btn sm row-del" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">刪除</button>`;
 }
 
 /** 明細表（逐筆、某一張單、某一天共用）：有班級、老師欄 */
@@ -302,11 +303,21 @@ function moveTable(app, list, { multi, cls, result, flagged = new Map() }) {
     const f = r.m.pending ? null : flagged.get(r.m.id);
     return f ? html`<tr class="row-msg row-warn"><td class="l td-full warn" colspan="${cols}"><div>! 要核對：${f.texts.join('；')} <button type="button" class="btn sm no-print" data-action="issue-ack" data-id="${f.id}" data-moves="${r.m.id}">確認無誤</button></div></td></tr>` : '';
   };
-  return html`<div class="scroll"><table class="t stack moves-t">
+  // 批次列（#302）：自動取代的列只能個別恢復
+  const keyOf = (r) => `${r.k}|${r.m.id}`;
+  const pickable = list.filter((r) => !r.a.autoReplacedBy);
+  const keysIf = (f) => pickable.filter(f).map(keyOf);
+  const bar = batchBar(app, 'mv', pickable.map(keyOf), [
+    { action: 'mv-batch-confirm', primary: true, label: (n) => `確認套用 ${n} 筆`, keys: keysIf((r) => r.m.pending || r.log?.mismatch) },
+    { action: 'mv-batch-cancel', label: (n) => `取消 ${n} 筆調課`, keys: keysIf((r) => !r.m.cancelled) },
+    { action: 'mv-batch-restore', label: (n) => `恢復 ${n} 筆`, keys: keysIf((r) => r.m.cancelled) },
+    { action: 'mv-batch-del', del: true, label: (n) => `刪除 ${n} 筆` },
+  ]);
+  return html`${bar}<div class="scroll"><table class="t stack moves-t">
     <thead><tr><th>序</th>${multi ? html`<th>班級</th>` : ''}<th>單號</th><th>科目・老師</th><th>原訂 → 改訂</th><th>狀態</th><th>操作</th></tr></thead>
     <tbody>${list.map((r, i) => {
       const messages = cls && !r.m.pending && r.k === cls.classKey && !flagged.has(r.m.id) ? problemNotes(app, cls, result, r.m) : [];
-      return html`<tr class="${[isAt(app, r.m) && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}><td class="muted" data-label="序">${i + 1}</td>${multi ? html`<td class="td-head nw">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td><td class="td-full" data-label="原訂 → 改訂">${moveSpan(r.m, rowSubject(r))}</td>
+      return html`<tr class="${[isAt(app, r.m) && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}><td class="muted nw" data-label="序">${r.a.autoReplacedBy || pickable.length < 2 ? '' : pickRowBox(app, 'mv', keyOf(r), `第 ${i + 1} 筆`)}${i + 1}</td>${multi ? html`<td class="td-head nw">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td><td class="td-full" data-label="原訂 → 改訂">${moveSpan(r.m, rowSubject(r))}</td>
         <td class="td-full mv-state">${stateCell(app, r)}</td><td class="td-full"><div class="actions">${rowActions(app, r, i)}</div></td></tr>${msgRow('danger', cols, messages)}${checkRow(r)}`;
     })}</tbody></table></div>`;
 }

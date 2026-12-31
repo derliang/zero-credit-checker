@@ -1,4 +1,5 @@
 // 檢核結果（清單 27）：結論、三張名單卡、原因清單（讀 app/issues.js，和待處理頁同一份）、預設收起的全班矩陣、明細抽屜。
+import { pickRowBox } from '../batch.js';
 import { setListOrder } from '../listorder.js';
 import { doubtLookup } from '../credits.js';
 import { doubtMark } from './doubt.js';
@@ -530,18 +531,17 @@ function pendDetail(a, src) {
   </dl>`;
 }
 
-export function pendRow(app, a) {
+export function pendRow(app, a, { pick = false } = {}) {
   const key = pendKey(a);
   const src = pendSource(app.data, a);
   const open = app.ui.pendOpen === key;
   const fix = fixTarget(a, a);
-  const armedKey = app.ui.armed === `pend:${key}`;
   return html`<li class="note pend ${SEV[a.severity] ?? 'info'}">
-    <button class="pend-title" data-action="pend-open" data-key="${key}" aria-expanded="${open}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}</button>
+    ${pick ? pickRowBox(app, 'pend', key, a.message) : ''}<button class="pend-title" data-action="pend-open" data-key="${key}" aria-expanded="${open}">${a.severity === 'error' ? '✕ ' : '! '}${a.who ? html`<b>${a.who}</b>：` : ''}${a.message}</button>
     <span class="pend-acts no-print">
       ${src?.kind === 'mark' ? html`<button class="btn sm" data-action="pend-edit" data-key="${key}">修改</button>` : fix?.href ? html`<a class="btn sm" href="${fix.href}">修改</a>` : ''}
       ${a.severity === 'error' && !isMoveProblem(a) ? '' : html`<button class="btn sm" data-action="pend-ack" data-key="${key}">確認</button>`}
-      ${src ? html`<button class="btn sm row-del ${armedKey ? 'confirm' : ''}" data-action="pend-del" data-key="${key}">${icon('trash', 16)}${armedKey ? '再按一次刪除' : '刪除'}</button>` : ''}
+      ${src ? html`<button class="btn sm row-del" data-action="pend-del" data-key="${key}">${icon('trash', 16)}刪除</button>` : ''}
     </span>
     ${open ? pendDetail(a, src) : ''}
     ${a.severity === 'error' && !isMoveProblem(a) ? '' : html`<span class="small muted pend-help no-print">確認＝紀錄保留，只收起提醒${src ? `；刪除＝拿掉${a.members?.length > 1 ? `這 ${a.members.length} 節` : '這筆'}來源資料` : ''}</span>`}

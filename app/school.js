@@ -1,5 +1,6 @@
 // 全校資料的匯入與維護（Issue #9）：課表、調課單、行事曆一律存全校一份（data.school），
 // 只有「0 學分檢核對象」才建立班級資料。這裡全是純函式（直接修改傳入的 data），網頁介面與測試共用。
+import { swapGroups, canSplitSheet } from './move-groups.js';
 import { applyCalendarRules, calRulesOf, stripCalendarRules } from '../src/calendar-rules.js';
 import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
@@ -814,6 +815,19 @@ export function confirmPendingGroup(data, ck, ids) {
   let n = 0;
   for (const id of ids) if (confirmPendingMove(data, ck, id, { only: true })) n++;
   return n;
+}
+
+/** 批次確認（#302）：待確認的照互換組套用（整張決定的種類照舊整張）；已套用但科目不符的照舊確認 */
+export function confirmMoveWithGroup(data, ck, moveId) {
+  const sc = data.school?.classes?.[ck];
+  const m = sc?.moves.find((x) => x.id === moveId);
+  if (!m) return false;
+  const sheet = sc.moves.filter((x) => x.sheetId === m.sheetId && x.source === m.source);
+  if (m.pending && canSplitSheet(sheet)) {
+    const group = swapGroups(sheet).find((g) => g.includes(m));
+    return confirmPendingGroup(data, ck, group.filter((x) => x.pending).map((x) => x.id)) > 0;
+  }
+  return confirmPendingMove(data, ck, moveId);
 }
 
 /** 逐組「改回不套用／恢復」：把指定的幾筆一起記成取消或恢復 */

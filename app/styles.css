@@ -2089,3 +2089,6 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .swap-check { width: 44px; }
 .swap-check input { width: 18px; height: 18px; }
 .batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); padding: var(--sp-sm); border-radius: var(--radius-md); background: var(--select-soft); border: 1px solid var(--select); position: sticky; bottom: var(--sp-sm); z-index: 8; }
+.batch-bar.idle { position: static; background: none; border-color: transparent; padding-left: 0; }
+.row-pick { margin: 0 var(--sp-1h) 0 0; vertical-align: middle; }
+.toast .btn { margin-left: var(--sp-sm); }

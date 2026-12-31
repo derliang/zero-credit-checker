@@ -1,4 +1,5 @@
 // 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
+import { toggleSel } from './batch.js';
 import { errorHelp } from './errorhelp.js';
 import { importError } from '../src/import/common.js';
 import { parserStamp, sha256Hex } from '../src/import/rev.js';
@@ -18,7 +19,7 @@ import { homeroomOf } from './homeroom.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -48,7 +49,7 @@ import { calendarView } from './views/calendar.js';
 import { syncFixed, fixedRows, setFixedDates, semesterDateEdited, removeFixedItem, restoreFixedItems, addFixedItem, isRange, termOf } from './fixed.js';
 import { termRange } from '../src/fixed-events.js';
 import { refKey, schoolEntries, formPreview } from './views/deductions.js';
-import { ALL_PERIODS, formEntry, quickPressed, pickScope, saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending, takeKey, untakeEntry } from './calendar-list.js';
+import { ALL_PERIODS, formEntry, quickPressed, pickScope, saveEntry, deleteEntry, adoptEntry, checkValues, setActual, restoreEntry, entriesForClass, batchPending, batchSetActual, takeKey, untakeEntry } from './calendar-list.js';
 import { movesView, manualValue, weekdayNote } from './views/moves.js';
 import { manualCheck, sideNote, goBlock } from './views/movecheck.js';
 import { leaveView } from './views/leave.js';
@@ -202,6 +203,24 @@ function ttUndo() {
   app.ttUndo = app.ttUndo.filter((x) => x !== entry);
   change(() => {});
   toast(`已還原：${entry.label}`);
+}
+/** 從班上拿掉學生和他們的缺曠紀錄 */
+function removeStudents(c, ids) {
+  c.students = c.students.filter((s) => !ids.has(s.id));
+  c.absences = c.absences.filter((x) => !ids.has(x.studentId));
+  c.trackedStudentIds = (c.trackedStudentIds ?? []).filter((x) => !ids.has(x));
+}
+/** 按一下就做、提示裡給「復原」（#302）：之後沒再改過資料才能復原 */
+function changeUndoable(fn, msg) {
+  if (readOnlyNow()) throw new ReadOnlyError(`${curTerm()} 是唯讀的舊學期，資料不能修改。要改請到「設定 → 資料與備份」解除唯讀。`);
+  const before = JSON.stringify(app.data);
+  change(fn);
+  const rev = app.rev;
+  toast(typeof msg === 'function' ? msg() : msg, { label: '復原', run: () => {
+    if (app.rev !== rev) { toast('之後又改過資料，沒辦法復原了'); return; }
+    change(() => { app.data = JSON.parse(before); });
+    toast('已復原');
+  } });
 }
 /** 難復原的刪除按兩下才執行（DESIGN.md §4）。第一下只記住是哪一顆，按鈕改成確認字樣 */
 function armed(key) {
@@ -1042,7 +1061,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.crumbOpen = false; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -1121,17 +1140,23 @@ function fixButton(fix, p) {
   return el;
 }
 
-function toast(msg) {
+function toast(msg, action) {
   document.querySelectorAll('.toast').forEach((x) => x.remove());
   const el = document.createElement('div');
   el.className = 'toast'; el.setAttribute('role', 'status'); el.textContent = msg;
+  if (action) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn sm'; btn.textContent = action.label;
+    btn.addEventListener('click', () => { el.remove(); try { action.run(); } catch (err) { problem(err.message); } });
+    el.appendChild(btn);
+  }
   document.body.appendChild(el);
   // 對話框開著時放在標題列下方，不蓋住右上角的 ✕；平常放在頂端導覽（含步驟條）下方，不遮住步驟條（設計稿第二份第 28 項）
   setTimeout(() => {
     const head = document.querySelector('.dialog-back .dialog > header') ?? document.querySelector('.nav');
     if (head) { el.style.top = `${Math.max(12, head.getBoundingClientRect().bottom + 8)}px`; el.style.bottom = 'auto'; }
   });
-  setTimeout(() => el.remove(), Math.max(3000, msg.length * 100));
+  setTimeout(() => el.remove(), Math.max(action ? 10000 : 3000, msg.length * 100));
 }
 
 // ---------- 事件 ----------
@@ -1751,11 +1776,15 @@ root.addEventListener('click', async (e) => {
       case 'pend-open': app.ui.pendOpen = app.ui.pendOpen === d.key ? '' : d.key; render(); break;
       case 'pend-ack': { const a = pendAt(d.key); if (!a) break; change((data) => { for (const x of a.members ?? [a]) ackPending(data, x); }); toast('已確認，可在清單下方取回'); break; }
       case 'pend-del': {
-        const a = pendAt(d.key);
-        if (!a || !armed(`pend:${d.key}`)) break;
-        const src = pendSource(app.data, a);
-        if (src?.kind === 'mark') { change((data) => { deleteEntry(data, src.entry.ref); }); toast('已刪除，可在「學期與行事曆」的「已刪除」復原'); break; }
-        change((data) => { for (const x of src?.kind === 'absence' ? a.members ?? [a] : [a]) deletePending(data, x); }); toast('已刪除，可在清單下方復原'); break;
+        const item = pendAt(d.key);
+        if (!item) break;
+        const kind = pendSource(app.data, item)?.kind;
+        changeUndoable((data) => {
+          const src = pendSource(data, item);
+          if (kind === 'mark') deleteEntry(data, src.entry.ref);
+          else for (const x of kind === 'absence' ? item.members ?? [item] : [item]) deletePending(data, x);
+        }, '已刪除');
+        break;
       }
       case 'movenote-ok': {
         const result = app.ui.cross ? computeAll(app.data, app.rev) : compute(app.data, c, app.rev);
@@ -1886,7 +1915,47 @@ root.addEventListener('click', async (e) => {
       case 'move-cancel': keepSheetPlace(t, () => change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; return { ...rest, cancelled: !m.cancelled, log: logMove(m, m.cancelled ? 'restore' : 'cancel') }; }); })); break;
       case 'sheet-pin-close': app.ui.sheetPin = null; app.ui.sheetOpen = {}; render(); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復這筆」`); break; }
-      case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, d.ck ?? c.classKey, d.id); }); break;
+      case 'move-del': changeUndoable((data) => { deleteMove(data, d.ck ?? c.classKey, d.id); }, '已刪除這筆調課'); break;
+      // ---------- 批次（#302） ----------
+      case 'sel-clear': app.ui.sel = { ...app.ui.sel, [d.list]: [] }; render(); break;
+      case 'sel-all': app.ui.sel = { ...app.ui.sel, [d.list]: d.value ? [...new Set([...(app.ui.sel?.[d.list] ?? []), ...d.keys.split(',')])] : (app.ui.sel?.[d.list] ?? []).filter((k) => !d.keys.split(',').includes(k)) }; render(); break;
+      case 'mv-batch-confirm': case 'mv-batch-cancel': case 'mv-batch-restore': case 'mv-batch-del': {
+        const items = d.keys.split(',').map((k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; });
+        const word = { 'mv-batch-confirm': '已確認套用', 'mv-batch-cancel': '已取消', 'mv-batch-restore': '已恢復', 'mv-batch-del': '已刪除' }[a];
+        app.ui.sel = { ...app.ui.sel, mv: [] };
+        changeUndoable((data) => {
+          for (const [ck, id] of items) {
+            if (a === 'mv-batch-confirm') confirmMoveWithGroup(data, ck, id);
+            else if (a === 'mv-batch-del') deleteMove(data, ck, id);
+            else setMovesCancelled(data, ck, [id], a === 'mv-batch-cancel');
+          }
+        }, `${word} ${items.length} 筆調課${a === 'mv-batch-confirm' ? '（互換的另一筆一併套用）' : ''}`);
+        break;
+      }
+      case 'pend-batch-ack': case 'pend-batch-del': {
+        const items = d.keys.split(',').map(pendAt).filter(Boolean);
+        app.ui.sel = { ...app.ui.sel, pend: [] };
+        changeUndoable((data) => {
+          for (const item of items) {
+            const src = a === 'pend-batch-del' ? pendSource(data, item) : null;
+            if (src?.kind === 'mark') deleteEntry(data, pendSource(data, item).entry.ref);
+            else for (const x of a === 'pend-batch-ack' || src?.kind === 'absence' ? item.members ?? [item] : [item]) (a === 'pend-batch-ack' ? ackPending : deletePending)(data, x);
+          }
+        }, `${a === 'pend-batch-ack' ? '已確認' : '已刪除'} ${items.length} 筆`);
+        break;
+      }
+      case 'fx-batch-del': {
+        const ids = d.keys.split(',');
+        app.ui.sel = { ...app.ui.sel, fx: [] };
+        changeUndoable((data) => { for (const id of ids) removeFixedItem(data, id); }, `已刪除 ${ids.length} 個固定項目`);
+        break;
+      }
+      case 'stu-batch-del': {
+        const ids = new Set(d.keys.split(','));
+        app.ui.sel = { ...app.ui.sel, stu: [] };
+        changeUndoable(() => removeStudents(cls(), ids), `已刪除 ${ids.size} 位學生（含缺曠紀錄）`);
+        break;
+      }
       case 'mv-filter-clear': app.ui.mvf = {}; render(); break;
       case 'issue-ack': {
         const item = issuesFor(app, app.ui.cross ? { id: '__all__', name: '', members: rangeClasses(app.data, app.ui.range) } : classView(app.data, c), app.ui.cross ? computeAll(app.data, app.rev, rangeClasses(app.data, app.ui.range)) : compute(app.data, c, app.rev)).items.find((x) => x.id === d.id);
@@ -1967,7 +2036,14 @@ root.addEventListener('click', async (e) => {
       }
       case 'cal-pick-all': app.ui.calPicked = d.value ? shownPendingKeys() : []; render(); break;
       case 'cal-batch-adopt': batchCalendar('adopt'); break;
-      case 'cal-batch-del': if (armed('cal-batch-del')) batchCalendar('delete'); break;
+      case 'cal-batch-del': case 'cal-batch-set': {
+        const keys = shownPendingKeys().filter((k) => (app.ui.calPicked ?? []).includes(k));
+        app.ui.calPicked = [];
+        let n = 0;
+        changeUndoable((data) => { n = a === 'cal-batch-del' ? batchPending(data, keys, 'delete').done : batchSetActual(data, keys, !!d.value); },
+          () => (a === 'cal-batch-del' ? `已移到「已刪除」 ${n} 筆` : `已把 ${n} 筆設為${d.value ? '不上課' : '照常上課'}`));
+        break;
+      }
       case 'cal-new': app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues(d.scope === 'class' ? { classes: [c.name] } : undefined) }; render(); break;
       case 'cal-edit': {
         if (d.store === 'fixed') { openFxDate(d.which); break; }
@@ -2010,15 +2086,12 @@ root.addEventListener('click', async (e) => {
       }
       case 'cal-del': if (d.store === 'fixed') { openFxDate(d.which); break; } app.ui.dedDel = refKey(calRef(d)); render(); break;
       // ---------- 固定行事表（第 20 項） ----------
-      case 'fx-filter': app.ui.fxFilter = d.v ?? ''; app.ui.fxDel = ''; render(); break;
+      case 'fx-filter': app.ui.fxFilter = d.v ?? ''; render(); break;
       case 'fx-del': {
-        if (app.ui.fxDel !== d.id) { app.ui.fxDel = d.id; render(); break; }
         const name = fixedRows(app.data).find((r) => r.item.id === d.id)?.item.name ?? '';
-        app.ui.fxDel = '';
-        change((data) => { removeFixedItem(data, d.id); });
-        toast(`已刪除「${name}」，之後每學期都不再列出；按「還原預設項目」可加回來`); break;
+        changeUndoable((data) => { removeFixedItem(data, d.id); }, `已刪除「${name}」；之後也可按「還原預設項目」加回內建項目`);
+        break;
       }
-      case 'fx-del-cancel': app.ui.fxDel = ''; render(); break;
       case 'fx-restore': { let n = 0; change((data) => { n = restoreFixedItems(data); }); toast(n ? `已還原 ${n} 項內建項目` : '沒有刪掉的內建項目'); break; }
       case 'fx-date': openFxDate(d.id); break;
       case 'fx-date-add': app.ui.fxDate = { ...readFxDate(), error: '' }; app.ui.fxDate.entries.push({}); render(); break;
@@ -2131,9 +2204,7 @@ root.addEventListener('click', async (e) => {
         });
         break;
       }
-      case 'student-del':
-        if (app.ui.confirmDelStudent !== d.id) { app.ui.confirmDelStudent = d.id; render(); break; }
-        change(() => { c.students = c.students.filter((s) => s.id !== d.id); c.absences = c.absences.filter((x) => x.studentId !== d.id); c.trackedStudentIds = (c.trackedStudentIds ?? []).filter((x) => x !== d.id); }, { rerender: false }); app.ui.confirmDelStudent = ''; render(); break;
+      case 'student-del': changeUndoable(() => removeStudents(cls(), new Set([d.id])), '已刪除這位學生（含缺曠紀錄）'); break;
       case 'seat-renumber': if (!armed(`renumber:${c.id}`)) break; change(() => { c.students = [...c.students].sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999)).map((s, i) => ({ ...s, seat: i + 1 })); delete c.vacantSeats; }); break;
       case 'paste-clear': app.ui.pastePreview = null; app.ui.pasteText = ''; app.ui.rosterOpen = false; render(); break;
       case 'paste-apply': {
@@ -2441,7 +2512,6 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.fxDate) { app.ui.fxDate = null; render(); }
   else if (app.ui.fxNew) { app.ui.fxNew = null; render(); }
-  else if (app.ui.fxDel) { app.ui.fxDel = ''; render(); }
   else if (app.ui.dedDel) { app.ui.dedDel = ''; render(); }
   else if (app.ui.mvOpen) { app.ui.mvOpen = false; render(); }
   else if (app.ui.pick) { app.ui.pick = null; render(); }
@@ -2779,6 +2849,8 @@ root.addEventListener('toggle', (e) => {
     if (!e.target.open) app.ui.sheetPin = null;
   }
 }, true);
+let shiftDown = false;
+root.addEventListener('click', (e) => { shiftDown = e.shiftKey; }, true);
 /** 一個方塊或欄位改了：照它的 data-action 處理（全選時也逐個走這裡） */
 async function applyChange(t) {
   const a = t.dataset?.action;
@@ -2801,6 +2873,11 @@ async function applyChange(t) {
         break;
       }
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'sel-box': {
+        const order = [...root.querySelectorAll(`[data-action="sel-box"][data-list="${d.list}"]`)].map((x) => x.dataset.key);
+        app.ui.sel = toggleSel(app.ui.sel, d.list, d.key, t.checked, { last: shiftDown && app.ui.selLast?.list === d.list ? app.ui.selLast.key : '', order });
+        app.ui.selLast = { list: d.list, key: d.key }; render(); break;
+      }
       case 'mvg-pick': {   // 勾一筆就連同互換的另一筆一起勾（#308）
         const next = new Set(app.ui.mvPick ?? []);
         for (const id of d.ids.split(',')) if (t.checked) next.add(`${d.ck}:${id}`); else next.delete(`${d.ck}:${id}`);
@@ -3362,7 +3439,6 @@ function openFxDate(id) {
   else if (isRange(it)) entries = [{ date: row.dates[0], endDate: row.dates.length > 1 ? row.dates.at(-1) : '' }];
   else if (it.user || it.holiday || it.custom) entries = row.dates.map((date) => ({ date }));
   else entries = [{ date: row.dates[0] }];
-  app.ui.fxDel = '';
   app.ui.fxDate = { id, entries, error: '' };
   render();
   document.getElementById('fx-date-title')?.focus();

@@ -1,4 +1,4 @@
-// 首頁（DESIGN.md §49）：資料與畫面，全部虛構資料
+// 首頁（DESIGN.md §52）：資料與畫面，全部虛構資料
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';

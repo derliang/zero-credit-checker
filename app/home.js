@@ -1,4 +1,4 @@
-// 首頁（DESIGN.md §49）的資料：請假儀表板用的節數、趨勢、連續缺課與缺資料判斷。純函式，畫面與測試共用。
+// 首頁（DESIGN.md §52）的資料：請假儀表板用的節數、趨勢、連續缺課與缺資料判斷。純函式，畫面與測試共用。
 // 達 1/3、預警沿用 app/dashboard.js（和預警單同一份計算）；請假節數沿用 app/half.js 的缺曠格（和 1/3 同一套來源）。
 import { compute, countedPeriodsOf, weekdayOf, addDays } from './model.js';
 import { dashboardData, schoolDays, ATT_EDGE_DAYS } from './dashboard.js';
@@ -181,7 +181,7 @@ export function typeMix(leaves) {
   return out;
 }
 
-/** 量的色階 1～5（DESIGN.md §49）：依相對最大值；0 不上色 */
+/** 量的色階 1～5（DESIGN.md §52）：依相對最大值；0 不上色 */
 export const heatLevel = (n, max) => (n > 0 && max > 0 ? Math.min(5, Math.max(1, Math.ceil((n / max) * 5))) : 0);
 
 /** 班級視角「學生×週」：最近 8 週，節數多的學生在前 */

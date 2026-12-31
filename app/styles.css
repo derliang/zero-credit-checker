@@ -2140,7 +2140,7 @@ td:has(> .row-pick) { white-space: nowrap; }
 .final-detail { display: block; }
 @media screen and (max-width: 640px) { .final-row { grid-template-columns: auto minmax(0, 1fr); } .final-row > .actions { grid-column: 2; } }
 
-/* 首頁與圖表卡（DESIGN.md §49）。色階用既有 tokens；紅只代表已達、黃代表預警與缺口 */
+/* 首頁與圖表卡（DESIGN.md §52）。色階用既有 tokens；紅只代表已達、黃代表預警與缺口 */
 .flow-home { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-xs); min-height: 44px; min-width: 44px; padding: 0 var(--sp-md); border: 1px solid var(--line-strong); border-radius: var(--radius-md); text-decoration: none; color: var(--ink); white-space: nowrap; }
 .flow-home.on { background: var(--select); border-color: var(--select); color: var(--on-select); font-weight: 700; }
 .flow-home.on:hover { color: var(--on-select); }

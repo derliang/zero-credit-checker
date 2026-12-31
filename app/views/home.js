@@ -1,4 +1,4 @@
-// 首頁 #/home（DESIGN.md §49；模擬頁 H1～H4）：上半請假儀表板（跟著「目前查看」換全校、年級、班級、個人），下半控制中心。
+// 首頁 #/home（DESIGN.md §52；模擬頁 H1～H4）：上半請假儀表板（跟著「目前查看」換全校、年級、班級、個人），下半控制中心。
 // 首頁只放數字和連結；判定表與名單在第 6 步檢核結果。
 import { html, raw, fmtDate } from '../ui.js';
 import { officialModeOf } from '../../src/constants.js';

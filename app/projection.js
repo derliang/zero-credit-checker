@@ -1,4 +1,4 @@
-// 開會投影模式（DESIGN.md §49）：只改畫面上的字，不改資料、不影響下載的報表。存在 sessionStorage，關掉瀏覽器自動恢復。
+// 開會投影模式（DESIGN.md §52）：只改畫面上的字，不改資料、不影響下載的報表。存在 sessionStorage，關掉瀏覽器自動恢復。
 const KEY = 'zcc-projection';
 export const MASK = '●●●';
 const ATTRS = ['title', 'aria-label', 'data-label'];

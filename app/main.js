@@ -749,7 +749,7 @@ const crossRoute = (route) => !['student', 'subject'].includes(route);
 function openingView() {
   const s = app.data.settings ?? {};
   const last = s.defaultScope === 'last' && app.data.classes.some((c) => c.id === app.data.currentClassId);
-  // 導師：沒指定「上次看的班」時，打開就看自己的班（§49）
+  // 導師：沒指定「上次看的班」時，打開就看自己的班（§52）
   const mine = !last && app.data.classes.find((c) => c.name === s.homeroomClass);
   if (mine) app.data.currentClassId = mine.id;
   app.ui.cross = !last && !mine;

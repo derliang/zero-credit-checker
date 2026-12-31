@@ -2,7 +2,7 @@
 // 之前的刪除／停用記憶（deletedMoves、行事曆 removed、班級 calendarExcluded、已刪除清單）一併清掉，重新匯入才不會被擋。
 // 手動輸入的資料預設保留，勾選才刪。
 import { isImported } from './calendar-list.js';
-import { analysisOf, matchStudents, classesOfFile, mergedAttendance } from './attendance.js';
+import { analysisOf, matchStudents, classFinder, mergedAttendance } from './attendance.js';
 import { overlayOf } from './roll.js';
 
 export const WIPE_KINDS = Object.freeze({
@@ -121,7 +121,7 @@ function dropAttendance(data, ids) {
     const matched = matchStudents(data, analysis);
     const keys = new Set();
     for (const { student: st } of analysis.attendance.students) {
-      const inFile = classesOfFile(data.classes, st);
+      const inFile = classFinder(data, analysis)(st);
       const owner = matched.get(st.key)?.cls.id ?? (inFile.length === 1 ? inFile[0].id : null);
       if (ids.has(owner)) keys.add(st.key);
     }

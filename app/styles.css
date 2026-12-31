@@ -2051,3 +2051,17 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .orig-group > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
 .orig-group .actions { margin-bottom: var(--sp-sm); }
 @media screen and (max-width: 720px) { .orig-row { grid-template-columns: minmax(0, 1fr); } .orig-row .seg button { min-height: 44px; flex: 1; } }
+
+/* 判定改變（§40） */
+.vd-card { display: grid; gap: var(--sp-md); }
+.vd-head .actions { margin-left: auto; }
+.vd-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1.2fr) minmax(0, .8fr) minmax(0, 1.3fr); gap: var(--sp-xs) var(--sp-lg); align-items: center; padding: var(--sp-sm) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.vd-who { justify-self: start; text-align: left; }
+.vd-log { display: grid; padding: var(--sp-sm) 0; border-top: 1px solid var(--line); }
+.vd-more { display: none; }
+@media screen and (max-width: 720px) {
+  .vd-row { grid-template-columns: minmax(0, 1fr); }
+  .vd-who { min-height: 44px; display: flex; align-items: center; }
+  .vd-card:not(.vd-all) .vd-extra { display: none; }
+  .vd-more { display: inline-flex; }
+}

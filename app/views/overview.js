@@ -24,6 +24,7 @@ import { drawerView } from './drawer.js';
 import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
+import { verdictCard } from './verdictcard.js';
 
 /** #307：三欄名單各先列幾人 */
 export const OV_CAP = 10;
@@ -270,6 +271,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   <div class="page ov">
     ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : `${cls.name}${homeroomTag(app.data, cls)}`}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
     ${staleBanner(app)}
+    ${trial ? '' : verdictCard(app.verdictModel, { all: !!app.ui.vdAll, readOnly: !!app.termInfo?.readOnly })}
     <section class="card ov-verdict" aria-labelledby="ov-verdict-h">
       <div class="ov-verdict-main">
         <h2 id="ov-verdict-h" class="sr-only">${sentence}</h2>

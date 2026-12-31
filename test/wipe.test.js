@@ -185,3 +185,15 @@ test('課表、調課單、行事曆頁首有「刪除全部」鈕（和設定�
   for (const kind of Object.keys(views)) assert.equal(String(wipeButton(empty, kind)), '');
   assert.equal(wipeUndoNote(empty, 'moves'), '');
 });
+
+test('畫面拼接沒有多出的加號（「+ +」會把後面的字串變成 0 或 NaN，確認窗出不來）', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const root = new URL('../app/', import.meta.url);
+  for (const f of readdirSync(root, { recursive: true }).filter((x) => x.endsWith('.js'))) {
+    const src = readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8');
+    assert.doesNotMatch(src, /\+[ \t\r\n]+\+(?!\+)/, f);
+  }
+  const main = readFileSync(new URL('main.js', root), 'utf8');
+  const line = main.split('\n').find((l) => l.includes('root.innerHTML = slotSpacing('));
+  for (const name of ['wipeDialog', 'rosterWipeDialog', 'attendanceWipeDialog']) assert.match(line, new RegExp(`\\+ String\\(${name}\\(app\\)\\)`));
+});

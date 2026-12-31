@@ -39,7 +39,7 @@ function hash(value) {
 /** 會影響判定的資料各算一個指紋，用來說明「這段期間改了什麼」 */
 export function sourceSignature(data, day, version = ENGINE_VERSION) {
   // 只有報告會用、或和計算無關的設定不算
-  const { schoolName, signers, schoolSummarySign, reportSections, warningNote, backupKeep, backupDays, defaultScope, autoSeat, movesConfirmed, noMoves, officialMode, ...settings } = data.settings ?? {};
+  const { schoolName, signers, schoolSummarySign, reportSections, warningNote, backupKeep, backupDays, defaultScope, autoSeat, movesConfirmed, noMoves, officialMode, finalWait, ...settings } = data.settings ?? {};
   const classes = data.classes ?? [];
   const school = Object.entries(data.school?.classes ?? {});
   return {

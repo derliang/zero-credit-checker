@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>學期最終定案（待確認）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn-soft:#362A12;--warn-text:#EDCB86;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}.btn:disabled{opacity:.5}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+@media (max-width:640px){.row{grid-template-columns:auto minmax(0,1fr)}.row .btn{grid-column:2}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>學期最終定案（待確認稿，#328）</h1><p class="muted small">全部虛構資料。放在「檢核結果」的結論卡下方。學期中的「可定案」照舊，報表標「暫定」。</p></header>
+
+<section class="frame"><h2>① 還不能定案：逐項列出缺什麼</h2>
+<div class="card"><div class="head"><h3>學期最終定案</h3><span class="pill warn">還差 2 項</span></div>
+<div class="row"><span>●</span><span>缺曠涵蓋到最後上課日<br><span class="small muted">高一甲班：缺曠資料到 1/19，最後上課日是 1/20</span></span><button class="btn">匯入缺曠</button></div>
+<div class="row"><span>●</span><span>缺曠是在補請假期限之後匯出的<br><span class="small muted">高一甲班：缺曠檔匯出於 1/22，要晚於 1/29（最後上課日起 7 個上課日）</span></span><button class="btn">改等待期</button></div>
+<div class="row"><span>✓</span><span class="muted">調課單確認已全部匯入・行事曆涵蓋到學期末・沒有暫停判定的學生・判定改變都看過了</span><span></span></div>
+<div class="head"><button class="btn primary" disabled>最終定案</button></div></div></section>
+
+<section class="frame"><h2>② 已定案：鎖定</h2>
+<div class="card"><div class="head"><h3>115-1 已最終定案</h3><span class="pill">正式</span><span class="small muted">2/3 定案</span></div>
+<p>資料已鎖定，不能匯入或修改；下載的報表標「正式」。</p>
+<div class="head"><input class="btn" aria-label="解除原因" placeholder="解除原因（必填）" value="學生補請假，假別改變"><button class="btn">解除定案</button></div>
+<p class="small muted">解除會記在人工決定紀錄。重新定案後的報表標「第 2 版」。</p></div></section>
+
+<section class="frame"><h2>③ 資料新鮮度與設定</h2>
+<div class="card"><h3>缺曠資料</h3>
+<div class="row"><span>✓</span><span>高一乙班・資料到 1/20・匯出於 2/1</span><span></span></div>
+<div class="row"><span>●</span><span>高一甲班・資料到 1/19・匯出於 1/22 <span class="pill warn">請重新匯出</span></span><span></span></div>
+<p class="small muted">設定 → 缺曠定案等待期：最後上課日起
+<input class="btn" type="number" value="7" style="width:5em" aria-label="數字"> <select class="btn" aria-label="單位"><option>個上課日</option><option>日曆天</option><option>個月</option></select></p>
+<p class="small muted">報表標示：定案前「暫定（資料截至 1/19）」，定案後「正式」。</p></div></section>
+</main>
+</body>
+</html>

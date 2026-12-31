@@ -29,7 +29,7 @@ import { DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 // 11：休業式上午改回照常上課、拿掉「休業式整天不上課」判讀規則（2026-12-29），舊存檔的扣除勾選一併拿掉休業式並提示
 // 14：匯入的課表、調課、缺曠記解析版號（#310）；沒有版號的舊資料當成舊規則讀的，不用改內容
 // 15：調課單科目對應、姓名改正、缺曠代碼對照搬進 data.rules（#319），判定不變
-export const DATA_VERSION = 15;
+export const DATA_VERSION = 16;
 
 export const SCOPES = Object.freeze({ class: '整班', students: '只挑幾位', none: '不檢核' });
 export const classKeyOf = (name) => importers.classKey(String(name ?? ''));
@@ -44,6 +44,10 @@ export function uid(prefix = 'id') {
 export function emptyData() {
   return {
     dataVersion: DATA_VERSION,
+    decisions: [],                 // 第 16 版（#330）：人工決定紀錄、預警通知、申復結果（app/decisions.js）
+    warnings: [],
+    appeals: [],
+    finals: [],                    // #328：學期最終定案與解除紀錄（app/final.js）
     semester: { startDate: '', endDate: '', label: '' },
     settings: {
       modeRules: { broad: [...DEFAULT_MODE_RULES.broad], loose: [...DEFAULT_MODE_RULES.loose] },
@@ -67,6 +71,7 @@ export function emptyData() {
       creditRules: null,           // 有學分的課的排除規則 { keywords }；null＝預設（彈性、充實、自主學習、社團、自治、輔導、課後）；只看課名，不看時段
       semesterCredits: null,       // 分學期的應有學分 { '1-1'…'3-2' }；null＝預設（高一 31、高二高三 30）。只用來提醒學分對不上
       deliveryMarkers: null,       // 授課標記字樣（陣列）；null＝預設「雙語」，空陣列＝都不拿掉
+      finalWait: { n: 7, unit: 'school' },   // #328：缺曠定案等待期
       warningNote: '',             // 預警單「三、說明」最後的本校附註
       backupKeep: DEFAULT_KEEP_BACKUPS,   // 資料夾模式保留最近幾份備份（只能比預設多）
       backupDays: DAILY_BACKUP_DAYS,      // 更早的每天留一份，保留幾天（只能比預設多）
@@ -252,6 +257,7 @@ function checkShape(d) {
   need(d.school, obj, '全校課表');
   need(d.school?.classes, obj, '全校課表');
   need(d.attendance?.imports, Array.isArray, '缺曠');
+  for (const k of ['decisions', 'warnings', 'appeals', 'finals']) need(d[k], Array.isArray, '決定紀錄');
   for (const c of [...(d.classes ?? []), ...Object.values(d.school?.classes ?? {})]) {
     if (!obj(c)) bad('班級');
     for (const [k, what] of [['students', '名單'], ['absences', '請假'], ['timetableVersions', '課表'], ['moves', '調課']]) need(c[k], Array.isArray, what);
@@ -759,6 +765,9 @@ export function toggleImportedMajor(cls, studentId, date, period) {
     cls.majorEventMarks = [...marks, { studentId, date, period: p }];
   }
 }
+
+/** 這個班的學期結束日（高三等年級可能較早）；沒特別設定回傳空值 */
+export const gradeEndDateOf = (data, cls) => gradeEndDate(data, normGrade(cls?.grade ?? schoolClassOf(data, cls)?.grade));
 
 /** 某班的缺曠匯入狀態（待驗算的學生、被匯入檔取代的手動登記筆數） */
 export function attendanceState(data, cls) {

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人工決定紀錄（待確認）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn-soft:#362A12;--warn-text:#EDCB86;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+label{display:grid;gap:4px;font-size:13px;color:var(--muted)}label .btn{font-size:15px}
+.form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note{background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.row{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,2fr) minmax(0,1fr);gap:4px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.two{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+@media (max-width:820px){.row,.two{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>人工決定紀錄（待確認稿，#330）</h1><p class="muted small">全部虛構資料。資料層已做好（紀錄、審議資料、預警、申復），以下是畫面與報表怎麼呈現。</p></header>
+
+<section class="frame"><h2>① 重大變故：標記時填審議資料</h2>
+<div class="card"><h3>陳小明・10/5（一）第 3、4 節 事假・重大變故</h3>
+<div class="form">
+<label>會議名稱<input class="btn" value="學生事務會議"></label>
+<label>會議日期<input class="btn" type="date" value="2026-10-20"></label>
+<label>決議<input class="btn" value="通過，不計入缺課"></label>
+<label>字號（可不填）<input class="btn"></label>
+</div>
+<div class="head"><button class="btn primary">儲存審議資料</button><button class="btn">取消重大變故</button></div>
+<p class="note">還沒填會議名稱、日期、決議的標記：只能在畫面上「預覽不計入的結果」，正式報表照常計入。</p></div></section>
+
+<section class="frame"><h2>② 學生頁：事實與學校決定分開；預警與申復</h2>
+<div class="card"><h3>陳小明・數學</h3>
+<div class="two">
+<div><p class="muted small">依校務系統資料計算</p><p><b>缺課 26／72 節</b> <span class="pill warn">已達三分之一</span></p></div>
+<div><p class="muted small">學校決定</p><p><b>不計 2 節（重大變故）→ 24／72</b> <span class="pill">未達</span></p><p class="small muted">10/20 學生事務會議通過</p></div>
+</div>
+<div class="row"><span>預警通知</span><span>10/2 紙本通知單、10/9 電話</span><span><button class="btn">記一次通知</button></span></div>
+<div class="row"><span>申復・申訴</span><span class="muted">還沒有紀錄</span><span><button class="btn">記錄結果</button></span></div>
+<div class="form"><label>日期<input class="btn" type="date" value="2027-01-25"></label><label>結果<select class="btn"><option>維持</option><option>改判</option></select></label><label>依據<input class="btn" value="學生申訴評議委員會決議"></label></div>
+<p class="small muted">改判只改「學校決定」欄；依資料計算的數字保留不動。通知只記日期與方式，不存內容。</p></div></section>
+
+<section class="frame"><h2>③ 設定 → 人工決定紀錄</h2>
+<div class="card"><div class="head"><h3>人工決定紀錄</h3><label>操作者姓名<input class="btn" value="王承辦"></label><button class="btn">下載清單</button></div>
+<p class="small muted">程式自動記下，只能看、不能改刪。報表附「人工決定清單」（只列和該報表學生有關的，加上全校性的設定與行事曆）。</p>
+<div class="row"><span class="small">10/21 09:12<br>王承辦</span><span>修改重大變故審議資料：陳小明 10/5 第 3 節</span><span class="small muted">學生事務會議 10/20</span></div>
+<div class="row"><span class="small">10/14 15:40<br>王承辦</span><span>確認調課：高一甲班 10/16 第 2 節 → 10/19 第 5 節</span><span class="small muted">調課單</span></div>
+<div class="row"><span class="small">10/3 08:05<br>王承辦</span><span>行事曆手動標記：10/2 停課（颱風）</span><span class="small muted">未填依據</span></div></div></section>
+</main>
+</body>
+</html>

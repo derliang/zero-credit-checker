@@ -3,20 +3,45 @@ import { movesClick, movesChange, movesInput } from './moves.js';
 import { timetableClick, timetableChange } from './timetable.js';
 import { calendarClick, calendarChange } from './calendar.js';
 import { resultsClick, resultsChange, resultsInput } from './results.js';
+import { evidenceClick, evidenceChange } from './evidence.js';
+import { importClick, importChange } from './import.js';
+import { importPreviewClick, importPreviewChange, importPreviewInput } from './import-preview.js';
+import { workspaceClick, workspaceChange } from './workspace.js';
+import { rosterClick, rosterChange, rosterInput } from './roster.js';
+import { attendanceClick, attendanceChange, attendanceInput } from './attendance.js';
+import { rollClick, rollChange, rollInput } from './roll.js';
 
 export const CLICK = {
   ...movesClick,
   ...timetableClick,
   ...calendarClick,
   ...resultsClick,
+  ...evidenceClick,
+  ...importClick,
+  ...importPreviewClick,
+  ...workspaceClick,
+  ...rosterClick,
+  ...attendanceClick,
+  ...rollClick,
 };
 export const CHANGE = {
   ...movesChange,
   ...timetableChange,
   ...calendarChange,
   ...resultsChange,
+  ...evidenceChange,
+  ...importChange,
+  ...importPreviewChange,
+  ...workspaceChange,
+  ...rosterChange,
+  ...attendanceChange,
+  ...rollChange,
 };
 export const INPUT = {
   ...movesInput,
   ...resultsInput,
+  ...importPreviewInput,
+  ...rosterInput,
+  ...attendanceInput,
+  ...rollInput,
 };

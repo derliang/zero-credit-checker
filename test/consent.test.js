@@ -34,7 +34,7 @@ test('對話框：寫明自行承擔風險、按鈕預設停用、沒有取消�
 test('接線：還沒載入資料的畫面沒同意就蓋上對話框；版權聲明頁不蓋', () => {
   const main = appSource();
   assert.match(main, /hasConsent\(\) \? '' : consentDialog\(\)/);
-  assert.match(main, /case 'consent-accept':/);
+  assert.match(main, /'consent-accept': /);
   assert.match(main, /e\.target\.id === 'consent-check'/);
   const copyrightBranch = main.slice(main.indexOf("if (!app.data && r.name === 'copyright')"), main.indexOf("if (!app.data || r.name === 'setup')"));
   assert.doesNotMatch(copyrightBranch, /consentDialog/);

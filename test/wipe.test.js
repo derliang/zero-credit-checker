@@ -164,7 +164,7 @@ test('請假與缺曠頁有「刪除所有缺曠」；確認窗分開寫筆數�
   app.ui.attUndo = { rev: 1 };
   assert.match(String(leaveView(app, data.classes[0], null, {})), /已刪除全校缺曠紀錄。[\s\S]*data-action="att-wipe-undo"/);
   const main = appSource();
-  assert.match(main, /case 'att-wipe-confirm'[\s\S]{0,400}JSON\.stringify\(app\.data\)[\s\S]{0,300}wipe\(data, 'attendance', \{ includeManual: true \}\)/);
+  assert.match(main, /'att-wipe-confirm': [\s\S]{0,400}JSON\.stringify\(app\.data\)[\s\S]{0,300}wipe\(data, 'attendance', \{ includeManual: true \}\)/);
 });
 
 test('課表、調課單、行事曆頁首有「刪除全部」鈕（和設定同一個確認窗），刪後在該頁可復原', () => {

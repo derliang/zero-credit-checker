@@ -105,19 +105,27 @@ export function buildCfb(streamName, data) {
   const nData = padded.length / S;
   let nFat = 1;
   while (nFat * 128 < nFat + 1 + nData) nFat++;
-  if (nFat > 109) throw new Error('測試檔太大');
-  const total = nFat + 1 + nData;
+  // FAT 超過檔頭放得下的 109 筆（約 7 MB 以上）時用 DIFAT 磁區，放在資料後面
+  let nDifat = 0;
+  while (nFat > 109) {
+    nDifat = Math.ceil((nFat - 109) / 127);
+    if (nFat * 128 >= nFat + 1 + nData + nDifat) break;
+    nFat++;
+  }
+  const total = nFat + 1 + nData + nDifat;
+  const difatStart = nFat + 1 + nData;
   const fat = new Array(nFat * 128).fill(0xffffffff);
   for (let i = 0; i < nFat; i++) fat[i] = 0xfffffffd;
   const dirSec = nFat;
   fat[dirSec] = 0xfffffffe;
   for (let i = 0; i < nData; i++) fat[dirSec + 1 + i] = i === nData - 1 ? 0xfffffffe : dirSec + 2 + i;
+  for (let i = 0; i < nDifat; i++) fat[difatStart + i] = 0xfffffffc;
   const header = new Uint8Array(S);
   header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
   const put = (o, bytes) => header.set(bytes, o);
   put(0x18, u16(0x3e)); put(0x1a, u16(3)); put(0x1c, u16(0xfffe)); put(0x1e, u16(9)); put(0x20, u16(6));
   put(0x2c, u32(nFat)); put(0x30, u32(dirSec)); put(0x38, u32(4096)); put(0x3c, u32(0xfffffffe)); put(0x40, u32(0));
-  put(0x44, u32(0xfffffffe)); put(0x48, u32(0));
+  put(0x44, u32(nDifat ? difatStart : 0xfffffffe)); put(0x48, u32(nDifat));
   for (let i = 0; i < 109; i++) put(0x4c + i * 4, u32(i < nFat ? i : 0xffffffff));
   const dir = new Uint8Array(S);
   const entry = (i, name, type, child, start, size) => {
@@ -136,6 +144,11 @@ export function buildCfb(streamName, data) {
   out.set(fatBytes, S);
   out.set(dir, S * (1 + dirSec));
   out.set(padded, S * (2 + dirSec));
+  for (let d = 0; d < nDifat; d++) {
+    const list = Array.from({ length: 127 }, (_, j) => (109 + d * 127 + j < nFat ? 109 + d * 127 + j : 0xffffffff));
+    list.push(d === nDifat - 1 ? 0xfffffffe : difatStart + d + 1);
+    out.set(new Uint8Array(list.flatMap(u32)), S * (1 + difatStart + d));
+  }
   return out;
 }
 

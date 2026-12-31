@@ -11,6 +11,7 @@ import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput } from './model.js';
 import { reportOptions } from './report.js';
 import { dataDates, dataDatesText } from './datadates.js';
+import { homeroomOf } from './homeroom.js';
 
 export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '缺課明細表'], ['summary', '各科總表'], ['class', '班級總表'], ['school', '全校總表'], ['todo', '待處理清單']];
 export const FORMATS = [['docx', 'Word'], ['xlsx', 'Excel'], ['pdf', 'PDF']];
@@ -258,7 +259,7 @@ export function buildDownload(data, plan, ctx) {
       const model = buildWarningSlip(e.result, {
         studentId: st.student.id, mode: ctx.mode, variant: ctx.variant, subjects: e.subjects,
         className: e.cls.name, termLabel: data.semester?.label ?? '',
-        homeroom: data.school?.classes?.[e.cls.classKey]?.homeroomTeacher ?? e.cls.homeroomTeacher ?? '',
+        homeroom: homeroomOf(data, e.cls),
         through, generatedAt: ctx.today, dataDates: dd, schoolNote: data.settings?.warningNote, omit: plan.omit?.slip,
       });
       if (!model.subjects.length) return [];

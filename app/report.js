@@ -2,8 +2,9 @@
 import { exportSubjectReport, exportSummary, formatDate, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME, buildSchoolSummary, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { officialModeOf } from '../src/constants.js';
-import { engineInput, compute, trackedClasses, trackedStudents, timetableOf, timetableGaps, schoolClassOf, pendingMovesOf, movesConfirmed } from './model.js';
+import { engineInput, compute, trackedClasses, trackedStudents, timetableOf, timetableGaps, pendingMovesOf, movesConfirmed } from './model.js';
 import { dataDates, dataDatesText } from './datadates.js';
+import { homeroomOf } from './homeroom.js';
 import { gradeOfClass, GRADE_NAMES } from './dashboard.js';
 import { hasAbsenceData } from './flow.js';
 import { coverageThrough, dataAsOf } from './views/movenote.js';
@@ -147,7 +148,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
     return {
       name: cls.name,
       grade: GRADE_NAMES[gradeOfClass(data, cls)],
-      teacher: cls.homeroomTeacher || schoolClassOf(data, cls)?.homeroomTeacher || '',
+      teacher: homeroomOf(data, cls),
       tracked: trackedStudents(cls).length,
       result,
       noTimetable,

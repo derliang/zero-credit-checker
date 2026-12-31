@@ -1416,8 +1416,10 @@ a.ov-line::after { content: none; }
 .drawer.exc-drawer { width: min(620px, 100%); overflow: hidden; }
 .exc-class { display: flex; align-items: center; gap: var(--sp-sm); }
 .exc-class select { flex: 1; min-width: 0; min-height: 44px; }
-.drawer > .exc-scroll { flex: 1 1 0; min-height: 0; overflow: auto; }
+/* 左右留白放焦點框（畫在清單內側 3px），才不會壓到座號第一個字；用負 margin 讓文字位置不變 */
+.drawer > .exc-scroll { flex: 1 1 0; min-height: 0; overflow: auto; margin-inline: calc(-1 * var(--sp-sm)); padding-inline: var(--sp-sm); }
 .exc-scroll:focus-visible { outline-offset: -3px; }
+.exc-scroll:focus-visible h3 { top: 3px; }   /* 黏住的班名不蓋掉焦點框上緣 */
 .exc-why > span:last-child { word-break: keep-all; overflow-wrap: anywhere; }
 .exc-scroll h3 { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; gap: var(--sp-sm); background: var(--surface); padding: var(--sp-md) 0 var(--sp-1h); border-bottom: 1px solid var(--line-strong); font-size: var(--fs-base); line-height: var(--lh-base); }
 .exc-stu { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: var(--sp-sm); padding: var(--sp-sm) 0; border-bottom: 1px solid var(--line); }

@@ -5,7 +5,7 @@ import { trackedStudents } from '../model.js';
 import { homeroomTag } from '../homeroom.js';
 
 /** 標題旁的範圍標籤 */
-export const scopeTag = (label) => (label ? html`<span class="scope-tag" title="範圍由頁首「目前查看」決定">範圍：${label}</span>` : '');
+export const scopeTag = (label) => (label ? html`<span class="scope-tag">範圍：${label}<span class="scope-how">（頁首可改）</span></span>` : '');
 
 /** 目前範圍的名稱：全校、某年級、某班 */
 export function scopeLabel(app, cls, scoped = {}) {

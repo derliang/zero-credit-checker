@@ -268,7 +268,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const label = (x) => (x.group === 'crosscheck' ? BUTTON.crosscheck(x) : x.id.includes(':activity|') ? BUTTON.activity() : x.group === 'slip' ? BUTTON.slip() : '去處理');
   const reason = (x) => html`<li class="reason ${x.status}">
     <span class="dot ${x.status === 'done' ? 'ok' : 'warn'}" aria-hidden="true">${x.status === 'done' ? '✓' : '●'}</span>
-    <span class="what"><b>${x.title}</b>${app.data.demo ? html` <span class="pill info">範例示範</span>` : ''}<span class="small muted one-line" title="${x.detail}">${x.status === 'done' ? '已處理' : x.id.includes(':elective|') || x.check ? x.detail : x.students.size || x.affected?.size || !x.detail ? issueState(x) : x.detail}</span></span>
+    <span class="what"><b>${x.title}</b>${app.data.demo ? html` <span class="pill info">範例示範</span>` : ''}<span class="small muted one-line">${x.status === 'done' ? '已處理' : x.id.includes(':elective|') || x.check ? x.detail : x.students.size || x.affected?.size || !x.detail ? issueState(x) : x.detail}</span></span>
     ${x.status === 'done' ? '' : html`<a class="btn sm no-print" href="#/todo?item=${encodeURIComponent(x.id)}">${label(x)}</a>`}
   </li>`;
   const reasonTitle = !issues.open.length ? '✓ 全部處理好了' : status.ok ? `再核對一下（${issues.open.length} 件，不影響結論）` : `還不能定案的原因（${issues.open.length} 件待處理）`;
@@ -390,7 +390,7 @@ function matrix(app, cls, result, students, { variant, mode, cross }) {
   const opts = { variant, mode, filter };
   const empty = html`<p class="muted">沒有「${filter.label}」的學生。</p>`;
   return html`<div class="seg ov-quick no-print" role="group" aria-label="篩選學生">${FILTERS.map((f) => html`<button type="button" aria-pressed="${f === filter}" data-action="ui" data-key="ovFilter" data-value="${f.k}">${f.label}　<b>${f.list.length}</b></button>`)}</div>
-    <p class="small ov-legend"><span><b class="st-danger">✕</b> 已達 1/3</span><span><b class="st-warn">!</b> 預警</span><span><b class="st-danger">紅底</b> 曠課（含缺）達 ${absentAlertOf(app.data.settings.absentAlert)} 節</span><span>合計＝事假＋曠課（含缺）</span><span>暫停判定</span><span>缺課＝曠課＋事假＋缺；格內第二行：曠＝曠課、事＝事假、缺＝缺</span><span>${hasAbsenceData(app.data, cross ? cls.members ?? [] : [cls]) ? '—＝沒有缺課紀錄' : '—＝還沒有缺曠資料，不代表沒有缺課'}</span></p>
+    <p class="small ov-legend"><span><b class="st-danger">✕</b> 已達 1/3</span><span><b class="st-warn">!</b> 預警</span><span><b class="st-warn">⇄</b> 科目名前：這科有調課待處理</span><span><b class="st-warn">! 待確認</b> 這科有事項待確認，點格子看原因</span><span><b class="st-danger">紅底</b> 曠課（含缺）達 ${absentAlertOf(app.data.settings.absentAlert)} 節</span><span>合計＝事假＋曠課（含缺）</span><span>暫停判定</span><span>缺課＝曠課＋事假＋缺；格內第二行：曠＝曠課、事＝事假、缺＝缺</span><span>${hasAbsenceData(app.data, cross ? cls.members ?? [] : [cls]) ? '—＝沒有缺課紀錄' : '—＝還沒有缺曠資料，不代表沒有缺課'}</span></p>
     <div class="mx-switch no-print"><button type="button" class="btn sm" data-action="ui-toggle" data-key="ovTable" aria-pressed="${Boolean(app.ui.ovTable)}">${app.ui.ovTable ? '改看學生清單' : '改看表格'}</button></div>
     ${cross ? classTables(app, cls, students, opts) ?? empty : classTable(app, cls, result, students, opts) ?? empty}
     ${result.nonCreditSubjects?.length ? html`<p class="small muted">不列入檢核：${result.nonCreditSubjects.map((s) => s.subject ?? s).join('、')}（可在「設定」修改）。</p>` : ''}`;
@@ -432,7 +432,7 @@ function classTable(app, cls, result, students, { variant, mode, filter }) {
     const st = students.find((x) => !x.pendingVerify && has(x)) ?? students.find(has);
     const marked = students.some((x) => x.subjects.some((y) => y.subject === s.subject && y.notices?.length));
     const why = students.map((x) => doubt(x, s.subject)).find(Boolean);
-    const body = html`<div class="s">${marked ? html`<span class="move-mark" title="有調課待處理">! </span>` : ''}${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2" title="${modeLabel(mode)} ${s.totals[mode]} 節">總 ${s.totals[mode]} 節</div>${why ? html`<div class="h2 st-warn" title="${why}">! 待確認</div>` : ''}`;
+    const body = html`<div class="s">${marked ? html`<span class="move-mark"><span aria-hidden="true">⇄ </span><span class="sr-only">有調課待處理：</span></span>` : ''}${s.subject}</div><div class="h2">${s.credits ?? '?'} 學分</div><div class="h2" title="${modeLabel(mode)} ${s.totals[mode]} 節">總 ${s.totals[mode]} 節</div>${why ? html`<div class="h2 st-warn" title="${why}">! 待確認</div>` : ''}`;
     return html`<th scope="col">${st ? html`<a class="mx-head" href="${dedHref(st, s.subject)}" title="看${s.subject}不上課的節次">${body}</a>` : body}</th>`;
   };
   const cell = (st, s) => {

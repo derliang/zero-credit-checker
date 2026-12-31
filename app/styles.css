@@ -527,6 +527,7 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 /* 明細頁：所屬步驟只畫淡框，不加寬（DESIGN.md §38） */
 .st.under { border: 1px solid var(--select); }
 .st small.st-under { grid-column: 2; grid-row: 3; color: var(--select); white-space: normal; }
+.st.on small.st-sum { -webkit-line-clamp: 2; line-clamp: 2; }
 .st.on.ok small.st-sum { color: var(--ok-text); }
 .st.on.warn { background: var(--warn-soft); border-color: var(--warn); }
 .st.on.warn, .st.on.warn small.st-sum { color: var(--warn-text); }
@@ -1497,7 +1498,7 @@ a.ov-line::after { content: none; }
 .stu-summary dl > div.wide, .stu-summary dl > div.sub-row { grid-column: 1 / -1; }
 table.stu-subj th.on, table.stu-subj td.on { background: var(--select-soft); }
 @media screen and (max-width: 719px) { .stu-summary dl { grid-template-columns: minmax(0, 1fr); } }
-.reason .one-line { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.reason .one-line { display: block; overflow-wrap: anywhere; }
 .ov-matrix .c b, .ov-matrix .c span { display: block; white-space: nowrap; }
 .doubt { display: block; }
 .mv-note { margin-top: var(--sp-xs); }
@@ -1605,6 +1606,7 @@ table.t.moves-t td .actions { gap: var(--sp-1h); }
 
 /* ===== v1.19 全校版（第 1、6～8、11、15 項） ===== */
 /* 標題旁的範圍標籤：範圍只由頁首「目前查看」決定 */
+.scope-how { font-weight: 400; color: var(--muted); }
 .scope-tag { display: inline-flex; align-items: center; margin-left: var(--sp-sm); padding: var(--sp-2xs) var(--sp-2h); border-radius: var(--radius-pill); font-size: var(--fs-sm); line-height: var(--lh-sm); vertical-align: middle; background: var(--select-soft); color: var(--select); border: 1px solid var(--line-strong); }
 .scope-only { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1h) var(--sp-md); }
 /* 只能一班一班看的頁：全校時的選班格 */

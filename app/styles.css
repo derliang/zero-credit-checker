@@ -2123,7 +2123,10 @@ td:has(> .row-pick) { white-space: nowrap; }
 /* 人工決定紀錄 */
 .review-box { display: grid; gap: var(--sp-md, 12px); border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
 .review-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-.review-form input { width: 100%; min-width: 0; }
+.review-form input, .review-form select { width: 100%; min-width: 0; }
+.rec-form { display: grid; gap: var(--sp-md); }
+.rec-row { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1fr) minmax(0, 2fr) auto; gap: var(--sp-xs) var(--sp-lg); align-items: center; padding: var(--sp-sm) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+@media screen and (max-width: 720px) { .rec-row { grid-template-columns: minmax(0, 1fr); } .rec-row .btn { justify-self: start; } }
 .fact-row { display: grid; gap: 4px 16px; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); padding: 12px 0; }
 .fact-row > h3 { grid-column: 1 / -1; margin: 0; }
 @media screen and (max-width: 720px) { .fact-row { grid-template-columns: 1fr; } }

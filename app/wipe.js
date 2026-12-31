@@ -4,6 +4,7 @@
 import { isImported } from './calendar-list.js';
 import { analysisOf, matchStudents, classFinder, mergedAttendance } from './attendance.js';
 import { overlayOf } from './roll.js';
+import { dropStudentRecords } from './decisions.js';
 
 export const WIPE_KINDS = Object.freeze({
   // 列序照步驟：班級與學生（名冊另列）、課表、行事曆、調課單、缺曠（使用者 2026-12-29）
@@ -141,6 +142,7 @@ export function wipeRoster(data, classIds) {
   const ids = new Set(classIds);
   dropAttendance(data, ids);
   for (const c of studentsIn(data, ids)) {
+    dropStudentRecords(data, { classId: c.id });
     c.students = [];
     c.absences = [];
     c.rollEdits = [];

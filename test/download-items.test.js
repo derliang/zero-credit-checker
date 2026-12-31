@@ -183,14 +183,16 @@ const tables = (m) => m.blocks.filter((b) => b.k === 'table');
 
 test('全校總表：取消段落整塊不印，導覽句跟著改；抬頭與個資警語照印', () => {
   const m = school(['tiles', 'todo', 'near', 'remind', 'subjects', 'complete', 'sign']);
-  assert.deepEqual(tables(m).map((b) => b.name), ['grade', 'list-reached', 'class', 'basis']);
+  // 最後的「判定依據」附錄（name: appendix）固定印，不受取消項目影響
+  assert.deepEqual(tables(m).map((b) => b.name).filter((n) => n !== 'appendix'), ['grade', 'list-reached', 'class', 'basis']);
   assert.ok(!m.blocks.some((b) => ['tiles', 'sign'].includes(b.k)));
   const html = schoolHtmlDocument(m);
   assert.ok(html.includes('本報表依序：✕ 已達 1/3 名單 → 班級分布 → 計算依據') && !html.includes('詳見最後的〈資料完整度〉') && html.includes('全校總表') && html.includes(m.footer));
   assert.ok(!words(renderSchoolDocx(m)).includes('要先處理的'));
   const none = school(itemKeys('school').filter((k) => !k.includes('.')));
-  assert.equal(tables(none).length, 0);
-  assert.ok(!none.blocks.some((b) => b.k === 'break' || b.style === 'toc') && none.blocks[0].k === 'header');
+  assert.equal(tables(none).filter((b) => b.name !== 'appendix').length, 0);
+  const front = none.blocks.slice(0, none.blocks.findIndex((b) => b.text === '附錄：判定依據') - 1);
+  assert.ok(!front.some((b) => b.k === 'break' || b.style === 'toc') && none.blocks[0].k === 'header');
   assert.ok(renderSchoolDocx(none).length > 1000);
 });
 

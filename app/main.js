@@ -25,7 +25,8 @@ import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
 import { classRulesOf, exportRules, importRules, removeRule, ruleConflict, ruleStamp, rulesOf, saveRule } from './rules.js';
-import { trackDecisions, setMajorReview, isReviewed } from './decisions.js';
+import { trackDecisions, setMajorReview, isReviewed, addWarning, addAppeal, removeRecord, dropStudentRecords } from './decisions.js';
+import { basisFor } from './basis.js';
 import { decisionRows, decisionCsv } from './decisionlist.js';
 import { finalChecks, finalFacts, finalize, unfinalize, canFinalize, lockedFinal, waitOf } from './final.js';
 import { applyRuleChange, ruleImpact } from './views/myrules.js';
@@ -280,6 +281,7 @@ function ttUndo() {
 }
 /** 從班上拿掉學生和他們的缺曠紀錄 */
 function removeStudents(c, ids) {
+  dropStudentRecords(app.data, { studentIds: ids });
   c.students = c.students.filter((s) => !ids.has(s.id));
   c.absences = c.absences.filter((x) => !ids.has(x.studentId));
   c.trackedStudentIds = (c.trackedStudentIds ?? []).filter((x) => !ids.has(x));
@@ -1187,7 +1189,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; app.ui.todoAt = ''; app.ui.calGradeBulk = ''; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.recForm = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.sel = {}; app.ui.crumbOpen = false; app.ui.todoAt = ''; app.ui.calGradeBulk = ''; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -1427,6 +1429,7 @@ function slipFile(cls, studentId, kind, mode) {
     homeroom: homeroomOf(app.data, cls),
     generatedAt: todayIso(),
     dataDates: reportDatesText(app.data, formatShortDate), schoolNote: app.data.settings.warningNote,
+    appendix: basisFor(app.data, cls),
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
   const clean = fileNamePart;
@@ -1990,6 +1993,22 @@ root.addEventListener('click', async (e) => {
       }
       case 'major-cancel': app.ui.majorEdit = ''; change(() => { for (const p of d.periods.split(',')) toggleImportedMajor(c, d.student, d.date, p); }); toast('已取消重大變故'); break;
       case 'decision-csv': downloadFile({ bytes: new TextEncoder().encode(decisionCsv(decisionRows(app.data))), mime: 'text/csv;charset=utf-8', fileName: `人工決定清單_${todayIso().replace(/-/g, '')}.csv` }); break;
+      // 預警通知、申復・申訴（#330）
+      case 'rec-open': app.ui.recForm = d.value; app.ui.armed = ''; render(); document.querySelector('[data-rec-form] [data-rec]')?.focus(); break;
+      case 'rec-cancel': app.ui.recForm = ''; render(); break;
+      case 'warn-add': case 'appeal-add': {
+        const form = Object.fromEntries([...t.closest('[data-rec-form]').querySelectorAll('[data-rec]')].map((x) => [x.dataset.rec, x.value]));
+        if (!form.date) { problem('請填日期。'); return; }
+        if (a === 'appeal-add' && !form.basis.trim()) { problem('依據要填。'); return; }
+        app.ui.recForm = '';
+        change((data) => { (a === 'warn-add' ? addWarning : addAppeal)(data, { ...form, classId: c.id, studentId: d.student }); });
+        toast(a === 'warn-add' ? '已記下這次通知' : '已記下申復結果'); break;
+      }
+      case 'warn-del': case 'appeal-del': {
+        if (!armed(`${a}:${d.id}`)) break;
+        change((data) => { removeRecord(data, a === 'warn-del' ? 'warnings' : 'appeals', d.id); });
+        toast('已刪除'); break;
+      }
       case 'toggle-major-att': change(() => toggleImportedMajor(c, d.student, d.date, d.period)); break;
 
       // 週課表補登（DESIGN.md §5〈週課表補登〉）
@@ -2405,7 +2424,7 @@ root.addEventListener('click', async (e) => {
       case 'class-del':
         if (app.ui.confirmDelClass !== c.id) { app.ui.confirmDelClass = c.id; render(); break; }
         if (!(await backupBeforeReplace())) break;
-        app.ui.confirmDelClass = ''; change((data) => { data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; }); break;
+        app.ui.confirmDelClass = ''; change((data) => { dropStudentRecords(data, { classId: c.id }); data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; }); break;
       case 'student-add': {
         const k = (d.cls && app.data.classes.find((x) => x.id === d.cls)) || c;
         if (k !== c) { app.data.currentClassId = k.id; app.ui.cross = false; }   // 在全校清單裡新增：切到該班，下方名單接著填姓名

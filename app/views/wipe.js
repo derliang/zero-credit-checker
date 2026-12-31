@@ -2,6 +2,7 @@
 import { html, raw, icon } from '../ui.js';
 import { WIPE_KINDS, wipeCounts, wipeSummary, rosterWipeCounts, attendanceWipeCounts } from '../wipe.js';
 import { rangeClasses, rangeName } from './rangecard.js';
+import { studentRecordCount } from '../decisions.js';
 
 /** 課表、調課單、行事曆頁首的「刪除全部○○」（使用者 2026-12-29）：和設定裡的整批刪除同一個確認窗，清全校 */
 export function wipeButton(app, kind) {
@@ -88,12 +89,13 @@ export function rosterWipeDialog(app) {
   if (!app.ui.rosterWipe) return '';
   const { ids, name, all } = rosterWipeScope(app);
   const n = rosterWipeCounts(app.data, ids);
+  const notices = ids.reduce((sum, classId) => sum + studentRecordCount(app.data, { classId }), 0);
   const one = !all && !app.ui.cross;
   return html`<div class="dialog-back no-print"><section class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="rw-title">
     <header><h2 id="rw-title">刪除${name}的學生名單？</h2></header>
     <div class="body">
       <p>範圍：<b>${one ? name : `${name} ${n.classes} 班`}，共 ${n.students} 人</b>（${all ? '全校所有班級' : '跟著上方「目前查看」'}）。</p>
-      <p>一起刪除：這些學生的請假與缺曠紀錄 <b>${n.records} 筆</b>。</p>
+      <p>一起刪除：這些學生的請假與缺曠紀錄 <b>${n.records} 筆</b>${notices ? html`、預警通知與申復紀錄 <b>${notices} 筆</b>` : ''}。</p>
       <p class="small muted">課表、行事曆、調課單不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
       ${filesCheck(app)}
       <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>

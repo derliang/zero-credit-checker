@@ -53,22 +53,23 @@ export function majorReviewCard(app, cls, studentId) {
   </section>`;
 }
 
-/** 各科判定分頁：有學校決定的科目，事實和決定兩欄並列 */
-export function factCard(app, cls, result, studentId) {
+/** 各科判定分頁：有學校決定的科目，事實和決定兩欄並列。pend＝缺曠待驗算（只列申復結果） */
+export function factCard(app, cls, result, studentId, pend) {
   const formal = formalResult(app.data, cls, result);
   const mode = officialOf(app.data);
   const st = formal?.students?.find((s) => s.student.id === studentId);
-  const unreviewed = majorDays(cls, studentId).filter((d) => !d.done).reduce((n, d) => n + d.periods.length, 0);
-  const rows = (st?.subjects ?? []).map((sr) => ({ sr, d: schoolDecision(app.data, cls, formal, studentId, sr.subject, mode) })).filter((x) => x.d);
+  const unreviewed = pend ? 0 : majorDays(cls, studentId).filter((d) => !d.done).reduce((n, d) => n + d.periods.length, 0);
+  const rows = (st?.subjects ?? []).map((sr) => ({ sr, d: schoolDecision(app.data, cls, formal, studentId, sr.subject, mode) })).filter((x) => x.d && (!pend || x.d.appeal));
   const warn = unreviewed ? html`<div class="note warn no-print">! 有 ${unreviewed} 節重大變故還沒填審議資料，正式報表照常計入。<button type="button" class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="leave">填審議資料</button></div>` : '';
   if (!rows.length) return warn;
   return html`${warn}<section class="card" aria-label="事實與學校決定">
     <h2>事實與學校決定</h2>
     ${rows.map(({ sr, d }) => {
-      const fact = sr.modes[mode].noExclusion;
+      const stop = pend ? '待驗算' : sr.hold?.length ? '暫停判定' : '';
+      const fact = stop ? null : sr.modes[mode].noExclusion;
       return html`<div class="fact-row"><h3>${sr.subject}</h3>
-        <div><p class="small muted">依校務系統資料計算</p><p><b>缺課 ${fact.numerator}／${fact.total} 節</b> ${fact.reached ? html`<span class="pill warn">已達 ${ratioText({ numerator: 1, denominator: 3 })}</span>` : html`<span class="pill info">未達</span>`}</p></div>
-        <div><p class="small muted">學校決定</p><p><b>${decisionText(d)}</b></p>${d.basis.length ? html`<p class="small muted">${d.basis.join('；')}</p>` : ''}</div></div>`;
+        <div><p class="small muted">依校務系統資料計算</p><p>${stop ? html`<span class="pill danger">✕ ${stop}</span>` : html`<b>缺課 ${fact.numerator}／${fact.total} 節</b> ${fact.reached ? html`<span class="pill warn">已達 ${ratioText({ numerator: 1, denominator: 3 })}</span>` : html`<span class="pill info">未達</span>`}`}</p></div>
+        <div><p class="small muted">學校決定</p><p><b>${decisionText(pend ? { ...d, excluded: 0 } : d)}</b></p>${d.basis.length ? html`<p class="small muted">${d.basis.join('；')}</p>` : ''}</div></div>`;
     })}
   </section>`;
 }

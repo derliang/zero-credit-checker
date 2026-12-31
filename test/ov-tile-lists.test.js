@@ -55,3 +55,13 @@ test('#259 有科目暫停判定時，空名單寫明那些不在名單裡', () 
   const out = view();
   for (const id of ['ov-near', 'ov-remind']) assert.match(part(out, id), /（1 科暫停判定，不列在名單裡）/);
 });
+
+test('抽屜清單的焦點框畫在留白裡，不壓到座號', async () => {
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  const box = css.match(/\.drawer > \.exc-scroll \{ flex:[^}]*\}/)[0];
+  assert.match(box, /margin-inline: calc\(-1 \* var\(--sp-sm\)\); padding-inline: var\(--sp-sm\)/);
+  const sm = Number(css.match(/--sp-sm: (\d+)px/)[1]);
+  const inset = -Number(css.match(/\.exc-scroll:focus-visible \{ outline-offset: (-\d+)px/)[1]);
+  assert.ok(sm > inset, `留白 ${sm}px 要大於焦點框內縮 ${inset}px`);
+});

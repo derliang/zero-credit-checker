@@ -6,6 +6,7 @@ import { remindFor, DEFAULT_COUNTED_PERIODS, DELIVERY_MARKERS } from '../src/con
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, halfDayPeriods, normalizeLeaveType } from '../src/index.js';
 import { appFoot } from './foot.js';
 import { copyrightView } from './copyright.js';
+import { consentDialog, hasConsent, saveConsent } from './consent.js';
 import { FolderStore, AutoSaver, supportsFolderAccess, pickFolder, rememberFolder, recallFolder, forgetFolder, downloadData, readDataFile, unwrap, unsavedCount, needsSwitchConfirm, termFileName, listTermFiles, migrateLegacyFile, DATA_FILE } from './storage.js';
 import { dataTermKey, termKey, parseTermKey, longName, carryOver, termPrompt, suggestTerm, isReadOnly, readOnlySafe, snoozeUntil } from './terms.js';
 import { termMenu, termSheetRows, termPromptBar, readOnlyBar, termWizard } from './views/termview.js';
@@ -721,7 +722,7 @@ function renderPage() {
   }
   if (!app.data || r.name === 'setup') {
     const f = captureFocus();
-    root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() })) + String(appFoot());
+    root.innerHTML = String(setupView(app, { folderAccess: supportsFolderAccess() })) + String(appFoot()) + String(hasConsent() ? '' : consentDialog());
     restoreFocus(f);
     paintProblem();
     document.title = '0 學分檢核小幫手'; return;
@@ -1577,6 +1578,7 @@ root.addEventListener('click', async (e) => {
   try {
     if (FORMAL_DOCS.has(a) && blockedByStale(a)) return;
     switch (a) {
+      case 'consent-accept': saveConsent(); render(); break;
       case 'pick-group': await pickAllOf(t); break;
       // 姓名不同的學生：一次全部當同一人／全部取消（全選按鈕，data-value＝'1' 全選）
       case 'att-name-keep': {
@@ -2745,6 +2747,8 @@ root.addEventListener('input', (e) => {
 });
 
 root.addEventListener('change', (e) => applyChange(e.target));
+// 使用前同意：勾了才能按「同意並開始使用」
+root.addEventListener('change', (e) => { if (e.target.id === 'consent-check') document.getElementById('consent-ok').disabled = !e.target.checked; });
 // 匯入預覽「和前一版不同的地方」：記住使用者開合過的班，重畫（改日期、選取代或保留）後照舊
 root.addEventListener('toggle', (e) => {
   const key = e.target.dataset?.diff;

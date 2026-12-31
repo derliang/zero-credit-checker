@@ -12,6 +12,7 @@ import { calendarView } from '../app/views/calendar.js';
 import { movesView } from '../app/views/moves.js';
 import { timetableView } from '../app/views/timetable.js';
 import { readFileSync } from 'node:fs';
+import { appSource } from './helpers/app-source.js';
 
 const data = () => ({
   settings: { movesConfirmed: { sig: 'x' } },
@@ -162,8 +163,8 @@ test('請假與缺曠頁有「刪除所有缺曠」；確認窗分開寫筆數�
   assert.match(one, /data-action="export-backup"[\s\S]*data-action="att-wipe-cancel"[\s\S]*data-action="att-wipe-confirm"/);
   app.ui.attUndo = { rev: 1 };
   assert.match(String(leaveView(app, data.classes[0], null, {})), /已刪除全校缺曠紀錄。[\s\S]*data-action="att-wipe-undo"/);
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
-  assert.match(main, /case 'att-wipe-confirm'[\s\S]{0,400}JSON\.stringify\(app\.data\)[\s\S]{0,300}wipe\(data, 'attendance', \{ includeManual: true \}\)/);
+  const main = appSource();
+  assert.match(main, /'att-wipe-confirm': [\s\S]{0,400}JSON\.stringify\(app\.data\)[\s\S]{0,300}wipe\(data, 'attendance', \{ includeManual: true \}\)/);
 });
 
 test('課表、調課單、行事曆頁首有「刪除全部」鈕（和設定同一個確認窗），刪後在該頁可復原', () => {
@@ -193,7 +194,7 @@ test('畫面拼接沒有多出的加號（「+ +」會把後面的字串變成 0
     const src = readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8');
     assert.doesNotMatch(src, /\+[ \t\r\n]+\+(?!\+)/, f);
   }
-  const main = readFileSync(new URL('main.js', root), 'utf8');
+  const main = appSource();
   const line = main.split('\n').find((l) => l.includes('root.innerHTML = slotSpacing('));
   for (const name of ['wipeDialog', 'rosterWipeDialog', 'attendanceWipeDialog']) assert.match(line, new RegExp(`\\+ String\\(${name}\\(app\\)\\)`));
 });

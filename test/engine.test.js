@@ -39,7 +39,7 @@ test('應出席節數：無假日時兩種算法相同；第0節、課後輔導�
   assert.deepEqual(got, { 數學: 24, 英文: 16, 國文: 8, 物理: 8, 美術: 4, 音樂: 3 });
   // 10/30 是休業式（學期結束日），中午以後學期結束，下午第6節的音樂兩種算法都不列入（2026-12-27 裁決）
   for (const s of r.subjects) assert.deepEqual([s.totals.broad, s.totals.broad], [s.totals.loose, s.totals.loose], s.subject);
-  assert.deepEqual(r.nonCreditSubjects, ['國文彈性', '社團', '自主學習']);
+  assert.deepEqual(r.nonCreditSubjects, ['國文彈性', '自主學習', '社團']);   // 共用科目順序：國在前，其他依名稱
   assert.ok(!r.subjects.some((s) => s.subject === '晨讀')); // 第0節
   assert.equal(r.anomalies.length, 0);
 });

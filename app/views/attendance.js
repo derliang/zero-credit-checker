@@ -11,7 +11,7 @@ import { pickAll, pickToggle } from '../pickall.js';
 import { html, fmtDate, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
 import { dayGrid, groupByDay, DAY_GRID_HINT } from './daygrid.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails, isStatPeriod, statRecords, statTotal } from '../../src/attendance/index.js';
-import { subjectOrder, countedPeriodsOf } from '../model.js';
+import { countedPeriodsOf } from '../model.js';
 import { periodsText } from '../../src/wording.js';
 import { fileButton } from './shell.js';
 import { countNote } from '../records.js';
@@ -387,8 +387,7 @@ export function attendanceTab(app, cls, st, att) {
     .filter((t) => t.total || FIXED_TYPES.includes(t.key));
   
   const selType = sel ? types.find((t) => t.key === sel.type) : null;
-  const order = subjectOrder(cls);
-  const subs = [...(st.subjects ?? [])].sort((x, y) => order(x.subject) - order(y.subject));
+  const subs = st.subjects ?? [];
 
   return html`
     ${verifyHead}

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>依週分組、凍結週次、可排序</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1150px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">T7　依週分組、凍結週次、可排序</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">改成週次首欄後，月份分組列會把跨月的週切開。改用週分隔線，週次、日期兩欄凍結，以日期為列的表都能排序。（範例資料）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:13px;line-height:20px">學生頁・缺曠紀錄（依月份分組）</b><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="padding:6px 4px">週次</th><th scope="col" style="padding:6px 4px">日期</th><th scope="col" style="padding:6px 4px">節次</th><th scope="col" style="padding:6px 4px">科目</th><th scope="col" style="padding:6px 4px">假別</th><th scope="col" style="padding:6px 4px">計入 1/3</th></tr></thead><tbody><tr><th colspan="6" style="text-align:left;background:#EAEDF1">十一月</th></tr><tr><td style="padding:6px 4px">14</td><td style="padding:6px 4px">11/30（一）</td><td style="padding:6px 4px">第 2 節</td><td style="padding:6px 4px">數學</td><td style="padding:6px 4px">曠課</td><td style="padding:6px 4px">✓</td></tr><tr><th colspan="6" style="text-align:left;background:#EAEDF1">十二月</th></tr><tr><td style="padding:6px 4px">14</td><td style="padding:6px 4px">12/2（三）</td><td style="padding:6px 4px">第 3 節</td><td style="padding:6px 4px">數學</td><td style="padding:6px 4px">曠課</td><td style="padding:6px 4px">✓</td></tr><tr><td style="padding:6px 4px">14</td><td style="padding:6px 4px">12/4（五）</td><td style="padding:6px 4px">第 5 節</td><td style="padding:6px 4px">國文</td><td style="padding:6px 4px">病假</td><td style="padding:6px 4px">—</td></tr><tr><td style="padding:6px 4px">15</td><td style="padding:6px 4px">12/8（二）</td><td style="padding:6px 4px">第 1 節</td><td style="padding:6px 4px">英文</td><td style="padding:6px 4px">事假</td><td style="padding:6px 4px">✓</td></tr></tbody></table><span class="tag-bad">✕ 第 14 週跨月，被「十二月」切成兩段</span><div class="sm" style="display:flex;flex-direction:column;gap:2px"><span>排序：只有兩張學生名單能排；補登差異、調課紀錄、不上課節次不能排</span><span>凍結欄：單科逐週表最寬，往右捲就看不到週次；補登差異、調課紀錄也沒凍結</span></div></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><b style="font-size:13px;line-height:20px">學生頁・缺曠紀錄（依週分組）</b><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="padding:6px 4px">週次 ⇅</th><th scope="col" style="padding:6px 4px">日期 ⇅</th><th scope="col" style="padding:6px 4px">節次 ⇅</th><th scope="col" style="padding:6px 4px">科目 ⇅</th><th scope="col" style="padding:6px 4px">假別 ⇅</th><th scope="col" style="padding:6px 4px">計入 1/3</th></tr></thead><tbody><tr><td colspan="6" style="text-align:left;padding:4px 8px;border-top:2px solid #878E99;background:#F8F9FA;font-weight:700">第 14 週　<span class="sm" style="font-weight:400">11/30（一）～12/4（五）</span></td></tr><tr><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">14</td><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">11/30（一）</td><td style="padding:6px 4px;">第 2 節</td><td style="padding:6px 4px;">數學</td><td style="padding:6px 4px;">曠課</td><td style="padding:6px 4px;">✓</td></tr><tr><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">14</td><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">12/2（三）</td><td style="padding:6px 4px;">第 3 節</td><td style="padding:6px 4px;">數學</td><td style="padding:6px 4px;">曠課</td><td style="padding:6px 4px;">✓</td></tr><tr><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">14</td><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">12/4（五）</td><td style="padding:6px 4px;">第 5 節</td><td style="padding:6px 4px;">國文</td><td style="padding:6px 4px;">病假</td><td style="padding:6px 4px;">—</td></tr><tr><td colspan="6" style="text-align:left;padding:4px 8px;border-top:2px solid #878E99;background:#F8F9FA;font-weight:700">第 15 週　<span class="sm" style="font-weight:400">12/7（一）～12/11（五）</span></td></tr><tr><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">15</td><td style="padding:6px 4px;background:#F8F9FA;box-shadow:inset -2px 0 0 #C9CED5">12/8（二）</td><td style="padding:6px 4px;">第 1 節</td><td style="padding:6px 4px;">英文</td><td style="padding:6px 4px;">事假</td><td style="padding:6px 4px;">✓</td></tr></tbody></table><span class="tag-good">✓ 用週分隔線取代月份列：一週不會被切開，分隔線上寫這週的日期範圍</span><span class="tag-good">✓ 週次、日期兩欄凍結（灰底），往右捲也看得到是哪一天</span><span class="tag-good">✓ 以日期為列的表都能依週次、日期、節次、科目、假別排序（⇅）</span><div class="sm">月份不再當分組列；需要看單月時，用表上方的「月份」篩選。</div></div>
+    </section>
+  </div>
+  <div class="sm" style="display:flex;gap:14px;flex-wrap:wrap"><span><span style="padding:0 6px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px">紅色虛線</span> 和其他表不一致的欄</span><span><span style="padding:0 6px;border-radius:4px;background:#E5F1EA;color:#24583F">綠底</span> 統一後新改的欄</span></div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>跨月的週被月份列切成兩段</li><li>只有兩張名單能排序</li><li>寬表往右捲就看不到週次</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>週分隔線取代月份列</li><li>凍結週次＋日期</li><li>日期類表統一可排序</li><li>月份改成篩選，不當分組</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

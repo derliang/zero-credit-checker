@@ -6,6 +6,7 @@ import { focusKeyOf, saveFocus, findFocus, focusablesIn, initialFocusIn, tabTarg
 import { flowNav, stepMenu } from '../app/views/shell.js';
 import { flowStatus } from '../app/flow.js';
 import { demoData } from './helpers/demo-fixture.js';
+import { appFiles } from './helpers/app-source.js';
 
 function el(tagName, { id = '', data = {}, attrs = {}, focusable = true } = {}) {
   const a = { ...attrs };
@@ -92,7 +93,7 @@ test('aria-current 不被跳脫：流程導覽與手機步驟選單寫成 aria-c
 
 test('樣板裡沒有把「屬性="值"」整段放進 ${} 的寫法（會被跳脫成 &quot;）', () => {
   const app = new URL('../app/', import.meta.url);
-  const files = ['main.js', ...readdirSync(new URL('views/', app)).map((f) => `views/${f}`)];
+  const files = [...appFiles(), ...readdirSync(new URL('views/', app)).map((f) => `views/${f}`)];
   for (const f of files) {
     const src = readFileSync(new URL(f, app), 'utf8');
     const bad = src.match(/\$\{[^}`]*\?\s*'[a-z-]+="[^']*'/g);

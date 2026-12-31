@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as constants from '../src/constants.js';
+import { appSource } from './helpers/app-source.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 const appFiles = () => [
@@ -30,8 +31,8 @@ test('畫面檔用到的常數都有 import 或自己宣告', () => {
 });
 
 test('處理靠 data-value 分全選／全不選的按鈕，畫面上每一顆都要帶 data-value', () => {
-  const main = read('app/main.js');
-  const byValue = new Set([...main.matchAll(/case '([^']+)':[^\n]*\bd\.value\s*\?/g)].map((m) => m[1]));
+  const main = appSource();
+  const byValue = new Set([...main.matchAll(/(?:case |^ {2})'([^']+)':[^\n]*\bd\.value\s*\?/gm)].map((m) => m[1]));
   assert.ok(byValue.has('cal-pick-all'), '找得到行事曆全選的處理');
   const bad = [];
   for (const f of appFiles()) {
@@ -52,6 +53,6 @@ test('行事曆待確認用全站的全選／全不選', () => {
 
 test('組整頁的字串相加不能多一個 +（多出的 + 會把對話框轉成數字，頁面印出 0 或 NaN）', async () => {
   const { readFileSync } = await import('node:fs');
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.doesNotMatch(main, /\+\s*\+\s*String\(/);
 });

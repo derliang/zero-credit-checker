@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>調課與課表：同一套用詞</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1200px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">T4　調課與課表：同一套用詞</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">調課紀錄以日期為列，首欄改成週次，原訂和改訂拆成日期、節次兩欄；調課單清單與課表版本照詞表改名。（範例資料，調課週次為示意）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">調課紀錄</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px">序</th><th scope="col" style="white-space:normal;padding:6px 4px;">單號</th><th scope="col" style="white-space:normal;padding:6px 4px;">科目・老師</th><th scope="col" style="white-space:normal;padding:6px 4px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px">原訂 → 改訂</th><th scope="col" style="white-space:normal;padding:6px 4px;">狀態</th><th scope="col" style="white-space:normal;padding:6px 4px;">操作</th></tr></thead><tbody><tr><td style="padding:6px 4px;">1</td><td style="padding:6px 4px;">115-031</td><td style="padding:6px 4px;">數學・王老師</td><td style="padding:6px 4px;">12/15（二）第 3 節 → 12/16（三）第 5 節</td><td style="padding:6px 4px;">已套用</td><td style="padding:6px 4px;">取消這筆</td></tr><tr><td style="padding:6px 4px;">2</td><td style="padding:6px 4px;">115-032</td><td style="padding:6px 4px;">國文・陳老師</td><td style="padding:6px 4px;">12/17（四）第 2 節 → 12/17（四）第 6 節</td><td style="padding:6px 4px;">待確認</td><td style="padding:6px 4px;">確認</td></tr></tbody></table></div></div><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">調課單清單</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;">調課單</th><th scope="col" style="white-space:normal;padding:6px 4px;">筆數</th><th scope="col" style="white-space:normal;padding:6px 4px;">牽涉班級</th><th scope="col" style="white-space:normal;padding:6px 4px;">狀態</th><th scope="col" style="white-space:normal;padding:6px 4px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px"></th></tr></thead><tbody><tr><td style="padding:6px 4px;">115-031</td><td style="padding:6px 4px;">2</td><td style="padding:6px 4px;">高一甲、高一乙</td><td style="padding:6px 4px;">已套用</td><td style="padding:6px 4px;">看這張</td></tr></tbody></table></div></div><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">課表版本</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;">比較</th><th scope="col" style="white-space:normal;padding:6px 4px;">版本</th><th scope="col" style="white-space:normal;padding:6px 4px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px">生效期間</th><th scope="col" style="white-space:normal;padding:6px 4px;">涵蓋</th><th scope="col" style="white-space:normal;padding:6px 4px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px">來源檔</th><th scope="col" style="white-space:normal;padding:6px 4px;">操作</th></tr></thead><tbody><tr><td style="padding:6px 4px;">☐</td><td style="padding:6px 4px;">第 2 版</td><td style="padding:6px 4px;">12/14（一）起</td><td style="padding:6px 4px;">全校</td><td style="padding:6px 4px;">課表 v2</td><td style="padding:6px 4px;">切換</td></tr></tbody></table></div><span class="sm">另一處同樣的表寫「生效（發布）日期｜適用期間｜來源」</span></div></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">調課紀錄</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">週次</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">原訂日期</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">原訂節次</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">改訂日期</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">改訂節次</th><th scope="col" style="white-space:normal;padding:6px 4px;">單號</th><th scope="col" style="white-space:normal;padding:6px 4px;">科目・老師</th><th scope="col" style="white-space:normal;padding:6px 4px;">狀態</th><th scope="col" style="white-space:normal;padding:6px 4px;">操作</th></tr></thead><tbody><tr><td style="padding:6px 4px;">16</td><td style="padding:6px 4px;">12/15（二）</td><td style="padding:6px 4px;">第 3 節</td><td style="padding:6px 4px;">12/16（三）</td><td style="padding:6px 4px;">第 5 節</td><td style="padding:6px 4px;">115-031</td><td style="padding:6px 4px;">數學・王老師</td><td style="padding:6px 4px;">已套用</td><td style="padding:6px 4px;">取消這筆</td></tr><tr><td style="padding:6px 4px;">16</td><td style="padding:6px 4px;">12/17（四）</td><td style="padding:6px 4px;">第 2 節</td><td style="padding:6px 4px;">12/17（四）</td><td style="padding:6px 4px;">第 6 節</td><td style="padding:6px 4px;">115-032</td><td style="padding:6px 4px;">國文・陳老師</td><td style="padding:6px 4px;">待確認</td><td style="padding:6px 4px;">確認</td></tr></tbody></table></div><span class="sm">「序」拿掉，依週次、日期排序；原訂、改訂拆成日期和節次，可以各自排序。</span></div><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">調課單清單</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;">調課單</th><th scope="col" style="white-space:normal;padding:6px 4px;">筆數</th><th scope="col" style="white-space:normal;padding:6px 4px;">牽涉班級</th><th scope="col" style="white-space:normal;padding:6px 4px;">狀態</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">操作</th></tr></thead><tbody><tr><td style="padding:6px 4px;">115-031</td><td style="padding:6px 4px;">2</td><td style="padding:6px 4px;">高一甲、高一乙</td><td style="padding:6px 4px;">已套用</td><td style="padding:6px 4px;">看這張</td></tr></tbody></table></div></div><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">課表版本</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;">比較</th><th scope="col" style="white-space:normal;padding:6px 4px;">版本</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">適用期間</th><th scope="col" style="white-space:normal;padding:6px 4px;">涵蓋</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">來源</th><th scope="col" style="white-space:normal;padding:6px 4px;">操作</th></tr></thead><tbody><tr><td style="padding:6px 4px;">☐</td><td style="padding:6px 4px;">第 2 版</td><td style="padding:6px 4px;">12/14（一）起</td><td style="padding:6px 4px;">全校</td><td style="padding:6px 4px;">課表 v2</td><td style="padding:6px 4px;">切換</td></tr></tbody></table></div><span class="sm">兩處課表版本表合成一套欄位。</span></div></div>
+    </section>
+  </div>
+  <div class="sm" style="display:flex;gap:14px;flex-wrap:wrap"><span><span style="padding:0 6px;color:#7D2A23;text-decoration:underline dashed #A8382F;text-underline-offset:3px">紅色虛線</span> 和其他表不一致的欄</span><span><span style="padding:0 6px;border-radius:4px;background:#E5F1EA;color:#24583F">綠底</span> 統一後新改的欄</span></div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>「序」只是流水號，看不出是哪一週</li><li>原訂和改訂擠在一欄，不能依日期排序</li><li>課表版本兩處表頭不同</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>調課紀錄 週次｜日期｜節次 開頭</li><li>操作欄都有表頭</li><li>「生效期間」「來源檔」照詞表改成「適用期間」「來源」</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

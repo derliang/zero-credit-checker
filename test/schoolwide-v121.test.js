@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { emptyData, normalizeData, newClass, newSchoolClass, migrationNoteOf, DATA_VERSION } from '../app/model.js';
 import { classSelect } from '../app/views/shell.js';
+import { appSource } from './helpers/app-source.js';
 
 const student = (id, seat) => ({ id, seat, name: `學生${seat}`, active: true });
 function oldSave(version = 8) {
@@ -49,7 +50,7 @@ test('新資料與範例不移轉', () => {
 });
 
 test('打開時先備份移轉前的存檔、再存新版，並說一次「已轉成全校檢核」', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   const at = main.indexOf('async function useFolder(');
   const body = main.slice(at, main.indexOf('\n}\n', at));
   assert.ok(body.indexOf('store.backupCurrent()') > 0 && body.indexOf('store.backupCurrent()') < body.indexOf('app.saver.schedule(app.data); }'), '先備份再存');

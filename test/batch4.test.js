@@ -8,6 +8,7 @@ import { freshUi } from '../app/ui.js';
 import { studentView } from '../app/views/student.js';
 import { movesView } from '../app/views/moves.js';
 import { leaveCounts, countsText } from '../app/leavecounts.js';
+import { appSource } from './helpers/app-source.js';
 
 const setup = (ui = {}) => {
   const data = demoData();
@@ -49,7 +50,7 @@ test('手動新增調課：平常只有按鈕，按了才開視窗', () => {
 });
 
 test('Esc 與換頁會關掉手動新增視窗', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /else if \(app\.ui\.mvOpen\) \{ app\.ui\.mvOpen = false; render\(\); \}/);
   assert.match(main, /if \(r\.name !== 'moves'\) app\.ui\.mvOpen = false;/);
 });

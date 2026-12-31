@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>待確認調課單改成逐組套用</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1160px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">05　待確認調課單改成逐組套用</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">「舊單只失效一部分」「和舊內容相同」「同張單其他筆有問題」這三種待確認，只能整張套用或整張不套用。（範例為虛構）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">高一乙班：12/4 第 5 張調課單（4 筆）</b>
+<div class="bad" style="padding:2px"><table class="t"><thead><tr><th scope="col" style="width:24%">單號</th><th scope="col" style="width:12%">單上科目</th><th scope="col" style="width:22%">原訂</th><th scope="col" style="width:22%">改訂</th><th scope="col" style="width:20%"><br></th></tr></thead><tbody><tr><td style="">12/4 發第5張<br><span style="color:#5A6372">同一張單</span></td><td style="">數</td><td style="">12/9（三）第 6 節</td><td style="">12/10（四）第 3 節</td><td style=""><button class="b" style="height:32px">取消這筆</button></td></tr><tr><td style="">12/4 發第5張<br><span style="color:#5A6372">同一張單</span></td><td style="">體</td><td style="">12/10（四）第 3 節</td><td style="">12/9（三）第 6 節</td><td style=""><button class="b" style="height:32px">取消這筆</button></td></tr><tr><td style="background:#FBF1DC;">12/4 發第5張<br><span style="color:#5A6372">有問題・待確認</span></td><td style="background:#FBF1DC;">國</td><td style="background:#FBF1DC;">12/11（五）第 1 節</td><td style="background:#FBF1DC;">12/11（五）第 4 節</td><td style="background:#FBF1DC;"><button class="b" style="height:32px">取消這筆</button></td></tr><tr><td style="background:#FBF1DC;">12/4 發第5張<br><span style="color:#5A6372">有問題・待確認</span></td><td style="background:#FBF1DC;">物</td><td style="background:#FBF1DC;">12/11（五）第 4 節</td><td style="background:#FBF1DC;">12/11（五）第 1 節</td><td style="background:#FBF1DC;"><button class="b" style="height:32px">取消這筆</button></td></tr></tbody></table></div>
+<div style="display:flex;gap:8px"><button class="b">整張確認套用</button><button class="b bp">整張不套用</button><button class="b">在調課紀錄看這幾筆</button></div>
+<span class="tag-bad">✕ 每列只有「取消這筆」，沒有「套用這筆」；只能整張決定</span>
+<span class="tag-bad">✕ 第 1 組沒問題、第 2 組要再查時，沒辦法只套用第 1 組</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px;line-height:24px">高一乙班：12/4 第 5 張調課單</b><span class="pill" style="background:#EAEDF1;color:#3A4556">4 筆中 2 筆已套用、2 筆待確認</span></div>
+<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid #E2E5E9;border-top:4px solid #2F7352;border-radius:8px;background:#FFFFFF">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:8px"><b style="font-size:13px;line-height:20px">⇄ 第 1 組互換</b><span class="pill" style="background:#E5F1EA;color:#24583F">✓ 已套用</span></span><span style="display:flex;gap:6px"><button class="b" style="height:32px">改回不套用</button></span></div>
+<table class="t"><thead><tr><th scope="col" style="width:10%"><br></th><th scope="col" style="width:14%">科目</th><th scope="col" style="width:38%">原訂</th><th scope="col" style="width:38%">改訂</th></tr></thead><tbody><tr><td><input type="checkbox" aria-label="選取 數"  style="width:18px;height:18px"></td><td>數</td><td>12/9（三）第 6 節</td><td>12/10（四）第 3 節</td></tr><tr><td><input type="checkbox" aria-label="選取 體"  style="width:18px;height:18px"></td><td>體</td><td>12/10（四）第 3 節</td><td>12/9（三）第 6 節</td></tr></tbody></table></div>
+<div style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid #E2E5E9;border-top:4px solid #B07A1F;border-radius:8px;background:#FFFFFF">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span style="display:flex;align-items:center;gap:8px"><b style="font-size:13px;line-height:20px">⇄ 第 2 組互換</b><span class="pill" style="background:#FBF1DC;color:#6E4A0C">! 待確認：單上科目和課表不同</span></span><span style="display:flex;gap:6px"><button class="b bp" style="height:32px">套用這組</button><button class="b" style="height:32px">不套用這組</button></span></div>
+<table class="t"><thead><tr><th scope="col" style="width:10%"><br></th><th scope="col" style="width:14%">科目</th><th scope="col" style="width:38%">原訂</th><th scope="col" style="width:38%">改訂</th></tr></thead><tbody><tr><td><input type="checkbox" aria-label="選取 國" checked style="width:18px;height:18px"></td><td>國</td><td>12/11（五）第 1 節</td><td>12/11（五）第 4 節</td></tr><tr><td><input type="checkbox" aria-label="選取 物" checked style="width:18px;height:18px"></td><td>物</td><td>12/11（五）第 4 節</td><td>12/11（五）第 1 節</td></tr></tbody></table></div>
+<div class="good" style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-radius:8px;background:#2E3A4B;color:#FFFFFF;font-size:13px;line-height:20px"><b>已選 2 筆（1 組）</b><button class="b" style="height:32px">套用勾選的</button><button class="b" style="height:32px">不套用勾選的</button><button class="b" style="height:32px">清除選取</button></div>
+<span class="tag-good">✓ 勾一筆會連同互換的另一筆一起勾，不會只換一半</span>
+<div style="display:flex;gap:8px"><button class="b">整張確認套用</button><button class="b">整張不套用</button></div><span class="sm">整張的按鈕保留當捷徑</span></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>只能整張決定，沒辦法逐筆處理</li><li>處理後表格會收起（#256）</li><li>程式這樣設計是怕只套用一筆，留下只換了一半的互換</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>處理單位改成「互換組」：互為對調的兩筆自動配成一組</li><li>每組有自己的「套用這組／不套用這組」</li><li>勾選＋批次列共用 04 的元件</li><li>會改到判定規則（#289、#294），待裁示：三種都開放，或只開放「同張單其他筆有問題」</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

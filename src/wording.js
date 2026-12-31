@@ -9,6 +9,27 @@ export const GAP_HEAD = '還差幾節達 0 學分';
 /** 再缺 1 節就達時的格子寫法 */
 export const LAST_ONE = '還差 1 節';
 
+/**
+ * 資料表欄名詞表（DESIGN.md §53.4）：畫面、手機 data-label、title、aria-label、報表同一個詞。
+ * 下面幾個數是不同的東西，不可混用：事曠累計、計入缺課節數、缺課節數、計入 1/3、符合缺課條件。
+ */
+export const TERMS = Object.freeze({
+  leaveAbsent: '事曠累計',        // 學生的事假＋曠課＋缺（第 1～7 節，全部科目）
+  inSubjects: '計入缺課節數',     // 其中依課表落到有學分科目的節數（§39.5 取代「列入各科」）
+  missed: '缺課節數',             // 某一科的缺課（1/3 的分子）
+  counts: '計入 1/3',             // 每筆紀錄的是非欄（✓／—）
+  eligible: '符合缺課條件',       // 假別與節次符合（只在缺曠檢核頁）
+  verify: '驗算',                 // 核對結果
+  status: '狀態',                 // 這筆有沒有效
+  source: '來源',                 // 資料從哪來
+  dateRange: '適用期間',
+  deducted: '扣掉節數',
+  expected: '應出席節數',
+  ratio: '缺課比例',
+  week: '週次',                   // 格內寫數字；日期一律附星期（fmtDate 預設）
+  actions: '操作',
+});
+
 /** 計入節次 → 「第 1～7 節」（連續數字）或「第 1、2、4 節」「第 1～7、午休 節」 */
 export function periodsText(periods) {
   const list = [...new Set((periods ?? []).map((p) => String(p).trim()).filter(Boolean))];

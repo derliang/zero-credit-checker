@@ -30,6 +30,7 @@ import { sheetRows } from '../app/views/sheetview.js';
 import { readableDates } from '../app/model.js';
 import { manualCheck, goBlock } from '../app/views/movecheck.js';
 import { readFileSync } from 'node:fs';
+import { appSource } from './helpers/app-source.js';
 
 test('缺曠統計不含第 8、9 節（使用者 2026-12-27）', () => {
   const att = { records: [0, 1, 7, 8, 9].map((period) => ({ period })) };
@@ -112,7 +113,7 @@ test('確認框列出依據；沒確認前不再有「再按一次」；下載�
   assert.match(String(movesStatus(d)), /下載報告時會再問一次[\s\S]*data-action="moves-confirm"/);
   d.settings.movesConfirmed = { sig: movesSignature(d), at: '2026-12-27 09:05' };
   assert.match(String(movesStatus(d)), /12\/27（日） 09:05 確認[\s\S]*data-action="moves-revoke"/);
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.doesNotMatch(main, /再按一次下載/);
   assert.match(main, /e\.detail > 1 \|\| Date\.now\(\) - ask\.at < 600/);   // 連按兩下不會完成確認
 });
@@ -262,7 +263,7 @@ test('考試日的事假不列待處理；明細註記當天的考試，該節�
 // ───────── 訊息位置（第 30 項、規則 24） ─────────
 test('提示不蓋住底部按鈕；錯誤訊息持續顯示在操作位置', () => {
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(css, /\.toast \{ position: fixed; top: 72px;/);
   assert.match(main, /function problem\(msg\)/);
   assert.match(main, /problem\(`發生錯誤：\$\{err\.message\}`\)/);
@@ -284,7 +285,7 @@ test('待辦縮成頂端一行、只在有事時出現；步驟頁標題下寫�
 
 // ───────── 畫面組合：下一步列、對話框、步驟選單都要在同一次 innerHTML 裡 ─────────
 test('render 把頁面、下一步列與所有對話框組在同一個式子', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8').replace(/\r/g, '');
+  const main = appSource();
   const at = main.indexOf('root.innerHTML = slotSpacing(');
   const stmt = main.slice(at, main.indexOf('window.scrollTo', at)).split(/;\n/)[0];
   for (const part of ['nav(', 'reportPickView(', 'movesAskDialog(', 'importDialog(', 'folderDialog(', 'stepMenu(']) {
@@ -294,7 +295,7 @@ test('render 把頁面、下一步列與所有對話框組在同一個式子', (
 
 // ───────── 錯誤訊息三段（免學習方案第 4 點） ─────────
 test('畫面上的每一則錯誤訊息都寫得出為什麼與怎麼修', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   const literals = [...main.matchAll(/problem\)?\(\s*(?:[^'`()]*\? )?(['`])((?:(?!\1)[^\n])+)\1/g)].map((m) => m[2].replace(/\$\{[^}]*\}/g, 'x'));
   assert.ok(literals.length > 25, `只找到 ${literals.length} 則`);
   const missing = literals.filter((msg) => !hasHelp(msg));
@@ -322,8 +323,8 @@ test('學生頁登記請假：每一節寫出影響，已有紀錄的寫原假�
 
 // ───────── 手動新增調課打日期時出錯、按鈕按不下去（1.14.0 起） ─────────
 test('手動新增調課的即時檢查用目前班級 cls()，不呼叫不存在的函式', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
-  const fn = main.slice(main.indexOf('function refreshMoveCheck()'), main.indexOf('const calRef ='));
+  const main = appSource();
+  const fn = main.slice(main.indexOf('function refreshMoveCheck()'), main.indexOf('\n}\n', main.indexOf('function refreshMoveCheck()')));
   assert.match(fn, /classView\(app\.data, cls\(\)\)/);
   assert.doesNotMatch(main, /\bcur\(\)/);
 });

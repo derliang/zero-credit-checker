@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>應出席節數拆解圖：兩種算法並排</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1100px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">V8　應出席節數拆解圖：兩種算法並排</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">單科明細的「怎麼算」改成扣減長條圖：原定節數一段一段扣掉假日、天災停課、考試，得到應出席節數；兩種算法上下並排。（高一甲班 1 號 林一帆・數學，範例資料）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">「到校都算」的應出席節數怎麼算</b>
+<p style="margin:0;font-size:15px;line-height:24px">103 節 − 10 不上課節數 ＝ 93 到校都算應出席節數</p>
+<p style="margin:0;font-size:15px;line-height:24px">103 − 10 ＝ 93；不上課 10 節 ＝ 假日 3＋天災停課 0＋考試 7</p>
+<p style="margin:0;font-size:15px;line-height:24px">應出席節數：5學分×20完整週＋零星週第21週3節 − 不上課 10 ＝ 93</p>
+<span class="tag-bad">✕ 同一件事寫了三行算式</span>
+<span class="sm">照學分算要另外按「看其他算法比較」才看得到</span>
+<span class="tag-bad">✕ 兩種算法差在哪，要自己對照</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div class="" style="display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #E2E5E9;border-radius:12px;background:#FFFFFF">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px;line-height:24px">數學・應出席節數</b><span class="sm">收合 ▴</span></div>
+<div role="tablist" style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden;align-self:flex-start"><button role="tab" aria-selected="true" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 怎麼算</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">累計曲線</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">缺在哪幾節</button></div><div style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid #E2E5E9;border-radius:8px"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:15px;line-height:24px">到校都算</b><span class="pill" style="background:#2E3A4B;color:#FFFFFF">正式</span><span class="sm">1/3 門檻＝31 節（紅色刻度）</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>原定節數</span><span style="height:18px;width:480px;background:#B9C2CE;border-radius:4px"></span><b>103</b></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>− 假日</span><span style="position:relative;height:18px"><span style="position:absolute;left:466px;width:14px;height:18px;background:#E6E8EC;border:1px dashed #4F5765;box-sizing:border-box;border-radius:3px"></span></span><span>−3</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>− 天災停課</span><span style="position:relative;height:18px"><span class="sm">0</span></span><span>0</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>− 考試</span><span style="position:relative;height:18px"><span style="position:absolute;left:433px;width:33px;height:18px;background:#E6E8EC;border:1px dashed #4F5765;box-sizing:border-box;border-radius:3px"></span></span><span>−7</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px;border-top:1px solid #E2E5E9;padding-top:6px"><b>應出席節數</b><span style="position:relative;height:18px"><span style="position:absolute;left:0;width:433px;height:18px;background:#2E3A4B;border-radius:4px"></span><span style="position:absolute;left:144px;top:-4px;width:2px;height:26px;background:#A8382F"></span></span><b>93</b></div></div><div style="display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid #E2E5E9;border-radius:8px"><div style="display:flex;gap:8px;align-items:center"><b style="font-size:15px;line-height:24px">照學分算</b><span class="pill" style="background:#EAEDF1;color:#3A4556">參考</span><span class="sm">1/3 門檻＝35 節（紅色刻度）</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>原定節數</span><span style="height:18px;width:480px;background:#B9C2CE;border-radius:4px"></span><b>103</b></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>− 假日</span><span style="position:relative;height:18px"><span class="sm">0</span></span><span>0</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>− 天災停課</span><span style="position:relative;height:18px"><span class="sm">0</span></span><span>0</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px"><span>− 考試</span><span style="position:relative;height:18px"><span class="sm">0</span></span><span>0</span></div><div style="display:grid;grid-template-columns:120px 480px 60px;gap:8px;align-items:center;font-size:13px;line-height:20px;border-top:1px solid #E2E5E9;padding-top:6px"><b>應出席節數</b><span style="position:relative;height:18px"><span style="position:absolute;left:0;width:480px;height:18px;background:#2E3A4B;border-radius:4px"></span><span style="position:absolute;left:160px;top:-4px;width:2px;height:26px;background:#A8382F"></span></span><b>103</b></div></div>
+<div style="font-size:13px;line-height:20px;padding:8px 10px;border-radius:6px;background:#F8F9FA"><b>重點：</b>兩種算法差 10 節，都來自假日 3 節、考試 7 節；這位學生兩種算法都已達 1/3。</div></div>
+<span class="tag-good">✓ 由左往右扣：灰虛線框＝扣掉的節數，深色＝最後的應出席節數</span>
+<span class="tag-good">✓ 兩種算法上下對齊，差在哪一段一看就知道</span>
+<span class="sm">點「− 考試 7」列出是哪 7 節（日期、節次、行事曆項目），沿用現在的不上課清單。</span></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>算式寫了三行，意思重複</li><li>第二種算法要另外點開才看得到</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>一張圖取代三行算式，算式保留在圖下一行當證據</li><li>每一段可點，看是哪幾節</li><li>1/3 門檻用紅色刻度畫在應出席節數那條上</li><li>單科頁的圖表卡第一個分頁就是它</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

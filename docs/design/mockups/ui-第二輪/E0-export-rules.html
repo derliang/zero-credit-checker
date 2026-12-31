@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>匯出檔：哪些加圖、哪些維持表格</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:760px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:20px">
+<div style="display:flex;flex-direction:column;gap:8px"><div style="display:flex;gap:8px;align-items:center"><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><span class="pill" style="background:#EAEDF1;color:#3A4556">新頁面</span><span class="sm">範例資料，數字為示意</span></div>
+<h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">E0　匯出檔：哪些加圖、哪些維持表格</h1><p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1200px">匯出檔以表格為主，只在讀者是家長或開會、一眼比讀表快的地方加圖；完整的圖表交給網頁的列印。</p></div>
+<div style="display:grid;grid-template-columns:3fr 2fr;gap:24px;align-items:start"><section class="mock"><div style="display:flex;flex-direction:column;gap:6px"><b style="font-size:13px;line-height:20px">匯出檔視覺化的原則</b><div style="overflow:hidden"><table class="t" style="font-size:12px"><thead><tr><th scope="col" style="white-space:normal;padding:6px 4px;">文件</th><th scope="col" style="white-space:normal;padding:6px 4px;">讀者</th><th scope="col" style="white-space:normal;padding:6px 4px;background:#E5F1EA;color:#24583F">圖表</th><th scope="col" style="white-space:normal;padding:6px 4px;">做法</th></tr></thead><tbody><tr><td style="padding:6px 4px;">預警單</td><td style="padding:6px 4px;">家長</td><td style="padding:6px 4px;">✓ 加</td><td style="padding:6px 4px;">各科一條灰階進度條，放在缺課比例欄，維持一頁</td></tr><tr><td style="padding:6px 4px;">全校總表</td><td style="padding:6px 4px;">行政、會議</td><td style="padding:6px 4px;">✓ 加一頁</td><td style="padding:6px 4px;">年級×科目熱度格＋請假最多的班，用表格格子畫</td></tr><tr><td style="padding:6px 4px;">班級總表</td><td style="padding:6px 4px;">導師</td><td style="padding:6px 4px;">✓ 加短條</td><td style="padding:6px 4px;">缺課比例欄加短條；Excel 用內建資料橫條</td></tr><tr><td style="padding:6px 4px;">缺課明細表</td><td style="padding:6px 4px;">正式證據</td><td style="padding:6px 4px;">✕ 不加</td><td style="padding:6px 4px;">逐節核對數字，維持表格</td></tr><tr><td style="padding:6px 4px;">所有 Excel</td><td style="padding:6px 4px;">再加工</td><td style="padding:6px 4px;">✕ 不放圖</td><td style="padding:6px 4px;">只用資料橫條、深淺色，保留原始數字</td></tr><tr><td style="padding:6px 4px;">首頁、檢核結果的「列印」</td><td style="padding:6px 4px;">開會、存檔</td><td style="padding:6px 4px;">✓ 整頁圖表</td><td style="padding:6px 4px;">列印樣式：灰階＋文字標示；投影模式時不印姓名</td></tr></tbody></table></div></div></section><section class="mock"><b style="font-size:16px;line-height:24px">共同規則</b><ul class="list"><li>圖一律用表格格子的底色畫，不嵌圖片：黑白印得出來、Word 不用另外放圖檔。</li><li>深淺之外一定有文字或符號（✕、!、%），印成灰階也讀得懂。</li><li>照 12/31 定案的匯出檔版型系統（§35）：微軟正黑體、字級、框線、表頭底色不變；預警單維持一頁。</li><li>用詞照資料表的統一詞表（事曠累計、列入各科、缺課節數、應出席節數、缺課比例）。</li></ul></section></div>
+<div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 設計重點</b><ul class="list"><li>給家長、給開會的加圖；正式證據與 Excel 維持表格</li><li>完整圖表用網頁列印另存 PDF</li></ul></div>
+</div>
+</body>
+</html>

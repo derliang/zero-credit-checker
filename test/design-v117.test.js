@@ -5,6 +5,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { nextTrail, routeKey, locBar, TRAIL_MAX } from '../app/trail.js';
 import { noteStack, stepHead, todoButton } from '../app/views/shell.js';
 import { checkCell } from '../app/views/leave.js';
+import { appSource } from './helpers/app-source.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r/g, '');
 const css = read('app/styles.css');
@@ -19,7 +20,7 @@ test('字級只有 6 級（28／20／16／15／13／12），字重只有一般�
 });
 
 test('頁面程式不寫死樣式：style 只能放算出來的值（設計稿第 3 項）', () => {
-  for (const [f, src] of [...views, ['main.js', read('app/main.js')]]) {
+  for (const [f, src] of [...views, ['main.js', appSource()]]) {
     const fixed = [...src.matchAll(/style="([^"]*)"/g)].map((m) => m[1]).filter((v) => !v.includes('${'));
     assert.deepEqual(fixed, [], f);
   }
@@ -61,7 +62,7 @@ test('位置列：往下走記住上一頁與捲動位置，回去時還原；�
 });
 
 test('缺曠儀表板併入檢核結果：沒有頂端按鈕、舊網址轉到檢核結果（設計稿第 11 項）', () => {
-  const main = read('app/main.js');
+  const main = appSource();
   assert.doesNotMatch(main, /top-dash|dashboardView/);
   assert.match(main, /r\.name === 'dashboard'[\s\S]{0,400}location\.replace/);   // 舊書籤轉址
   assert.ok(!views.some(([f]) => f === 'dashboard.js'));
@@ -78,7 +79,7 @@ test('第 5 步只核對資料：核對欄寫一致、驗算不一致或待確�
 test('待辦只在有事時出現一行（設計稿第 13 項）', () => {
   assert.doesNotMatch(String(todoButton({ open: [] })), / has/);
   assert.match(String(todoButton({ open: [1, 2, 3, 4] })), /待處理 <b>4<\/b>/);
-  assert.doesNotMatch(read('app/main.js'), /nowCard/);
+  assert.doesNotMatch(appSource(), /nowCard/);
 });
 
 test('同一區提示合成一則、依嚴重度排；頁首最多一顆主要按鈕，其他收進「其他方式」（設計稿第 19 項）', () => {
@@ -117,6 +118,6 @@ test('內容寬度全站一致，矩陣在卡片裡左右捲（設計稿第 18 �
 });
 
 test('返回原頁時先套上頂端收起的版面再捲回原位，避免畫面上移', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /moved\.restoreY > 220\) document\.body\.classList\.add\('scrolled'\);\s*window\.scrollTo\(0, moved\.restoreY\)/);
 });

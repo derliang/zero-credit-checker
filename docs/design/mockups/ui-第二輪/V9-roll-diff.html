@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>補登和學務處缺曠檔的差異</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1300px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">V9　補登和學務處缺曠檔的差異</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">週課表補登疊在學務處缺曠檔上，把兩邊不一致的節次畫成日期×節次的格子；全校、年級視角改成每班一條，點班級進入。（範例資料，數字為示意）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">學生頁・缺曠明細</b>
+<div class="note info" style="padding:8px 10px;border-radius:6px;background:#EAEDF1;color:#3A4556;font-size:13px;line-height:20px">● 這位學生有週課表補登：5 節補登的缺曠已併入下表，並取代了學務處底稿的 2 節；明細裡標「補登」的就是。</div>
+<span class="tag-bad">✕ 只能一個學生一個學生看，全班哪幾天不一致看不出來</span>
+<div class="sm">11/30（一）第 3 節 曠課 <span class="pill" style="background:#EAEDF1;color:#3A4556">補登</span>　11/30（一）第 4 節 曠課 <span class="pill" style="background:#EAEDF1;color:#3A4556">補登</span>……</div>
+<span class="tag-bad">✕ 被取代的 2 節原本記什麼，不在明細裡</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div class="" style="display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #E2E5E9;border-radius:12px;background:#FFFFFF">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px;line-height:24px">高一甲班・補登和學務處缺曠檔的差異</b><span class="sm">收合 ▴</span></div>
+<div role="tablist" style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden;align-self:flex-start"><button role="tab" aria-selected="true" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 日期×節次</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">學生×日期</button></div><table class="t"><thead><tr><th scope="col" style="width:16%">日期＼節次</th><th scope="col">0</th><th scope="col">1</th><th scope="col">2</th><th scope="col">3</th><th scope="col">4</th><th scope="col">5</th><th scope="col">6</th><th scope="col">7</th></tr></thead><tbody><tr><th scope="row" style="background:#F8F9FA;text-align:left">11/30（一）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700" title="補登：曠課；學務處：沒有紀錄">＋</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700" title="補登：曠課；學務處：沒有紀錄">＋</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/1（二）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/2（三）</th><td style="color:#878E99">·</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700;box-shadow:inset 0 0 0 2px #2E3A4B" title="補登：到課；學務處：曠課">−</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/3（四）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/4（五）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/7（一）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700" title="補登：曠課；學務處：沒有紀錄">＋</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700" title="補登：曠課；學務處：沒有紀錄">＋</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/8（二）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="background:#FFFFFF;color:#1E2430;font-weight:700;box-shadow:inset 0 0 0 2px #2E3A4B" title="補登：到課；學務處：曠課">−</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr><tr><th scope="row" style="background:#F8F9FA;text-align:left">12/9（三）</th><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td><td style="background:#2E3A4B;color:#FFFFFF;font-weight:700" title="補登：曠課；學務處：沒有紀錄">＋</td><td style="color:#878E99">·</td><td style="color:#878E99">·</td></tr></tbody></table><div class="sm" style="display:flex;gap:12px;flex-wrap:wrap"><span><span style="display:inline-block;width:12px;height:12px;background:#2E3A4B;border-radius:2px"></span> ＋ 補登多記的缺曠（學務處沒有）</span><span><span style="display:inline-block;width:12px;height:12px;box-shadow:inset 0 0 0 2px #2E3A4B;border-radius:2px"></span> − 補登改成到課（學務處記了）</span><span>· 兩邊一致</span><span>點格子看兩邊各記什麼</span></div>
+<div style="font-size:13px;line-height:20px;padding:8px 10px;border-radius:6px;background:#F8F9FA"><b>重點：</b>兩邊有 7 節不一致，集中在 11/30 和 12/7 下午：補登多記 5 節，改成到課 2 節。</div></div><div style="display:flex;flex-direction:column;gap:6px;padding-top:4px"><b style="font-size:13px;line-height:20px">全校、年級視角：每班一條（同一張卡的第一個分頁）</b><div style="display:grid;grid-template-columns:70px 300px 1fr;gap:8px;align-items:center;font-size:13px;line-height:20px"><a href="#">高一甲 ›</a><span style="display:flex;gap:2px;height:14px"><span style="width:140px;background:#2E3A4B;border-radius:4px 0 0 4px"></span><span style="width:40px;box-shadow:inset 0 0 0 2px #2E3A4B;box-sizing:border-box"></span></span><span class="sm">＋7　−2</span></div><div style="display:grid;grid-template-columns:70px 300px 1fr;gap:8px;align-items:center;font-size:13px;line-height:20px"><a href="#">高一乙 ›</a><span style="display:flex;gap:2px;height:14px"></span><span class="sm">＋0　−0</span></div><div style="display:grid;grid-template-columns:70px 300px 1fr;gap:8px;align-items:center;font-size:13px;line-height:20px"><a href="#">高一丙 ›</a><span style="display:flex;gap:2px;height:14px"><span style="width:60px;background:#2E3A4B;border-radius:4px 0 0 4px"></span></span><span class="sm">＋3　−0</span></div><div style="display:grid;grid-template-columns:70px 300px 1fr;gap:8px;align-items:center;font-size:13px;line-height:20px"><a href="#">高二甲 ›</a><span style="display:flex;gap:2px;height:14px"><span style="width:240px;background:#2E3A4B;border-radius:4px 0 0 4px"></span><span style="width:20px;box-shadow:inset 0 0 0 2px #2E3A4B;box-sizing:border-box"></span></span><span class="sm">＋12　−1</span></div><div style="display:grid;grid-template-columns:70px 300px 1fr;gap:8px;align-items:center;font-size:13px;line-height:20px"><a href="#">高二乙 ›</a><span style="display:flex;gap:2px;height:14px"><span style="width:20px;background:#2E3A4B;border-radius:4px 0 0 4px"></span><span style="width:80px;box-shadow:inset 0 0 0 2px #2E3A4B;box-sizing:border-box"></span></span><span class="sm">＋1　−4</span></div></div>
+<span class="tag-good">✓ 一眼看出哪幾天、哪幾節兩邊不一致，可以拿去和學務處核對</span>
+<span class="tag-good">✓ 不用紅黃：差異不是「已達」也不是「預警」，用深色實心與空心框區分，另有 ＋／− 符號</span></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>差異只在個別學生頁寫一行</li><li>全班、全年級哪裡點名不一致，沒有整體圖</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>日期×節次格子：＋ 補登多記、− 補登改成到課</li><li>點格子看兩邊各記什麼（學務處：曠課；補登：到課）</li><li>全校、年級視角每班一條，差異多的班排上面</li><li>可匯出這張表，給學務處核對</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

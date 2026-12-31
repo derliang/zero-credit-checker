@@ -6,6 +6,7 @@ const removeKind = (data, kind) => { for (const r of rulesOf(data).filter((x) =>
 import { emptyData, allMarkTypes, countedPeriodsOf, syncCalendar } from './model.js';
 import { removeFixedItem, restoreFixedItems } from './fixed.js';
 import { semesterCreditsOf } from './credits.js';
+import { waitOf, WAIT_UNITS } from './final.js';
 import { retentionOf, DEFAULT_KEEP_BACKUPS, DAILY_BACKUP_DAYS } from './storage.js';
 import { modeLabel } from './ui.js';
 import { periodsText } from '../src/wording.js';
@@ -17,7 +18,7 @@ import { absentAlertOf, DELIVERY_MARKERS } from '../src/constants.js';
 export const SECTION_KEYS = {
   rules: ['officialMode', 'calRules', 'modeRules', 'weekRule', 'weekCount', 'amLast', 'countedPeriods', 'creditRules', 'semesterCredits'],
   remind: ['near', 'absentAlert', 'defaultScope', 'defaultPage', 'defaultSort', 'listSize'],
-  school: ['schoolSummarySign', 'reportSections'],
+  school: ['schoolSummarySign', 'reportSections', 'finalWait'],
   import: ['autoSeat', 'deliveryMarkers'],
   data: ['backupKeep', 'backupDays'],
 };
@@ -56,6 +57,7 @@ const FIELDS = {
   listSize: ['名單一次顯示', (s) => ((s.listSize ?? 50) === 9999 ? '全部' : `${s.listSize ?? 50} 人`)],
   schoolSummarySign: ['全校總表印簽核欄', (s) => (s.schoolSummarySign ? '印' : '不印')],
   reportSections: ['缺課明細表預設內容', (s) => (Array.isArray(s.reportSections) ? `自選 ${s.reportSections.length} 項` : '完整版')],
+  finalWait: ['缺曠定案等待期', (s) => { const w = waitOf(s); return `${w.n} ${WAIT_UNITS[w.unit]}`; }],
   autoSeat: ['名單沒座號時自動編號', (s) => (s.autoSeat ? '開' : '關')],
   deliveryMarkers: ['授課標記字樣', (s) => (s.deliveryMarkers ?? DELIVERY_MARKERS).join('、') || '沒有'],
   backupKeep: ['最近的備份保留', (s) => `${retentionOf({ settings: s }).keep} 份`],

@@ -136,6 +136,7 @@ export const READ_ONLY_SAFE = new Set([
   'proof-run', 'proof-find', 'proof-find-clear', 'proof-close', 'proof-backdrop', 'proof-file', 'proof-originals', 'rules-export', 'rule-log', 'rule-dlg-close',
   'theme', 'todo-export', 'todo-side-go', 'tt-week', 'tt-day', 'ui', 'ui-check', 'ui-input', 'ui-toggle', 'view-school', 'use-recalled', 'sel-abs',
   'term-menu', 'term-open', 'term-new', 'term-back', 'term-unlock', 'term-unlock-cancel', 'term-close', 'tab-takeover',
+  'final-unlock',
 ]);
 /** dl-*（自訂下載視窗）都只是選要下載什麼 */
 export const readOnlySafe = (action) => READ_ONLY_SAFE.has(action) || action.startsWith('dl-') || action.startsWith('tw-');

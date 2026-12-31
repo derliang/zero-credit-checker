@@ -62,7 +62,7 @@ function describe(data, rec, x) {
     case 'semester': return { what: `${verb('學期資料')}：${{ startDate: '開學日', endDate: '休業式日', label: '學期名稱' }[x.a] ?? x.a}${v ? ` ${v}` : ''}`, basis: '' };
     case 'warning': return { what: `${verb('預警通知')}：${who()} ${md(v?.date)} ${v?.method ?? ''}`, basis: v?.subject ?? '' };
     case 'appeal': return { what: `${verb('申復結果')}：${who()} ${v?.subject ?? ''} ${APPEAL_RESULTS[v?.result] ?? ''}`, basis: v?.basis ?? '' };
-    case 'final': return { what: verb('學期最終定案紀錄'), basis: v?.reason ?? '' };
+    case 'final': return { what: v?.unlocked ? '解除學期最終定案' : '學期最終定案', basis: v?.unlocked?.reason ?? '' };
     default: return { what: rec.key, basis: '' };
   }
 }

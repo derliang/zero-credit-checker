@@ -46,10 +46,14 @@ export function termPromptBar(p, cur) {
 }
 
 /** 舊學期唯讀（或這次解除唯讀）的提示列 */
-export function readOnlyBar({ cur, newest, readOnly, unlocked, otherTab = false }) {
+export function readOnlyBar({ cur, newest, readOnly, unlocked, otherTab = false, final = false }) {
   if (otherTab) return html`<div class="banner note ro-bar no-print" role="status">
     <span><span class="strong">● 另一個分頁正在編輯，這裡只能看</span>　那邊存檔後，這裡會跟著更新。</span>
     <button class="btn sm" data-action="tab-takeover">改由這裡編輯</button>
+  </div>`;
+  if (final) return html`<div class="banner note ro-bar no-print" role="status">
+    <span><span class="strong">● ${cur} 已最終定案（唯讀）</span>　資料已鎖定。要修改請先解除定案。</span>
+    <a class="btn sm" href="#/overview">到檢核結果</a>
   </div>`;
   if (!readOnly && !unlocked) return '';
   return html`<div class="banner note ro-bar no-print" role="status">

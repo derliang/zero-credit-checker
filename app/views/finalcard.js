@@ -1,0 +1,64 @@
+// 學期最終定案（#328，模擬稿「學期最終定案」）：檢核結果頁的卡片。條件與鎖定在 app/final.js。
+import { html, fmtDate } from '../ui.js';
+import { finalChecks, finalFacts, finalsOf, lockedFinal, canFinalize, waitOf, WAIT_UNITS } from '../final.js';
+import { taiwanDate } from '../../src/report/index.js';
+
+const waitText = (w) => (w.unit === 'month' ? `最後上課日起 ${w.n} 個月` : `最後上課日起 ${w.n} ${w.unit === 'school' ? '個上課日' : '天（日曆天）'}`);
+const md = (d) => (d ? fmtDate(d, false) : '沒有資料');
+const FIX = {
+  coverage: [['匯入缺曠', '#/leave']],
+  fresh: [['匯入缺曠', '#/leave'], ['改等待期', '#/settings?tab=school']],
+  moves: [['到調課單', '#/moves']],
+  calendar: [['到學期與行事曆', '#/calendar']],
+  held: [['到待處理', '#/todo']],
+  seen: [],
+};
+
+function freshList(facts, wait) {
+  return html`<h4>缺曠資料</h4>
+    ${facts.classes.map((c) => {
+      const stale = !c.exportedOn || c.exportedOn <= c.deadline;
+      return html`<div class="final-row"><span>${stale || c.coveredTo < c.lastDay ? '●' : '✓'}</span><span>${c.name}・資料到 ${md(c.coveredTo)}・匯出於 ${md(c.exportedOn)}${stale && c.exportedOn ? html` <span class="pill warn">請重新匯出</span>` : ''}</span></div>`;
+    })}
+    <p class="small muted">缺曠定案等待期：${waitText(wait)}（<a href="#/settings?tab=school">到設定改</a>）。最後一份缺曠檔要在期限之後匯出。</p>`;
+}
+
+export function finalCard(app, term) {
+  const data = app.data;
+  const locked = lockedFinal(data);
+  if (locked) {
+    const version = finalsOf(data).length;
+    return html`<section class="card final-card" id="final" aria-label="學期最終定案">
+      <div class="card-head"><h2>${term} 已最終定案</h2><span class="pill ok">✓ 正式${version > 1 ? `（第 ${version} 版）` : ''}</span></div>
+      <p>${fmtDate(taiwanDate(locked.at), false)} 定案。資料已鎖定，不能匯入或修改；下載的報表標「正式」。</p>
+      <div class="toolbar no-print"><label class="field">解除原因（必填）<input type="text" value="${app.ui.finalReason ?? ''}" data-action="ui-input" data-key="finalReason" maxlength="60" placeholder="例如：學生補請假，假別改變"></label><button type="button" class="btn" data-action="final-unlock">解除定案</button></div>
+      <p class="small muted">解除會記在人工決定紀錄。重新定案後的報表標下一版。</p>
+    </section>`;
+  }
+  if (!data.semester.startDate || !data.semester.endDate) return '';
+  const facts = finalFacts(data, app.rev);
+  if (!facts.classes.length) return '';
+  const checks = finalChecks(facts);
+  const bad = checks.filter((c) => !c.ok);
+  const good = checks.filter((c) => c.ok);
+  const armed = app.ui.armed === 'final';
+  return html`<section class="card final-card no-print" id="final" aria-label="學期最終定案">
+    <div class="card-head"><h2>學期最終定案</h2>${bad.length ? html`<span class="pill warn">還差 ${bad.length} 項</span>` : html`<span class="pill ok">✓ 條件都符合</span>`}</div>
+    <p class="small muted">定案前下載的報表標「暫定」。定案後資料鎖定，報表標「正式」。</p>
+    ${bad.map((c) => html`<div class="final-row"><span>●</span><span>${c.label}${c.detail.map((d) => html`<span class="small muted final-detail">${d}</span>`)}</span><span class="actions">${(FIX[c.code] ?? []).map(([label, href]) => html`<a class="btn sm" href="${href}">${label}</a>`)}</span></div>`)}
+    ${good.length ? html`<div class="final-row"><span>✓</span><span class="muted">${good.map((c) => c.label).join('・')}</span></div>` : ''}
+    <div class="actions"><button type="button" class="btn primary" data-action="final-do" ${canFinalize(checks) ? '' : 'disabled'}>${armed ? '再按一次確認定案（資料會鎖定）' : '最終定案'}</button></div>
+    ${freshList(facts, waitOf(data.settings))}
+  </section>`;
+}
+
+/** 設定 → 學校與報表：缺曠定案等待期 */
+export function finalWaitCard(app) {
+  const w = waitOf(app.data.settings);
+  return html`<section class="card" id="final-wait">
+    <h2>缺曠定案等待期</h2>
+    <div class="toolbar"><label class="field">最後上課日起<input class="w100" type="number" min="0" max="366" value="${w.n}" data-action="final-wait" data-key="n"></label>
+      <label class="field">單位<select data-action="final-wait" data-key="unit">${Object.entries(WAIT_UNITS).map(([k, l]) => html`<option value="${k}" ${k === w.unit ? 'selected' : ''}>${l}</option>`)}</select></label></div>
+    <p class="small muted">預設 7 個上課日（請假手續的期限）。學期最終定案要求最後一份缺曠檔在期限之後匯出；定案後若有補假使假別改變，要解除定案、重新定案。</p>
+  </section>`;
+}

@@ -24,6 +24,7 @@ import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confi
 import { exportRules, importRules, removeRule, rulesOf, saveRule } from './rules.js';
 import { trackDecisions, setMajorReview, isReviewed } from './decisions.js';
 import { decisionRows, decisionCsv } from './decisionlist.js';
+import { finalChecks, finalFacts, finalize, unfinalize, canFinalize, lockedFinal, waitOf } from './final.js';
 import { applyRuleChange, ruleImpact } from './views/myrules.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
@@ -81,7 +82,7 @@ import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, 
 import { rememberName, rememberNameEdit, confirmSameName, withFixes } from './attendance.js';
 import { noChoices, ruleChoices, rememberPicks, toggleRule, pickClass, pickSame, keepPick } from './rulepicks.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
-import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
+import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary, reportDatesText } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { formatShortDate } from '../src/report/model.js';
@@ -129,14 +130,16 @@ function termKeys() {
 }
 /** 舊學期唯讀：開了新學期才鎖（手動存檔看不到別的學期檔，不鎖） */
 function readOnlyNow() {
-  return otherTabNow() || oldTermNow();
+  return otherTabNow() || oldTermNow() || finalNow();
 }
+/** 學期最終定案（#328）：鎖定中只能解除定案 */
+const finalNow = () => !!app.data && !!lockedFinal(app.data);
 function oldTermNow() {
   return app.mode !== 'manual' && !!app.data && isReadOnly(curTerm(), termKeys(), app.unlocked.has(curTerm()));
 }
 function otherTabNow() { return app.mode === 'folder' && app.otherTab; }
 const OTHER_TAB = '另一個分頁正在編輯，這裡只能看。要在這裡改請按上方的「改由這裡編輯」。';
-const readOnlyMessage = () => otherTabNow() ? OTHER_TAB : `${curTerm()} 是唯讀的舊學期，資料不能修改。要改請到「設定 → 資料與備份」解除唯讀。`;
+const readOnlyMessage = () => otherTabNow() ? OTHER_TAB : !oldTermNow() && finalNow() ? `${curTerm()} 已最終定案，資料已鎖定。要修改請到「檢核結果」解除定案（要寫原因）。` : `${curTerm()} 是唯讀的舊學期，資料不能修改。要改請到「設定 → 資料與備份」解除唯讀。`;
 /** 唯讀時擋下所有會改資料的動作（畫面上的按鈕已停用；這裡是最後一道） */
 class ReadOnlyError extends Error {}
 const termFileStore = (dir, key) => new FolderStore(dir, { file: termFileName(key), appVersion: ENGINE_VERSION });
@@ -195,8 +198,8 @@ async function takeOverEditing() {
 function cls() { return app.data?.classes.find((c) => c.id === app.data.currentClassId) ?? null; }
 /** 目前班級在全校資料裡的課表與調課（必要時建立） */
 function sch(c) { return ensureSchoolClass(app.data, c.classKey, c.name); }
-function change(fn, { rerender = true } = {}) {
-  if (readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
+function change(fn, { rerender = true, unlocking = false } = {}) {
+  if (unlocking ? otherTabNow() || oldTermNow() : readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
   app.ui.problem = null;
   const recordDecisions = trackDecisions(app.data);   // #330
   fn(app.data);
@@ -628,8 +631,8 @@ function nav(route, flow, issues, schoolOpen = null) {
     ${flowNav(flow, cur, stepDates(), pageWarn(cur), under)}
     ${flowMobile(flow, cur, app.ui.stepMenu, pageWarn(cur), under)}
   </header>
-  ${readOnlyBar({ otherTab: otherTabNow(), cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), unlocked: app.unlocked.has(curTerm()) && !readOnlyNow() && termKeys()[0] !== curTerm() })}
-  ${['overview', 'todo'].includes(route) && !readOnlyNow() ? termPromptBar(termPrompt(curTerm(), termKeys(), todayIso(), app.data.settings.termSnooze), curTerm()) : ''}
+  ${readOnlyBar({ otherTab: otherTabNow(), cur: curTerm(), newest: termKeys()[0], readOnly: oldTermNow(), final: !otherTabNow() && !oldTermNow() && finalNow(), unlocked: app.unlocked.has(curTerm()) && !oldTermNow() && termKeys()[0] !== curTerm() })}
+  ${['overview', 'todo'].includes(route) && !oldTermNow() && !otherTabNow() ? termPromptBar(termPrompt(curTerm(), termKeys(), todayIso(), app.data.settings.termSnooze), curTerm()) : ''}
   ${app.data.settings.denomNotice ? html`<div class="banner note info no-print" role="status">● 應出席節數的算法已更新：「到校都算」只把假日、天災停課、考試節次算不上課（始業式、休業式上午改回照常上課），正式判定改依「到校都算」，應出席節數與判定會跟著變。可到<a href="#/settings">設定</a>查看或改選。<button class="u-ml8 btn sm" data-action="denom-notice-ok">知道了</button></div>` : ''}
   ${app.data.settings.weekNotice ? html`<div class="banner note info no-print" role="status">● 節數算法已更新：開學週、休業式週改按實際上課日算（不再算整週），休業式中午以後不列入。應出席節數通常變少、門檻跟著變嚴，判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="week-notice-ok">知道了</button></div>` : ''}
   ${app.data.settings.closingNotice ? html`<div class="banner note info no-print" role="status">● 休業式只上半天：休業式當天下午放學、沒有課，「到校都算」的應出席節數與缺課不再計入下午的節次，應出席節數與判定可能跟上次不同。<button class="u-ml8 btn sm" data-action="closing-notice-ok">知道了</button></div>` : ''}
@@ -1379,7 +1382,7 @@ function slipFile(cls, studentId, kind, mode) {
     actualCourses: cls.actualCourses,
     homeroom: homeroomOf(app.data, cls),
     generatedAt: todayIso(),
-    dataDates: dataDatesText(dataDates(app.data), formatShortDate), schoolNote: app.data.settings.warningNote,
+    dataDates: reportDatesText(app.data, formatShortDate), schoolNote: app.data.settings.warningNote,
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
   const clean = fileNamePart;
@@ -1921,6 +1924,17 @@ root.addEventListener('click', async (e) => {
         if (parseRoute().name === 'todo') { render(); document.getElementById('anomalies')?.scrollIntoView({ block: 'start' }); } else location.hash = '#/todo';
         break;
       case 'toggle-major': change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); break;
+      case 'final-do': {
+        const checks = finalChecks(finalFacts(app.data, app.rev));
+        if (!canFinalize(checks)) { problem('還不能最終定案：看卡片上還差哪幾項。'); render(); return; }
+        if (app.ui.armed !== 'final') { app.ui.armed = 'final'; render(); document.querySelector('[data-action="final-do"]')?.focus(); break; }
+        app.ui.armed = ''; change((data) => { finalize(data, checks); }); toast('已最終定案，資料已鎖定'); break;
+      }
+      case 'final-unlock': {
+        const reason = (app.ui.finalReason ?? '').trim();
+        if (!reason) { problem('解除定案要寫原因。'); render(); return; }
+        app.ui.finalReason = ''; change((data) => { unfinalize(data, reason); }, { unlocking: true }); toast('已解除定案'); break;
+      }
       case 'major-review': {
         const box = t.closest('[data-review-box]');
         const review = Object.fromEntries([...box.querySelectorAll('[data-review]')].map((x) => [x.dataset.review, x.value]));
@@ -3192,6 +3206,7 @@ async function applyChange(t) {
       case 'near': { const [n, den] = t.value.split('/').map(Number); change((data) => { data.settings.near = { numerator: n, denominator: den }; }); toast(`「預警」改成 ${n}/${den}，「提醒」跟著調成 ${n}/${den + 1}`); break; }
       case 'subj-credits': ttChange('學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: creditsInput(c.subjectSettings[d.subject], t.value) }; }); break;
       case 'subj-credited': ttChange('是否計學分', () => { c.subjectSettings = { ...c.subjectSettings, [d.subject]: { ...(c.subjectSettings[d.subject] ?? {}), credited: t.checked } }; }); break;
+      case 'final-wait': change((data) => { const w = { ...waitOf(data.settings) }; if (d.key === 'n') w.n = Math.min(366, Math.max(0, Math.round(Number(t.value) || 0))); else w.unit = t.value; data.settings.finalWait = w; }); break;
       case 'operator': change((data) => { data.operator = t.value.trim(); }); break;
       case 'enroll-field': change(() => {
         c.students = c.students.map((s) => {

@@ -5,11 +5,21 @@ import { officialModeOf } from '../src/constants.js';
 import { engineInput, compute, formalResult, trackedClasses, trackedStudents, timetableOf, timetableGaps, pendingMovesOf, movesConfirmed } from './model.js';
 import { dataDates, dataDatesText } from './datadates.js';
 import { homeroomOf } from './homeroom.js';
+import { lockedFinal, finalsOf } from './final.js';
 import { decisionRows, schoolDecision, decisionText } from './decisionlist.js';
 import { officialOf } from './ui.js';
 import { gradeOfClass, GRADE_NAMES } from './dashboard.js';
 import { hasAbsenceData } from './flow.js';
 import { coverageThrough, dataAsOf } from './views/movenote.js';
+
+/** 學期最終定案前的報表標「暫定」，定案後標「正式」，解除重定案標版次（#328） */
+export function reportStatus(data) {
+  if (lockedFinal(data)) { const n = finalsOf(data).length; return n > 1 ? `正式（第 ${n} 版）` : '正式'; }
+  const through = dataAsOf(data, trackedClasses(data)).date;
+  return through ? `暫定（資料截至 ${formatShortDate(through)}）` : '暫定';
+}
+/** 報表抬頭的「資料更新」一行，前面加暫定／正式 */
+export const reportDatesText = (data, fmt) => `${reportStatus(data)}・${dataDatesText(dataDates(data), fmt)}`;
 
 /** 報表共用選項 */
 export function reportOptions(data, cls, studentId, subject, sections, input = engineInput(data, cls)) {
@@ -23,7 +33,7 @@ export function reportOptions(data, cls, studentId, subject, sections, input = e
     className: cls.name,
     actualCourses: cls.actualCourses,
     dateStyle: 'roc',
-    dataDates: dataDatesText(dataDates(data), (d) => formatDate(d, 'roc', false)),
+    dataDates: reportDatesText(data, (d) => formatDate(d, 'roc', false)),
     ...(signers.length ? { signers } : {}),
     ...(sections ? { sections } : {}),
   };
@@ -198,7 +208,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
     markTypes: meta.markTypes,
     countedPeriods: meta.countedPeriods,
     lastDate: dataAsOf(data, classes).date,
-    dataDates: dataDatesText(dataDates(data), formatShortDate),
+    dataDates: reportDatesText(data, formatShortDate),
     movesConfirmed: !!s.noMoves || movesConfirmed(data, stamps),
     generatedAt: now.toISOString(),
     fingerprint: inputs.length ? dataFingerprint({ classes: inputs, variant }) : '',

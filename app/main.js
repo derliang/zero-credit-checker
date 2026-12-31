@@ -42,6 +42,7 @@ document.addEventListener('keydown', (e) => {
   const all = [...tab.parentElement.children];
   const i = all.indexOf(tab);
   const next = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length;
+  all[next].focus();   // 重繪後焦點照 id 找回這一顆
   all[next].click();
 });
 // 首頁折線圖依寬度畫兩種版本

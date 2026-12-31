@@ -1,5 +1,6 @@
 // 判定改變（#321，DESIGN.md §40）：和上次按「知道了」時的判定比，列出誰、哪一科變了、為什麼。
 // 快照與紀錄只存學生代號、科目、等級、缺課／應出席，不存姓名；跟著資料檔走（data.verdicts、data.verdictLog）。
+import { compareSubjects } from '../src/subject-order.js';
 import { levelSnapshot } from './importbatch.js';
 import { hasAbsenceData } from './flow.js';
 import { ENGINE_VERSION } from '../src/engine.js';
@@ -135,7 +136,7 @@ export function verdictChanges(data, current) {
     rows.push({ key, ...current.info.get(key), was, now, reason: why.length === 1 ? why[0] : '原因不只一項，請看變動紀錄' });
   }
   if (!rows.length) return null;
-  const order = (level) => (a, b) => RANK[level(b)] - RANK[level(a)] || a.className.localeCompare(b.className, 'zh-Hant', { numeric: true }) || (a.seat ?? 999) - (b.seat ?? 999) || a.subject.localeCompare(b.subject, 'zh-Hant');
+  const order = (level) => (a, b) => RANK[level(b)] - RANK[level(a)] || a.className.localeCompare(b.className, 'zh-Hant', { numeric: true }) || (a.seat ?? 999) - (b.seat ?? 999) || compareSubjects(a.subject, b.subject);
   const up = rows.filter((r) => RANK[r.now[0]] > RANK[r.was[0]]).sort(order((r) => r.now[0]));
   const down = rows.filter((r) => RANK[r.now[0]] < RANK[r.was[0]]).sort(order((r) => r.was[0]));
   return {

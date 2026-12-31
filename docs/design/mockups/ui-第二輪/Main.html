@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>UI 優化設計稿總覽</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.it{display:flex;flex-direction:column;gap:8px;padding:20px;background:#FFFFFF;border:1px solid #E2E5E9;border-radius:12px;text-decoration:none;color:#1E2430;min-height:44px}
+.it:hover{border-color:#2E3A4B}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:800px;box-sizing:border-box;padding:56px 64px;background:#F4F5F7;display:flex;flex-direction:column;gap:28px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:10px;font-size:15px;color:#B0502F;font-weight:700">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h4M7 17h7"/></svg>
+      <span>0 學分檢核小幫手</span>
+    </div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">UI 優化設計稿：現況與改善後</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:920px">11 項方案分成 9 張畫板，每張左邊是現況（照 v1.45.0 範例模式重畫），右邊是改善後。紅色虛線框標出問題，綠色標出改善。資料全部是範例的虛構資料，配色與字級沿用 DESIGN.md。</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <span class="pill" style="background:#F9E5E2;color:#7D2A23">P1 先做</span>
+      <span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2 其次</span>
+      <span class="pill" style="background:#EAEDF1;color:#3A4556">P3 小修</span>
+      <span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span>
+    </div>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+    <a class="it" href="B01-breadcrumb.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span></div><b style="font-size:16px;line-height:24px">01 階層式麵包屑</b><span style="font-size:13px;line-height:20px;color:#5A6372">只表示第幾層、每層可點；「返回」獨立一顆。</span></a>
+    <a class="it" href="B02-detail-step.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span></div><b style="font-size:16px;line-height:24px">02 明細頁步驟條標錯</b><span style="font-size:13px;line-height:20px;color:#5A6372">學生頁不再標「調課單」為目前步驟。</span></a>
+    <a class="it" href="B03-three-lists.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span></div><b style="font-size:16px;line-height:24px">03 三份名單三欄並列</b><span style="font-size:13px;line-height:20px;color:#5A6372">已達｜預警｜提醒，和數字卡一一對應。</span></a>
+    <a class="it" href="B04-batch.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span></div><b style="font-size:16px;line-height:24px">04 批次操作</b><span style="font-size:13px;line-height:20px;color:#5A6372">全選、清除、多選後一次套用，改完留在原處。</span></a>
+    <a class="it" href="B05-slip-pairs.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span></div><b style="font-size:16px;line-height:24px">05 調課單逐組套用</b><span style="font-size:13px;line-height:20px;color:#5A6372">以互換組為單位，不必整張決定。</span></a>
+    <a class="it" href="B06-scope.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span></div><b style="font-size:16px;line-height:24px">06 範圍切換要明說</b><span style="font-size:13px;line-height:20px;color:#5A6372">點班級卡換範圍時提示；待處理寫全校數。</span></a>
+    <a class="it" href="B07-header.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span></div><b style="font-size:16px;line-height:24px">07 頁首高度與按鈕</b><span style="font-size:13px;line-height:20px;color:#5A6372">第一屏看得到資料；按鈕固定版型、刪除收進「更多」。</span></a>
+    <a class="it" href="B08-hint-a11y.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">P2</span></div><b style="font-size:16px;line-height:24px">08 滑鼠提示與報讀</b><span style="font-size:13px;line-height:20px;color:#5A6372">重要資訊不只放在 title；報讀和畫面一致。</span></a>
+    <a class="it" href="B09-small.html"><div style="display:flex;gap:6px"><span class="pill" style="background:#EAEDF1;color:#3A4556">P3</span></div><b style="font-size:16px;line-height:24px">09 介面小修</b><span style="font-size:13px;line-height:20px;color:#5A6372">摘要卡、矩陣空格、行事曆編輯入口等 12 項。</span></a>
+  </div>
+  <p style="margin:0;font-size:13px;line-height:20px;color:#5A6372">01、07 會改到 DESIGN.md 現有規則，05 會改到調課判定規則，這三項要你裁示後才實作。</p>
+</div>
+
+</body>
+</html>

@@ -11,7 +11,7 @@ import { crossPanel } from './crosspanel.js';
 import { gapSentence, subjectLabel } from '../../src/wording.js';
 import { html, raw, modeLabel, verdictView, fmtDate, periodLabel, officialOf, officialResult, reportModeOf, splitText, icon } from '../ui.js';
 import { reportItems } from '../report.js';
-import { subjectOrder, duplicateMessages, trackedClasses, dismissedNotices, compute, classView } from '../model.js';
+import { duplicateMessages, trackedClasses, dismissedNotices, compute, classView } from '../model.js';
 import { moveNoteOf, coverageThrough, dataAsOf } from './movenote.js';
 import { stepHead, modeTag } from './shell.js';
 import { fixTarget } from './fixlink.js';
@@ -56,7 +56,6 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const official = officialOf(app.data);
   const mode = reportModeOf(app);
   const trial = mode !== official;
-  const order = subjectOrder(cls);
   const classRank = new Map((result.classes ?? []).map((x, i) => [x.cls.id, i]));
   const students = [...result.students].sort((a, b) => (cross ? (classRank.get(a.classId) ?? 0) - (classRank.get(b.classId) ?? 0) : 0) || (a.student.seat ?? 999) - (b.student.seat ?? 999));
   const scope = cross ? membersOf(app, cls) : [cls];
@@ -70,8 +69,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   for (const st of students) {
     if (st.pendingVerify) continue;   // 缺曠待驗算：數字不可靠，不列入名單
     const mine = { st, reached: [], near: [], remind: [] };
-    const sorted = [...st.subjects].sort((a, b) => order(a.subject) - order(b.subject));
-    for (const sr of sorted) {
+    for (const sr of st.subjects) {
       const v = verdictView(sr, variant, mode);
       if (v.cls === 'held') held.push({ st, sr });
       else if (v.cls === 'all') mine.reached.push(sr);
@@ -416,9 +414,7 @@ function classTables(app, pseudo, students, opts) {
 
 /** 這一班有上的科目（沒有任何學生修的不列欄） */
 function classSubjects(cls, result, students) {
-  const order = subjectOrder(cls);
-  return result.subjects.filter((s) => students.some((st) => st.subjects.some((x) => x.subject === s.subject)))
-    .sort((a, b) => order(a.subject) - order(b.subject));
+  return result.subjects.filter((s) => students.some((st) => st.subjects.some((x) => x.subject === s.subject)));
 }
 
 function classTable(app, cls, result, students, { variant, mode, filter }) {

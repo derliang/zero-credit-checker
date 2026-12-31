@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>單科明細：累計曲線＋預估達標日</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1200px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">V4　單科明細：累計曲線＋預估達標日</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">單科明細的主圖是累計缺課曲線，畫上 1/4、1/3 門檻線，並用虛線預估什麼時候會達；逐週表格保留在下方當證據。（判定取自範例；每週累計為示意）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">高一甲班　4 號 李四方・國文</b>
+<div style="display:flex;align-items:baseline;gap:10px"><b style="font-size:28px;line-height:36px">30</b><span class="sm">／93 節　(15＋15)×3＝90 ＜ 93</span></div>
+<span class="sm">達標時間點：未達</span>
+<b style="font-size:15px;line-height:24px">逐週上課與缺課（21 週＋月小計，約 30 列）</b><table class="t"><thead><tr><th scope="col" style="width:12%">週次</th><th scope="col" style="width:22%">日期</th><th scope="col" style="width:12%">原定</th><th scope="col" style="width:22%">不上課</th><th scope="col" style="width:10%">曠課</th><th scope="col" style="width:10%">事假</th><th scope="col" style="width:12%">累計</th></tr></thead><tbody><tr><td>11</td><td>11/9～11/13</td><td>5</td><td>—</td><td>1</td><td>1</td><td>26</td></tr><tr><td>12</td><td>11/16～11/20</td><td>5</td><td>—</td><td>1</td><td>1</td><td>28</td></tr><tr><td>13</td><td>11/23～11/27</td><td>5</td><td>—</td><td>1</td><td>1</td><td>30</td></tr><tr><td>14</td><td>11/30～12/4</td><td>5</td><td>期中考 2</td><td><br></td><td><br></td><td>30</td></tr></tbody></table><span class="sm">…往上還有 10 列，往下還有 7 列</span>
+<span class="tag-bad">✕ 要一列一列看累計欄，才知道離門檻多近、速度多快</span>
+<span class="tag-bad">✕ 未達的人只寫「未達」，看不出什麼時候會達</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">高一甲班　4 號 李四方・國文</b>
+<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="pill" style="background:#FBF1DC;color:#6E4A0C">! 預警</span><b style="font-size:16px;line-height:24px">30／93 節・再缺 1 節就達</b></div>
+<div class="good" style="padding:2px;border-radius:12px"><div class="" style="display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #E2E5E9;border-radius:12px;background:#FFFFFF">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px;line-height:24px">國文・圖表</b><span class="sm">收合 ▴</span></div>
+<div role="tablist" style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden;align-self:flex-start"><button role="tab" aria-selected="true" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 累計曲線</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">每週缺課</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">缺在哪幾節</button></div><svg width="572" height="300" viewBox="0 0 572 300" role="img" aria-label="國文累計缺課曲線：已缺 30 節，門檻 31 節，預計第 15 週達 1/3"><line x1="40" x2="476" y1="270.0" y2="270.0" stroke="#E2E5E9"/><text x="34" y="274.0" font-size="11" fill="#5A6372" text-anchor="end">0</text><line x1="40" x2="476" y1="206.0" y2="206.0" stroke="#E2E5E9"/><text x="34" y="210.0" font-size="11" fill="#5A6372" text-anchor="end">10</text><line x1="40" x2="476" y1="142.0" y2="142.0" stroke="#E2E5E9"/><text x="34" y="146.0" font-size="11" fill="#5A6372" text-anchor="end">20</text><line x1="40" x2="476" y1="78.0" y2="78.0" stroke="#E2E5E9"/><text x="34" y="82.0" font-size="11" fill="#5A6372" text-anchor="end">30</text><line x1="40" x2="476" y1="14.0" y2="14.0" stroke="#E2E5E9"/><text x="34" y="18.0" font-size="11" fill="#5A6372" text-anchor="end">40</text><text x="40.0" y="290" font-size="11" fill="#5A6372" text-anchor="middle">第1週</text><text x="170.8" y="290" font-size="11" fill="#5A6372" text-anchor="middle">第7週</text><text x="323.4" y="290" font-size="11" fill="#5A6372" text-anchor="middle">第14週</text><text x="476.0" y="290" font-size="11" fill="#5A6372" text-anchor="middle">第21週</text><line x1="40" x2="476" y1="121.2" y2="121.2" stroke="#B07A1F" stroke-width="1.5" stroke-dasharray="6 4"/><text x="482" y="125.2" font-size="12" fill="#1E2430" font-weight="700">1/4＝24</text><line x1="40" x2="476" y1="71.6" y2="71.6" stroke="#A8382F" stroke-width="1.5" /><text x="482" y="75.6" font-size="12" fill="#1E2430" font-weight="700">1/3＝31</text><line x1="323.4" x2="323.4" y1="14" y2="270" stroke="#878E99" stroke-dasharray="2 3"/><text x="327.4" y="264" font-size="11" fill="#5A6372">資料到 12/2</text><polyline points="40.0,257.2 61.8,238.0 83.6,225.2 105.4,206.0 127.2,193.2 149.0,180.4 170.8,167.6 192.6,148.4 214.4,135.6 236.2,116.4 258.0,103.6 279.8,90.8 301.6,78.0" fill="none" stroke="#B07A1F" stroke-width="2" stroke-linejoin="round"/><circle cx="301.6" cy="78.0" r="4" fill="#B07A1F" stroke="#FFFFFF" stroke-width="2"/><text x="293.6" y="96.0" font-size="12" fill="#1E2430" font-weight="700" text-anchor="end">已缺 30 節</text><polyline points="301.6,78.0 323.4,74.8 345.2,62.0 367.0,49.2" fill="none" stroke="#B07A1F" stroke-width="2" stroke-dasharray="4 4"/><circle cx="345.2" cy="62.0" r="5" fill="#FFFFFF" stroke="#A8382F" stroke-width="2"/><text x="339.2" y="50.0" font-size="12" fill="#7D2A23" font-weight="700" text-anchor="end">預計第 15 週（12/7 那週）達 1/3</text></svg>
+<div style="font-size:13px;line-height:20px;padding:8px 10px;border-radius:6px;background:#F8F9FA"><b>重點：</b>已缺 30 節，再缺 1 節就達 1/3；照最近 4 週的速度，預計第 15 週（12/7 那週）會達。</div></div></div>
+<span class="tag-good">✓ 實線＝實際累計，虛線＝照最近速度的預估；兩條門檻線直接標數字</span>
+<div style="padding:10px;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px">逐週上課與缺課表 ▸（收合，列印時照樣印）</div>
+<span class="tag-good">✓ 表格保留當證據，預設收合</span></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>離門檻多近、增加多快，要自己從表格算</li><li>未達的人看不出什麼時候會達，錯過預警時機</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>一條累計線＋兩條門檻線，位置與速度一眼看懂</li><li>預估用最近 4 週平均速度，圖上寫明「預估」，不當正式判定</li><li>預估日也放進預警單與學生頁，給導師提早聯絡家長</li><li>滑過線上的點顯示該週日期與累計（互動版）</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

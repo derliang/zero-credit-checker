@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>資料覆蓋時間軸：資料可不可信，一眼看懂</title>
+<!-- 模擬頁：全部虛構資料，數字為示意 -->
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap">
+<style>
+body{margin:0;font-family:'Noto Sans TC','Microsoft JhengHei','PingFang TC',system-ui,sans-serif;color:#1E2430;font-variant-numeric:tabular-nums}
+a{color:#2E3A4B}a:hover{color:#1E2633}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:16px;white-space:nowrap}
+.b{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border:1px solid #878E99;border-radius:8px;background:#FFFFFF;font:inherit;font-size:13px;color:#1E2430;white-space:nowrap;box-sizing:border-box}
+.bp{background:#2E3A4B;border-color:#2E3A4B;color:#FFFFFF;font-weight:700}
+.bd{border-color:#A8382F;color:#A8382F}
+.mock{background:#FFFFFF;border:1px solid #C9CED5;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px;box-sizing:border-box}
+.bad{outline:2px dashed #A8382F;outline-offset:3px;border-radius:6px}
+.good{outline:2px solid #2F7352;outline-offset:3px;border-radius:6px}
+.tag-bad{font-size:12px;line-height:16px;color:#7D2A23;font-weight:700}
+.tag-good{font-size:12px;line-height:16px;color:#24583F;font-weight:700}
+.sm{font-size:13px;line-height:20px;color:#5A6372}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;border:1px solid #E2E5E9;border-radius:8px;font-size:13px;line-height:20px}
+.t th{background:#F8F9FA;font-weight:700;padding:8px;border-bottom:1px solid #E2E5E9;text-align:center;white-space:nowrap}
+.t td{padding:6px 8px;border-bottom:1px solid #E2E5E9;text-align:center}
+.t tbody tr:last-child td{border-bottom:0}
+.list{margin:0;padding-left:20px;font-size:15px;line-height:24px;display:flex;flex-direction:column;gap:6px}
+</style>
+
+</head>
+<body style="margin:0">
+
+<div style="width:1440px;height:1100px;box-sizing:border-box;padding:48px 56px;background:#F4F5F7;display:flex;flex-direction:column;gap:24px">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#F9E5E2;color:#7D2A23">P1</span><span class="pill" style="background:#E5F1EA;color:#24583F">★ 你提的</span><a href="Main.html" class="sm">‹ 回總覽</a></div>
+    <h1 style="margin:0;font-size:28px;line-height:36px;font-weight:700">V5　資料覆蓋時間軸：資料可不可信，一眼看懂</h1>
+    <p style="margin:0;font-size:15px;line-height:24px;color:#5A6372;max-width:1100px">把「資料到哪天、哪裡有缺口」畫成時間軸，放在檢核結果圖表卡的「資料覆蓋」分頁，也放在請假與缺曠頁頂端。（日期取自範例；缺口為示意）</p>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start">
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#EAEDF1;color:#3A4556">現況</span><span class="sm">v1.45.0</span></div>
+      <div class="mock"><b style="font-size:16px;line-height:24px">檢核結果・計算依據（現在只有文字）</b>
+<ul class="list" style="font-size:13px;line-height:20px"><li>尚未匯入缺曠檔（只算手動登記、貼上與補登）</li><li>全部檢核班級：調課單已匯入到 12/4 發的那一張（其中最晚調到 12/10）；另有 1 筆待確認</li><li>不上課的節次 15 筆</li></ul>
+<div class="sm" style="padding:8px 10px;border-radius:6px;background:#EAEDF1">● 缺曠紀錄到 12/2；之後的節次尚未發生或尚未匯入，不是定案。</div>
+<span class="tag-bad">✕ 每班的資料到哪天、中間有沒有缺口，要自己拼湊</span>
+<span class="tag-bad">✕ 某班一段時間沒匯入，數字照樣算，看起來像沒事</span></div>
+    </section>
+    <section style="display:flex;flex-direction:column;gap:10px;min-width:0">
+      <div style="display:flex;align-items:center;gap:8px"><span class="pill" style="background:#E5F1EA;color:#24583F">改善後</span><span class="sm">設計稿</span></div>
+      <div class="mock"><div class="" style="display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #E2E5E9;border-radius:12px;background:#FFFFFF">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:16px;line-height:24px">資料覆蓋</b><span class="sm">收合 ▴</span></div>
+<div role="tablist" style="display:inline-flex;border:1px solid #878E99;border-radius:8px;overflow:hidden;align-self:flex-start"><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">風險分布</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">每週趨勢</button><button role="tab" aria-selected="false" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#FFFFFF;color:#1E2430">節次熱度</button><button role="tab" aria-selected="true" style="height:36px;padding:0 12px;font:inherit;font-size:13px;border:0;border-right:1px solid #878E99;background:#2E3A4B;color:#FFFFFF;font-weight:700">★ 資料覆蓋</button></div><div style="position:relative;display:flex;flex-direction:column;gap:10px;padding-top:18px"><div style="position:absolute;left:108px;top:0;width:520px;height:14px"><span style="position:absolute;left:4px;top:0;font-size:11px;line-height:14px;color:#5A6372">9月</span><span style="position:absolute;left:114px;top:0;font-size:11px;line-height:14px;color:#5A6372">10月</span><span style="position:absolute;left:227px;top:0;font-size:11px;line-height:14px;color:#5A6372">11月</span><span style="position:absolute;left:337px;top:0;font-size:11px;line-height:14px;color:#5A6372">12月</span><span style="position:absolute;left:450px;top:0;font-size:11px;line-height:14px;color:#5A6372">1月</span></div><span style="position:absolute;left:555px;top:16px;bottom:0;width:2px;background:#2E3A4B"></span><span style="position:absolute;left:559px;top:16px;font-size:11px;line-height:14px;font-weight:700;color:#2E3A4B">今天 12/31</span><div style="display:grid;grid-template-columns:100px 520px;align-items:center;gap:8px"><span style="font-size:13px;line-height:20px"><b>行事曆</b><br><span class="sm">放假・考試</span></span><div style="position:relative;height:28px;border-radius:4px;background:#F8F9FA"><span style="position:absolute;left:103px;width:4px;top:4px;height:20px;border-radius:3px;background:#4F5765;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box"></span><span style="position:absolute;left:143px;width:4px;top:4px;height:20px;border-radius:3px;background:#4F5765;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box"></span><span style="position:absolute;left:161px;width:7px;top:4px;height:20px;border-radius:3px;background:#5E5AA0;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box"></span><span style="position:absolute;left:341px;width:7px;top:4px;height:20px;border-radius:3px;background:#5E5AA0;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box"></span><span style="position:absolute;left:450px;width:4px;top:4px;height:20px;border-radius:3px;background:#4F5765;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box"></span><span style="position:absolute;left:502px;width:18px;top:4px;height:20px;border-radius:3px;background:#5E5AA0;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box"></span></div></div><div style="display:grid;grid-template-columns:100px 520px;align-items:center;gap:8px"><span style="font-size:13px;line-height:20px"><b>高一甲班</b><br><span class="sm">課表 2 版</span></span><div style="position:relative;height:28px;border-radius:4px;background:#F8F9FA"><span style="position:absolute;left:0px;width:341px;top:4px;height:20px;border-radius:3px;background:#4E5B6E;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box">缺曠資料</span><span style="position:absolute;left:341px;width:106px;top:4px;height:20px;border-radius:3px;background:#FBF1DC;font-size:11px;line-height:20px;color:#6E4A0C;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box">! 12/3 起未匯入</span><span style="position:absolute;left:308px;top:2px;width:2px;height:24px;background:#1E2430"></span><span style="position:absolute;left:312px;top:-14px;font-size:11px;line-height:14px;color:#1E2430;font-weight:700">v2</span><span style="position:absolute;left:179px;top:10px;width:8px;height:8px;border-radius:999px;background:#2F7352;border:2px solid #FFFFFF"></span><span style="position:absolute;left:318px;top:10px;width:8px;height:8px;border-radius:999px;background:#2F7352;border:2px solid #FFFFFF"></span><span style="position:absolute;left:329px;top:10px;width:8px;height:8px;border-radius:999px;background:#2F7352;border:2px solid #FFFFFF"></span></div></div><div style="display:grid;grid-template-columns:100px 520px;align-items:center;gap:8px"><span style="font-size:13px;line-height:20px"><b>高一乙班</b><br><span class="sm">課表 1 版</span></span><div style="position:relative;height:28px;border-radius:4px;background:#F8F9FA"><span style="position:absolute;left:0px;width:341px;top:4px;height:20px;border-radius:3px;background:#4E5B6E;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box">缺曠資料</span><span style="position:absolute;left:179px;width:18px;top:4px;height:20px;border-radius:3px;background:#B07A1F;font-size:11px;line-height:20px;color:#FFFFFF;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box">缺</span><span style="position:absolute;left:341px;width:106px;top:4px;height:20px;border-radius:3px;background:#FBF1DC;font-size:11px;line-height:20px;color:#6E4A0C;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box">! 12/3 起未匯入</span><span style="position:absolute;left:308px;top:2px;width:2px;height:24px;background:#1E2430"></span><span style="position:absolute;left:362px;top:10px;width:8px;height:8px;border-radius:999px;background:#2F7352;border:2px solid #FFFFFF"></span></div></div><div style="display:grid;grid-template-columns:100px 520px;align-items:center;gap:8px"><span style="font-size:13px;line-height:20px"><b>高一丙班</b><br><span class="sm">課表 1 版</span></span><div style="position:relative;height:28px;border-radius:4px;background:#F8F9FA"><span style="position:absolute;left:0px;width:520px;top:4px;height:20px;border-radius:3px;background:#FBF1DC;font-size:11px;line-height:20px;color:#6E4A0C;overflow:hidden;white-space:nowrap;padding-left:4px;box-sizing:border-box">! 沒有缺曠資料</span><span style="position:absolute;left:308px;top:2px;width:2px;height:24px;background:#1E2430"></span></div></div></div><div class="sm" style="display:flex;gap:14px;flex-wrap:wrap"><span>▮ 深灰＝有缺曠資料</span><span style="color:#6E4A0C">▮ 黃＝缺口（! 待補）</span><span>｜ 課表換版</span><span style="color:#24583F">● 有調課的日子</span><span>灰／紫＝放假／考試</span></div>
+<div style="font-size:13px;line-height:20px;padding:8px 10px;border-radius:6px;background:#F8F9FA"><b>重點：</b>高一乙班 10/19～10/23 沒有缺曠資料；三班 12/3 起都還沒匯入；高一丙班完全沒有資料。</div></div>
+<span class="tag-good">✓ 一條學期時間軸：行事曆、各班缺曠區間、課表換版、調課日，缺口標黃（紅色只留給已達 1/3）</span>
+<span class="tag-good">✓ 點黃色缺口直接到「請假與缺曠」匯入那段日期</span>
+<div class="sm">同一張圖：全校＝每班一列；班級＝本班一列；學生＝本班一列加上轉入、休學日期。</div></div>
+    </section>
+  </div>
+  
+  <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px">
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#7D2A23">✕ 問題</b><ul class="list"><li>資料到哪天散在幾行文字裡</li><li>缺口看不出來，沒資料容易被當成沒缺課</li></ul></div>
+    <div style="display:flex;flex-direction:column;gap:8px"><b style="font-size:16px;line-height:24px;color:#24583F">✓ 改善重點</b><ul class="list"><li>每班一列，缺曠資料、缺口、課表換版、調課日放在同一條軸上</li><li>缺口用黃色＋「!」標籤，紅色只留給已達 1/3</li><li>今天的位置畫一條線，看出還有多少天沒匯入</li><li>缺口多時，圖表卡預設開這個分頁，提醒先補資料再看判定</li></ul></div>
+  </div>
+</div>
+
+</body>
+</html>

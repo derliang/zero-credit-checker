@@ -159,7 +159,6 @@ export const resultsClick = {
     if (list) { list.open = true; list.scrollIntoView({ block: 'start' }); return; }
     app.ui.todoSide = true; render();
   },
-  'home-tab': ({ d }) => { app.ui.homeTab = d.v; app.ui.homeTable = false; render(); document.getElementById(`chart-tab-${d.v}`)?.focus(); },
   'drawer': ({ d }) => { app.ui.drawer = { student: d.student, subject: d.subject }; render(); document.getElementById(d.focus || 'dr-title')?.focus(); },
   'abs-day': ({ d }) => { app.ui.absDayOpen = app.ui.absDayOpen === d.key ? '' : d.key; render(); },
   'drawer-close': () => { app.ui.drawer = null; render(); },

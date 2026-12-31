@@ -181,9 +181,6 @@ export function typeMix(leaves) {
   return out;
 }
 
-/** 量的色階 1～5（DESIGN.md §52）：依相對最大值；0 不上色 */
-export const heatLevel = (n, max) => (n > 0 && max > 0 ? Math.min(5, Math.max(1, Math.ceil((n / max) * 5))) : 0);
-
 /** 班級視角「學生×週」：最近 8 週，節數多的學生在前 */
 export function studentWeeks(data, cls, lastWeek, span = 8) {
   const weeks = [];

@@ -6,7 +6,7 @@ import { remindFor, absentAlertOf } from '../../src/constants.js';
 import { movesStatus } from './movesconfirm.js';
 import { isMoveProblem, noticeKey } from '../../src/move-notices.js';
 import { rangeName } from './rangecard.js';
-import { crossPanel, scopeTrail } from './crosspanel.js';
+import { crossPanel } from './crosspanel.js';
 import { gapSentence, subjectLabel } from '../../src/wording.js';
 import { html, raw, modeLabel, verdictView, fmtDate, periodLabel, officialOf, officialResult, reportModeOf, splitText, icon } from '../ui.js';
 import { reportItems } from '../report.js';
@@ -253,7 +253,6 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   return html`
   <div class="page ov">
     ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : `${cls.name}${homeroomTag(app.data, cls)}`}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
-    ${scopeTrail(app, cls, cross)}
     <section class="card ov-verdict" aria-labelledby="ov-verdict-h">
       <div class="ov-verdict-main">
         <h2 id="ov-verdict-h" class="sr-only">${sentence}</h2>
@@ -282,8 +281,8 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${pend.length ? html`<p class="note ov-held">${pend.length} 位學生的缺曠驗算不一致（${pend.slice(0, 5).map((st) => seatName(st.student)).join('、')}${pend.length > 5 ? '⋯' : ''}），各科標「待驗算」，不列入名單。</p>` : ''}
     ${temp ? html`<p class="small muted">${temp} 人次含「缺」，判定是暫定的。「缺」自返校日起超過一個月仍未請假才轉曠課。</p>` : ''}
 
-    <section class="card ov-reasons" id="reasons" aria-label="還不能定案的原因">
-      <div class="card-head"><h2>${reasonTitle}</h2></div>
+    <section class="card ov-reasons" id="reasons" aria-labelledby="reasons-h">
+      <div class="card-head"><h2 id="reasons-h">${reasonTitle}</h2></div>
       ${issues.groups.map((g) => html`<h3>${g.title}（${g.items.filter((x) => x.status === 'open').length}）</h3><ul class="reason-list">${g.items.map(reason)}</ul>`)}
       ${issues.items.length ? '' : html`<p class="muted">沒有待處理的事。</p>`}
     </section>

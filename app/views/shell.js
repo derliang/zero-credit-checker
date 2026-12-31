@@ -47,13 +47,19 @@ function nextButton(flow, i, status) {
   return href === cur.route ? html`<button type="button" class="flow-next fix" data-action="status-go">${inner}</button>` : html`<a class="flow-next fix" href="${href}" data-nav="root">${inner}</a>`;
 }
 
-function stepLink(s, current, dates = {}, status = null) {
+/** 明細頁（學生、單科、週課表補登）：所屬步驟只標「你在這一步底下」，不算目前步驟（DESIGN.md §38，#299） */
+const UNDER = '● 你在這一步底下';
+
+function stepLink(s, current, dates = {}, status = null, under = null) {
   const cur = s.key === current;
+  const below = s.key === under;
   // 摘要已經寫了日期（例如「手動登記到 12/2」）就不重複；日期未知不寫，避免雜訊
   const when = dates[s.key] && !s.summary.includes(dates[s.key].replace(/^\D+/, '').split(' ')[0]) ? dates[s.key] : '';
   const line = cur && status ? status.text : summaryOf(s, current);
   const full = `${line}${when ? `（${when}）` : ''}`;
-  return html`<a href="${s.route}" data-nav="root" class="st${cur ? ` on ${status?.kind ?? ''}` : ''}" aria-current="${cur ? 'page' : 'false'}" aria-label="第 ${s.num} 步 ${s.label}：${STATE_WORD[s.state]}，${s.summary}${when ? `，${when}` : ''}" title="${s.label}：${full}">${numOf(s, current)}<b class="st-t">${s.label}</b><small class="st-sum">${line}${when ? html` <span class="st-date">${when}</span>` : ''}</small></a>`;
+  // 報讀文字和畫面同一個來源（#305）：目前步驟讀畫面上那一句；其他步驟的 ✓／! 改讀成狀態詞
+  const spoken = cur && status ? status.text.replace(/^[✓!●]\s*/, '') : `${STATE_WORD[s.state]}，${s.summary}`;
+  return html`<a href="${s.route}" data-nav="root" class="st${cur ? ` on ${status?.kind ?? ''}` : ''}${below ? ' under' : ''}" aria-current="${cur ? 'page' : 'false'}" aria-label="第 ${s.num} 步 ${s.label}：${spoken}${when ? `，${when}` : ''}${below ? '，你在這一步底下' : ''}" title="${s.label}：${full}">${numOf(s, current)}<b class="st-t">${s.label}</b><small class="st-sum">${line}${when ? html` <span class="st-date">${when}</span>` : ''}</small>${below ? html`<small class="st-under">${UNDER}</small>` : ''}</a>`;
 }
 
 /**
@@ -61,25 +67,27 @@ function stepLink(s, current, dates = {}, status = null) {
  * 目前步驟加寬並寫完成情形；取代原本頁首下方的狀態列和頁底的「上一步／下一步」列。
  * dates：各步驟的資料更新日。
  */
-export function flowNav(flow, current, dates = {}, pageWarn = '') {
+export function flowNav(flow, current, dates = {}, pageWarn = '', under = null) {
   const i = flow.steps.findIndex((s) => s.key === current);
   const status = stepStatus(flow, current, pageWarn);
   const prev = i > 0 ? flow.steps[i - 1] : null;
-  const group = (phase, label) => html`<div class="flow-group" role="group" aria-label="${label}">${flow.steps.filter((s) => s.phase === phase).map((s) => stepLink(s, current, dates, status))}</div>`;
+  const group = (phase, label) => html`<div class="flow-group" role="group" aria-label="${label}">${flow.steps.filter((s) => s.phase === phase).map((s) => stepLink(s, current, dates, status, under))}</div>`;
   return html`<nav class="flow" aria-label="工作流程">${i < 0 ? '' : prev
     ? html`<a class="flow-prev" href="${prev.route}" data-nav="root" aria-label="上一步：${prev.label}" title="上一步：${prev.label}">${icon('left', 22)}</a>`
     : html`<span class="flow-prev off" aria-hidden="true">${icon('left', 22)}</span>`}${group('prep', '一次準備')}<span class="flow-div" aria-hidden="true"></span>${group('weekly', '每週例行')}${i < 0 ? '' : nextButton(flow, i, status)}</nav>`;
 }
 
 /** 手機（< 720px）：上一步｜第 N 步（點開步驟選單）｜下一步，下面一條六段進度 */
-export function flowMobile(flow, current, open, pageWarn = '') {
+export function flowMobile(flow, current, open, pageWarn = '', under = null) {
   const i = flow.steps.findIndex((s) => s.key === current);
   const s = flow.steps[i];
+  const below = flow.steps.find((x) => x.key === under);
+  const shown = s ?? below;
   const status = stepStatus(flow, current, pageWarn);
   const prev = i > 0 ? flow.steps[i - 1] : null;
   return html`<div class="flow-m">
     <div class="flow-m-row">${prev ? html`<a class="flow-prev" href="${prev.route}" data-nav="root" aria-label="上一步：${prev.label}">${icon('left', 22)}</a>` : html`<span class="flow-prev off" aria-hidden="true">${icon('left', 22)}</span>`}
-      <button type="button" class="flow-m-now ${status?.kind ?? ''}" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog"><b>${s ? `${s.num}／6 ${s.label}` : '工作流程'} ${open ? '▴' : '▾'}</b>${status ? html`<small>${status.text}</small>` : ''}</button>
+      <button type="button" class="flow-m-now ${status?.kind ?? ''}" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog"><b>${shown ? `${shown.num}／6 ${shown.label}` : '工作流程'} ${open ? '▴' : '▾'}</b>${status ? html`<small>${status.text}</small>` : below ? html`<small>${UNDER}</small>` : ''}</button>
       ${s ? nextButton(flow, i, status) : ''}</div>
     <div class="flow-m-bar" aria-hidden="true">${flow.steps.map((x) => html`<span class="${x.key === current ? 'now' : x.state}"></span>`)}</div>
   </div>`;
@@ -91,8 +99,8 @@ export function themeSwitch(theme = 'system') {
   return html`<span class="seg theme-seg" role="group" aria-label="配色">${opt('light', '淺色', 'sun')}${opt('dark', '深色', 'moon')}${opt('system', '跟隨系統', 'monitor')}</span>`;
 }
 
-export function stepMenu(flow, current, scope = '', theme = 'system', extra = '') {
-  const row = (s) => html`<a href="${s.route}" data-nav="root" class="sr" aria-current="${s.key === current ? 'page' : 'false'}" data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="block small muted">${summaryOf(s, current)}</span></span></a>`;
+export function stepMenu(flow, current, scope = '', theme = 'system', extra = '', under = null) {
+  const row = (s) => html`<a href="${s.route}" data-nav="root" class="sr" aria-current="${s.key === current ? 'page' : 'false'}" data-action="close-menu">${numOf(s, current)}<span><span class="${s.key === current ? 'strong' : ''}">${s.label}</span><span class="block small muted">${summaryOf(s, current)}${s.key === under ? `　${UNDER}` : ''}</span></span></a>`;
   const weekly = flow.steps.filter((s) => s.phase === 'weekly');
   const prep = flow.steps.filter((s) => s.phase === 'prep');
   return html`<div class="sheet-back" data-action="close-menu"></div>
@@ -242,13 +250,15 @@ export function nextTask(flow, open = 0, final = null) {
  * final.ok＝影響結論的事都處理完，剩下的只是可再核對。
  */
 /** 第 10 項：頁首固定「待處理 N」按鈕（儲存狀態旁）：有事橘色、沒事灰色；取代每頁那一行「還有 N 件…」 */
-export function todoButton(issues, open = false) {
+export function todoButton(issues, open = false, school = null) {
   const n = issues?.open.length ?? 0;
-  return html`<button type="button" class="btn sm todo-btn${n ? ' has' : ''}" data-action="ui-toggle" data-key="todoSide" aria-expanded="${!!open}" aria-haspopup="dialog" title="${n ? `還有 ${n} 件要處理，點開看是哪幾件` : '目前沒有要處理的事'}">待處理 <b>${n}</b></button>`;
+  const more = school != null && school > n;
+  const title = more ? `目前範圍 ${n} 件，全校 ${school} 件，點開看是哪幾件` : n ? `還有 ${n} 件要處理，點開看是哪幾件` : '目前沒有要處理的事';
+  return html`<button type="button" class="btn sm todo-btn${n || more ? ' has' : ''}" data-action="ui-toggle" data-key="todoSide" aria-expanded="${!!open}" aria-haspopup="dialog" title="${title}">待處理 <b>${n}</b>${more ? html`<span class="todo-all">（全校 ${school}）</span>` : ''}</button>`;
 }
 
 /** 第 10 項：點「待處理 N」打開的側邊清單：依步驟分組，每件都能直接跳到那一筆 */
-export function todoSide(issues, { stepOf, hrefOf }) {
+export function todoSide(issues, { stepOf, hrefOf, school = null }) {
   const open = issues?.open ?? [];
   const groups = STEPS.map((s) => ({ s, items: open.filter((it) => stepOf(it) === s.key) })).filter((g) => g.items.length);
   return html`<div class="side-back no-print" data-action="ui-toggle" data-key="todoSide"></div>
@@ -259,7 +269,8 @@ export function todoSide(issues, { stepOf, hrefOf }) {
         <h3><span class="num attn" aria-hidden="true">${s.num}</span> ${s.label} <small>${items.length} 件</small></h3>
         <ul>${items.map((it) => html`<li><a href="${hrefOf(it)}" data-action="todo-side-go">${it.title}${it.detail ? html`<small>${it.detail}</small>` : ''}<span class="go">前往 ›</span></a></li>`)}</ul>
       </section>`)
-    : html`<p class="muted">目前沒有要處理的事。</p>`}
+    : html`<p class="muted">${school > 0 ? '目前範圍沒有要處理的事。' : '目前沒有要處理的事。'}</p>`}
+    ${school != null && school > open.length ? html`<div class="note warn">! 全校共 ${school} 件，這裡只列目前範圍的。<button type="button" class="btn sm" data-action="todo-school">看全校 ${school} 件</button></div>` : ''}
     <p class="small"><a href="#/todo" data-action="todo-side-go">看完整待處理頁（含已處理的）›</a></p>
   </aside>`;
 }

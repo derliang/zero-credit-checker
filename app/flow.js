@@ -86,7 +86,7 @@ export function flowStatus(data, verdicts = null, issues = null, final = null) {
     : calPending ? { state: 'attn', summary: `${calPending} 筆待確認` }
     : fxMissing ? { state: 'attn', summary: `固定行事缺 ${fxMissing} 項日期` }
     : { state: 'done', summary: `${md(sem.startDate)}～${md(sem.endDate)}` };
-  st.moves = pending ? { state: 'attn', summary: `${pending} 筆待確認` }
+  st.moves = pending ? { state: 'attn', summary: `${pending} 件待處理` }
     : moves.length ? { state: 'done', summary: `${moves.length} 筆調課` }
     : noMoves ? { state: 'done', summary: '本學期沒有調課' }
     : { state: 'todo', summary: '尚未開始' };

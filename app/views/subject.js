@@ -1,7 +1,5 @@
 // 單科缺課明細：判定、兩種算法算式、逐週表（含小計與總計）、每筆缺席追溯、調課紀錄、依據與資料版本
-import { backTo } from '../backto.js';
 import { modeTag } from './shell.js';
-import { locBar } from '../trail.js';
 import { totalDoubts } from '../credits.js';
 import { doubtMark } from './doubt.js';
 import { remindFor } from '../../src/constants.js';
@@ -147,7 +145,6 @@ export function subjectView(app, cls, result, studentId, subject) {
   const moves = (result.moveLog ?? []).filter((m) => m.resolvedSubject === subject);
 
   return html`<div class="page">
-    ${(() => { const stu = { href: `#/student/${encodeURIComponent(studentId)}`, label: seatName(st.student) }; return locBar(backTo(app, [stu]), [stu, subject]); })()}
     <div class="page-head">
       <div><h1><span class="muted">${cls.name}${homeroomTag(app.data, cls)}</span> <span class="nw">${seatName(st.student)}</span>・${subject}</h1>
         <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}${modeTag(app)}</p></div>

@@ -22,9 +22,7 @@ import { coverageNote, moveAlerts, dataAsOf } from './movenote.js';
 import { effectiveAttendance, cellKey } from '../roll.js';
 import { rowEffect } from '../leavepaste.js';
 import { halfStudentNote } from '../half.js';
-import { backTo } from '../backto.js';
 import { modeTag } from './shell.js';
-import { locBar } from '../trail.js';
 import { allRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
 
@@ -146,14 +144,13 @@ export function studentView(app, cls, result, studentId) {
   const gate = reportGate(app, movesConfirmed(app.data));
   const TABS = [['subjects', '各科判定'], ['att', '缺曠檢核'], ['leave', `缺曠紀錄（${absences.length}）`]];
   const tabName = { att: '缺曠檢核', leave: '缺曠紀錄' }[tab] ?? '各科判定';
-  const from = backTo(app);
   const asOf = dataAsOf(app.data, [cls]).date;
   const heldList = st.subjects.filter((s) => s.hold?.length);
   const slipOff = st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : heldList.length ? `${heldList.map((s) => s.subject).join('、')}暫停判定` : '';
   const sumOff = st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : subs.some((sr) => !sr.hold?.length && sr.modes[mode].noExclusion.reached) ? '' : '依所選算法沒有達 1/3 的科目';
 
   return html`<div class="page">
-    <div class="stu-nav no-print">${locBar(from, [seatName(st.student), tabName])}<span class="spacer"></span>
+    <div class="stu-nav no-print"><span class="spacer"></span>
       ${prev ? html`<a class="btn sm" href="${stuLink(prev)}" data-nav="same" aria-label="上一位：${prev.name}">${icon('left', 16)}上一位：${prev.name}</a>` : ''}
       ${fromList ? html`<span class="small muted list-pos">第 ${fromList.index + 1}／${fromList.total} 位</span>` : ''}
       ${next ? html`<a class="btn sm" href="${stuLink(next)}" data-nav="same" aria-label="下一位：${next.name}">下一位：${next.name}${icon('right', 16)}</a>` : ''}

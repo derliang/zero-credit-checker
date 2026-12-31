@@ -1,6 +1,7 @@
 // 檢核結果與介面 Issue（#257～#263、#204、#207）的回歸測試，全部虛構資料
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { crumbsFor } from '../app/crumbs.js';
 import { demoData } from '../app/demo.js';
 import { compute, computeAll, classView, trackedClasses } from '../app/model.js';
 import { stepHead } from '../app/views/shell.js';
@@ -43,15 +44,11 @@ test('#259 只達提醒的人列在要預警區下方，提醒卡跳到那一段
   assert.doesNotMatch(out, /另有 \d+ 人達/);
 });
 
-test('#263 年級與班級畫面有「全校 › 年級 › 班級」，上層可點回；全校畫面不畫', () => {
-  const { data, app, cls, view } = setup();
-  const one = view();
-  assert.match(one, /<nav class="scope-trail no-print" aria-label="檢視範圍"><a href="#\/overview\?range=school" data-nav="root">全校<\/a><span aria-hidden="true">›<\/span><a href="#\/overview\?range=grade:1" data-nav="root">高一<\/a><span aria-hidden="true">›<\/span><b aria-current="page">高一甲班<\/b><\/nav>/);
-  const all = () => String(overviewView(app, { id: '__all__', name: '', members: trackedClasses(data) }, computeAll(data, 1), { cross: true }));
-  app.ui.cross = true; app.ui.range = null;
-  assert.doesNotMatch(all(), /scope-trail/);
-  app.ui.range = { grade: 1 };
-  assert.match(all(), /<nav class="scope-trail no-print"[^>]*><a href="#\/overview\?range=school"[^>]*>全校<\/a><span aria-hidden="true">›<\/span><b aria-current="page">高一<\/b><\/nav>/);
+test('#263 年級與班級畫面的上層可點回（#298 起由麵包屑負責）', () => {
+  const { data, view } = setup();
+  assert.doesNotMatch(view(), /scope-trail/);
+  const list = crumbsFor(data, { route: 'overview', ui: { cross: false } });
+  assert.deepEqual(list.map((c) => c.href ?? ''), ['#/overview?range=school', '#/overview?range=grade:1', '']);
 });
 
 test('#262 整批刪除表寫出檔案數與筆數，單位照資料種類；舊存檔沒記檔名也寫得出來', () => {

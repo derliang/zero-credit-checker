@@ -3,6 +3,8 @@
 import { REPORT_SECTIONS } from '../../src/report/index.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { html, modeLabel, officialOf } from '../ui.js';
+import { staleReason } from '../originals.js';
+import { staleNote } from './originals.js';
 
 export const DEFAULT_CUSTOM_SECTIONS = ['conclusion', 'crossing', 'weekly', 'signoff'];
 
@@ -42,6 +44,7 @@ export function reportPickView(app, subjects = []) {
           <button data-action="pick-mode" data-value="full" aria-pressed="${!custom}">完整版</button>
           <button data-action="pick-mode" data-value="custom" aria-pressed="${custom}">自訂內容</button>
         </div></div>
+      ${staleNote(app)}
       <p class="small muted">依「${modeLabel(officialOf(app.data))}」（正式）。要改算法，到「設定」。</p>
       ${subjects.length ? html`<h4 class="pick-h">科目</h4>
         <div class="pick-row">${pickToggle('pick-subj-all', chosen.length, subjects.length, { unit: '科', what: '要匯出的科目' })}</div>
@@ -58,7 +61,7 @@ export function reportPickView(app, subjects = []) {
         <label class="check"><input type="checkbox" data-action="pick-format" data-key="pickWord" ${word ? 'checked' : ''}>Word</label>
         <label class="check"><input type="checkbox" data-action="pick-format" data-key="pickExcel" ${excel ? 'checked' : ''}>Excel</label></span></div>
       <div class="pick-row"><button class="btn" data-action="pick-close">取消</button>
-        <button class="btn primary" data-action="pick-download" ${(word || excel) && (!subjects.length || chosen.length) ? '' : 'disabled'}>下載${full ? '完整版' : '選擇版'}${subjects.length && chosen.length < subjects.length ? `（${chosen.length} 科）` : ''}</button></div>
+        <button class="btn primary" data-action="pick-download" ${!staleReason(app.data) && (word || excel) && (!subjects.length || chosen.length) ? '' : 'disabled'}>下載${full ? '完整版' : '選擇版'}${subjects.length && chosen.length < subjects.length ? `（${chosen.length} 科）` : ''}</button></div>
     </section>
   </div>`;
 }

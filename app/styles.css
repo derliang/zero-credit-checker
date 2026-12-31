@@ -2016,3 +2016,12 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
   .page .ov-matrix > p:last-child, .page .ov-matrix .small:last-child, .page .mx-wrap + * { break-before: avoid; }
   .page .ov-matrix:not(:has(.mx)) { display: none; }
 }
+
+/* 原始檔核對（§42） */
+.orig-note .actions { margin-top: var(--sp-sm); }
+.orig-rows { list-style: none; margin: 0; padding: 0; }
+.orig-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.3fr) minmax(0, .8fr) auto; gap: var(--sp-xs) var(--sp-lg); align-items: center; padding: var(--sp-md) 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.orig-row > span:not(.seg) { display: grid; }
+.orig-group > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.orig-group .actions { margin-bottom: var(--sp-sm); }
+@media screen and (max-width: 720px) { .orig-row { grid-template-columns: minmax(0, 1fr); } .orig-row .seg button { min-height: 44px; flex: 1; } }

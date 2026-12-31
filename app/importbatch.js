@@ -242,7 +242,7 @@ export function levelSnapshot(data, rev, variant) {
       const v = verdictView(sr, variant).cls;
       const m = sr.modes && officialResult(sr, variant);
       out.set(`${c.id}|${st.student.id}|${sr.subject}`, {
-        rank: v === 'all' ? 2 : v === 'near' ? 1 : 0, held: v === 'held', holdReason: v === 'held' ? (sr.hold?.[0]?.message ?? '') : '',
+        level: v, rank: v === 'all' ? 2 : v === 'near' ? 1 : 0, held: v === 'held', holdReason: v === 'held' ? (sr.hold?.[0]?.message ?? '') : '',
         className: c.name, seat: st.student.seat ?? null, name: st.student.name ?? '', studentId: st.student.id,
         subject: sr.subject, missed: m?.numerator ?? 0, total: m?.total ?? 0, absent: m?.absent, personal: m?.personal, missing: m?.missing,
       });

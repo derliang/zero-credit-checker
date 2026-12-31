@@ -8,7 +8,8 @@ import { PARSER_REV, parserStamp, sha256Hex } from '../src/import/rev.js';
 import { emptyData, normalizeData, newClass, newSchoolClass, DATA_VERSION } from '../app/model.js';
 import { applyTimetableImport, cancelMoves } from '../app/school.js';
 import { previewMoves, applyMovesBatch } from '../app/importbatch.js';
-import { staleImports, compareOriginals } from '../app/originals.js';
+import { staleImports, staleSummary, staleReason, acceptStale, acceptedAt, markChecked, missingFiles, compareOriginals, applyChoices, diffRows } from '../app/originals.js';
+import { staleBanner, originalsDialog } from '../app/views/originals.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
 const KEY = '高三甲';
@@ -92,15 +93,80 @@ test('調課記版號；手動取消記時間，重匯不蓋掉紀錄；核對�
   assert.deepEqual(out.diffs.map((x) => [x.kind, x.stored, x.original, x.log?.map((l) => l.action)]), [['moves', 'cancelled', 'applied', ['cancel']]]);
 });
 
-test('缺曠工作表逐格比；缺版號的舊匯入列為舊規則', () => {
-  const d = fresh();
-  const rows = [['班級', '座號', '日期'], ['301', '1', '2026-09-14']];
-  d.attendance = { imports: [{ id: 'a', fileName: '缺曠.xls', sheetName: 'S', rows }] };
+// 缺曠原始表（虛構學生）：一列一天，節次欄填假別
+const HEAD = ['班級', '座號', '學號', '姓名', '日期', 'o', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+const day = (seat, date, ...codes) => ['高三甲', String(seat), `90000${seat}`, `虛構生${seat}`, date, '', ...Array.from({ length: 9 }, (_, i) => codes[i] ?? '')];
+const sheet = (...rows) => [HEAD, ...rows];
+const withAttendance = (rows) => ({ ...fresh(), attendance: { imports: [{ id: 'a', fileName: '缺曠.xls', sheetName: 'S', rows }] } });
+const read = (rows) => ({ att: [{ imp: { fileName: '缺曠.xls', sheetName: 'S', rows, parser: parserStamp('attendance', 'ghi') } }] });
+
+test('缺曠逐筆比；缺版號的舊匯入列為舊規則；只挑幾格時其他格照舊', () => {
+  const rows = sheet(day(1, '2026/9/14', '曠', '曠'), day(2, '2026/9/14', '事'));
+  const d = withAttendance(rows);
   assert.deepEqual(staleImports(d), [{ kind: 'attendance', id: 'a', fileName: '缺曠.xls' }]);
-  const read = (r) => ({ att: [{ imp: { fileName: '缺曠.xls', sheetName: 'S', rows: r } }] });
   assert.equal(compareOriginals(d, read(structuredClone(rows))).same, true);
-  const changed = [rows[0], ['301', '1', '2026-09-15']];
-  assert.deepEqual(compareOriginals(d, read(changed)).diffs[0].cells, [{ row: 2, col: 3, stored: '2026-09-14', original: '2026-09-15' }]);
+  const original = sheet(day(1, '2026/9/14', '曠'), day(2, '2026/9/14', '病'));
+  const out = compareOriginals(d, read(original));
+  assert.deepEqual(out.diffs.map((x) => [x.type, x.studentKey, x.period, x.stored, x.original]), [['cell', '900001', 2, '曠', null], ['cell', '900002', 1, '事', '病']]);
+  const list = diffRows(out.diffs);
+  assert.deepEqual(list.map((r) => r.def), ['original', 'original']);
+  const part = structuredClone(d);
+  assert.equal(applyChoices(part, out.diffs, { [list[0].key]: 'stored' }, read(original)), 1);
+  assert.deepEqual(compareOriginals(part, read(original)).diffs.map((x) => x.studentKey), ['900001']);
+  assert.deepEqual(staleImports(part), []);
+  const all = structuredClone(d);
+  applyChoices(all, out.diffs, {}, read(original));
+  assert.deepEqual(all.attendance.imports[0].rows, original);
+});
+
+test('確認沿用舊資料：記時間、解除阻擋；可以只確認找不到的原始檔', async () => {
+  const d = put(fresh(), await timetable('課表.docx', { stamp: false }));
+  d.attendance = { imports: [{ id: 'a', fileName: '缺曠.xls', sheetName: 'S', rows: sheet(day(1, '2026/9/14', '曠')) }] };
+  assert.equal(staleSummary(d).text, '課表 1 份、缺曠 1 份');
+  assert.match(staleReason(d), /原始檔核對/);
+  const reads = { tt: [{ tt: await timetable('課表.docx') }] };
+  assert.deepEqual(missingFiles(d, reads), ['缺曠.xls']);
+  assert.equal(acceptStale(d, '2026-12-31T01:00:00.000Z', ['缺曠.xls']), 1);
+  assert.equal(staleSummary(d).text, '課表 1 份');
+  markChecked(d, reads);
+  assert.equal(staleSummary(d), null);
+  assert.equal(staleReason(d), '');
+  assert.equal(acceptedAt(d), '2026-12-31T01:00:00.000Z');
+});
+
+test('套用選擇：課表格子、調課狀態照預選；整版刪掉的預設留存檔', async () => {
+  const d = put(fresh(), await timetable('課表.docx', { stamp: false }));
+  delete versions(d)[0].cells[2][8];
+  const reads = { tt: [{ tt: await timetable('課表.docx') }] };
+  const out = compareOriginals(d, reads);
+  assert.equal(applyChoices(d, out.diffs, {}, reads), 1);
+  assert.equal(versions(d)[0].cells[2][8].subject, '體育');
+  assert.equal(versions(d)[0].parser.rev, PARSER_REV.timetable);
+
+  const m = importSlip(withClass(), slip(false));
+  cancelMoves(m, KEY, [moves(m)[0].id]);
+  const mv = { mv: [slip()] };
+  const diff = compareOriginals(m, mv).diffs;
+  const kept = structuredClone(m);
+  assert.equal(applyChoices(kept, diff, {}, mv), 0);
+  assert.equal(moves(kept)[0].cancelled, true);
+  assert.equal(staleSummary(kept), null);
+  assert.equal(applyChoices(m, diff, { r0: 'original' }, mv), 1);
+  assert.equal(!!moves(m)[0].cancelled, false);
+  assert.deepEqual(moves(m)[0].log.map((x) => x.action), ['cancel', 'original']);
+});
+
+test('提示與核對視窗：舊資料寫份數；沿用後寫時間；差異畫面列出兩邊', async () => {
+  const d = put(fresh(), await timetable('課表.docx', { stamp: false }));
+  delete versions(d)[0].cells[2][8];
+  const app = { data: d, ui: {} };
+  assert.match(String(staleBanner(app)), /課表 1 份[\s\S]*去原始檔核對[\s\S]*確認沿用舊資料/);
+  assert.equal(String(originalsDialog(app)), '');
+  const reads = { tt: [{ tt: await timetable('課表.docx') }] };
+  app.ui.orig = { step: 'diff', reads, missing: [], counts: { tt: 1, mv: 0, att: 0, unused: 0 }, ...compareOriginals(d, reads), choices: {} };
+  assert.match(String(originalsDialog(app)), /體育/);
+  acceptStale(d, '2026-12-31T01:00:00.000Z');
+  assert.match(String(staleBanner(app)), /確認沿用舊資料。/);
 });
 
 test('第 13 版舊存檔：內容不變、版本升到 14', async () => {

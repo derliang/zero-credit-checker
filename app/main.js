@@ -62,6 +62,8 @@ import { flowStatus, stepOfRoute, STEPS, hasAbsenceData } from './flow.js';
 import { parseLeavePaste, toAbsences, makeResolver, rowEffect } from './leavepaste.js';
 import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
+import { originalsDialog, staleNote } from './views/originals.js';
+import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
 import { rememberName, rememberNameEdit, confirmSameName } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
@@ -843,7 +845,7 @@ function renderPage() {
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
   root.innerHTML = slotSpacing(String(nav(r.name, flow, issues, schoolOpen)) + String(body) + String(wipeZone(app, r.name)) + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
-    + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app))
+    + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app)) + String(originalsDialog(app))
     + (app.ui.todoSide ? String(todoSide(issues, { stepOf: issueStep, hrefOf: issueHref, school: schoolOpen })) : '')
     + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, scopeText(app.data), app.theme, raw(String(termSheetRows({ cur: curTerm(), keys: termKeys() })) + String(menuExtra(r.name) ?? '')), under)) : '')
@@ -1251,6 +1253,16 @@ function slipFile(cls, studentId, kind, mode) {
   return { bytes, mime: MIME[kind], fileName: `缺曠預警單_${clean(cls.name)}_${clean(model.student.seat)}_${clean(model.student.name)}_${todayIso().replace(/-/g, '')}.${kind}` };
 }
 
+/** 正式文件：有舊版規則讀的資料時不能下載（#310） */
+const FORMAL_DOCS = new Set(['slip-dl', 'slip-all', 'slip-school', 'report', 'report-bundle', 'report-summary', 'summary-school', 'school-summary', 'pick-download', 'dl-go']);
+function blockedByStale(action) {
+  const reason = staleReason(app.data);
+  // 自訂下載只挑待處理清單時照常下載
+  if (!reason || (action === 'dl-go' && dlModel()?.prefs.reports.every((k) => k === 'todo'))) return false;
+  problem(reason);
+  return true;
+}
+
 /** 參考試算不能下載缺課明細表（2026-12-27 裁示） */
 function officialOnly() {
   if (reportModeOf(app) === officialOf(app.data)) return true;
@@ -1368,7 +1380,7 @@ function dlModel() {
   const plan = planDownload(roster, dl.selected, prefs, { mode, scopeName, day, trial, term: app.data.semester?.label ?? '', classes, todoName });
   const st = dl.scope === 'student' ? roster.flatMap((g) => g.students).find((x) => x.key === dl.student) : null;
   const title = st ? `下載報表・${roster[0]?.cls.name ?? ''} ${st.st.student.seat ?? ''} 號 ${st.st.student.name ?? ''}` : dl.scope === 'school' ? `下載報表・${rangeName(app.data, app.ui)}` : `下載報表・${roster[0]?.cls.name ?? ''}`;
-  return { roster, stats, plan, prefs, summary: planSummary(plan, prefs), title, trial, mode, variant, scopeName, day, signOff: !!app.data.settings.schoolSummarySign };
+  return { roster, stats, plan, prefs, summary: planSummary(plan, prefs), title, trial, mode, variant, scopeName, day, signOff: !!app.data.settings.schoolSummarySign, staleNote: staleNote(app) };
 }
 function dlScopeName(dl, roster) {
   if (dl.scope === 'school') return rangeName(app.data, app.ui);
@@ -1541,6 +1553,7 @@ root.addEventListener('click', async (e) => {
   const d = t.dataset;
   const c = cls();
   try {
+    if (FORMAL_DOCS.has(a) && blockedByStale(a)) return;
     switch (a) {
       case 'pick-group': await pickAllOf(t); break;
       // 姓名不同的學生：一次全部當同一人／全部取消（全選按鈕，data-value＝'1' 全選）
@@ -1559,6 +1572,16 @@ root.addEventListener('click', async (e) => {
       case 'mv-day': app.ui.mvDay = app.ui.mvDay === d.value ? '' : d.value; render(); break;
       case 'mv-ver': app.ui.mvVer = app.ui.mvVer === d.value ? '' : d.value; render(); break;
       case 'print': window.print(); break;
+      case 'orig-open': app.ui.dl = null; app.ui.pick = null; app.ui.drawer = null; app.ui.orig = { step: 'pick' }; render(); document.getElementById('orig-title')?.focus(); break;
+      case 'orig-close': app.ui.orig = null; render(); break;
+      case 'orig-accept': app.ui.origAccept = { names: d.missing ? app.ui.orig?.missing ?? [] : null }; render(); document.getElementById('orig-accept-title')?.focus(); break;
+      case 'orig-accept-no': app.ui.origAccept = null; render(); break;
+      case 'orig-accept-yes': { const names = app.ui.origAccept?.names ?? null; app.ui.origAccept = null; app.ui.orig = null; change((data) => { acceptStale(data, new Date().toISOString(), names); }); toast('已確認沿用舊資料，可以下載正式文件'); break; }
+      case 'orig-choose': app.ui.orig.choices = { ...app.ui.orig.choices, [d.key]: d.value }; render(); break;
+      case 'orig-all': app.ui.orig.choices = { ...app.ui.orig.choices, ...Object.fromEntries(diffRows(app.ui.orig.diffs).filter((r) => r.group === d.group).map((r) => [r.key, d.value])) }; render(); break;
+      case 'orig-preview': { const o = app.ui.orig; o.impact = previewImpact(app.data, o.diffs, o.choices, o.reads, app.ui.variant); o.step = 'impact'; render(); document.getElementById('orig-title')?.focus(); break; }
+      case 'orig-back': app.ui.orig.step = 'diff'; render(); break;
+      case 'orig-apply': applyOriginals(); break;
       case 'theme': setTheme(d.value); render(); break;
       case 'narrow-notice-ok': change((data) => { delete data.settings.narrowNotice; }); break;
       case 'denom-notice-ok': change((data) => { delete data.settings.denomNotice; }); break;
@@ -2342,6 +2365,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (app.ui.rollMenu || app.ui.rollAnchor) { app.ui.rollMenu = null; app.ui.rollAnchor = null; render(); return; }
   if (app.ui.movesAsk) { app.ui.movesAsk = null; render(); }
+  else if (app.ui.origAccept) { app.ui.origAccept = null; render(); }
+  else if (app.ui.orig) { app.ui.orig = null; render(); }
   else if (app.ui.attWipe) { app.ui.attWipe = false; render(); }
   else if (app.ui.rosterWipe) { app.ui.rosterWipe = false; render(); }
   else if (app.ui.verDlg) { app.ui.verDlg = null; render(); }
@@ -2895,6 +2920,7 @@ async function applyChange(t) {
       }
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
       case 'import-folder': { const files = [...(t.files ?? [])]; t.value = ''; await readImportFolder(files.map((file) => ({ file, path: file.webkitRelativePath || file.name }))); break; }
+      case 'orig-folder': { const files = [...(t.files ?? [])]; t.value = ''; await readOriginals(files); break; }
       case 'folder-choose': { const s = new Set(app.ui.impFolder ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impFolder = [...s]; render(); break; }
       case 'roster-choose': {
         const s = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, rosterFileCandidates(app.data, app.ui.imp.roster).groups));
@@ -2955,6 +2981,57 @@ function removePeriod(marks, date, p) {
     const rest = m.periods.filter((x) => Number(x) !== p);
     return rest.length ? [{ ...m, periods: rest }] : [];
   });
+}
+
+// ---------- 原始檔核對（#310） ----------
+/** 讀原始資料夾，用目前規則重讀後和存檔比；只讀不寫（全部一致時只記「核對過」） */
+async function readOriginals(files) {
+  if (!files.length || !app.ui.orig) return;
+  const names = sourceNames(app.data);
+  const mine = { step: 'reading', done: 0, total: files.length };
+  app.ui.orig = mine;
+  render();
+  const step = async () => { render(); await new Promise((ok) => setTimeout(ok)); };
+  const wanted = files.filter((f) => names.has(f.name) || isArchiveName(f.name));
+  const folder = await scanFolder(wanted.map((file) => ({ file, path: file.webkitRelativePath || file.name })), { semester: semesterOrNull() });
+  if (app.ui.orig !== mine) return;
+  const items = folder.items.filter((i) => names.has(i.file.name) && !i.reason?.startsWith('和「'));
+  mine.total = items.length;
+  const reads = { tt: [], mv: [], att: [] };
+  const failed = [];
+  for (const item of items) {
+    mine.done++;
+    await step();
+    if (app.ui.orig !== mine) return;
+    if (!['tt', 'mv', 'att'].includes(item.kind)) { failed.push({ name: item.path, reason: item.reason ?? '看不出是哪一種檔案' }); continue; }
+    try {
+      const read = await parseImport(item.kind, item.file);
+      reads[item.kind].push(item.kind === 'tt' ? { tt: read } : read);
+    } catch (err) { console.error(err); failed.push({ name: item.path, reason: importError(err).message }); }
+  }
+  const counts = { tt: reads.tt.length, mv: reads.mv.length, att: reads.att.length, unused: files.filter((f) => !names.has(f.name) && !isArchiveName(f.name)).length };
+  if (!counts.tt && !counts.mv && !counts.att) {
+    app.ui.orig = { step: 'pick', error: failed.length ? `讀不了：${failed.map((f) => `${f.name}（${f.reason}）`).join('、')}` : '這個資料夾裡沒有存檔用到的原始檔，請選放原始檔的資料夾。' };
+    render();
+    return;
+  }
+  const { diffs, same } = compareOriginals(app.data, reads);
+  const missing = missingFiles(app.data, reads);
+  app.ui.orig = { step: same ? 'same' : 'diff', reads, diffs, missing, failed, counts, choices: {} };
+  if (same && !readOnlyNow()) change((data) => { markChecked(data, reads); });
+  else render();
+  document.getElementById('orig-title')?.focus();
+}
+
+function applyOriginals() {
+  const o = app.ui.orig;
+  if (!o?.reads) return;
+  let n = 0;
+  const undo = applyUndoable((data) => { n = applyChoices(data, o.diffs, o.choices, o.reads); });
+  undo.label = `已套用原始檔核對：改用原始檔 ${n} 處`;
+  app.ui.orig = null;
+  render();
+  toast(o.missing.length ? `已套用；有 ${o.missing.length} 份找不到的原始檔仍算舊規則讀的` : '已套用，原始檔核對完成');
 }
 
 // ---------- 匯入 ----------

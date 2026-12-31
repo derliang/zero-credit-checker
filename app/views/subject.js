@@ -15,6 +15,8 @@ import { variantSeg, seatName } from './overview.js';
 import { coverageNote, moveAlerts } from './movenote.js';
 import { subjectRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
+import { staleReason } from '../originals.js';
+import { staleNote } from './originals.js';
 import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions } from './deductions.js';
 import { thirdText, movedText, movedNotes, MOVED_IN_NOTE, MISSING_RULE } from '../../src/wording.js';
@@ -78,7 +80,7 @@ export function subjectView(app, cls, result, studentId, subject) {
   const trial = shown !== officialOf(app.data);
   const basis = trial ? '參考試算' : '正式判定';
   const gate = reportGate(app, movesConfirmed(app.data));
-  const off = st.blocked || gate.reason;
+  const off = staleReason(app.data) || st.blocked || gate.reason;
   const v = verdictView(sr, variant, shown);
   const vo = verdictView(sr, other, shown);
   const markNames = allMarkTypes(app.data);
@@ -157,6 +159,7 @@ export function subjectView(app, cls, result, studentId, subject) {
       </div>
     </div>
 
+    ${staleNote(app)}
     ${blockedNote(st.blocked)}
     ${gate.note}
     ${coverageNote(app, [cls])}

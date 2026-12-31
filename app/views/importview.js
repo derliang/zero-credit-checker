@@ -292,6 +292,9 @@ function ttPreview(app, tt) {
     const w = creditedWeekly(app.data, c.version, c.grade, { versions: [...versionsOf(c.classKey), c.version], subjectSettings: exist?.subjectSettings ?? {} });
     return html`<div class="${w.ok === false ? 'st-warn' : 'muted'}">${creditedWeeklyText(w, GRADE[normGrade(c.grade)] ?? '')}${w.ok === false ? '：套用後到第 2 步課表，把多算或少算的那門課改成算或不算' : ''}</div>`;
   };
+  // 開學起的課表已經在系統裡，就不提「需要另一份（調整前的）課表」（#320）
+  const noteOf = (w, ck) => (w.code === 'timetable_version_from_remark' && sem && versionsOf(ck).some((v) => !v.startDate || v.startDate <= sem.startDate)
+    ? w.message.replace(/[^。]*需要另一份（調整前的）課表。/, '') : w.message);
   const versionLine = (p) => {
     const stored = versionsOf(p.tc.classKey);
     const moved = p.moved.map((m) => html`<div class="muted">● 版本 ${versionNo(stored, m.id)} 改成 ${fmtDate(m.to, false)} 起</div>`);
@@ -321,7 +324,7 @@ function ttPreview(app, tt) {
           return html`<tr class="${cls}">
           <td class="strong nw">${c.className}</td><td class="nw">${c.homeroomTeacher ?? ''}</td>
           <td class="nw">${effective(p)}</td>
-          <td class="small">${creditLine(c, exist)}${versionLine(p)}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
+          <td class="small">${creditLine(c, exist)}${versionLine(p)}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${noteOf(w, c.classKey)}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>
       ${ttDiffBlock(app, [{ diffs: diffTimetableImport(app.data, tt, sem, from) }])}
       ${aftermathBlock(app, [{ tt, from }], app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt), { semester: sem, replaceSameDate: choice === 'replace' })}`,

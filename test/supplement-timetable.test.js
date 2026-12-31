@@ -9,6 +9,8 @@ import { applyTimetableImport, fillVersionDates, refreshResumes, deleteClassVers
 import { schoolVersions, startError, setVersionStart, removeSchoolVersion } from '../app/tt-versions.js';
 import { timetableAftermath, diffTimetableImport } from '../app/ttdiff.js';
 import { versionsCard } from '../app/views/tt-versions.js';
+import { importDialog } from '../app/views/importview.js';
+import { freshUi } from '../app/ui.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
 const ALL = ['高三甲', '高三乙', '高三丙'];
@@ -158,4 +160,41 @@ test('舊資料（第 12 版）到期後沒有課表：開啟時接回', async (
   assert.deepEqual(rows(out, '高三甲'), BACK);
   assert.equal(rows(out, '高三丙').length, 1);
   assert.equal(old.school.classes.高三甲.timetableVersions.length, 2, '不改到傳入的物件');
+});
+
+// ---- 學分：只有短期補充版每週節數不同時照開學版（#320 追加）
+const creditsOf = (d, subject) => {
+  const r = compute(d, classOf(d, '高三甲'));
+  assert.ok(!r.error, r.error?.message);
+  assert.ok(r.crosscheck.ok, JSON.stringify(r.crosscheck.mismatches.slice(0, 3)));
+  const s = r.subjects.find((x) => x.subject === subject);
+  return { credits: s.credits, source: s.creditsSource, basis: s.basis, mismatch: r.anomalies.some((a) => a.code === 'total_basis_mismatch' && a.subject === subject), unknown: r.anomalies.some((a) => a.code === 'credits_unknown' && a.subject === subject) };
+};
+const withStudent = (d) => { classOf(d, '高三甲').students = [{ id: 's1', seat: 1, name: '虛構生' }]; return d; };
+
+test('只有短期補充版節數不同：學分照開學版，不暫停判定', async () => {
+  const d = withStudent(put(fresh(), await base(), await supp()));
+  assert.deepEqual(creditsOf(d, '數學'), { credits: 1, source: 'opening', basis: 'credits', mismatch: false, unknown: false });
+  assert.deepEqual(creditsOf(d, '國語文'), { credits: 1, source: 'timetable', basis: 'credits', mismatch: false, unknown: false });
+});
+
+test('永久改版讓節數不同：照舊要人設定，之後再有短期補充版也一樣', async () => {
+  const d = withStudent(put(fresh(), await base(), await full()));
+  assert.equal(creditsOf(d, '數學').unknown, true);
+  put(d, await supp());
+  assert.equal(creditsOf(d, '數學').unknown, true);
+  assert.equal(creditsOf(d, '數學').credits, null);
+});
+
+test('只出現在補充版的科目：開學版推不出學分，照舊要人設定', async () => {
+  const d = withStudent(put(fresh(), await base(), await supp()));
+  assert.equal(creditsOf(d, '物理').unknown, true);
+});
+
+test('匯入預覽：原課表已匯入時，不再說需要另一份（調整前的）課表（#320）', async () => {
+  const html = async (d) => String(importDialog({ data: d, ui: { ...freshUi(), imp: { tt: await supp() } } }));
+  assert.match(await html(fresh()), /需要另一份（調整前的）課表/);
+  const withBase = await html(put(fresh(), await base()));
+  assert.doesNotMatch(withBase, /需要另一份（調整前的）課表/);
+  assert.match(withBase, /起生效至 2026-10-16/);
 });

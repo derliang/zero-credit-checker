@@ -118,7 +118,7 @@ function subjectCard(app, cls, result) {
     : creditDoubt(r) || unknown.has(r.subject) ? line('warn', '! 需確認學分', creditDoubt(r))
       : doubts.has(r.subject) ? line('warn', '! 應出席節數待確認', doubts.get(r.subject))
         : mismatch.has(r.subject) ? line('warn', '! 照學分算與課表節數不同', mismatch.get(r.subject))
-          : line('ok', r.source === 'settings' ? '✓ 手動設定' : '✓ 由課表推算'));
+          : line('ok', r.source === 'settings' ? '✓ 手動設定' : r.source === 'opening' ? '✓ 依開學版課表' : '✓ 由課表推算'));
   const v = stats.version;
   return html`<section class="card" id="credit-stats">
     <div class="card-head"><h2>科目與學分（${cls.name}${homeroomOf(app.data, cls) ? `・導師${homeroomOf(app.data, cls)}` : ''}）</h2>${creditBadge(stats)}</div>

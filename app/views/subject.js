@@ -148,7 +148,7 @@ export function subjectView(app, cls, result, studentId, subject) {
   return html`<div class="page">
     <div class="page-head">
       <div><h1><span class="muted">${cls.name}${homeroomTag(app.data, cls)}</span> <span class="nw">${seatName(st.student)}</span>・${subject}</h1>
-        <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}${modeTag(app)}</p></div>
+        <p class="sub">${st.student.studentNo ? `學號 ${st.student.studentNo}・` : ''}${s.credits ?? '?'} 學分${s.creditsSource === 'opening' ? '（依開學版課表）' : ''}・任課 ${(s.teachers ?? []).join('、') || '—'}・${app.data.semester.label || ''}${modeTag(app)}</p></div>
       <div class="actions no-print">
         <button class="btn primary" data-action="report" data-kind="docx" data-student="${studentId}" data-subject="${subject}" ${held || off ? 'disabled' : ''} title="${off}">${icon('download', 18)} 缺課明細表 Word</button>
         <button class="btn" data-action="report" data-kind="xlsx" data-student="${studentId}" data-subject="${subject}" ${held || off ? 'disabled' : ''} title="${off}">Excel</button>

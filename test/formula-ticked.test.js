@@ -19,7 +19,7 @@ function page() {
   data.settings.markTypes = { ...(data.settings.markTypes ?? {}), trip: NAME };
   data.settings.modeRules = { ...data.settings.modeRules, broad: ['holiday', 'trip'] };
   const cls = data.classes[0];
-  const app = { data, rev: 1, ui: { variant: 'noExclusion', selAbs: null, setTab: 'rules', allModes: true } };
+  const app = { data, rev: 1, ui: { variant: 'noExclusion', selAbs: null, setTab: 'rules' } };
   const result = compute(data, cls, 1);
   const st = result.students[0];
   return { data, cls, app, result, st };
@@ -40,11 +40,12 @@ test('設定頁兩處：不上課的類別卡、正式判定算法卡', () => {
   assert.doesNotMatch(out, /勾選類別的不上課節數/);
 });
 
-test('單科明細的兩處算式列出自訂類別（0 節也列）', () => {
+test('單科明細的算法卡列出自訂類別，不再列算式與推導（使用者 2026-12-31）', () => {
   const s = page();
   const out = String(subjectView(s.app, s.cls, s.result, s.st.student.id, '數學'));
-  assert.match(out, new RegExp(`不上課 \\d+（假日 \\d+、${NAME} 0）`), '模式卡');
-  assert.match(out, new RegExp(`假日 \\d+＋${NAME} 0`), '算式卡');
+  assert.ok(out.includes(`到校都算（不上課：假日、${NAME}）`));
+  const card = out.match(/<div class="mode-card">[\s\S]*?<\/ul>/)?.[0] ?? '';
+  assert.doesNotMatch(card, /× 3 [=＝≥]|應出席節數：|不上課 \d+（/);
 });
 
 test('Word、Excel：公式說明列出自訂類別', () => {

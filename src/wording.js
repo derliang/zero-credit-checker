@@ -68,3 +68,5 @@ export const shiftedText = (n) => `跨週調課${n > 0 ? '移入' : '移出'} ${
  */
 export const movedNotes = (s, pick, fmt) => [[MOVED_OUT_LABEL, s.movedOut], [`${MOVED_IN_LABEL}（${MOVED_IN_REASON}）`, s.movedIn]]
   .flatMap(([label, list]) => (list ?? []).filter(pick).map((m) => `${label}：${fmt(m.date)} 第${m.period}節→${fmt(m.toDate)} 第${m.toPeriod}節`));
+/** 檢核結果頁列科目的寫法：「數學（4 學分）」；算不出學分時只寫科目名 */
+export const subjectLabel = (name, credits) => (credits == null ? name : `${name}（${credits} 學分）`);

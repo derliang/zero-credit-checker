@@ -27,7 +27,7 @@ test('名單卡：座號姓名、各科缺課與應上節數；「調課單都�
   const s = render();
   // 休業式上午照常上課（1/20 週三上午有數學），應出席節數 93
   // 設計稿第二份第 34 項：第一行「科目＋超過 N 節 ›」，第二行明細，數字不拆行
-  assert.match(s, /1 號 林一帆[\s\S]*<b>數學<\/b><span class="ov-key">超過 6 節 ›<\/span>[\s\S]*<span class="nw">缺 37<\/span>（曠課 \d+・事假 \d+）／<span class="nw">應出席節數 93<\/span>・<span class="nw">門檻 31<\/span>/);
+  assert.match(s, /1 號 林一帆[\s\S]*<b>數學（\d+ 學分）<\/b><span class="ov-key">超過 6 節 ›<\/span>[\s\S]*<span class="nw">缺 37<\/span>（曠課 \d+・事假 \d+）／<span class="nw">應出席節數 93<\/span>・<span class="nw">門檻 31<\/span>/);
   assert.doesNotMatch(s, /data-scope="student-flagged"[^>]*disabled/);
   const other = demoData();
   delete other.settings.movesConfirmed;
@@ -85,5 +85,5 @@ test('明細抽屜的科目列直接列出該生全部科目，預警與已達�
   const menu = s.slice(s.indexOf('class="dr-menu"'), s.indexOf('class="dr-big"'));
   const names = [...menu.matchAll(/data-subject="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names, st.subjects.map((x) => x.subject));
-  assert.match(menu, /id="dr-cur" class="cap d" aria-pressed="true"[^>]*>✕ 數學 37／93<\/button>/);
+  assert.match(menu, /id="dr-cur" class="cap d" aria-pressed="true"[^>]*>✕ 數學（\d+ 學分） 37／93<\/button>/);
 });

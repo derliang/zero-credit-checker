@@ -8,7 +8,9 @@ import { computeClass, weeklyBreakdown } from '../src/index.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { buildSubjectReport } from '../src/report/model.js';
 import { splitByMonth, subjectView } from '../app/views/subject.js';
-import { compute } from '../app/model.js';
+import { compute, classView } from '../app/model.js';
+import { freshUi } from '../app/ui.js';
+import { studentView } from '../app/views/student.js';
 import { MOVED_IN_NOTE } from '../src/wording.js';
 import { demoData } from './helpers/demo-fixture.js';
 import { rowEffect } from '../app/leavepaste.js';
@@ -306,4 +308,19 @@ test('曠課累計由第二套算法自己算：引擎數字不同會被抓出�
   const [m, ...rest] = crossCheck(i, r).mismatches;
   assert.equal(rest.length, 0);
   assert.deepEqual([m.kind, m.expected, m.actual, m.step], ['absentTotal', 1, 0, '曠課累計']);
+});
+
+test('學生頁缺曠紀錄收合時：不計節次調入的曠課也寫出仍算曠課累計（#313）', () => {
+  const data = demoData();
+  const cls = data.classes[0];
+  const view = classView(data, cls);
+  const base = compute(data, cls, 1);
+  const first = base.students[0];
+  const collapsed = (type) => {
+    const one = { ...first, absences: [{ ...first.absences[0], type, status: 'moved_non_counted', counted: {}, movedFrom: { date: MON, period: '8' } }] };
+    const result = { ...base, students: [one, ...base.students.slice(1)] };
+    return String(studentView({ data, rev: 1, ui: { ...freshUi(), stuTab: 'leave' } }, view, result, first.student.id)).split('day-detail')[0];
+  };
+  assert.match(collapsed('absent'), /不算授課也不算缺課；曠課仍算進曠課累計/);
+  assert.doesNotMatch(collapsed('personal'), /曠課仍算進曠課累計/);
 });

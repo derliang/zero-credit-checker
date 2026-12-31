@@ -6,6 +6,7 @@ import { compute, classView } from '../app/model.js';
 import { freshUi, officialOf, modeLabel } from '../app/ui.js';
 import { studentView } from '../app/views/student.js';
 import { subjectView } from '../app/views/subject.js';
+import { leaveRows } from '../app/views/leave.js';
 import { MODES } from '../src/index.js';
 
 const data = demoData();
@@ -28,10 +29,27 @@ test('學生頁、單科頁一律依正式算法，標題下標「依…（正�
   assert.ok(sub(other).includes(`正式判定：`));
 });
 
-test('重大變故事假的切換只在「看其他算法比較」展開後出現', () => {
-  assert.doesNotMatch(stu(), /data-key="variant"/);
-  const open = String(studentView({ data, rev: 1, ui: { ...freshUi(), allModes: true } }, view, result, id));
-  assert.match(open, /data-key="variant"/);
+test('只呈現選定的算法：沒有另一種算法的欄位、卡片與「看其他算法比較」（使用者 2026-12-31）', () => {
+  for (const page of [stu(), sub()]) {
+    // 「應出席節數待確認：照學分算…」是資料核對提醒，不是並列兩種算法
+    assert.ok(!new RegExp(`<th[^>]*>${modeLabel(other)}|data-label="${modeLabel(other)}"|<h3>${modeLabel(other)}|${modeLabel(other)}＝`).test(page), modeLabel(other));
+    assert.doesNotMatch(page, /看其他算法比較|data-key="allModes"/);
+  }
+});
+
+test('重大變故事假的切換只在這位學生有重大變故事假時出現', () => {
+  const withAbs = (fn) => ({ ...result, students: [{ ...result.students[0], absences: fn(result.students[0].absences) }, ...result.students.slice(1)] });
+  const none = withAbs((list) => list.map((a) => ({ ...a, majorEvent: false })));
+
+  assert.doesNotMatch(String(studentView(app(), view, none, id)), /data-key="variant"/);
+  const marked = withAbs((list) => [...list, { ...list[0], majorEvent: true }]);
+  assert.match(String(studentView(app(), view, marked, id)), /data-key="variant"/);
+});
+
+test('單科明細的算法卡下方只有三項條列', () => {
+  const card = sub().match(/<div class="mode-card">[\s\S]*?<\/ul>/)?.[0] ?? '';
+  const items = [...card.matchAll(/<li>([^：]+)：/g)].map((m) => m[1]);
+  assert.deepEqual(items, ['應上課節數', '缺席＋曠課節數', '達標時間點']);
 });
 
 test('學生頁摘要：標籤與數值兩欄條列，班級不重複，驗算結果獨立標示', () => {
@@ -43,4 +61,13 @@ test('學生頁摘要：標籤與數值兩欄條列，班級不重複，驗算�
   const lead = s.slice(s.indexOf('<p class="sub">'), s.indexOf('</p>', s.indexOf('<p class="sub">')));
   assert.match(lead, /依「[^」]+」（正式）/);
   assert.ok(!lead.includes(cls.name));
+});
+
+test('缺曠名單的「計入缺課節數」和各科判定同一把尺：扣掉的節次不算', () => {
+  const sum = (officialMode) => {
+    const d = demoData();
+    d.settings.officialMode = officialMode;
+    return leaveRows({ data: d, rev: 2, ui: { ...freshUi() } }, d.classes).reduce((n, r) => n + r.counted, 0);
+  };
+  assert.ok(sum('loose') > sum('broad'), '照學分算不扣日子；到校都算要扣掉考試、假日那幾節');
 });

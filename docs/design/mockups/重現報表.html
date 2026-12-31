@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>重現報表（待確認）</title>
+<title>重現報表（定案）</title>
 <style>
 :root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
@@ -34,7 +34,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 </head>
 <body>
 <main>
-<header><h1>重現報表（待確認稿，#329）</h1><p class="muted small">全部虛構資料。目的：幾個月後拿著一份正式報表，能證明用當時的資料與程式算出來就是這些數字。</p></header>
+<header><h1>重現報表（定案稿，#329）</h1><p class="muted small">全部虛構資料。目的：幾個月後拿著一份正式報表，能證明用當時的資料與程式算出來就是這些數字。</p></header>
 
 <section class="frame"><h2>① 入口：設定 → 資料與備份</h2>
 <div class="card"><h3>報表存證</h3>
@@ -52,7 +52,7 @@ summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weig
 
 <section class="frame"><h2>③ 結果：有差異</h2>
 <div class="card"><div class="head"><h3>缺課明細表・陳小明・數學</h3><span class="pill warn">! 有 2 處不同</span></div>
-<div class="note">! 產生時是 1.70.0，現在是 1.75.0。<br><button class="btn">開啟 1.70.0 版重算</button></div>
+<div class="note">! 產生時是 1.70.0，現在是 1.75.0。下面是用目前版本重算和當時數字的差異。</div>
 <div class="row"><span><b>缺課節數</b></span><span>報表上 26</span><span>重算 25</span><span></span></div>
 <div class="row"><span><b>缺課比例</b></span><span>報表上 36.1%</span><span>重算 34.7%</span><span></span></div>
 <p class="small muted">判定沒有改變（兩邊都已達 1/3）。這裡只比對，不改任何資料。</p></div></section>

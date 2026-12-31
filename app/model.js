@@ -565,8 +565,8 @@ export function classView(data, cls) {
 }
 
 /** 某班的計算引擎輸入（只帶被檢核的學生與他們的請假紀錄） */
-export function engineInput(data, clsOrView) {
-  return buildInput(data, clsOrView).input;
+export function engineInput(data, clsOrView, { today } = {}) {
+  return buildInput(data, clsOrView, today).input;
 }
 
 /**
@@ -599,7 +599,7 @@ export function numberSetting(key, text) {
 export const countedPeriodsOf = (settings) => customCountedPeriods(settings) ?? [...DEFAULT_COUNTED_PERIODS];
 
 /** 組引擎輸入，同時回傳這班的缺曠匯入狀態（compute 共用，不必再合併一次全校缺曠） */
-function buildInput(data, clsOrView) {
+function buildInput(data, clsOrView, today = localDay()) {
   // 檢視用物件的標記已合併過，改用原始班級資料，避免重複
   const cls = clsOrView?.isView ? data.classes.find((c) => c.id === clsOrView.id) ?? clsOrView : clsOrView;
   const s = data.settings;
@@ -633,7 +633,6 @@ function buildInput(data, clsOrView) {
       .map(([id, ranges]) => [id, ranges.map((r) => ({ from: r.from, to: r.to, ...(r.extra ? { extra: [...r.extra].sort() } : {}) }))]));
   }
   // 今天以後的缺曠是預排請假，不算缺課（#312）；沒有這種紀錄就不帶，報告指紋不變
-  const today = localDay();
   if ([...input.absences, ...att.others].some((a) => a.date > today)) input.asOf = today;
   // 沒動過就不帶：引擎照開學日、休業式日期自動扣，舊資料的輸入（與報告指紋）也不變
   if (Object.keys(s.ceremonies ?? {}).length) input.ceremonies = s.ceremonies;
@@ -936,17 +935,18 @@ function codeItems(data, att, input) {
 
 /** 計算。資料版本沒變直接用上次的結果；版本變了但這一班用到的資料沒變（例如改的是別班），也不重算 */
 const cache = new Map();   // 班級 id → { rev, sig, result }
-export function compute(data, cls, rev) {
+// today：重現舊報表（#329）時指定產生那天，不用也不寫快取
+export function compute(data, cls, rev, { today } = {}) {
   if (!canCompute(data, cls)) return null;
-  const hit = cache.get(cls.id);
-  const day = localDay();   // 換一天，預排請假可能到期（#312）
+  const hit = today ? null : cache.get(cls.id);
+  const day = today ?? localDay();   // 換一天，預排請假可能到期（#312）
   if (hit && hit.rev === rev && hit.day === day) return hit.result;
   const sig = `${day}\u0003${inputSignature(data, cls)}`;
   if (hit && hit.sig === sig) { hit.rev = rev; return hit.result; }
   let result;
   try {
     // 引擎輸入與缺曠匯入狀態一起組，全校缺曠只合併一次
-    const { input, att } = buildInput(data, data.classes.find((c) => c.id === cls.id) ?? cls);
+    const { input, att } = buildInput(data, data.classes.find((c) => c.id === cls.id) ?? cls, day);
     result = computeClass(input);
     // 缺曠匯入：核對每科計算收到全部計入缺席；驗算不一致的學生標「待驗算」，畫面不顯示數字、不出報告
     att.reconcile = reconcileAttendance(att, result);
@@ -973,7 +973,7 @@ export function compute(data, cls, rev) {
     if (blocked) { result.blocked = blocked; for (const st of result.students ?? []) st.blocked = blocked; }
     readableResult(result, data.semester);
   } catch (e) { result = { error: e }; }
-  cache.set(cls.id, { rev, day, sig, result });
+  if (!today) cache.set(cls.id, { rev, day, sig, result });
   return result;
 }
 

@@ -70,6 +70,10 @@ import { parseLeavePaste, toAbsences, makeResolver, rowEffect } from './leavepas
 import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
 import { originalsDialog, staleNote } from './views/originals.js';
+import { buildProof, hashText, sourcesOf, replayProof, findByPrint, proofLabel } from './proof.js';
+import { saveOriginal, saveProof, listProofs, loadProofData, checkOriginals, isProof } from './proofstore.js';
+import { proofDialog } from './views/proofs.js';
+import { localDay } from '../src/date.js';
 import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, verdictChanges } from './verdicts.js';
 import { verdictLogDialog } from './views/verdictcard.js';
 import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
@@ -937,7 +941,7 @@ function renderPage() {
     case 'moves': body = movesView(app, view, ready ? result : null, scoped); break;
     case 'leave': body = leaveView(app, view, result, scoped); break;
     case 'roll': body = rollView(app, view, ready ? result : null, scoped); break;
-    case 'settings': body = settingsView(app, view, ready ? result : null, scoped); break;
+    case 'settings': loadProofList(); body = settingsView(app, view, ready ? result : null, scoped); break;
     case 'classes': body = classesView(app, scoped); break;
     case 'copyright': body = copyrightView(); break;
     default: body = notFound((app.ui.trail ?? []).at(-1) ?? null);
@@ -961,7 +965,7 @@ function renderPage() {
   const dlgScroll = document.querySelector('.dialog > .body')?.scrollTop ?? 0;
   const rollScroll = document.querySelector('.roll-list')?.scrollTop ?? null;
   root.innerHTML = slotSpacing(String(nav(r.name, flow, issues, schoolOpen)) + String(body) + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
-    + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app)) + String(originalsDialog(app)) + String(verdictLogDialog(app.data.verdictLog, app.ui.verdictLog))
+    + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app)) + String(originalsDialog(app)) + String(proofDialog(app, ENGINE_VERSION)) + String(verdictLogDialog(app.data.verdictLog, app.ui.verdictLog))
     + (app.ui.todoSide ? String(todoSide(issues, { stepOf: issueStep, hrefOf: issueHref, school: schoolOpen })) : '')
     + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, scopeText(app.data), app.theme, raw(String(termSheetRows({ cur: curTerm(), keys: termKeys() })) + String(menuExtra(r.name) ?? '')), under)) : '')
@@ -1350,13 +1354,16 @@ function answerMoves(e) {
 /** 打包下載（學生頁：本生全部科目；總覽：已達 1/3 的科目）。回傳是否有產生 */
 function downloadSlip(cls, studentId, kind, mode) {
   const file = slipFile(cls, studentId, kind, mode);
-  if (file) downloadFile(file);
+  if (!file) return;
+  downloadFile(file);
+  keepProof('預警單', 'slip', [{ classId: cls.id, students: [studentId] }], { mode: mode || reportModeOf(app) });
 }
 
 /** 多位學生的預警單打包成一個 zip */
 function downloadSlips(cls, studentIds, mode) {
   const files = studentIds.map((id) => slipFile(cls, id, 'docx', mode)).filter(Boolean);
   if (!files.length) return;
+  keepProof('預警單', 'slip', [{ classId: cls.id, students: studentIds }], { mode: mode || reportModeOf(app) });
   downloadFile({ bytes: createZip(files.map((f) => ({ name: f.fileName, data: f.bytes }))), mime: 'application/zip', fileName: `缺曠預警單_${fileNamePart(cls.name)}_${todayIso().replace(/-/g, '')}.zip` });
   toast(`已打包 ${files.length} 份預警單`);
 }
@@ -1412,7 +1419,7 @@ function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) 
   const name = scope === 'student' || scope === 'student-flagged' ? `缺課明細表_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '缺課明細表_已達';
   const label = `${name}${mode === officialOf(app.data) ? '' : '_參考試算'}${sections ? '_選擇版' : ''}`;
   const out = bundleReports(app.data, c, result, items, kinds, label, sections, new Date(), { mode, summaries: !partial });   // 只挑幾科時不附總表（總表會列出全部科目）
-  if (out.count) downloadFile(out.file);
+  if (out.count) { downloadFile(out.file); keepProof('缺課明細表', 'evidence', [{ classId: c.id, pairs: pairsOf(items) }], { mode }); }
   const what = kinds.map((k) => (k === 'docx' ? 'Word' : 'Excel')).join('＋');
   const extra = out.summaryCount ? `，另附總表 ${out.summaryCount} 人` : '';
   (out.failed.length ? problem : toast)(out.failed.length ? `已打包 ${out.count} 份${extra}；${out.failed.length} 份自我核對不一致未輸出：${out.failed.map((f) => f.subject).join('、')}` : `已打包 ${out.count} 份${extra}（${what}${sections ? '，選擇版' : ''}，依「${MODE_LABELS[mode]}」）`);
@@ -1424,18 +1431,21 @@ function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) 
 function downloadSchoolSlips(keys, mode) {
   const members = rangeClasses(app.data, app.ui.range);
   const folders = new Map();
+  const scopes = new Map();
   for (const key of keys) {
     const [classId, studentId] = key.split(':');
     const k = members.find((x) => x.id === classId);
     if (!k) continue;
     const f = slipFile(k, studentId, 'docx', mode);
     if (!f) continue;
+    scopes.set(classId, [...(scopes.get(classId) ?? []), studentId]);
     if (!folders.has(k.name)) folders.set(k.name, []);
     folders.get(k.name).push(f);
   }
   const files = [...folders].flatMap(([name, list]) => list.map((f) => ({ name: `${fileNamePart(name)}/${f.fileName}`, data: f.bytes })));
   if (!files.length) { problem('沒有要預警的學生'); return; }
   downloadFile({ bytes: createZip(files), mime: 'application/zip', fileName: `缺曠預警單_${fileNamePart(rangeName(app.data, app.ui))}_${todayIso().replace(/-/g, '')}.zip` });
+  keepProof('預警單', 'slip', [...scopes].map(([classId, students]) => ({ classId, students })), { mode: mode || reportModeOf(app) });
   toast(`已打包 ${folders.size} 班 ${files.length} 份預警單，每班一個資料夾`);
 }
 
@@ -1445,6 +1455,7 @@ function downloadSchoolSummaries() {
   const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
   const files = [];
   const failed = [];
+  const done = [];
   for (const k of members) {
     if (!hasAbsenceData(app.data, [k])) continue;   // 沒有缺曠紀錄的班不出總表（按鈕旁已寫明）
     const result = compute(app.data, k, app.rev);
@@ -1452,10 +1463,12 @@ function downloadSchoolSummaries() {
     try {
       const out = summaryReport(app.data, k, result, undefined, { mode });
       for (const kind of ['docx', 'xlsx']) files.push({ name: `${fileNamePart(k.name)}/${out[kind].fileName}`, data: out[kind].bytes });
+      done.push({ classId: k.id });
     } catch (err) { failed.push(`${k.name}（${err.message}）`); }
   }
   if (!files.length) { problem(`無法產生班級總表：${failed.join('、') || '這個範圍沒有可以計算的班級'}`); return; }
   downloadFile({ bytes: createZip(files), mime: 'application/zip', fileName: `班級總表_${fileNamePart(rangeName(app.data, app.ui))}_${todayIso().replace(/-/g, '')}.zip` });
+  keepProof('班級總表', 'class', done, { mode });
   (failed.length ? problem : toast)(`已打包 ${files.length / 2} 班的班級總表，每班一個資料夾${failed.length ? `；${failed.join('、')} 無法產生` : ''}`);
 }
 
@@ -1463,9 +1476,9 @@ function downloadSchoolSummaries() {
 function downloadSchoolSummary(kind) {
   try {
     const model = schoolSummaryModel(app.data, { rev: app.rev, variant: app.ui.variant });
-    if (kind === 'pdf') { printSchoolSummary(app.data, model); return; }
-    downloadFile(schoolSummaryDocx(app.data, model));
-    toast('已下載全校總表');
+    if (kind === 'pdf') printSchoolSummary(app.data, model);
+    else { downloadFile(schoolSummaryDocx(app.data, model)); toast('已下載全校總表'); }
+    keepSchoolProof();
   } catch (err) { problem(`無法產生全校總表：${err.message}`); }
 }
 
@@ -1611,6 +1624,7 @@ function dlDownload(t) {
     savePrefs(data, { ...prefs, reports: [...new Set([...prefs.reports, ...keep])] });
   });   // 唯讀的舊學期照樣能下載，只是不記住選擇
   if (out.file) downloadFile(out.file);
+  if (out.made || jobs.length) keepPlanProof(m);
   const failed = out.failed.length ? `；${out.failed.length} 份沒有產生：${out.failed.slice(0, 3).map((f) => `${f.name}（${f.message}）`).join('、')}${out.failed.length > 3 ? '…' : ''}` : '';
   const printing = jobs.length ? '列印視窗開了，選「另存為 PDF」' : '';
   const done = out.made ? `已下載 ${out.made} 份${out.made > 1 ? '（一個 zip）' : ''}${printing ? `；${printing}` : ''}` : printing || '沒有產生檔案';
@@ -1654,7 +1668,7 @@ function downloadSchoolBundle() {
   if (!parts.some((p) => p.items.length)) { problem('沒有需要產生報告的科目'); return; }
   const label = `缺課明細表_已達${mode === officialOf(app.data) ? '' : '_參考試算'}`;
   const out = bundleSchool(app.data, parts, ['docx', 'xlsx'], label, rangeName(app.data, app.ui), undefined, new Date(), { mode, summaries: true });
-  if (out.count) downloadFile(out.file);
+  if (out.count) { downloadFile(out.file); keepProof('缺課明細表', 'evidence', parts.filter((p) => p.items.length).map((p) => ({ classId: p.cls.id, pairs: pairsOf(p.items) })), { mode }); }
   const extra = out.summaryCount ? `，另附總表 ${out.summaryCount} 人` : '';
   (out.failed.length ? problem : toast)(out.failed.length ? `已打包 ${out.classCount} 班 ${out.count} 份${extra}；${out.failed.length} 份自我核對不一致未輸出` : `已打包 ${out.classCount} 班 ${out.count} 份${extra}，每班一個資料夾`);
 }
@@ -1698,6 +1712,20 @@ root.addEventListener('click', async (e) => {
       case 'mv-day': app.ui.mvDay = app.ui.mvDay === d.value ? '' : d.value; render(); break;
       case 'mv-ver': app.ui.mvVer = app.ui.mvVer === d.value ? '' : d.value; render(); break;
       case 'print': window.print(); break;
+      case 'proof-run': {
+        const record = app.proofs?.list?.find((x) => x.file === d.file);
+        if (record) await runProof(record, () => loadProofData(app.store.dir, record));
+        break;
+      }
+      case 'proof-find': {
+        app.ui.proofQuery = val('proof-print').trim();
+        const found = findByPrint(app.proofs?.list ?? [], app.ui.proofQuery);
+        if (found.length === 1) await runProof(found[0], () => loadProofData(app.store.dir, found[0])); else render();
+        break;
+      }
+      case 'proof-find-clear': app.ui.proofQuery = ''; render(); break;
+      case 'proof-backdrop': if (e.target !== t) break;   // falls through
+      case 'proof-close': app.ui.proof = null; render(); break;
       case 'orig-open': app.ui.dl = null; app.ui.pick = null; app.ui.drawer = null; app.ui.orig = { step: 'pick' }; render(); document.getElementById('orig-title')?.focus(); break;
       case 'orig-close': app.ui.orig = null; render(); break;
       case 'verdict-ack': {
@@ -2330,6 +2358,7 @@ root.addEventListener('click', async (e) => {
         try {
           const out = subjectReport(app.data, c, result, d.student, d.subject, undefined, { mode: reportModeOf(app) });
           downloadFile(out[d.kind]);
+          keepProof('缺課明細表', 'evidence', [{ classId: c.id, pairs: [[d.student, d.subject]] }], { mode: reportModeOf(app) });
           toast(`已產生 ${out[d.kind].fileName}（自我核對 ${out.model.checks.length} 項皆一致）`);
         } catch (err) { problem(err.message); }
         break;
@@ -2349,6 +2378,7 @@ root.addEventListener('click', async (e) => {
         try {
           const out = summaryReport(app.data, c, result, d.scope === 'student' ? d.student : undefined, { mode: reportModeOf(app) });
           downloadFile(out[d.kind]);
+          keepProof('各科總表', 'summary', [{ classId: c.id, ...(d.scope === 'student' ? { students: [d.student] } : {}) }], { mode: reportModeOf(app) });
           toast(`已產生 ${out[d.kind].fileName}（${out.model.rows.length} 科次）`);
         } catch (err) { problem(err.message); }
         break;
@@ -2391,6 +2421,7 @@ root.addEventListener('click', async (e) => {
           try {
             const out = subjectReport(app.data, c, result, p.student, p.subject, sections, { mode: reportModeOf(app) });
             kinds.forEach((k, i) => setTimeout(() => downloadFile(out[k]), i * 400));
+            if (kinds.length) keepProof('缺課明細表', 'evidence', [{ classId: c.id, pairs: [[p.student, p.subject]] }], { mode: reportModeOf(app) });
             toast(`已產生${out.model.edition.label}：${kinds.map((k) => out[k].fileName).join('、')}（自我核對 ${out.model.checks.length} 項皆一致）`);
           } catch (err) { problem(err.message); break; }
         } else if (!downloadBundle(c, result, p.scope, p.student, kinds, sections, pickedSubjects(p, pickChoices()))) break;
@@ -2607,6 +2638,7 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.origAccept) { app.ui.origAccept = null; render(); }
   else if (app.ui.verdictLog) { app.ui.verdictLog = false; render(); }
   else if (app.ui.orig) { app.ui.orig = null; render(); }
+  else if (app.ui.proof) { app.ui.proof = null; render(); }
   else if (app.ui.attWipe) { app.ui.attWipe = false; render(); }
   else if (app.ui.rosterWipe) { app.ui.rosterWipe = false; render(); }
   else if (app.ui.verDlg) { app.ui.verDlg = null; render(); }
@@ -3193,6 +3225,8 @@ async function applyChange(t) {
       case 'tt-replace': app.ui.impTtReplace = d.value; render(); break;
       case 'import-folder': { const files = [...(t.files ?? [])]; t.value = ''; await readImportFolder(files.map((file) => ({ file, path: file.webkitRelativePath || file.name }))); break; }
       case 'orig-folder': { const files = [...(t.files ?? [])]; t.value = ''; await readOriginals(files); break; }
+      case 'proof-originals': { const files = [...(t.files ?? [])]; t.value = ''; await addProofOriginals(files); break; }
+      case 'proof-file': { const f = t.files?.[0]; t.value = ''; if (f) await openProofFile(f); break; }
       case 'folder-choose': { const s = new Set(app.ui.impFolder ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impFolder = [...s]; render(); break; }
       case 'roster-choose': {
         const s = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, rosterFileCandidates(app.data, app.ui.imp.roster).groups));
@@ -3256,6 +3290,121 @@ function removePeriod(marks, date, p) {
   });
 }
 
+// ---------- 重現報表（#329） ----------
+/** 匯入的原始檔封存到資料夾（只有資料夾模式）；失敗不擋匯入 */
+async function keepOriginal(kind, file) {
+  if (app.mode !== 'folder' || otherTabNow()) return;
+  try { await saveOriginal(app.store.dir, { kind, name: file.name, bytes: await file.arrayBuffer() }); } catch (err) { console.error(err); }
+}
+const pairsOf = (items) => items.map((x) => [x.studentId, x.subject]);
+/** 下載正式報表時存一份當時的資料與數字（使用者裁示）。同步取下當下內容，寫檔在背景；失敗只提示，不擋下載 */
+function keepProof(kindName, kind, scopes, { mode, school = false } = {}) {
+  if (app.mode === 'demo' || !scopes.length) return;
+  const fail = (err) => { console.error(err); problem(`報表已下載，但沒有存到報表存證：${err.message}`); };
+  try {
+    const spec = { kind, label: proofLabel(app.data, kindName, scopes, { school }), mode, variant: app.ui.variant, scopes, school, today: localDay() };
+    const { record, dataText } = buildProof(app.data, spec, { version: ENGINE_VERSION, term: app.data.semester?.label ?? '', rev: app.rev });
+    record.sources = sourcesOf(app.data);
+    writeProof(record, dataText, app.mode === 'folder' ? app.store : null).catch(fail);
+  } catch (err) { fail(err); }
+}
+async function writeProof(record, dataText, store) {
+  record.dataHash = await hashText(dataText);
+  if (!record.dataHash) return;
+  if (store) {
+    if (!(await store.ensurePermission(false))) throw new Error('沒有資料夾的存取權限');
+    await saveProof(store.dir, record, dataText);
+    app.proofs = null;
+    if (parseRoute().name === 'settings') render();
+    return;
+  }
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...record, data: JSON.parse(dataText) }));
+  // 晚一點下載：和報表同一瞬間觸發，瀏覽器可能只放行一個
+  setTimeout(() => downloadFile({ bytes, mime: 'application/json', fileName: `報表存證_${fileNamePart(record.label)}_${record.day}.json` }), 1200);
+}
+function keepSchoolProof() {
+  keepProof('全校總表', 'school', trackedClasses(app.data).map((k) => ({ classId: k.id })), { mode: officialOf(app.data), school: true });
+}
+/** 自訂下載：依學生的報表與班級總表記一筆，全校總表另記一筆（指紋不同） */
+function keepPlanProof(m) {
+  const scopes = new Map();
+  const names = new Set();
+  for (const u of m.plan.units) {
+    if (u.kind === 'todo' || u.kind === 'school') continue;
+    names.add(REPORT_KINDS.find(([k]) => k === u.kind)[1]);
+    if (u.kind === 'class') { scopes.set(u.cls.id, { classId: u.cls.id }); continue; }
+    for (const e of u.entries) {
+      const had = scopes.get(e.cls.id) ?? { classId: e.cls.id, pairs: [] };
+      for (const subject of e.subjects) if (had.pairs && !had.pairs.some(([a, b]) => a === e.entry.st.student.id && b === subject)) had.pairs.push([e.entry.st.student.id, subject]);
+      scopes.set(e.cls.id, had);
+    }
+  }
+  keepProof([...names].join('＋'), 'custom', [...scopes.values()], { mode: m.mode });
+  if (m.plan.units.some((u) => u.kind === 'school')) keepSchoolProof();
+}
+
+let proofLoading = null;
+/** 設定頁的清單：資料夾換了或剛存了新的就重讀 */
+function loadProofList() {
+  if (app.mode !== 'folder' || !app.store) return;
+  const dir = app.store.dir;
+  if (app.proofs?.dir === dir || proofLoading === dir) return;
+  proofLoading = dir;
+  app.proofs = { dir, list: null };
+  listProofs(dir).then((list) => ({ dir, list }), (err) => ({ dir, list: null, error: err.message })).then((got) => {
+    proofLoading = null;
+    if (app.store?.dir !== dir) return;
+    app.proofs = got;
+    if (parseRoute().name === 'settings') render();
+  });
+}
+/** load() → { snapshot }，丟錯就顯示「無法重現」 */
+async function runProof(record, load) {
+  const mine = { record, busy: true };
+  app.ui.proof = mine;
+  render();
+  let next;
+  try {
+    const result = replayProof(record, await load());
+    const originals = app.mode === 'folder' ? await checkOriginals(app.store.dir, record.sources ?? []) : null;
+    next = { record, result, originals };
+  } catch (err) { console.error(err); next = { record, error: err.message }; }
+  if (app.ui.proof !== mine) return;
+  app.ui.proof = next;
+  render();
+  document.getElementById('proof-title')?.focus();
+}
+/** 手動存檔模式：使用者選存證檔 */
+async function openProofFile(file) {
+  let saved;
+  try { saved = JSON.parse(await file.text()); } catch { problem('這不是報表存證檔'); return; }
+  if (!isProof(saved) || !saved.data) { problem('這不是報表存證檔'); return; }
+  const { data, ...record } = saved;
+  await runProof(record, async () => {
+    if ((await hashText(JSON.stringify(data))) !== record.dataHash) throw new Error('存證檔裡的資料被改過');
+    return data;
+  });
+}
+/** 選放原始檔的資料夾：雜湊對得上的補進「原始檔」，再核對一次 */
+async function addProofOriginals(files) {
+  const o = app.ui.proof;
+  if (!o?.record || !files.length) return;
+  const want = new Map((o.record.sources ?? []).map((s) => [s.sha256, s]));
+  const found = new Set();
+  for (const file of files) {
+    const bytes = await file.arrayBuffer();
+    const source = want.get(await sha256Hex(bytes));
+    if (!source) continue;
+    found.add(source.sha256);
+    if (app.mode === 'folder' && !otherTabNow()) await saveOriginal(app.store.dir, { kind: source.kind, name: file.name, bytes });
+  }
+  const originals = app.mode === 'folder' ? await checkOriginals(app.store.dir, [...want.values()])
+    : { ok: [...want.values()].filter((s) => found.has(s.sha256)), missing: [...want.values()].filter((s) => !found.has(s.sha256)), changed: [] };
+  if (app.ui.proof !== o) return;
+  app.ui.proof = { ...o, originals };
+  render();
+}
+
 // ---------- 原始檔核對（#310） ----------
 /** 讀原始資料夾，用目前規則重讀後和存檔比；只讀不寫（全部一致時只記「核對過」） */
 async function readOriginals(files) {
@@ -3313,6 +3462,7 @@ const stampOf = async (kind, file) => parserStamp(kind, await sha256Hex(await fi
 
 /** 解析一個檔；檔案已通過 checkFile */
 async function parseImport(kind, file) {
+  if (kind !== 'backup') await keepOriginal(kind, file);
   if (kind === 'ics') {
     const names = [...new Set([...app.data.classes.map((c) => c.name), ...Object.values(app.data.school.classes).map((c) => c.className)])];
     const cal = importers.importCalendar(await file.text(), { classNames: names, fallbackSemester: semesterOrNull(), periodTimes: periodTimesOf(app.data) });

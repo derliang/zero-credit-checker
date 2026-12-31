@@ -219,7 +219,7 @@ export function subjectView(app, cls, result, studentId, subject) {
     <section class="cols">
       <div class="card main">
         <h2>本科調課紀錄</h2>
-        ${moves.length ? html`<ul class="plain-list">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `${sheetLabel(m)}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.pending ? '　● 待確認，未套用' : m.status === 'applied' ? '' : `　${ST[m.status]?.[1] ?? '● 狀態不明，請核對調課單'}`}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
+        ${moves.length ? html`<ul class="plain-list">${moves.map((m) => html`<li class="${m.status === 'applied' ? '' : 'muted'}">${m.sheetId ? `${sheetLabel(m)}・` : ''}${fmtDate(m.from.date)} ${periodLabel(m.from.period)} ${m.subject || s.subject} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}${m.pending ? '　● 待確認，未套用' : m.status === 'applied' ? '' : `　${ST[m.status]?.[1] ?? '● 狀態不明，請核對調課單'}`}</li>`)}</ul>` : html`<p class="muted">本科沒有調課。</p>`}
       </div>
       <div class="card side small">
         <h2>規定依據與資料版本</h2>

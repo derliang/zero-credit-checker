@@ -44,7 +44,7 @@ export function setupView(app, { folderAccess }) {
     <div class="actions">${actions}</div>
   </section>`;
   const first = entry('first', '第一次使用', 'warn', fs ? '建立新的資料夾' : '開一份新資料',
-    fs ? '選一個資料夾放資料，之後每次修改都自動存檔。全校每班預設整班檢核。'
+    fs ? '選一個資料夾放資料，之後每次修改都自動存檔。'
       : '這個瀏覽器不能直接存到資料夾，改完按右上角「下載存檔」。要自動存檔請用電腦版 Chrome 或 Edge。',
     newBtn, !recalled);
   const resume = entry('resume', '用過了', 'info', '接著之前的工作',

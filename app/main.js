@@ -1422,9 +1422,13 @@ function dlDownload(t) {
   const jobs = [];
   try { const merged = mergedPrint(out.prints, zipName); if (merged) jobs.push(merged); } catch (err) { out.failed.push({ name: 'PDF', message: err.message }); }
   jobs.push(...out.prints.filter((p) => p.html));
-  const prefs = app.ui.dl.prefs;
+  const { prefs, scope: openedFrom } = app.ui.dl;
   app.ui.dl = null; dlCache = null;
-  if (!readOnlyNow()) change((data) => savePrefs(data, prefs));   // 唯讀的舊學期照樣能下載，只是不記住選擇
+  // 學生頁開窗時拿掉的班級總表、全校總表、待處理清單，存檔時留著原本記住的勾選
+  if (!readOnlyNow()) change((data) => {
+    const keep = openedFrom === 'student' ? downloadPrefs(data).reports.filter((k) => ['class', 'school', 'todo'].includes(k)) : [];
+    savePrefs(data, { ...prefs, reports: [...new Set([...prefs.reports, ...keep])] });
+  });   // 唯讀的舊學期照樣能下載，只是不記住選擇
   if (out.file) downloadFile(out.file);
   const failed = out.failed.length ? `；${out.failed.length} 份沒有產生：${out.failed.slice(0, 3).map((f) => `${f.name}（${f.message}）`).join('、')}${out.failed.length > 3 ? '…' : ''}` : '';
   const printing = jobs.length ? '列印視窗開了，選「另存為 PDF」' : '';

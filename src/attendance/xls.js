@@ -53,18 +53,27 @@ function records(stream, start = 0) {
   return out;
 }
 
+const sstBroken = () => new Error('.xls 檔案損毀（共用字串表讀不完整），請從學校系統重新匯出');
+
 /** BIFF8 SST（含 CONTINUE 分段；字元跨段時新段開頭有一個旗標位元組） */
 function parseSst(chunks) {
   const strings = [];
   let ci = 0;
   let p = 8; // 總數、不重複數
+  if (chunks[0].length < 8) throw sstBroken();
   const total = u32(chunks[0], 4);
-  const need = () => { if (p >= chunks[ci].length) { ci++; p = 0; } };
-  const byte = () => { need(1); return chunks[ci][p++]; };
-  const word = () => { need(2); const v = u16(chunks[ci], p); p += 2; return v; };
-  const dword = () => { need(4); const v = u32(chunks[ci], p); p += 4; return v; };
-  const skip = (n) => { while (n > 0) { if (p >= chunks[ci].length) { ci++; p = 0; } const k = Math.min(n, chunks[ci].length - p); p += k; n -= k; } };
-  for (let i = 0; i < total && ci < chunks.length; i++) {
+  // 目前這一段；讀完就換下一段。段用完了還要讀＝檔案損毀（#316）
+  const chunk = () => {
+    while (ci < chunks.length && p >= chunks[ci].length) { ci++; p = 0; }
+    if (ci >= chunks.length) throw sstBroken();
+    return chunks[ci];
+  };
+  const take = (n) => { const c = chunk(); if (p + n > c.length) throw sstBroken(); const o = p; p += n; return [c, o]; };
+  const byte = () => { const [c, o] = take(1); return c[o]; };
+  const word = () => { const [c, o] = take(2); return u16(c, o); };
+  const dword = () => { const [c, o] = take(4); return u32(c, o); };
+  const skip = (n) => { while (n > 0) { const k = Math.min(n, chunk().length - p); p += k; n -= k; } };
+  for (let i = 0; i < total; i++) {
     const cch = word();
     let flags = byte();
     const runs = flags & 0x08 ? word() : 0;
@@ -72,7 +81,7 @@ function parseSst(chunks) {
     let s = '';
     let left = cch;
     while (left > 0) {
-      if (p >= chunks[ci].length) { ci++; p = 0; flags = (flags & ~1) | (chunks[ci][p++] & 1); }
+      if (ci >= chunks.length || p >= chunks[ci].length) { ci++; p = 0; flags = (flags & ~1) | (byte() & 1); }
       const wide = flags & 1;
       const avail = Math.floor((chunks[ci].length - p) / (wide ? 2 : 1));
       const n = Math.min(left, avail);
@@ -80,7 +89,7 @@ function parseSst(chunks) {
       s += wide ? utf16(bytes) : latin1(bytes);
       p += bytes.length;
       left -= n;
-      if (n === 0 && left > 0 && p < chunks[ci].length) throw new Error('.xls 共用字串表損毀');
+      if (n === 0 && left > 0 && p < chunks[ci].length) throw sstBroken();
     }
     skip(runs * 4 + ext);
     strings.push(s);
@@ -182,7 +191,12 @@ export function readXls(data, opts = {}) {
       const row = u16(d, 0), col = u16(d, 2);
       switch (id) {
         case 0x0204: case 0x00d6: put(row, col, str16(d, 6)); break; // LABEL、RSTRING
-        case 0x00fd: put(row, col, sst[u32(d, 6)] ?? null); break; // LABELSST
+        case 0x00fd: { // LABELSST
+          const i2 = u32(d, 6);
+          if (i2 >= sst.length) throw sstBroken();   // 指到不存在的字串：不能當成空白（#316）
+          put(row, col, sst[i2]);
+          break;
+        }
         case 0x0203: put(row, col, f64(d, 6)); break; // NUMBER
         case 0x027e: put(row, col, rkValue(u32(d, 6))); break; // RK
         case 0x00bd: { // MULRK

@@ -1,6 +1,7 @@
 // 整個資料夾匯入：逐檔分辨種類、說明內容或不能匯入的原因，再排成依序預覽的佇列。畫面與測試共用。
 import { importers } from '../src/index.js';
 import { expandArchives } from '../src/import/archive.js';
+import { importError } from '../src/import/common.js';
 import { classifyFile } from './importbatch.js';
 
 export const MAX_FOLDER_FILES = 500;
@@ -53,7 +54,8 @@ export async function scanFile({ file, path }, { semester } = {}) {
     const info = await describe(found.kind, file, found.blocks, semester);
     return info.reason ? no(info.reason) : { path, file, kind: found.kind, detail: info.detail };
   } catch (err) {
-    return no(`無法讀取：${err.message}`);
+    console.error(err);
+    return no(`無法讀取：${importError(err).message}`);
   }
 }
 

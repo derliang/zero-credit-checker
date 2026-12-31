@@ -158,8 +158,8 @@ export function renderDocx(model) {
         const counted = a.countsIn[mode];
         const parts = [
           { text: `${a.shortDate} 第${a.period}節　`, b: true, color: counted ? C.ink : C.mute },
-          { text: a.typeLabel, b: true, color: counted ? C.red : C.mute },
-          { text: counted ? '' : '（不計入）', color: C.mute },
+          { text: `${a.planned ? '預排' : ''}${a.typeLabel}`, b: true, color: counted ? C.red : C.mute },
+          { text: counted ? '' : `（不計入${a.tallyNote ? `；${a.tallyNote}` : ''}）`, color: C.mute },
           a.majorEvent ? { text: '　重大變故', color: C.amber, b: true } : null,
           { text: `　${a.slotOrigin === 'move' ? a.originText : '課表節次'}`, color: C.mute },
           a.crossingIn.length ? { text: '　◆ 在此節達 1/3', color: C.red, b: true } : null,

@@ -186,7 +186,8 @@ export function buildSubjectReport(result, opts) {
     a.dateText = fd(a.date);
     a.shortDate = `${formatShortDate(a.date)}(${a.weekday})`;
     a.statusLabel = a.planned ? `預排${a.typeLabel}（日期未到，未計入）` : STATUS_LABELS[a.status] ?? a.status;
-    if (a.status === 'moved_non_counted' && ABSENT_TALLY_TYPES.includes(a.type)) a.statusLabel += `；${MOVED_IN_TALLY}`;
+    a.tallyNote = a.status === 'moved_non_counted' && ABSENT_TALLY_TYPES.includes(a.type) ? MOVED_IN_TALLY : '';
+    if (a.tallyNote) a.statusLabel += `；${a.tallyNote}`;
     a.countsIn = {};
     a.countsInExcluded = {};
     a.countsIn[mode] = used[`${mode}.noExclusion`].has(a.id);

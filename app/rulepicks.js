@@ -4,16 +4,17 @@
 //     cls: { 班級寫法: { to, keep } }, same: { 鍵: { classKey, match, to, keep } } }
 import { classFinder, classRuleHits, fixedName, matchStudents, noOf, studentRuleHits, withFixes } from './attendance.js';
 import { classWriting, ruleConflict, ruleStamp, saveRule } from './rules.js';
+import { cellCounts, classCells, surgeOf } from './ruleuse.js';
 
 export const noChoices = () => ({ on: [], off: [], cls: {}, same: {} });
 
 const without = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
 const flip = (list, value, has) => (has ? [...new Set([...list, value])] : list.filter((x) => x !== value));
 
-/** 勾／不勾一條清單裡的規則。level 3（改「是誰」）預設不勾；level 2（班名對應）預設勾 */
+/** 勾／不勾一條清單裡的規則。level 3（改「是誰」）預設不勾；level 2（班名對應）預設勾，突然大量命中時要按過才算 */
 export const toggleRule = (c, stamp, level, checked) => (String(level) === '3'
   ? { ...c, on: flip(c.on, stamp, checked) }
-  : { ...c, off: flip(c.off, stamp, !checked) });
+  : { ...c, off: flip(c.off, stamp, !checked), on: flip(c.on, stamp, checked) });
 /** 看不懂的班名指給哪一班；預設「以後都這樣」（只改寫法的歸班） */
 export const pickClass = (c, writing, to) => ({ ...c, cls: to ? { ...c.cls, [writing]: { to, keep: c.cls[writing]?.keep ?? true } } : without(c.cls, writing) });
 /** 「記成同一位」／取消。改「是誰」，預設不記到以後 */
@@ -32,10 +33,12 @@ export function ruleChoices(data, analysis, c = noChoices()) {
   const off = new Set(c.off);
   const on = new Set(c.on);
   const saved = (map) => [...map.values()].map((x) => x.rule).filter((r) => !r.once);
+  const count = cellCounts(analysis);
+  const usualHits = (r) => surgeOf(data, r.id, classCells(analysis, r.match, count)) == null;
   return {
     picks,
     ruleOk: [...new Set([
-      ...saved(classRuleHits(data, view)).map(ruleStamp).filter((s) => !off.has(s)),
+      ...saved(classRuleHits(data, view)).filter((r) => !off.has(ruleStamp(r)) && (on.has(ruleStamp(r)) || usualHits(r))).map(ruleStamp),
       ...saved(studentRuleHits(data, view)).map(ruleStamp).filter((s) => on.has(s)),
     ])].sort(),
   };
@@ -48,7 +51,7 @@ const writingOf = (st) => classWriting(st.className || st.classCode || '');
  * @returns {{
  *   confirm: Array<{ rule, st, cls, student, cells, checked }>,  // 改「是誰」，每份檔案確認
  *   blocked: Array<{ rule, st?, cls, student?, why }>,            // 自動檢查擋下
- *   applied: Array<{ rule, cls, cells, on }>,                     // 班名對應（依你的規則整理）
+ *   applied: Array<{ rule, cls, cells, on, surge }>,              // 班名對應（依你的規則整理）；surge＝這次格數比平常多很多
  *   unknown: Array<{ writing, cells, pick }>,                     // 看不懂的班名
  *   similar: Array<{ key, st, cls, student, cells, pick, taken }>, // 名單沒有這個學號、同班有同名的人；taken＝不能記到以後的原因
  * }}
@@ -67,8 +70,7 @@ export function ruleReview(data, items, c = noChoices()) {
     else map.set(key, { ...entry, cells });
   };
   for (const { analysis } of items) {
-    const count = new Map();
-    for (const r of analysis.preview.records) if (!r.duplicate) count.set(r.studentKey, (count.get(r.studentKey) ?? 0) + 1);
+    const count = cellCounts(analysis);
     const students = analysis.attendance.students.map((x) => x.student);
     const cellsOf = (list) => list.reduce((n, st) => n + (count.get(st.key) ?? 0), 0);
     for (const x of studentRuleHits(data, analysis).values()) {
@@ -80,9 +82,11 @@ export function ruleReview(data, items, c = noChoices()) {
     for (const [writing, x] of classRuleHits(data, analysis)) {
       if (x.rule.once) continue;
       const stamp = ruleStamp(x.rule);
-      const mine = students.filter((st) => [st.className, st.classCode].filter(Boolean).map(classWriting).includes(writing));
-      if (!x.why || x.why === 'unconfirmed') add(applied, stamp, { rule: x.rule, cls: x.cls, on: !off.has(stamp) }, cellsOf(mine));
-      else add(blocked, `${stamp}|${x.why}`, x, cellsOf(mine));
+      const cells = classCells(analysis, writing, count);
+      if (x.why && x.why !== 'unconfirmed') { add(blocked, `${stamp}|${x.why}`, x, cells); continue; }
+      add(applied, stamp, { rule: x.rule, cls: x.cls, surge: null }, cells);
+      const usual = surgeOf(data, x.rule.id, cells);
+      if (usual != null) applied.get(stamp).surge = { cells, usual };
     }
     // 底下兩項用「還沒做本次指定」的狀態算，選過的才不會從清單消失
     const bare = { ...analysis, picks: [] };
@@ -116,6 +120,7 @@ export function ruleReview(data, items, c = noChoices()) {
       add(similar, key, { key, st, ...hits[0], pick: c.same[key] ?? null, taken }, cellsOf([st]));
     }
   }
+  for (const [stamp, x] of applied) x.on = !off.has(stamp) && (!x.surge || on.has(stamp));
   return { confirm: [...confirm.values()], blocked: [...blocked.values()], applied: [...applied.values()], unknown: [...unknown.values()], similar: [...similar.values()] };
 }
 

@@ -1,6 +1,7 @@
 // 設定頁「我的規則」（#319，DESIGN.md §43；模擬頁 修正規則.html、修正規則-補充.html）
 import { editRule, removeRule, ruleLevel, rulesLogOf, rulesOf, setRuleOn } from '../rules.js';
 import { noOf } from '../attendance.js';
+import { ruleUsage } from '../ruleuse.js';
 import { currentVerdicts } from '../verdicts.js';
 import { ATTENDANCE_TYPE_LABELS } from '../../src/attendance/engine.js';
 import { html } from '../ui.js';
@@ -11,7 +12,7 @@ const GROUPS = [
   [1, '只改寫法', '直接生效'],
 ];
 const LEVEL_TEXT = { safe: '未達', remind: '提醒', near: '接近', all: '已達' };
-const ACT_TEXT = { add: '新增', edit: '修改', delete: '刪除', off: '停用', on: '啟用' };
+const ACT_TEXT = { apply: '套用', add: '新增', edit: '修改', delete: '刪除', off: '停用', on: '啟用' };
 const VERB = { off: '停用', on: '啟用', delete: '刪除', edit: '修改' };
 
 const classByKey = (data, key) => data.classes.find((c) => c.classKey === key);
@@ -57,12 +58,18 @@ export function ruleImpact(data, id, act, to) {
 }
 export const applyRuleChange = (data, { id, act, to }) => changed(data, id, act, act === 'delete' ? oneLine(data, rulesOf(data).find((r) => r.id === id) ?? { id, scope: {} }) : to);
 
+const usageText = (data, r) => {
+  const u = ruleUsage(data, r);
+  if (!u) return '';
+  return u.unused ? '・最近沒用到' : u.last == null ? '' : `・最近用 ${u.last} 格`;
+};
+
 function ruleRow(data, r) {
   const [a, b, scope] = ruleText(data, r);
   const off = r.on === false;
   const btn = (act, label) => html`<button class="btn sm" data-action="rule-ask" data-id="${r.id}" data-act="${act}" aria-label="${label} ${oneLine(data, r)}">${label}</button>`;
   return html`<div class="rule-row ${off ? 'muted' : ''}">
-    <span><strong>${r.id.toUpperCase()}</strong>　${a} → ${b}${off ? html` <span class="pill">已停用</span>` : ''}<br><span class="small muted">${scope}・${sourceOf(r.from)}</span></span>
+    <span><strong>${r.id.toUpperCase()}</strong>　${a} → ${b}${off ? html` <span class="pill">已停用</span>` : ''}<br><span class="small muted">${scope}・${sourceOf(r.from)}${usageText(data, r)}</span></span>
     <span class="actions">${off ? btn('on', '啟用') : btn('off', '停用')}${btn('edit', '修改')}${btn('delete', '刪除')}</span>
   </div>`;
 }
@@ -108,7 +115,8 @@ export function rulesDialog(app) {
     return dialog('規則紀錄', rows.length ? rows.map((l) => {
       const r = rulesOf(data).find((x) => x.id === l.rule);
       const what = l.act === 'delete' && l.note ? l.note : r ? oneLine(data, r) : l.rule.toUpperCase();
-      return html`<p><span class="small muted">${timeOf(l.at)}</span><br>${ACT_TEXT[l.act] ?? l.act} ${what}</p>`;
+      const used = l.act === 'apply' ? `　${l.cells} 格${l.confirmed ? '（已確認）' : ''}` : '';
+      return html`<p><span class="small muted">${timeOf(l.at)}</span><br>${ACT_TEXT[l.act] ?? l.act} ${what}${used}</p>`;
     }) : html`<p class="muted">還沒有紀錄。</p>`, close('關閉'));
   }
   if (d.kind === 'imported') {

@@ -83,7 +83,7 @@ const norm = (s) => String(s ?? '').replace(/\s+/g, '');
  * 缺曠檔寫的班級 → 名單上的班。先找班名（或班級代號）完全相同的；沒有才用開頭比對，
  * 而且名單班名在檔案班名後面的那個字不能是數字（「高一1」不會對到「高一10」，與調課單 matchOfficialClass 同一規則）。
  */
-const writingsOf = (st) => [st.className, st.classCode].filter(Boolean).map(classWriting).filter(Boolean);
+export const writingsOf = (st) => [st.className, st.classCode].filter(Boolean).map(classWriting).filter(Boolean);
 /** @param {Map<string, object>} [aliases] 確認過的班名對應（寫法 → 班）；名單本身認得的寫法優先 */
 export function classesOfFile(classes, st, aliases) {
   const names = writingsOf(st);

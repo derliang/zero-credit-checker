@@ -27,7 +27,7 @@ import { locBar } from '../trail.js';
 import { allRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
 
-export const STATUS = { counted: '', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
+export const STATUS = { counted: '', planned: '預排請假（日期未到）', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
 /** 缺課達預警門檻（預設 1/4）的科目（依選定的節數算法） */
 export function warnedSubjects(st, mode, variant) {
@@ -135,6 +135,8 @@ export function studentView(app, cls, result, studentId) {
   const official = officialOf(app.data);
   const inSubjects = new Set(st.absences.filter((a) => a.status === 'counted' && a.counted?.[official]).map((a) => `${a.date}#${Number(a.period)}`));
   const listed = (arow?.records ?? []).filter((x) => inSubjects.has(`${x.date}#${Number(x.period)}`)).length;
+  // 缺曠檔裡日期未到的請假（#312）：算在「符合缺課條件」裡，但還沒缺課、不列入各科
+  const planned = (arow?.records ?? []).filter((x) => x.counted && x.date > todayIso()).length;
   const tab = app.ui.stuTab ?? 'subjects';
   const absences = allRecords(st).reverse();   // 全部假別，新的在上面
   const countedN = absences.filter((a) => isCounted(app, a)).length;
@@ -198,7 +200,7 @@ export function studentView(app, cls, result, studentId) {
         ${arow ? html`<div class="wide"><dt>各假別節數</dt><dd>${countsText(leaveCounts({ row: att.students.find((r) => r.student.id === studentId), student: st.student, cls }))}</dd></div>
         <div class="wide"><dt>符合缺課條件<span class="small muted">（${periodsText(countedPeriodsOf(app.data.settings))}的曠課、事假、缺）</span></dt><dd>${pend ? html`<b class="st-danger">✕ 無法確定</b>` : html`${arow.counted} 節${arow.counted ? html`<span class="small">（${splitText(countTypes((arow.records ?? []).filter((x) => x.counted)), true)}）</span>` : ''}${row ? html` <span class="pill ok">✓ 驗算通過</span>` : ''}`}</dd></div>
         ${pend ? '' : html`<div class="sub-row"><dt>列入各科</dt><dd>${listed} 節</dd></div>
-        <div class="sub-row"><dt>未列入</dt><dd>${Math.max(0, arow.counted - listed)} 節${listed < arow.counted ? html`<span class="small muted">（無學分科目、停課或該節沒課）</span>` : ''}</dd></div>`}` : ''}
+        <div class="sub-row"><dt>未列入</dt><dd>${Math.max(0, arow.counted - listed)} 節${listed < arow.counted ? html`<span class="small muted">（無學分科目、停課或該節沒課${planned ? `；含日期未到的預排請假 ${planned} 節` : ''}）</span>` : ''}</dd></div>`}` : ''}
       </dl>
     </section>
     ${halfStudentNote(app.data, cls, result, studentId)}
@@ -274,9 +276,10 @@ function leaveGrid(app, studentId, rows, { months, isOpen, result }) {
     week: (day) => (sch ? sch.info.get(day.date)?.week ?? weekIndex(day.date, sch.weekOneMonday) : ''),
     // 不計入的節次併成一句：整天病假不必一節寫一行
     notes: (day) => {
-      const off = (moved) => day.list.filter((a) => !counted(a) && (a.status === 'moved_non_counted') === moved).map((a) => Number(a.period)).sort((x, y) => x - y);
+      const off = (moved) => day.list.filter((a) => !counted(a) && !a.planned && (a.status === 'moved_non_counted') === moved).map((a) => Number(a.period)).sort((x, y) => x - y);
       const line = (list, text) => (list.length ? `第 ${list.join('、')} 節${text}` : '');
       return [...new Set([...day.list.flatMap((a) => [a.majorEvent ? '重大變故' : '', a.status === 'counted' && missingNote(a) ? missingNote(a) : '', eventNote(a)]),
+        ...day.list.filter((a) => a.planned).map((a) => `第 ${a.period} 節預排${typeOf(a)}（日期未到，不計入）`),
         line(off(false), '不計入'), line(off(true), STATUS.moved_non_counted)])];
     },
     head: (day) => html` <button type="button" class="btn ghost sm no-print" data-action="abs-day" data-key="${dayKey(day)}" aria-expanded="${expanded(day)}">明細 ${expanded(day) ? '▾' : '▸'}</button>${isFocus(app, day.date, day.list) ? html` <span class="pill info no-print">● 你剛才點選要看的紀錄</span>` : ''}`,
@@ -299,7 +302,7 @@ function countedCell(app, a) {
     return a.counted && Object.values(a.counted).some(Boolean) ? html`<span class="pill info">不計入</span><div class="muted">只在參考算法計入</div>` : html`<span class="pill info">不計入</span><div class="muted">當節停課</div>`;
   }
   // 不計節次調入的課寫出原訂哪一節，看得出為什麼不計
-  const why = a.movedFrom ? `${STATUS[a.status]}（原訂 ${fmtDate(a.movedFrom.date, false)} 第${a.movedFrom.period}節）` : STATUS[a.status] ?? a.status;
+  const why = a.planned ? `預排${a.typeLabel ?? a.type}（日期未到）` : a.movedFrom ? `${STATUS[a.status]}（原訂 ${fmtDate(a.movedFrom.date, false)} 第${a.movedFrom.period}節）` : STATUS[a.status] ?? a.status;
   return html`<span class="pill info">不計入</span>${why ? html`<div class="muted">${String(why).replace(/^不計入（(.+)）$/, '$1')}</div>` : ''}`;
 }
 

@@ -36,14 +36,27 @@ export const MAX_ENTRIES = 5000;
 export const MAX_ENTRY_BYTES = 100 * 1024 * 1024;
 export const MAX_TOTAL_BYTES = 300 * 1024 * 1024;
 
-async function inflateRaw(bytes) {
+/** 邊解邊數：超過 limit 就停止讀取並回傳 null，不等全部解完（壓縮炸彈不能先吃光記憶體） */
+export async function inflateRaw(bytes, limit = MAX_ENTRY_BYTES) {
   if (typeof DecompressionStream === 'undefined') throw new Error('此瀏覽器不支援 DecompressionStream，無法讀取 docx');
+  const chunks = [];
+  let size = 0;
   try {
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > limit) { reader.cancel().catch(() => {}); return null; }
+      chunks.push(value);
+    }
   } catch (cause) {
     throw new Error('檔案內容損毀，無法解壓縮。請重新下載或另存一份再試', { cause });
   }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) { out.set(c, at); at += c.length; }
+  return out;
 }
 
 /**
@@ -98,7 +111,7 @@ export function openZip(data) {
     if (e.method === 0) return checked(raw);
     if (e.method === 8) {
       const out = await inflateRaw(raw);
-      if (out.length > MAX_ENTRY_BYTES) throw new Error(`檔案內的 ${name} 解壓後超過 ${MAX_ENTRY_BYTES / 1048576} MB，不像是一般的文件`);
+      if (out === null) throw new Error(`檔案內的 ${name} 解壓後超過 ${MAX_ENTRY_BYTES / 1048576} MB，不像是一般的文件`);
       return checked(out);
     }
     throw new Error(`不支援的壓縮方式 ${e.method}（${name}）`);

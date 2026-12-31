@@ -84,13 +84,16 @@ function readStudent(row, cols) {
  * @param {Array<{ name: string, rows: any[][], struck?: Set<string>, hiddenRows?: number[], hidden?: boolean }>} sheets
  * @returns {{ classes: Array<{ name: string|null, classKey: string|null, sheet: string, students: Array<{ studentNo, seat, name }> }>,
  *             problems: Array<{ where: string, reason: string }>, notes: string[],
- *             warnings: Array<{ classKey: string|null, text: string }>, cleaned: object }}
+ *             warnings: Array<{ classKey: string|null, text: string }>, cleaned: object,
+ *             unknown: Array<{ writing: string, sheet: string, students: Array<{ studentNo, seat, name }> }> }}
+ *   unknown＝班級欄認不出的班與那些列的學生：沒有算進 classes，要靠班名對應（#319）指到某一班才匯入
  */
 export function rosterFromSheets(sheets) {
   const classes = new Map();
   const problems = [];
   const notes = [];
   const seenNo = new Map();
+  const strangers = new Map();   // 認不出的班名 → 那些列的學生
   const cleaned = { header: tally(), value: tally(), skipped: { n: 0, rows: [] } };
   let junior = 0;
   const skip = (label, r) => { cleaned.skipped.n++; cleaned.skipped.rows.push(`${label}第 ${r + 1} 列`); };
@@ -187,7 +190,15 @@ export function rosterFromSheets(sheets) {
         if (isFooterRow(rows[r])) { skip(label, r); continue; }
         if (cell) unknown = CLASS_RE.test(cell) ? null : cell;
         if (unknown != null) {
-          if (readStudent(rows[r] ?? [], list.cols)) problems.push({ where: `${label}第 ${r + 1} 列`, reason: cell ? `班級「${cell}」認不出是哪一班` : `班級欄空白，上面寫的「${unknown}」認不出是哪一班` });
+          const got = readStudent(rows[r] ?? [], list.cols);
+          if (!got) continue;
+          // 讀得出、也沒被隱藏或刪除線的學生另外留著，班名對應指到某一班時才匯入
+          const usable = got.student && !hidden.has(r) && !struck(r, list.cols);
+          if (usable) {
+            if (!strangers.has(unknown)) strangers.set(unknown, { writing: unknown, sheet: sh.name, students: [] });
+            strangers.get(unknown).students.push(got.student);
+          }
+          problems.push({ where: `${label}第 ${r + 1} 列`, reason: cell ? `班級「${cell}」認不出是哪一班` : `班級欄空白，上面寫的「${unknown}」認不出是哪一班`, ...(usable ? { writing: unknown } : {}) });
           continue;
         }
         current = cell || current;   // 合併儲存格只有第一列有班名
@@ -198,7 +209,7 @@ export function rosterFromSheets(sheets) {
   }
   if (junior) notes.push('國中部的班級沒有匯入（本工具只算高中部）');
   const list = [...classes.values()].filter((c) => c.students.length);
-  return { classes: list, problems, notes, warnings: rosterWarnings(list), cleaned };
+  return { classes: list, problems, notes, warnings: rosterWarnings(list), cleaned, unknown: [...strangers.values()] };
 }
 
 /** 逗號或定位字元分隔；支援引號。文字不是 UTF-8 就當 Big5（學校系統常見） */

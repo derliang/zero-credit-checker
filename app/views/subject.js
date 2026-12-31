@@ -4,6 +4,7 @@ import { modeTag } from './shell.js';
 import { locBar } from '../trail.js';
 import { totalDoubts } from '../credits.js';
 import { doubtMark } from './doubt.js';
+import { fixLink } from './fixlink.js';
 import { remindFor } from '../../src/constants.js';
 import { weeklyBreakdown, LEAVE_TYPES, MODES, dates, isDeducted, deductionText } from '../../src/index.js';
 import { typeCounts } from '../../src/constants.js';

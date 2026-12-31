@@ -12,7 +12,7 @@ import { resolveMissing } from './pending-leave.js';
 import { buildActualSchedule, periodKey, compareSlotPos, moveName } from './schedule.js';
 import { isDeducted } from './deduction.js';
 import { VERSION } from './version.js';
-import { movedText } from './wording.js';
+import { movedText, thirdText } from './wording.js';
 import { canonicalInput } from './subject-names.js';
 
 export const ENGINE_VERSION = VERSION;
@@ -759,11 +759,6 @@ export function combinedVerdict(modes, variant = 'noExclusion', officialMode = D
   return { status, label: VERDICT_LABELS[status], mode: officialMode, reachedModes };
 }
 
-function formulaTerms(byType) {
-  const keys = ['absent', 'personal', ...Object.keys(byType).filter((t) => t !== 'absent' && t !== 'personal').sort((a, b) => COUNTED_LEAVE_TYPES.indexOf(a) - COUNTED_LEAVE_TYPES.indexOf(b))];
-  return keys.map((t) => byType[t] ?? 0);
-}
-
 function variantResult(records, total, excludeMajor, near, remind) {
   const used = [];
   const excluded = [];
@@ -794,8 +789,8 @@ function variantResult(records, total, excludeMajor, near, remind) {
     excludedMajor: excluded.length,
     // 分子裡還沒定案的「缺」：結果標暫定；final＝學期已結束仍未滿一個月（待補假，請生輔組確認）
     provisionalMissing: provisional.length, awaitingLeave: provisional.some((r) => r.pendingLeave.final),
-    // 算式：曠課＋事假一定列出，其他計入假別（如「缺」）有數字才列，各項加總必為 numerator
-    formula: `(${formulaTerms(byType).join(' + ')}) × 3 = ${numerator * 3} ${j.reached ? '≥' : '<'} ${total}`,
+    // 缺課比例的白話寫法（匯出與列印的算式行）；應出席 0 節沒有比例
+    formula: total > 0 ? thirdText(numerator, total) : '',
     ...j, crossing,
     absenceIds: used.map((r) => r.id),
     excludedAbsenceIds: excluded.map((r) => r.id),

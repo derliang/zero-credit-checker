@@ -16,6 +16,9 @@ import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
 import { folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { useSchoolClassOrder } from './dashboard.js';
+import { homeModel } from './home.js';
+import { homeView } from './views/home.js';
+import { projectionOn, setProjection, studentNames, applyProjection } from './projection.js';
 import { homeroomOf } from './homeroom.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting, setActualCourse } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
@@ -368,7 +371,7 @@ async function switchFolder(how) {
     app.folderStore = null; app.ui.folderAsk = null;
     const before = app.store;
     await useFolder(store.dir, { intent: 'open' });
-    if (app.store !== before) { location.hash = '#/overview'; toast(`已換到資料夾「${store.name}」`); }
+    if (app.store !== before) { location.hash = startHash(); toast(`已換到資料夾「${store.name}」`); }
     return;
   }
   // 寫過去的是學期檔（目前學期；建立空白資料就是今天所在的學期）
@@ -392,7 +395,7 @@ async function switchFolder(how) {
   app.rev++;
   await rememberFolder(store.dir).catch(() => {});
   if (how === 'blank') location.hash = '#/classes';
-  else if (how === 'load') location.hash = '#/overview';
+  else if (how === 'load') location.hash = startHash();
   render();
   toast(`已換到資料夾「${store.name}」`);
 }
@@ -438,7 +441,7 @@ async function useFolder(dir, { fresh = false, intent = '' } = {}) {
   if (data) { app.data = data; app.save = { state: 'saved', savedAt: null, loaded: true }; app.ui = resetUi(app.ui); if (moved && !readOnlyNow()) app.saver.schedule(app.data); }
   else if (!app.otherTab) app.saver.schedule(app.data);
   app.rev++;
-  if (!location.hash || location.hash === '#/setup') location.hash = app.data.classes.length ? '#/overview' : '#/classes';
+  if (!location.hash || location.hash === '#/setup') location.hash = app.data.classes.length ? startHash() : '#/classes';
   render();
   if (data) showMigration(data);
   if (converted) toast(converted);
@@ -609,24 +612,27 @@ function nav(route, flow, issues, schoolOpen = null) {
   const viewing = app.ui.cross && crossRoute(route) ? rangeName(app.data, app.ui) : app.data.classes.find((c) => c.id === app.data.currentClassId)?.name ?? '';
   // 手機頁首：明細頁寫本頁名稱，不寫步驟名
   const detail = ['student', 'subject'].includes(route) ? detailName(route) : null;
-  const title = detail ? detail.title : route === 'todo' ? '待處理' : route === 'roll' ? '週課表補登' : STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '設定' : '');
+  const projecting = projectionOn();
+  const title = detail ? detail.title : route === 'home' ? '首頁' : route === 'todo' ? '待處理' : route === 'roll' ? '週課表補登' : STEPS.find((s) => s.key === cur)?.label ?? (route === 'settings' ? '設定' : '');
   const sub = detail ? detail.sub : route === 'roll' ? '' : viewing;
   return html`<header class="nav no-print">
     ${app.mode === 'demo' ? html`<div class="demo-strip">範例模式：虛構資料，修改不會存檔。<button type="button" class="link" data-action="goto-setup">離開範例</button></div>` : ''}
     <div class="top">
-      <a class="brand" href="#/overview" data-nav="root" title="回到檢核結果"><span class="brand-mark">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核小幫手</span><span class="brand-page">${title}${sub ? html` <small>${sub}</small>` : ''}</span></a>
+      <a class="brand" href="#/home" data-nav="root" title="回到首頁"><span class="brand-mark">${icon('cal', 24)}</span> <span class="brand-text">0 學分檢核小幫手</span><span class="brand-page">${title}${sub ? html` <small>${sub}</small>` : ''}</span></a>
       ${termMenu({ cur: curTerm(), keys: termKeys(), open: app.ui.termMenu, where: app.mode })}
       ${focusedClass(route)}
       ${scopeText(app.data)}
       <span class="spacer"></span>
       <span class="save-wrap ${saveQuiet() ? 'quiet' : ''}">${saveStatus()}</span>
       ${todoButton(issues, app.ui.todoSide, schoolOpen)}
+      <button type="button" class="btn sm projection-btn${projecting ? ' on' : ''}" data-action="projection" aria-pressed="${projecting}" title="開會投影時把姓名顯示成 ●●●；只改畫面，不改資料與報表">投影模式</button>
       <a href="#/settings" data-nav="root" class="btn sm top-settings ${route === 'settings' ? 'on' : ''}" aria-current="${route === 'settings' ? 'page' : 'false'}">${icon('gear', 16)} 設定</a>
       ${themeSwitch(app.theme)}
     </div>
     ${flowNav(flow, cur, stepDates(), pageWarn(cur), under)}
     ${flowMobile(flow, cur, app.ui.stepMenu, pageWarn(cur), under)}
   </header>
+  ${projecting ? html`<div class="banner note warn projection-note" role="status">● 投影中：姓名已隱藏。</div>` : ''}
   ${readOnlyBar({ otherTab: otherTabNow(), cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), unlocked: app.unlocked.has(curTerm()) && !readOnlyNow() && termKeys()[0] !== curTerm() })}
   ${['overview', 'todo'].includes(route) && !readOnlyNow() ? termPromptBar(termPrompt(curTerm(), termKeys(), todayIso(), app.data.settings.termSnooze), curTerm()) : ''}
   ${app.data.settings.denomNotice ? html`<div class="banner note info no-print" role="status">● 應出席節數的算法已更新：「到校都算」只把假日、天災停課、考試節次算不上課（始業式、休業式上午改回照常上課），正式判定改依「到校都算」，應出席節數與判定會跟著變。可到<a href="#/settings">設定</a>查看或改選。<button class="u-ml8 btn sm" data-action="denom-notice-ok">知道了</button></div>` : ''}
@@ -690,6 +696,11 @@ function detailName(route) {
   const st = app.data.classes.flatMap((c) => c.students).find((x) => x.id === sid);
   return { title: st ? seatName(st) : '學生', sub: route === 'subject' ? subject ?? '' : STUDENT_TABS[app.ui.stuTab] ?? STUDENT_TABS.subjects };
 }
+/** 首頁個人視角換了「目前查看」：回到範圍首頁 */
+function leaveHomeStudent() {
+  const r = parseRoute();
+  if (r.name === 'home' && r.args.length) history.replaceState(null, '', '#/home');
+}
 /** 目前範圍的代號：用來判斷「範圍被換掉了」（#300） */
 const scopeKey = () => (app.ui.cross ? `r:${app.ui.range?.grade ?? ''}:${app.ui.range?.ids?.join(',') ?? ''}` : `c:${app.data.currentClassId}`);
 /** 不是用頁首選單、而是點卡片或連結把範圍縮小了：記下來，畫面上說一次 */
@@ -717,11 +728,17 @@ const crossRoute = (route) => !['student', 'subject'].includes(route);
 function openingView() {
   const s = app.data.settings ?? {};
   const last = s.defaultScope === 'last' && app.data.classes.some((c) => c.id === app.data.currentClassId);
-  app.ui.cross = !last;
+  // 導師：沒指定「上次看的班」時，打開就看自己的班（§36.2）
+  const mine = !last && app.data.classes.find((c) => c.name === s.homeroomClass);
+  if (mine) app.data.currentClassId = mine.id;
+  app.ui.cross = !last && !mine;
   if (app.ui.cross) app.ui.range = null;
   const h = location.hash;
-  if (s.defaultPage === 'todo' && (!h || h === '#' || h === '#/' || h === '#/overview')) history.replaceState(null, '', '#/todo');
+  if (!h || h === '#' || h === '#/') { if (app.data.classes.length) history.replaceState(null, '', startHash()); }
+  else if (s.defaultPage === 'todo' && h === '#/overview') history.replaceState(null, '', '#/todo');
 }
+/** 「打開時的頁面」：首頁（預設）、檢核結果、待處理 */
+const startHash = () => ({ results: '#/overview', todo: '#/todo' })[app.data?.settings?.defaultPage] ?? '#/home';
 
 /** 目前查看哪一班：全站唯一的班級選單，每一頁、每個寬度都在同一個位置（窄螢幕收在選單裡） */
 function focusedClass(route, id = 'class-switch') {
@@ -764,7 +781,7 @@ const menuExtra = (route) => html`<div class="sheet-extra">${focusedClass(route,
 function parseRoute() {
   const [path, query] = (location.hash.slice(1) || '/overview').split('?');
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
-  return { name: parts[0] || 'overview', args: parts.slice(1), query: new URLSearchParams(query ?? '') };
+  return { name: parts[0] || 'home', args: parts.slice(1), query: new URLSearchParams(query ?? '') };
 }
 
 // ---------- 全選／全不選（全站原則，app/pickall.js）----------
@@ -869,12 +886,12 @@ function renderPage() {
   // 舊的缺曠儀表板網址（已併入檢核結果，設計稿第 11 項）：轉到對應的範圍
   if (r.name === 'dashboard') {
     const [level, a, b] = r.args;
-    if (level === 'student' && b) { location.replace(`#/student/${encodeURIComponent(b)}?class=${encodeURIComponent(a)}`); return; }
+    if (level === 'student' && b) { location.replace(`#/home/${encodeURIComponent(b)}?class=${encodeURIComponent(a)}`); return; }
     if (level === 'class' && app.data.classes.some((x) => x.id === a)) { app.data.currentClassId = a; app.ui.cross = false; } else { app.ui.cross = true; app.ui.range = level === 'grade' ? { grade: Number(a) } : null; }
-    location.replace('#/overview'); return;
+    location.replace('#/home'); return;
   }
   // 檢核結果 ?range=grade:1（分布列點年級）、?class=（點班級）
-  if (r.name === 'overview' && (r.query.get('range') || r.query.get('class'))) {
+  if (['overview', 'home'].includes(r.name) && (r.query.get('range') || r.query.get('class'))) {
     const g = /^grade:(\d)$/.exec(r.query.get('range') ?? '');
     const id = r.query.get('class');
     const before = scopeKey();
@@ -883,7 +900,11 @@ function renderPage() {
     else if (r.query.get('range') === 'school') { app.ui.cross = true; app.ui.range = null; }   // 回全校（#263）
     r.query.delete('range'); r.query.delete('class');
     const qs = String(r.query);
-    history.replaceState(null, '', `#/overview${qs ? `?${qs}` : ''}`);
+    history.replaceState(null, '', `#/${[r.name, ...r.args.map(encodeURIComponent)].join('/')}${qs ? `?${qs}` : ''}`);
+  }
+  if (r.name === 'home' && r.args[0]) {
+    const owner = app.data.classes.find((x) => x.students.some((s) => s.id === r.args[0]));
+    if (owner) { app.data.currentClassId = owner.id; app.ui.cross = false; }
   }
   const c = cls();
   // 名單貼上預覽依目前班級編座號：換了班就清掉，不能套到另一班
@@ -921,6 +942,7 @@ function renderPage() {
   let verdicts = null;
   const scoped = { cross: crossOn, members, all, pseudo };
   switch (r.name) {
+    case 'home': break;   // 首頁要用流程狀態與待處理，下面算完再畫
     case 'todo': {
       app.ui.showAnomalies = true;
       app.ui.issueAt = r.query.get('item') ?? '';
@@ -951,6 +973,13 @@ function renderPage() {
   const issues = crossOn ? (all ? issuesFor(app, pseudo, all) : null) : ready ? issuesFor(app, view, result) : null;
   const final = issues ? finalStatus(crossOn ? all : result, issues) : null;
   const flow = flowStatus(app.data, verdicts, issues, final);
+  if (r.name === 'home') {
+    const scopeMembers = crossOn ? members : c ? [c] : [];
+    body = homeView(app, {
+      flow, issues, members: scopeMembers, model: homeModel(app.data, app.rev, { classIds: scopeMembers.map((x) => x.id) }),
+      scope: { cross: crossOn, range: app.ui.range, cls: c }, studentId: r.args[0] ? decodeURIComponent(r.args[0]) : '',
+    });
+  }
   const { cur, under } = stepMarks(r.name);
   // 範圍縮到年級或班級時，「待處理」另寫全校件數（#300）
   let schoolOpen = null;
@@ -995,14 +1024,15 @@ function renderPage() {
   measureSticky(root);
   watchSticky(() => root);
   fitCrumbs(root);
+  applyProjection(root, () => studentNames(app.data));
   restoreFocus(focus);
   paintProblem();
-  const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
+  const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ home: '首頁', todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核小幫手`;
 }
 
 const PAGE_NAMES = { todo: '待處理', overview: '檢核結果', roll: '週課表補登', settings: '設定', copyright: '版權聲明' };
-const KNOWN_ROUTES = ['todo', 'overview', 'student', 'subject', 'timetable', 'calendar', 'moves', 'leave', 'roll', 'settings', 'classes', 'copyright'];
+const KNOWN_ROUTES = ['home', 'todo', 'overview', 'student', 'subject', 'timetable', 'calendar', 'moves', 'leave', 'roll', 'settings', 'classes', 'copyright'];
 const ROUTE_ALIAS = { semester: 'calendar', term: 'calendar', absences: 'leave', attendance: 'leave', results: 'overview', check: 'overview' };
 /** 不存在的網址：有名字的頁面、回得去的按鈕（設計稿第二份第 24 項） */
 function notFound(back) {
@@ -1017,6 +1047,7 @@ function pageLoc(r) {
 /** 這一頁在別頁位置列上的名字 */
 function hereLabel(r) {
   const step = STEPS.find((s) => s.key === r.name);
+  if (r.name === 'home') return '首頁';
   if (r.name === 'overview') return '檢核結果';
   if (step) return `第 ${step.num} 步 ${step.label}`;
   if (r.name === 'student' || r.name === 'subject') {
@@ -2391,7 +2422,7 @@ root.addEventListener('click', async (e) => {
       }
 
       // 自訂下載（清單第 22 項）
-      case 'dl-open-dialog': openDl(d.scope, d.cls, d.student); break;
+      case 'dl-open-dialog': openDl(d.scope, d.cls, d.student); if (d.report) dlPrefs((p) => { p.reports = [d.report]; }); break;
       case 'dl-backdrop': if (e.target === t) closeDl(); break;
       case 'dl-close': closeDl(); break;
       case 'dl-all': dlSelect(() => !!d.value); break;
@@ -2478,7 +2509,9 @@ root.addEventListener('click', async (e) => {
         if (data.settings.calRules) delete data.settings.calRules.activity;
         syncCalendar(data);
       }); toast('「不上課的類別」已還原預設值'); break;
-      case 'view-school': app.ui.cross = true; app.ui.range = null; app.ui.scopeNote = ''; render(); break;
+      case 'projection': setProjection(!projectionOn()); render(); break;
+      case 'home-tab': app.ui.homeTab = d.v; app.ui.homeTable = false; render(); document.getElementById(`chart-tab-${d.v}`)?.focus(); break;
+      case 'view-school': leaveHomeStudent(); app.ui.cross = true; app.ui.range = null; app.ui.scopeNote = ''; render(); break;
       case 'todo-school':
         app.ui.cross = true; app.ui.range = null; app.ui.scopeNote = '';
         if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/todo'; else render();
@@ -3102,6 +3135,7 @@ async function applyChange(t) {
       case 'ui-input': app.ui[d.key] = t.value; if (d.key === 'ttDate') app.ui.ttSel = ''; render(); break;
       case 'class-switch': {
         app.ui.sheetPin = null; app.ui.sheetOpen = {};
+        leaveHomeStudent();
         app.ui.scopeNote = '';   // 自己從頁首換的，不用再提示
         app.ui.range = null;
         app.ui.creditFrom = null;

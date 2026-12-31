@@ -72,7 +72,8 @@ export function flowNav(flow, current, dates = {}, pageWarn = '', under = null) 
   const status = stepStatus(flow, current, pageWarn);
   const prev = i > 0 ? flow.steps[i - 1] : null;
   const group = (phase, label) => html`<div class="flow-group" role="group" aria-label="${label}">${flow.steps.filter((s) => s.phase === phase).map((s) => stepLink(s, current, dates, status, under))}</div>`;
-  return html`<nav class="flow" aria-label="工作流程">${i < 0 ? '' : prev
+  const home = html`<a href="#/home" data-nav="root" class="flow-home${current === 'home' ? ' on' : ''}" aria-current="${current === 'home' ? 'page' : 'false'}">⌂ 首頁</a>`;
+  return html`<nav class="flow" aria-label="工作流程">${home}${i < 0 ? '' : prev
     ? html`<a class="flow-prev" href="${prev.route}" data-nav="root" aria-label="上一步：${prev.label}" title="上一步：${prev.label}">${icon('left', 22)}</a>`
     : html`<span class="flow-prev off" aria-hidden="true">${icon('left', 22)}</span>`}${group('prep', '一次準備')}<span class="flow-div" aria-hidden="true"></span>${group('weekly', '每週例行')}${i < 0 ? '' : nextButton(flow, i, status)}</nav>`;
 }
@@ -86,7 +87,7 @@ export function flowMobile(flow, current, open, pageWarn = '', under = null) {
   const status = stepStatus(flow, current, pageWarn);
   const prev = i > 0 ? flow.steps[i - 1] : null;
   return html`<div class="flow-m">
-    <div class="flow-m-row">${prev ? html`<a class="flow-prev" href="${prev.route}" data-nav="root" aria-label="上一步：${prev.label}">${icon('left', 22)}</a>` : html`<span class="flow-prev off" aria-hidden="true">${icon('left', 22)}</span>`}
+    <div class="flow-m-row"><a class="flow-home${current === 'home' ? ' on' : ''}" href="#/home" data-nav="root" aria-label="首頁" aria-current="${current === 'home' ? 'page' : 'false'}">⌂</a>${prev ? html`<a class="flow-prev" href="${prev.route}" data-nav="root" aria-label="上一步：${prev.label}">${icon('left', 22)}</a>` : html`<span class="flow-prev off" aria-hidden="true">${icon('left', 22)}</span>`}
       <button type="button" class="flow-m-now ${status?.kind ?? ''}" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog"><b>${shown ? `${shown.num}／6 ${shown.label}` : '工作流程'} ${open ? '▴' : '▾'}</b>${status ? html`<small>${status.text}</small>` : below ? html`<small>${UNDER}</small>` : ''}</button>
       ${s ? nextButton(flow, i, status) : ''}</div>
     <div class="flow-m-bar" aria-hidden="true">${flow.steps.map((x) => html`<span class="${x.key === current ? 'now' : x.state}"></span>`)}</div>
@@ -107,6 +108,7 @@ export function stepMenu(flow, current, scope = '', theme = 'system', extra = ''
   <section class="sheet" role="dialog" aria-modal="true" aria-label="工作流程">
     <div class="grip" aria-hidden="true"></div>
     ${scope ? html`<div class="sheet-scope">${scope}</div>` : ''}
+    <a href="#/home" data-nav="root" class="sr" aria-current="${current === 'home' ? 'page' : 'false'}" data-action="close-menu"><span class="num" aria-hidden="true">⌂</span><span><span class="${current === 'home' ? 'strong' : ''}">首頁</span></span></a>
     <div class="lbl">一次準備${flow.prepDone ? '（已完成）' : ''}</div>${prep.map(row)}
     <div class="lbl">每週例行</div>${weekly.map(row)}
     ${extra}

@@ -80,5 +80,5 @@ test('單班課表的麵包屑：第 2 步 課表（點了回全校）› 班名
   const d = data();
   d.currentClassId = d.classes[0].id;
   const list = crumbsFor(d, { route: 'timetable', ui: { cross: false } });
-  assert.deepEqual(list, [{ label: '第 2 步 課表', href: '#/timetable', action: 'tt-home' }, { label: d.classes[0].name }]);
+  assert.deepEqual(list, [{ label: '首頁', href: '#/home' }, { label: '第 2 步 課表', href: '#/timetable', action: 'tt-home' }, { label: d.classes[0].name }]);
 });

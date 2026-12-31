@@ -1,5 +1,6 @@
 // 一次匯入多個檔案（調課單、缺曠檔）與拖放匯入的判斷。純函式，畫面與測試共用。
 // 結果必須和「一個一個依序匯入」完全相同：這裡只負責排順序、合併預覽，實際寫入仍用單檔的函式。
+import { aliasesOf } from './rules.js';
 import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, readAttendanceWorkbook } from '../src/attendance/import.js';
@@ -331,7 +332,7 @@ export function previewMoves(data, input, failed = [], semester = undefined, opt
   const sim = { ...data, school };
   // 教師聯和班級通知單分在不同檔：整批合起來去重（只在一個檔裡比會把每一筆報成「只出現在任課教師聯」）
   const previews = importers.dropTeacherDuplicatesAcrossFiles(reads.map((r) => r.preview)).previews;
-  const checks = semester ? importers.checkMoveFiles(previews, versionsByClass(data), semester, movesContext(data), { previousVersion: options.previousVersion ?? [], learned: data.school?.learnedAliases ?? [] }) : reads.map(() => ({ results: [] }));
+  const checks = semester ? importers.checkMoveFiles(previews, versionsByClass(data), semester, movesContext(data), { previousVersion: options.previousVersion ?? [], learned: aliasesOf(data) }) : reads.map(() => ({ results: [] }));
   // 分不出「重匯舊檔」還是「改回原安排」的單，列待確認讓使用者選
   if (semester) markReverts(data, reads.map((r, i) => ({ fileName: r.fileName, preview: previews[i], check: checks[i], digest: r.digest ?? contentDigest(previews[i], r.fileName) })));
   const files = reads.map(({ fileName }, i) => {

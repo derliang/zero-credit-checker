@@ -1,6 +1,8 @@
 // 設定頁各分頁的「還原預設值」（使用者 2026-12-30）。純函式，不碰畫面。
 // 兩類分開：設定（開關、數字、字樣）一律還原；使用者自己填的內容預設保留，確認視窗裡勾了才清。
 // 匯入的名冊、課表、缺曠、調課單、行事曆與手動登記一律不動。
+import { aliasesOf, codesOf, removeRule, rulesOf } from './rules.js';
+const removeKind = (data, kind) => { for (const r of rulesOf(data).filter((x) => x.kind === kind)) removeRule(data, r.id); };
 import { emptyData, allMarkTypes, countedPeriodsOf, syncCalendar } from './model.js';
 import { removeFixedItem, restoreFixedItems } from './fixed.js';
 import { semesterCreditsOf } from './credits.js';
@@ -90,10 +92,10 @@ function userContent(data, tab) {
     if (s.warningNote) add('warningNote', `預警單本校附註：${s.warningNote}`, '勾了會清空', (d) => { d.settings.warningNote = ''; });
   }
   if (tab === 'import') {
-    const codes = Object.keys(s.attendanceCodes ?? {});
-    if (codes.length) add('codes', `缺曠代碼對照：${codes.join('、')}`, '勾了只留內建代碼，已匯入的缺曠檔會重新解析', (d) => { d.settings.attendanceCodes = {}; });
-    const aliases = data.school?.learnedAliases?.length ?? 0;
-    if (aliases) add('aliases', `調課單科目對應（${aliases} 筆）`, '勾了清掉記住的寫法，下次匯入調課單要重新確認', (d) => { d.school.learnedAliases = []; });
+    const codes = Object.keys(codesOf(data));
+    if (codes.length) add('codes', `缺曠代碼對照：${codes.join('、')}`, '勾了只留內建代碼，已匯入的缺曠檔會重新解析', (d) => { removeKind(d, 'code'); });
+    const aliases = aliasesOf(data).length;
+    if (aliases) add('aliases', `調課單科目對應（${aliases} 筆）`, '勾了清掉記住的寫法，下次匯入調課單要重新確認', (d) => { removeKind(d, 'subject'); });
   }
   return out;
 }

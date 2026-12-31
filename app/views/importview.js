@@ -7,7 +7,7 @@ import { normalizeData, normGrade, countedReadIssues } from '../model.js';
 import { attendanceCoverage } from '../dashboard.js';
 import { defaultTimetableChoice, planTimetableImport, planTimetableFiles, timetablePublishDate, calendarImportChanges, startDaySummary } from '../school.js';
 import { versionNo, creditedWeekly, creditedWeeklyText } from '../credits.js';
-import { diffTimetableImport, diffTimetableFiles } from '../ttdiff.js';
+import { diffTimetableImport, diffTimetableFiles, timetableAftermath } from '../ttdiff.js';
 const GRADE = { 1: '高一', 2: '高二', 3: '高三' };
 import { attPreview, failedFiles } from './attendance.js';
 import { askable, reviewBlock } from './mvreview.js';
@@ -323,12 +323,22 @@ function ttPreview(app, tt) {
           <td class="nw">${effective(p)}</td>
           <td class="small">${creditLine(c, exist)}${versionLine(p)}${ws.length ? ws.map((w) => html`<div>${w.severity === 'error' ? '✕' : '!'} ${w.message}</div>`) : html`<span class="pill ok">✓ 無問題</span>`}</td></tr>`; })}
           ${bad.map((s) => html`<tr class="row-danger"><td class="strong">${s.className ?? `第 ${s.tableIndex} 張表`}</td><td>—</td><td>—</td><td class="small">✕ ${s.reason}，這班不會建立；請檢查原始檔</td></tr>`)}</tbody></table></div>
-      ${ttDiffBlock(app, [{ diffs: diffTimetableImport(app.data, tt, sem, from) }])}`,
+      ${ttDiffBlock(app, [{ diffs: diffTimetableImport(app.data, tt, sem, from) }])}
+      ${aftermathBlock(app, [{ tt, from }], app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt), { semester: sem, replaceSameDate: choice === 'replace' })}`,
     note: needDate ? '請先填這次課表的發布日。按套用前不會改動任何資料。'
       : same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。'
       : '按套用前不會改動任何資料。',
     apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && !needDate && (!same.length || choice) ? '' : 'disabled'}>${needDate ? '套用：請先填發布日' : adding ? (newVersions ? `套用：${newVersions} 班新增課表版本` : '套用：沒有新版本') : `套用：建立 ${tt.classes.length} 班課表`}</button>`,
   };
+}
+
+/** 補充課表到期接回哪一版、套用後解除哪些待確認的調課（#320） */
+function aftermathBlock(app, files, chosen, options) {
+  const { resumes, released } = timetableAftermath(app.data, files, chosen, options);
+  const names = (list) => `${list.slice(0, 6).join('、')}${list.length > 6 ? ` 等 ${list.length} 班` : ''}`;
+  const day = (iso) => fmtDate(iso, false);
+  return html`${resumes.map((r) => html`<div class="note info">● ${names(r.classNames)}：${day(r.from)}～${day(r.to)} 用這份補充課表，${day(r.back)} 起回到 ${day(r.base)} 版。</div>`)}
+    ${released.length ? html`<div class="note info">● 套用後解除待確認的調課 ${released.length} 筆：${released.slice(0, 6).map((m) => `${m.className} ${m.subject}${m.date ? `（${day(m.date)}）` : ''}`).join('、')}${released.length > 6 ? '…' : ''}</div>` : ''}`;
 }
 
 /**
@@ -394,7 +404,8 @@ function ttListPreview(app, tts) {
           <td class="small l">${result(i)}${typed[i] && !inSem(typed[i]) ? html`<div>! ${typed[i]} 不在學期內，沒有採用</div>` : ''}</td></tr>`)}</tbody></table></div>
       ${conflicts ? html`<div class="note warn tt-same" role="radiogroup" aria-label="同一發布日的舊版本"><span class="strong">! ${conflicts} 班次同一發布日已有內容不同的課表，要取代舊版本嗎？</span>
         ${option('replace', '取代舊版本（照發布日順序，後面的蓋掉前面的）')}${option('keep', '兩份都保留（日期重疊，相關班級會暫停判定）')}</div>` : ''}
-      ${ttDiffBlock(app, tts.map((tt, i) => ({ name: tt.fileName, diffs: diffs[i] })))}`,
+      ${ttDiffBlock(app, tts.map((tt, i) => ({ name: tt.fileName, diffs: diffs[i] })))}
+      ${aftermathBlock(app, files, [...chosen], options)}`,
     note: needDate ? '請先填缺的發布日。按套用前不會改動任何資料。' : conflicts && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。' : '按套用前不會改動任何資料。',
     apply: html`<button class="btn primary" data-action="tt-apply-many" ${ready ? '' : 'disabled'}>套用 ${useful} 份課表</button>`,
   };

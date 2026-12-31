@@ -2,18 +2,24 @@
 // 課表版本實際上存在各班底下；生效日期相同的視為全校的同一版。
 import { addDays } from './model.js';
 import { compareClassName } from './dashboard.js';
+import { isTemporaryVersion, withResumes } from '../src/import/common.js';
 
+// 接回段（resumes）是推出來的，不算一版；這裡只看匯入或手動建的版本
+const real = (list) => (list ?? []).filter((v) => !v.resumes);
 const classesOfSchool = (data) => Object.entries(data.school?.classes ?? {})
-  .map(([key, sc]) => ({ key, name: sc.className ?? key, sc, list: sc.timetableVersions ?? [] }))
+  .map(([key, sc]) => ({ key, name: sc.className ?? key, sc, list: real(sc.timetableVersions) }))
   .sort((a, b) => compareClassName(a.name, b.name));
 const startOf = (v) => v.startDate || '';
 
 /**
- * @returns {Array<{ no: number, startDate: string, endDates: string[], classKeys: string[], items: {key, id}[], sources: string[], importedAt: string|null }>}
+ * partial：只涵蓋部分班、而且那些班本來就有課表（補充）；resumes：到期後會接回原課表。
+ * @returns {Array<{ no: number, startDate: string, endDates: string[], classKeys: string[], items: {key, id}[], sources: string[], importedAt: string|null, partial: boolean, resumes: boolean }>}
  */
 export function schoolVersions(data) {
   const groups = new Map();
-  for (const c of classesOfSchool(data)) {
+  const classes = classesOfSchool(data);
+  const total = classes.filter((c) => c.list.length).length;
+  for (const c of classes) {
     for (const v of c.list) {
       const start = startOf(v);
       if (!groups.has(start)) groups.set(start, { startDate: start, items: [], ends: new Set(), sources: new Set() });
@@ -27,7 +33,10 @@ export function schoolVersions(data) {
   return [...groups.values()].sort((a, b) => a.startDate.localeCompare(b.startDate)).map((g, i) => {
     const sources = [...g.sources].filter(Boolean);
     const at = imported.filter((s) => sources.includes(s.fileName)).map((s) => s.importedAt).filter(Boolean).sort().at(-1) ?? null;
-    return { no: i + 1, startDate: g.startDate, endDates: [...g.ends].sort(), classKeys: [...new Set(g.items.map((x) => x.key))], items: g.items, sources, importedAt: at };
+    const classKeys = [...new Set(g.items.map((x) => x.key))];
+    const partial = classKeys.length < total && classKeys.every((k) => classes.find((c) => c.key === k).list.some((v) => startOf(v) < g.startDate));
+    const resumes = g.items.some(({ key, id }) => data.school.classes[key].timetableVersions.some((v) => v.id === `${id}~back`));
+    return { no: i + 1, startDate: g.startDate, endDates: [...g.ends].sort(), classKeys, items: g.items, sources, importedAt: at, partial, resumes };
   });
 }
 
@@ -40,6 +49,8 @@ export function versionAt(data, classKey, date) {
 const before = (list, v) => list.filter((x) => x.id !== v.id && startOf(x) < startOf(v)).sort((a, b) => startOf(a).localeCompare(startOf(b))).at(-1) ?? null;
 const after = (list, v) => list.filter((x) => x.id !== v.id && startOf(x) > startOf(v)).sort((a, b) => startOf(a).localeCompare(startOf(b)))[0] ?? null;
 const DATED = /（\d\d\/\d\d起）$/;
+/** 有原版可接回的短期版：它的結束日是寫明的，調整別版時不往後延 */
+const heldShort = (list, v, semester) => isTemporaryVersion(v, semester) && list.some((x) => startOf(x) < startOf(v) && !isTemporaryVersion(x, semester));
 
 /** 改生效日期行不行；不行回傳原因 */
 export function startError(data, startDate, next) {
@@ -49,10 +60,22 @@ export function startError(data, startDate, next) {
   if (!/^\d{4}-\d\d-\d\d$/.test(next)) return '請填日期';
   const sem = data.semester ?? {};
   if ((sem.startDate && next < sem.startDate) || (sem.endDate && next > sem.endDate)) return '要在學期起訖之內';
-  if (all[i - 1] && next <= all[i - 1].startDate) return `要晚於第 ${i} 版的生效日期`;
-  if (all[i + 1] && next >= all[i + 1].startDate) return `要早於第 ${i + 2} 版的生效日期`;
-  const ends = all[i].items.map(({ key, id }) => data.school.classes[key].timetableVersions.find((v) => v.id === id)?.endDate).filter(Boolean);
-  if (ends.some((e) => next > e)) return '超過這一版的結束日';
+  // 只看同一班前後的版本：別班的補充課表不限制這一班（#320）
+  const mine = all[i].items.map(({ key, id }) => {
+    const list = real(data.school.classes[key].timetableVersions);
+    const v = list.find((x) => x.id === id);
+    return { name: data.school.classes[key].className ?? key, v, prev: before(list, v), next: after(list, v) };
+  });
+  const why = (hit, side, text) => {
+    const no = all.find((g) => g.startDate === startOf(hit[0][side]))?.no;
+    const who = hit.length < mine.length ? `（${hit.slice(0, 3).map((x) => x.name).join('、')}${hit.length > 3 ? ` 等 ${hit.length} 班` : ''}）` : '';
+    return `要${text}第 ${no} 版的生效日期${who}`;
+  };
+  const early = mine.filter((x) => x.prev && next <= startOf(x.prev));
+  if (early.length) return why(early, 'prev', '晚於');
+  const late = mine.filter((x) => x.next && next >= startOf(x.next));
+  if (late.length) return why(late, 'next', '早於');
+  if (mine.some((x) => x.v.endDate && next > x.v.endDate)) return '超過這一版的結束日';
   return null;
 }
 
@@ -62,13 +85,15 @@ export function setVersionStart(data, startDate, next) {
   if (!group) return;
   for (const { key, id } of group.items) {
     const sc = data.school.classes[key];
-    const list = sc.timetableVersions.map((v) => ({ ...v }));
+    const list = real(sc.timetableVersions).map((v) => ({ ...v }));
     const v = list.find((x) => x.id === id);
     const prev = before(list, v);
-    if (prev?.endDate && (addDays(prev.endDate, 1) >= startDate || prev.endDate >= next)) prev.endDate = addDays(next, -1);
+    // 補充課表寫明的結束日不往後延，空出來的期間由接回段補
+    const fixed = prev && heldShort(list, prev, data.semester);
+    if (prev?.endDate && ((!fixed && addDays(prev.endDate, 1) >= startDate) || prev.endDate >= next)) prev.endDate = addDays(next, -1);
     v.startDate = next;
     if (DATED.test(v.label ?? '')) v.label = v.label.replace(DATED, `（${next.slice(5).replace('-', '/')}起）`);
-    sc.timetableVersions = list;
+    sc.timetableVersions = withResumes(list, data.semester);
   }
 }
 
@@ -78,18 +103,22 @@ export function removeSchoolVersion(data, startDate) {
   if (!group) return;
   for (const { key, id } of group.items) {
     const sc = data.school.classes[key];
-    const list = sc.timetableVersions.map((v) => ({ ...v }));
+    const list = real(sc.timetableVersions).map((v) => ({ ...v }));
     const v = list.find((x) => x.id === id);
     if (!v) continue;
     const prev = before(list, v);
     const next = after(list, v);
     if (prev) {
-      if (!prev.endDate || addDays(prev.endDate, 1) >= startDate) {
-        prev.endDate = v.endDate;
-        if (v.endsAtSemesterEnd === false) prev.endsAtSemesterEnd = false; else delete prev.endsAtSemesterEnd;
+      if (!heldShort(list, prev, data.semester) && (!prev.endDate || addDays(prev.endDate, 1) >= startDate)) {
+        // 刪掉補充課表：原版接回原本的期間，不能跟著變成短期
+        if (isTemporaryVersion(v, data.semester)) prev.endDate = next ? addDays(next.startDate, -1) : data.semester.endDate;
+        else {
+          prev.endDate = v.endDate;
+          if (v.endsAtSemesterEnd === false) prev.endsAtSemesterEnd = false; else delete prev.endsAtSemesterEnd;
+        }
       }
     } else if (next && startDate) next.startDate = startDate;
-    sc.timetableVersions = list.filter((x) => x.id !== id);
+    sc.timetableVersions = withResumes(list.filter((x) => x.id !== id), data.semester);
   }
 }
 

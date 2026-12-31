@@ -49,7 +49,7 @@ const result = computeClass({ ...input, students, absences });
 輸出：`{ academicYear, term, classes: [{ className, classKey, grade, homeroomTeacher, version: { id, label, startDate, endDate, cells }, periodTimes, remarks, cellNotes, warnings }], skipped, warnings, stats }`。
 `version.cells` 即引擎的 `timetableVersions[].cells`。
 
-`assembleVersions(versions, semester)`：同一班多份課表依生效日排序，前一版結束日＝下一版開始前一天，最後一版到學期末；備註寫明「至○月○日」（`endsAtSemesterEnd: false`，存檔時保留）或使用者改過的較早結束日不延長。第一版晚於開學日時報 `version_gap_start`。
+`assembleVersions(versions, semester)`：同一班多份課表依生效日排序，前一版結束日＝下一版開始前一天，最後一版到學期末；備註寫明「至○月○日」（`endsAtSemesterEnd: false`，存檔時保留）或使用者改過的較早結束日不延長。第一版晚於開學日時報 `version_gap_start`。寫明提早結束的版本（補充課表）結束後自動接回它之前最近的一版非短期課表（`withResumes`，接回段帶 `resumes`，每次重排重新產生），直到下一版或學期末；在課表頁改過的接回段變成一般版本。匯入課表後立刻重新核對這次動到的班的待確認調課（#320）。
 
 ## 2. 調課單 docx：`parseMovesDocx(data, { semester? })`
 

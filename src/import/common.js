@@ -61,6 +61,33 @@ export function addDaysIso(iso, k) {
   return fromDayNumber(toDayNumber(iso) + k);
 }
 
+/** 寫明提早結束的課表版本（補充課表）：到期後要接回原課表（#320） */
+export const isTemporaryVersion = (v, semester) => v.endsAtSemesterEnd === false && !!v.endDate && !!semester?.endDate && v.endDate < semester.endDate;
+
+/**
+ * 重排「接回原課表」段：補充課表結束的隔天起、到下一版開始前（或學期末），接回它之前最近的一版非短期課表。
+ * 接回段帶 resumes（原版的 id），每次都丟掉重推，所以和匯入順序無關。沒有短期版時清單原樣回傳。
+ */
+export function withResumes(versions, semester) {
+  if (!versions.some((v) => v.resumes || isTemporaryVersion(v, semester))) return versions;
+  const list = versions.filter((v) => !v.resumes).sort((a, b) => String(a.startDate ?? '').localeCompare(String(b.startDate ?? '')));
+  const out = [];
+  list.forEach((v, i) => {
+    out.push(v);
+    if (!isTemporaryVersion(v, semester)) return;
+    const from = addDaysIso(v.endDate, 1);
+    const next = list[i + 1];
+    const to = next?.startDate ? addDaysIso(next.startDate, -1) : semester.endDate;
+    const base = list.slice(0, i).reverse().find((x) => !isTemporaryVersion(x, semester));
+    if (!base || from > to) return;
+    // 讀取問題、發布日、來源檔留在原版上就好
+    const { published, source, readIssues, readIssuesOk, endsAtSemesterEnd, ...rest } = base;
+    const md = base.startDate ? `${Number(base.startDate.slice(5, 7))}/${Number(base.startDate.slice(8, 10))} ` : '';
+    out.push({ ...rest, id: `${v.id}~back`, label: `接回 ${md}版`, startDate: from, endDate: to, resumes: base.id });
+  });
+  return out;
+}
+
 /** 班級名稱正規化（比對用）：去空白、全形轉半形、去掉結尾「班」 */
 export function classKey(name) {
   return toHalfWidth(name).replace(/\s/g, '').replace(/班$/, '');

@@ -49,3 +49,9 @@ test('行事曆待確認用全站的全選／全不選', () => {
   assert.doesNotMatch(ded, /cal-pick-none|取消勾選/);
 
 });
+
+test('組整頁的字串相加不能多一個 +（多出的 + 會把對話框轉成數字，頁面印出 0 或 NaN）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /\+\s*\+\s*String\(/);
+});

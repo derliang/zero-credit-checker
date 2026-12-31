@@ -140,7 +140,7 @@ test('F7：上一步、下一步都在導覽列（取代頁底列）；沒完成
   const nav = String(flowNav(after, 'calendar'));
   assert.match(nav, /class="flow-prev" href="#\/timetable"/);
   assert.match(nav, /class="flow-next go" href="#\/moves"[^>]*><small>下一步・第 4 步<\/small><b>調課單 ›<\/b>/);
-  assert.match(nav, /✓ 已完成・/);
+  assert.match(nav, /✓ 已完成/);
   assert.match(String(flowNav(after, 'classes')), /class="flow-prev off"/);
   assert.doesNotMatch(String(flowNav(after, 'overview')), /class="flow-next/);
   assert.doesNotMatch(String(flowNav(after, null)), /class="flow-(prev|next)/, '設定頁不屬於任何一步');

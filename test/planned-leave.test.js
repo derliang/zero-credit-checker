@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeClass } from '../src/index.js';
 import { crossCheck } from '../src/crosscheck.js';
-import { buildSubjectReport, buildWarningSlip } from '../src/report/index.js';
+import { buildSubjectReport, buildWarningSlip, renderDocx, renderXlsx } from '../src/report/index.js';
+import { openZip } from '../src/import/zip.js';
 import { demoData } from './helpers/demo-fixture.js';
 import { compute, engineInput, classView, attendanceState } from '../app/model.js';
 import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
@@ -141,6 +142,20 @@ test('缺曠匯入：畫面與報表寫「預排」', () => at(TODAY, () => {
   const tab = String(attendanceTab(app, classView(d, d.classes[0]), s1Of(r), attendanceState(d, d.classes[0])));
   assert.match(tab, /2 節是日期未到的預排請假/);
 }));
+
+const textOf = async (bytes, part) => (await (await openZip(bytes)).readText(part)).replace(/<[^>]+>/g, '');
+
+test('預警單的資料日期不含預排；缺課明細表週次寫「預排」（#312）', async () => {
+  const { model, slip } = at(TODAY, () => {
+    const r = resultOf(load());
+    return { model: buildSubjectReport(r, { studentId: 's1', subject: '國文' }), slip: buildWarningSlip(r, { studentId: 's1', skipHeld: true }) };
+  });
+  assert.equal(slip.through, '2026-12-21');
+  assert.match(await textOf(renderDocx(model), 'word/document.xml'), /預排事假（不計入）/);
+  const xlsx = await openZip(renderXlsx(model));
+  const sheets = await Promise.all(xlsx.names.filter((n) => n.startsWith('xl/worksheets/sheet')).map((n) => xlsx.readText(n)));
+  assert.match(sheets.join(''), /預排事假（不計）/);
+});
 
 test('日期到了：同一份資料、同一個版次，預排的自動計入', () => {
   const d = at(TODAY, () => load());

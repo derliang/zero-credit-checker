@@ -127,7 +127,7 @@ export function renderXlsx(model) {
       cumulative: { v: w.cumulativeCounted[mode], f: !cnt ? undefined : i === 0 ? `${cnt}${r}` : `${c}${r - 1}+${cnt}${r}`, s: 'tdn' },
       detail: {
         v: [
-          ...w.absences.map((a) => `缺 ${a.shortDate} 第${a.period}節 ${a.typeLabel}${a.countsIn[mode] ? '' : '（不計）'}`),
+          ...w.absences.map((a) => `缺 ${a.shortDate} 第${a.period}節 ${a.planned ? '預排' : ''}${a.typeLabel}${a.countsIn[mode] ? '' : `（不計${a.tallyNote ? `；${a.tallyNote}` : ''}）`}`),
           ...w.deductions.map((d) => `不上課 ${d.shortDate} 第${d.period}節 ${d.reasons}`),
           ...w.movedNotes,
           ...(w.shifted?.[mode] ? [shiftedText(w.shifted[mode])] : []),

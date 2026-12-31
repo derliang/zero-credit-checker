@@ -1195,12 +1195,11 @@ function downloadSlips(cls, studentIds, mode) {
 function slipFile(cls, studentId, kind, mode) {
   const result = compute(app.data, cls, app.rev);
   if (!result || result.error) { problem('還不能計算，無法產生預警單'); return null; }
-  const dates = result.students.flatMap((s) => s.absences.map((a) => a.date)).sort();   // 含缺曠檔匯入的
   const model = buildWarningSlip(result, {
     studentId, mode: mode || reportModeOf(app), variant: app.ui.variant,
     className: cls.name, termLabel: app.data.semester.label ?? '',
     homeroom: homeroomOf(app.data, cls),
-    through: dates.at(-1) ?? '', generatedAt: todayIso(),
+    generatedAt: todayIso(),
     dataDates: dataDatesText(dataDates(app.data), formatShortDate), schoolNote: app.data.settings.warningNote,
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);

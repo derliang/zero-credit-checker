@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { parseMovesDocx, checkMovesAgainstTimetable, toEngineMoves } from '../src/import/index.js';
 import { previewMoves, applyMovesBatch, kindsForDrop, planDrop, readMoves } from '../app/importbatch.js';
 import { importDialog } from '../app/views/importview.js';
+import { recheckPendingMoves } from '../app/school.js';
+import { pendingKind } from '../app/views/moves.js';
 import { scanFile } from '../app/folderimport.js';
 import { docx, tbl, p, timetableTable } from './helpers/docx-builder.js';
 
@@ -297,6 +299,35 @@ test('標題同時寫更改與已取消：預設不套用、列待確認；確�
   const n = applyMovesBatch(data, mv);
   assert.deepEqual([n.applied, n.pending], [0, 2]);
   assert.ok(data.school.classes.高一甲.moves.every((m) => m.pending));
+});
+
+// 暫緩原因只在原始檔裡，開檔重新核對看不到，不可自動放行（#311）
+test('可能已取消、刪除線的待確認，開檔重新核對後仍待確認', async () => {
+  for (const flag of [{ maybeCancelled: '標題寫取消' }, { struck: true }, { unclosed: true }, { classGuess: '虛構' }]) {
+    const { data } = await school();
+    data.semester = { ...SEM };
+    const preview = await parse(slip({ rows: SWAP }));
+    for (const m of movesOf(preview)) Object.assign(m, flag);
+    applyMovesBatch(data, previewMoves(data, [{ preview, fileName: '調課單.docx' }], [], SEM));
+    const moves = () => data.school.classes.高一甲.moves;
+    assert.equal(recheckPendingMoves(data), 0);
+    assert.deepEqual(moves().map((m) => [m.pending, m.fileHold]), [[true, true], [true, true]]);
+    // 舊存檔沒有 fileHold：看原因文字
+    for (const m of moves()) delete m.fileHold;
+    assert.equal(recheckPendingMoves(data), 0);
+  }
+});
+
+test('科目本來就不符的取消單：原因寫出可能已取消，不預設勾選（#311）', async () => {
+  const { data, versions } = await school();
+  const r = await parse(slip({ rows: [row('國語', [9, 8, '二', 1], [9, 7, '一', 1])], title: '更改調課通知單已取消' }));
+  const [x] = checkMovesAgainstTimetable(r, versions, SEM, {}, { learned: [{ classKey: '高一甲', hint: '國語', subject: '數學' }] }).results;
+  assert.deepEqual([x.status, x.hold, x.suggested], ['mismatch', true, undefined]);
+  assert.match(x.message, /可能已取消（.*另外：.*課表是「數學」/);
+  applyMovesBatch(data, previewMoves(data, [{ preview: r, fileName: '調課單.docx' }], [], SEM));
+  const [m] = data.school.classes.高一甲.moves;
+  assert.equal(pendingKind(m), 'maybe');
+  assert.equal(m.seen, undefined);
 });
 
 test('舊版照新單套用過的，重匯同一個檔會改回待確認（#311）', async () => {

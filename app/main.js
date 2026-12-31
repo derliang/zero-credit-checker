@@ -1,6 +1,7 @@
 // 0 學分檢核小幫手：網頁介面入口（純前端，資料只存在使用者電腦）
 import { errorHelp } from './errorhelp.js';
 import { importError } from '../src/import/common.js';
+import { parserStamp, sha256Hex } from '../src/import/rev.js';
 import { remindFor, DEFAULT_COUNTED_PERIODS, DELIVERY_MARKERS } from '../src/constants.js';
 import { importers, ENGINE_VERSION, DEFAULT_MODE_RULES, halfDayPeriods, normalizeLeaveType } from '../src/index.js';
 import { appFoot } from './foot.js';
@@ -15,7 +16,7 @@ import { homeroomOf } from './homeroom.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -1782,7 +1783,7 @@ root.addEventListener('click', async (e) => {
       case 'mv-close': app.ui.mvOpen = false; render(); break;
       case 'mv-backdrop': if (e.target === t) { app.ui.mvOpen = false; render(); } break;
       case 'move-add-no': app.ui.mv = { ...app.ui.mv, ask: false }; refreshMoveCheck(); break;
-      case 'move-cancel': keepSheetPlace(t, () => change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; return { ...rest, cancelled: !m.cancelled }; }); })); break;
+      case 'move-cancel': keepSheetPlace(t, () => change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; return { ...rest, cancelled: !m.cancelled, log: logMove(m, m.cancelled ? 'restore' : 'cancel') }; }); })); break;
       case 'sheet-pin-close': app.ui.sheetPin = null; app.ui.sheetOpen = {}; render(); break;
       case 'move-cancel-leftover': { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復這筆」`); break; }
       case 'move-del': if (!armed(`move-del:${d.id}`)) break; change((data) => { deleteMove(data, d.ck ?? c.classKey, d.id); }); break;
@@ -2909,6 +2910,9 @@ function removePeriod(marks, date, p) {
 }
 
 // ---------- 匯入 ----------
+/** 這次用哪一版規則、讀的是哪個原始檔（#310） */
+const stampOf = async (kind, file) => parserStamp(kind, await sha256Hex(await file.arrayBuffer()));
+
 /** 解析一個檔；檔案已通過 checkFile */
 async function parseImport(kind, file) {
   if (kind === 'ics') {
@@ -2920,13 +2924,17 @@ async function parseImport(kind, file) {
   if (kind === 'tt') {
     const tt = await readTimetable(file, { semester: semesterOrNull(), fileName: file.name });
     tt.fileName = file.name;
+    tt.parser = await stampOf('timetable', file);
     return tt;
   }
   if (kind === 'mv') {
     const preview = await readMoves(file, { fileName: file.name, semester: semesterOrNull(), classNames: Object.values(app.data.school?.classes ?? {}).map((c) => c.className) });
-    return { preview, fileName: file.name, modified: file.lastModified, digest: fileDigest(await file.arrayBuffer()) };
+    return { preview, fileName: file.name, modified: file.lastModified, digest: fileDigest(await file.arrayBuffer()), parser: await stampOf('moves', file) };
   }
-  if (kind === 'att') return { ...await readAttendance(file), modified: file.lastModified };
+  if (kind === 'att') {
+    const read = await readAttendance(file);
+    return { ...read, imp: { ...read.imp, parser: await stampOf('attendance', file) }, modified: file.lastModified };
+  }
   if (kind === 'roster') {
     const roster = await readRoster(file);
     if (!roster.classes.length && !roster.problems.length) throw new Error(roster.notes[0] ?? '檔案裡找不到學生名單');

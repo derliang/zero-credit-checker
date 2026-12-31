@@ -7,9 +7,10 @@ import { GRADE_NAMES } from '../dashboard.js';
 import { homeroomOf } from '../homeroom.js';
 import { mondayOf, addDays } from '../../src/date.js';
 import {
-  MIX, allLeaves, weekly, weekTotals, weekNo, weekMonday, reachedAsOf, levelStudents, halfSummary, topClasses, streaks,
+  MIX, allLeaves, weekly, weekTotals, reachedAsOf, levelStudents, halfSummary, topClasses, streaks,
   weekdayPeriod, typeMix, heatLevel, studentWeeks, calendarGrid, subjectMargins, rollEditCount,
 } from '../home.js';
+import { weekNo, weekMonday } from '../../src/weeks.js';
 import { chartCard, heatCell } from './chartcard.js';
 import { seatName } from './overview.js';
 import { typeLabel } from '../leavecounts.js';

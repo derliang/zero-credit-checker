@@ -7,6 +7,7 @@ import { homeModel, allLeaves, weekly, weekTotals, streaks, heatLevel, studentWe
 import { homeView, tileOf } from '../app/views/home.js';
 import { maskText, studentNames, MASK } from '../app/projection.js';
 import { compareSubjects, subjectRank } from '../src/subject-order.js';
+import { weekNo, weekCount, weekMonday } from '../src/weeks.js';
 import { normalizeData } from '../app/model.js';
 import { countedPeriodsOf } from '../app/model.js';
 
@@ -125,4 +126,15 @@ test('舊存檔的打開時頁面「檢核結果」是當時的預設值：改�
   assert.equal(normalizeData(structuredClone(old)).settings.defaultPage, 'home');
   old.settings.defaultPage = 'results';
   assert.equal(normalizeData(structuredClone(old)).settings.defaultPage, 'results');
+});
+
+test('週次：開學日那一週是第 1 週，週一起算', () => {
+  const data = { semester: { startDate: '2026-09-02', endDate: '2026-09-18' } };
+  assert.equal(weekNo(data, '2026-08-31'), 1);
+  assert.equal(weekNo(data, '2026-09-06'), 1);
+  assert.equal(weekNo(data, '2026-09-07'), 2);
+  assert.equal(weekMonday(data, 2), '2026-09-07');
+  assert.equal(weekCount(data), 3);
+  assert.equal(weekNo({}, '2026-09-07'), 1);
+  assert.equal(weekCount({}), 1);
 });

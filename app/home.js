@@ -5,7 +5,8 @@ import { dashboardData, schoolDays, ATT_EDGE_DAYS } from './dashboard.js';
 import { absenceCells, halfAbsences } from './half.js';
 import { overlayOf } from './roll.js';
 import { officialModeOf } from '../src/constants.js';
-import { localDay, mondayOf, weekIndex } from '../src/date.js';
+import { localDay } from '../src/date.js';
+import { weekNo, weekCount, weekMonday } from '../src/weeks.js';
 import { compareSubjects } from '../src/subject-order.js';
 
 /** 計入 1/3 的假別（曠課、事假、缺）：圖上深色 */
@@ -18,9 +19,6 @@ export const mixKey = (type) => (MIX.some(([k]) => k === type) ? type : 'other')
 /** 連續缺課幾天以上列名 */
 export const STREAK_DAYS = 3;
 
-export const weekNo = (data, date) => (data.semester?.startDate ? weekIndex(date, mondayOf(data.semester.startDate)) : 1);
-export const weekCount = (data) => (data.semester?.endDate ? Math.max(1, weekNo(data, data.semester.endDate)) : 1);
-export const weekMonday = (data, no) => addDays(mondayOf(data.semester.startDate), (no - 1) * 7);
 
 /** 這個學生到 upTo 為止某科已計入幾節（和預警單同一個算法：正式判定、不排除重大事假） */
 export function countedUpTo(st, subject, mode, upTo) {

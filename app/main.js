@@ -1765,7 +1765,7 @@ root.addEventListener('click', async (e) => {
         if (check.warnings.length && d.confirmed !== '1') { app.ui.mv = { ...app.ui.mv, ask: true }; refreshMoveCheck(); break; }
         for (const key of ['from-day', 'to-day', 'from-d', 'to-d', 'subj', 'ask']) if (app.ui.mv) delete app.ui.mv[key];   // 月份、節次留著，下一筆填日期就好
         applyUndoable(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: value.subject || undefined, from: { date: value.from.date, period: value.from.period }, to: { date: value.to.date, period: value.to.period }, source: '人工登記' }]; })
-          .label = `已新增調課：${fmtDate(value.from.date)} ${periodLabel(value.from.period)} → ${fmtDate(value.to.date)} ${periodLabel(value.to.period)}`;
+          .label = `已新增調課：${fmtDate(value.from.date)} ${periodLabel(value.from.period)}${value.subject ? ` ${value.subject}` : ''} → ${fmtDate(value.to.date)} ${periodLabel(value.to.period)}`;
         render(); break;
       }
       case 'export-jump': document.querySelector('.export-card')?.scrollIntoView({ block: 'start' }); window.scrollBy(0, -90); document.querySelector('.export-card button:not([disabled])')?.focus({ preventScroll: true }); break;

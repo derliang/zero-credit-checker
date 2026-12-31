@@ -420,6 +420,7 @@ body:has(.dialog-back) .toast { top: 12px; bottom: auto; }
 .trace-pop { position: fixed; right: var(--sp-xl); bottom: var(--sp-xl); width: min(360px, calc(100vw - 2 * var(--sp-xl))); max-height: min(70vh, 520px); overflow: auto; z-index: 25; }
 .mode-formula { display: block; font-weight: 700; }
 .bulk-t .btn { width: 100%; min-width: 12em; justify-content: center; }
+@media screen and (min-width: 641px) { .bulk-t .bulk-imp, .bulk-t .bulk-del { width: 30%; } }
 .roster-rows { display: flex; flex-direction: column; }
 .roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-md); border-bottom: 1px solid var(--line); }
 .roster-row > details { margin-left: auto; }

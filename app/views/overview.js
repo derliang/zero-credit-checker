@@ -489,7 +489,7 @@ export function openItems(app, cls, result, students) {
 /** 每一筆的詳細說明：哪裡有問題、相關日期節次與來源、影響、怎麼處理 */
 function pendDetail(a, src) {
   const where = [a.date ? fmtDate(a.date) : '', a.period != null ? periodLabel(a.period) : ''].filter(Boolean).join(' ');
-  const source = src?.kind === 'move' ? src.moves.map((m) => `${moveName(m)}：${fmtDate(m.from.date)} 第 ${m.from.period} 節改到 ${fmtDate(m.to.date)} 第 ${m.to.period} 節${m.subject ? `（${m.subject}）` : ''}`).join('；')
+  const source = src?.kind === 'move' ? src.moves.map((m) => `${moveName(m)}：${fmtDate(m.from.date)} ${periodLabel(m.from.period)}${m.subject ? ` ${m.subject}` : ''} → ${fmtDate(m.to.date)} ${periodLabel(m.to.period)}`).join('；')
     : src?.kind === 'absence' ? `手動登記的請假：${fmtDate(src.record.date)} ${periodLabel(src.record.period)}${src.record.reason ? `（${src.record.reason}）` : ''}`
       : src?.kind === 'mark' ? `行事曆項目「${src.entry.label}」（${src.entry.source.startsWith('ics:') ? '行事曆檔匯入' : '手動新增'}）` : '';
   const fix = fixTarget(a, a);

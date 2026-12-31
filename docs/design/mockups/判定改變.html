@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>判定改變（定案 1a）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--ok-soft:#E5F1EA;--ok-text:#24583F;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--ok-soft:#173022;--ok-text:#93D3B1;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.danger{background:var(--danger-soft);color:var(--danger-text)}.pill.warn{background:var(--warn-soft);color:var(--warn-text)}.pill.ok{background:var(--ok-soft);color:var(--ok-text)}
+.row{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(210px,1fr) minmax(120px,.6fr) minmax(220px,1.4fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:900px){.row{grid-template-columns:1fr}}
+.who{font-weight:700;text-decoration:underline;color:inherit}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.banner{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;padding:12px 16px}
+.drawer{margin-left:auto;width:min(420px,100%);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.stack{display:grid;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+<header><h1>判定改變（定案 1a）</h1><p class="muted small">虛構資料。位置：檢核結果最上面；沒有任何改變時整塊不出現。</p></header>
+
+<section id="1a" class="frame">
+<h2>桌機：檢核結果最上面</h2>
+<p class="small muted">桌機。一打開就看得到是誰、哪一科、為什麼。升級在上；「本來達、現在沒達」另外列並加提醒。</p>
+<div class="card">
+  <div class="head"><h3>判定改變 4 筆</h3><span class="small muted">和上次按「知道了」（12/28 16:10）比</span><span class="sp"></span><button class="btn">變動紀錄</button><button class="btn primary">知道了</button></div>
+  <p class="small">這次的變動：匯入缺曠檔（新增 6 節）・程式更新到新版</p>
+  <div><h3>升高 2 筆</h3>
+    <div class="row"><a class="who" href="#1a">高一甲班 3 號 陳小明・數學</a><span><span class="pill warn">! 預警</span> → <span class="pill danger">✕ 已達 1/3</span></span><span>30／93 → 32／93</span><span class="small muted">匯入缺曠檔：數學新增 2 節曠課</span></div>
+    <div class="row"><a class="who" href="#1a">高一乙班 12 號 林小華・化學</a><span><span class="pill">未達</span> → <span class="pill warn">! 預警</span></span><span>13／55 → 14／55</span><span class="small muted">預排的事假日期已到</span></div>
+  </div>
+  <div><h3>降低 2 筆</h3>
+    <p class="note small">其中 1 筆本來已達 1/3、現在沒有達。請確認是不是資料改錯。</p>
+    <div class="row"><a class="who" href="#1a">高一甲班 8 號 王大同・歷史</a><span><span class="pill danger">✕ 已達 1/3</span> → <span class="pill warn">! 預警</span></span><span>13／37 → 11／37</span><span class="small muted">缺曠檔沒有原本的 2 節（假單改掉了）</span></div>
+    <div class="row"><a class="who" href="#1a">高一甲班 15 號 李小美・生物</a><span><span class="pill warn">! 預警</span> → <span class="pill">未達</span></span><span>10／38 → 10／41</span><span class="small muted">原因不只一項，請看變動紀錄</span></div>
+  </div>
+</div>
+</section>
+
+<section id="1a-m" class="frame phone">
+<h3>手機 390</h3>
+<div class="card">
+  <h3>判定改變 4 筆</h3><p class="small muted">和上次按「知道了」（12/28 16:10）比</p>
+  <div class="stack"><a class="who" href="#1a">高一甲班 3 號 陳小明・數學</a><span><span class="pill warn">! 預警</span> → <span class="pill danger">✕ 已達 1/3</span></span><span class="small">30／93 → 32／93</span><span class="small muted">匯入缺曠檔：新增 2 節曠課</span></div>
+  <div class="stack"><a class="who" href="#1a">高一甲班 8 號 王大同・歷史</a><span><span class="pill danger">✕ 已達 1/3</span> → <span class="pill warn">! 預警</span></span><span class="small">13／37 → 11／37</span><span class="small muted">請確認是不是資料改錯</span></div>
+  <button class="btn">看全部 4 筆</button><button class="btn primary">知道了</button>
+</div>
+</section>
+
+<section id="log" class="frame">
+<h2>變動紀錄</h2>
+<div class="card">
+  <div class="stack"><strong>12/31 09:20・匯入缺曠檔、程式更新</strong><span class="small muted">升高 2・降低 2</span></div>
+  <div class="stack"><strong>12/28 16:10・設定改成「照學分算」</strong><span class="small muted">升高 0・降低 3</span></div>
+  <div class="stack"><strong>12/21 08:05・匯入調課單</strong><span class="small muted">沒有判定改變（不在首頁提示）</span></div>
+</div>
+</section>
+
+</main>
+</body>
+</html>

@@ -18,7 +18,7 @@ import { homeroomOf } from './homeroom.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
-import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
+import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, confirmPendingGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
 import { demoData } from './demo.js';
 import { watchForUpdate } from './update.js';
 import { versionsByDate } from './credits.js';
@@ -1042,7 +1042,7 @@ window.addEventListener('hashchange', () => {
   // 第 14 項：進出明細頁（學生頁、單科明細）時保留名單頁的搜尋字
   const detail = (n) => ['student', 'subject'].includes(n);
   const keepQuery = detail(r.name) || detail(lastRoute.split('/')[0]);
-  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.crumbOpen = false; window.scrollTo(0, 0);
+  if (key !== lastRoute) { app.ui.confirmSource = ''; app.ui.armed = ''; app.ui.selAbs = ''; if (!keepQuery) app.ui.dashQuery = ''; app.ui.stepMenu = false; app.ui.calForm = null; app.ui.dedDel = ''; app.ui.stuAt = ''; app.ui.drawer = null; app.ui.attWipe = false; app.ui.peek = null; app.ui.moveAt = null; app.ui.gcal = null; app.ui.helpSide = ''; app.ui.dl = null; app.ui.fxDate = null; app.ui.fxNew = null; app.ui.fxDel = ''; app.ui.resetDlg = ''; app.ui.sheetPin = null; app.ui.sheetOpen = {}; app.ui.mvPick = []; app.ui.crumbOpen = false; window.scrollTo(0, 0);
     if (app.ui.creditFrom && parseRoute().name !== 'settings') { app.ui.cross = true; app.ui.range = app.ui.creditFrom.range; app.ui.creditFrom = null; render(); }
   }
   // 算法比較與重大變故事假切換只在學生頁、科目頁；離開就回到正式判定，不影響其他頁（設計稿第 9 項）
@@ -1918,6 +1918,24 @@ root.addEventListener('click', async (e) => {
         toast(d.do === 'confirm' ? '整張調課單已套用' : `整張取消 ${n} 筆；要改回來在調課紀錄按「恢復這筆」`);
         break;
       }
+      // #308 逐組：data-ids 是整個互換組（或勾選的幾組）
+      case 'mvg-apply': case 'mvg-reject': case 'mvg-cancel': case 'mvg-restore': {
+        const ids = d.ids.split(',');
+        let n = 0;
+        keepSheetPlace(t, () => change((data) => {
+          n = a === 'mvg-apply' ? confirmPendingGroup(data, d.ck, ids) : a === 'mvg-reject' ? rejectPendingMoves(data, d.ck, ids) : setMovesCancelled(data, d.ck, ids, a === 'mvg-cancel');
+        }));
+        app.ui.mvPick = (app.ui.mvPick ?? []).filter((x) => !ids.some((id) => x === `${d.ck}:${id}`));
+        render();
+        toast(a === 'mvg-apply' ? `已套用 ${n} 筆` : a === 'mvg-restore' ? `已恢復 ${n} 筆` : `已記成不套用 ${n} 筆；要改回來按「恢復」`);
+        break;
+      }
+      case 'mvg-all': case 'mvg-clear': {
+        const keys = d.ids.split(',').map((id) => `${d.ck}:${id}`);
+        const next = new Set(app.ui.mvPick ?? []);
+        for (const k of keys) if (a === 'mvg-all' && d.value) next.add(k); else next.delete(k);
+        app.ui.mvPick = [...next]; render(); break;
+      }
       case 'move-fix': {
         const m = app.data.school.classes[d.ck]?.moves.find((x) => x.id === d.id);
         if (!m) break;
@@ -2783,6 +2801,11 @@ async function applyChange(t) {
         break;
       }
       case 'ui-check': app.ui[d.key] = t.checked; render(); break;
+      case 'mvg-pick': {   // 勾一筆就連同互換的另一筆一起勾（#308）
+        const next = new Set(app.ui.mvPick ?? []);
+        for (const id of d.ids.split(',')) if (t.checked) next.add(`${d.ck}:${id}`); else next.delete(`${d.ck}:${id}`);
+        app.ui.mvPick = [...next]; keepSheetPlace(t, render); break;
+      }
       case 'tw-year': app.ui.termWiz.year = t.value.trim(); app.ui.termWiz.roster = null; render(); break;
       case 'tw-term': app.ui.termWiz.term = t.value; app.ui.termWiz.roster = null; render(); break;
       case 'tw-roster': app.ui.termWiz.roster = t.checked; render(); break;

@@ -809,6 +809,28 @@ export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   return hit;
 }
 
+/** 逐組套用（#308）：只套用指定的幾筆待確認調課（呼叫端保證是完整的互換組） */
+export function confirmPendingGroup(data, ck, ids) {
+  let n = 0;
+  for (const id of ids) if (confirmPendingMove(data, ck, id, { only: true })) n++;
+  return n;
+}
+
+/** 逐組「改回不套用／恢復」：把指定的幾筆一起記成取消或恢復 */
+export function setMovesCancelled(data, ck, ids, cancelled) {
+  const sc = data.school?.classes?.[ck];
+  if (!sc) return 0;
+  const set = new Set(ids);
+  let n = 0;
+  sc.moves = sc.moves.map((m) => {
+    if (!set.has(m.id) || !!m.cancelled === cancelled) return m;
+    n++;
+    const { voided, ...rest } = m;
+    return { ...rest, cancelled, log: logMove(m, cancelled ? 'cancel' : 'restore') };
+  });
+  return n;
+}
+
 /**
  * 某班「舊調課單剩下、疑似該取消」的列（見 src/schedule.js leftoverMoves）。
  * 學期未設定、這班沒有課表時回傳空陣列。

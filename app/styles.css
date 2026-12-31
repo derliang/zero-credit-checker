@@ -2078,3 +2078,14 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .clean-group { display: grid; gap: var(--sp-xs); justify-items: start; border-top: 1px solid var(--line); padding: var(--sp-2h) 0; }
 .check.clean-ask { display: flex; align-items: flex-start; padding: var(--sp-sm) 0; }
 .check.clean-ask input { margin-top: var(--sp-xs); flex: none; }
+
+/* 逐組套用：互換組卡片與批次列（DESIGN.md §36.7） */
+.swap-sheet { display: flex; flex-direction: column; gap: var(--sp-sm); margin-top: var(--sp-sm); }
+.swap-summary, .swap-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
+.swap-head .actions { margin: 0; }
+.swap-group { border: 1px solid var(--line); border-top: 4px solid var(--line-strong); border-radius: var(--radius-md); padding: var(--sp-sm); background: var(--surface); display: flex; flex-direction: column; gap: var(--sp-1h); }
+.swap-group.warn { border-top-color: var(--warn); }
+.swap-group.ok { border-top-color: var(--ok); }
+.swap-check { width: 44px; }
+.swap-check input { width: 18px; height: 18px; }
+.batch-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); padding: var(--sp-sm); border-radius: var(--radius-md); background: var(--select-soft); border: 1px solid var(--select); position: sticky; bottom: var(--sp-sm); z-index: 8; }

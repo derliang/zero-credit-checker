@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import { computeClass, weeklyBreakdown } from '../src/index.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { buildSubjectReport } from '../src/report/model.js';
+import { renderDocx } from '../src/report/index.js';
+import { openZip } from '../src/import/zip.js';
 import { splitByMonth, subjectView } from '../app/views/subject.js';
 import { compute, classView } from '../app/model.js';
 import { freshUi } from '../app/ui.js';
@@ -286,6 +288,12 @@ test('單科明細畫出來的內容沒有未內插的 ${，逐週表下方印�
   const pages = result.students.flatMap((st) => st.subjects.map((sr) => String(subjectView(app, cls, result, st.student.id, sr.subject))));
   for (const p of pages) assert.ok(!p.includes('${'), p.match(/.{0,60}\$\{.{0,60}/)?.[0]);
   assert.ok(pages.some((p) => p.includes(`週末補課加回；${MOVED_IN_NOTE}）`)), '示範資料要有照學分算的科目');
+});
+
+test('缺課明細表 Word 週次明細也寫「曠課仍算進曠課累計」（#313）', async () => {
+  const o = { moves: [intoFour()], absences: [absentAt(WED, 4)] };
+  const doc = renderDocx(buildSubjectReport(run(o), { studentId: 's1', subject: '數學', input: input(o) }));
+  assert.match((await (await openZip(doc)).readText('word/document.xml')).replace(/<[^>]+>/g, ''), /（不計入；曠課仍算進曠課累計）/);
 });
 
 test('曠課累計（第26條 42 節）：調進第 1～7 節的曠課、缺都算，事假不算；分子分母照舊不收（#313）', () => {

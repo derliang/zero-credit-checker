@@ -279,6 +279,16 @@ function checkIds(d) {
   }
 }
 
+/** 記下某生某個選修／分組時段實際修的課名（#331）；空白＝清掉。只影響顯示與報表，不影響計算 */
+export function setActualCourse(cls, studentId, subject, name) {
+  const all = { ...(cls.actualCourses ?? {}) };
+  const mine = { ...(all[studentId] ?? {}) };
+  const text = String(name ?? '').trim().slice(0, 40);
+  if (text) mine[subject] = text; else delete mine[subject];
+  if (Object.keys(mine).length) all[studentId] = mine; else delete all[studentId];
+  cls.actualCourses = all;
+}
+
 /** 舊資料補齊欄位，並依 dataVersion 遷移。格式不對或版本比程式新時丟出中文訊息 */
 export function normalizeData(d) {
   checkShape(d);

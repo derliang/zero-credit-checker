@@ -136,7 +136,7 @@ export function halfDayPeriods(amLast = DEFAULT_AM_LAST) {
 
 /**
  * 跨班選修、分組上課（使用者 2026-12-26；2026-12-28 改）：每位學生選的不同，不請使用者核對名單。
- * 照課表上該時段的名稱算 1/3；達到就寫「該時段的課表名稱已達 1/3」，學生實際修的課由使用者自行對照。
+ * 照課表上該時段的名稱算 1/3；達到就標「多元選修 1/3」「分組課程 1/3」，實際修的課名由人工填（#331）。
  * 依科目名稱認：含「跨班」「多元選修」＝跨班選修；含「分組」或課表匯入的分組寫法「／」＝分組上課。
  */
 export function electiveKind(subject) {
@@ -145,9 +145,15 @@ export function electiveKind(subject) {
   if (/分組|／/.test(s)) return 'group';
   return null;
 }
-export const ELECTIVE_NAMES = Object.freeze({ cross: '跨班選修', group: '分組上課' });
-export const ELECTIVE_NOTE = '照該時段的課表名稱計算，學生該時段實際修的課請自行對照';
-export const ELECTIVE_REACHED = '該時段的課表名稱已達 1/3';
+export const ELECTIVE_NAMES = Object.freeze({ cross: '多元選修', group: '分組課程' });
+export const ELECTIVE_NOTE = '照該時段的課表名稱計算，實際修的課名由人工填寫';
+export const ELECTIVE_PENDING = '待填';
+/** 「多元選修」或（達 1/3 時）「多元選修 1/3」 */
+export const electiveTag = (kind, reached) => `${ELECTIVE_NAMES[kind]}${reached ? ' 1/3' : ''}`;
+/** 人工填的實際課名；map 是班級上的 actualCourses：{ 學生 id: { 時段名稱: 課名 } } */
+export const actualCourseOf = (map, studentId, subject) => map?.[studentId]?.[subject] ?? '';
+/** 清單與報表的標示：「分組課程 1/3・實際課名：待填」 */
+export const electiveMark = (kind, reached, actual) => `${electiveTag(kind, reached)}・實際課名：${actual || ELECTIVE_PENDING}`;
 
 /**
  * 授課標記（使用者 2026-12-28）：課名後面括號寫的是授課方式，不是另一門課。

@@ -2,7 +2,7 @@
 import { setListOrder } from '../listorder.js';
 import { doubtLookup } from '../credits.js';
 import { doubtMark } from './doubt.js';
-import { remindFor, absentAlertOf } from '../../src/constants.js';
+import { remindFor, absentAlertOf, electiveTag } from '../../src/constants.js';
 import { movesStatus } from './movesconfirm.js';
 import { isMoveProblem, noticeKey } from '../../src/move-notices.js';
 import { rangeName } from './rangecard.js';
@@ -187,7 +187,12 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       </ul>
       <div class="ov-dl-row">${dl(`data-action="dl-open-dialog" data-scope="class" data-cls="${cls.id}" title="挑學生、科目、報表與格式再下載"`, '自訂下載…')}${dl(`data-action="pick-open" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'}`, '挑選缺課明細表項目…')}${dl('data-action="print"', '列印這頁')}</div>`}
   </section>`;
-  const subjectName = (st, subject) => subjectLabel(subject, creditsOf(result, st, subject));
+  // 多元選修、分組課程達 1/3 的另外標出（#331）
+  const subjectName = (st, subject, reached = false) => {
+    const kind = reached ? result.subjects.find((x) => x.subject === subject)?.elective : null;
+    const name = subjectLabel(subject, creditsOf(result, st, subject));
+    return kind ? html`${name} <span class="tag">${electiveTag(kind, true)}</span>` : name;
+  };
   const open = (st, subject) => html`data-action="drawer" data-student="${st.student.id}" data-subject="${subject ?? ''}"`;
   const nameBtn = (st, subject) => html`<button type="button" class="ov-name" ${open(st, subject)}>${cross ? `${st.className} ` : ''}${seatName(st.student)}</button>`;
   const numbers = (sr) => officialResult(sr, variant, mode);
@@ -211,7 +216,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     <div class="card-head"><h2>✕ 已達 1/3</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
     ${capped('ov-reached', reached, ({ st, reached: list }) => html`
       <div class="row">${nameBtn(st, list[0].subject)}${own(st)}</div>
-      ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), subjectName(st, sr.subject), over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
+      ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), subjectName(st, sr.subject, true), over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`)}
     ${more('ov-reached', reached.length)}
     ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : emptyList('目前沒有人達 1/3。')}
@@ -363,7 +368,7 @@ function studentCard(st, subjects, { variant, mode, cross, noData }) {
   const lines = subjects.map((s) => {
     const sr = st.subjects.find((x) => x.subject === s.subject);
     if (!sr) return '';
-    const line = (kind, text) => html`<button type="button" class="ov-line ${kind}" data-action="drawer" data-student="${st.student.id}" data-subject="${s.subject}"><b>${subjectLabel(s.subject, s.credits)}</b><span>${text}</span></button>`;
+    const line = (kind, text) => html`<button type="button" class="ov-line ${kind}" data-action="drawer" data-student="${st.student.id}" data-subject="${s.subject}"><b>${subjectLabel(s.subject, s.credits)}${s.elective && officialResult(sr, variant, mode).reached ? ` ${electiveTag(s.elective, true)}` : ''}</b><span>${text}</span></button>`;
     if (st.pendingVerify) return '';
     if (sr.hold?.length) return line('', '暫停判定');
     const v = verdictView(sr, variant, mode);

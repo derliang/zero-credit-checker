@@ -15,7 +15,7 @@ import { folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { useSchoolClassOrder } from './dashboard.js';
 import { homeroomOf } from './homeroom.js';
-import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
+import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting, setActualCourse } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, confirmPendingMove, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, copyVersion, ensureClassRecord, fillVersionDates, deleteMove, rememberedAccepts, calendarForSemester, forgetAlias, rejectPendingMoves, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote, refreshResumes, deleteClassVersion, logMove } from './school.js';
@@ -1269,6 +1269,7 @@ function slipFile(cls, studentId, kind, mode) {
   const model = buildWarningSlip(result, {
     studentId, mode: mode || reportModeOf(app), variant: app.ui.variant,
     className: cls.name, termLabel: app.data.semester.label ?? '',
+    actualCourses: cls.actualCourses,
     homeroom: homeroomOf(app.data, cls),
     generatedAt: todayIso(),
     dataDates: dataDatesText(dataDates(app.data), formatShortDate), schoolNote: app.data.settings.warningNote,
@@ -2787,6 +2788,9 @@ async function applyChange(t) {
       case 'tw-term': app.ui.termWiz.term = t.value; app.ui.termWiz.roster = null; render(); break;
       case 'tw-roster': app.ui.termWiz.roster = t.checked; render(); break;
       case 'mv-field': keepMoveField(t); break;
+      case 'actual-course':
+        change((data) => setActualCourse(data.classes.find((x) => x.id === d.class), d.student, d.subject, t.value));
+        break;
       case 'mvfix-field': if (app.ui.mvFix) app.ui.mvFix[d.key] = t.value; break;
       case 'exc-class': app.ui.excClass = t.value; render(); document.querySelector('.exc-drawer select')?.focus(); break;
       case 'att-sort-pick': app.ui.attSort = t.value; app.ui.attDir = t.value === 'seat' ? 1 : -1; render(); break;

@@ -45,6 +45,7 @@ function snapshot(data) {
   for (const [k, v] of Object.entries(data.semester ?? {})) put('semester', k, v);
   for (const w of warningsOf(data)) put('warning', w.id, w);
   for (const a of appealsOf(data)) put('appeal', a.id, a);
+  for (const f of data.finals ?? []) put('final', f.id, f);
   return out;
 }
 

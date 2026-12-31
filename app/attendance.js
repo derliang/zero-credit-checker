@@ -457,7 +457,7 @@ export const importStamps = (imports) => (imports ?? []).map((i) => i.importedAt
  */
 export function attendanceFor(data, cls, trackedIds) {
   const all = data.attendance?.imports ?? [];
-  const res = { students: [], absences: [], others: [], pending: new Map(), covered: new Set(), imports: [], unreadable: [], ownerless: [], coverOf: new Map(), stamps: importStamps(all) };
+  const res = { students: [], absences: [], others: [], pending: new Map(), covered: new Set(), imports: [], unreadable: [], ownerless: [], coverOf: new Map(), stamps: importStamps(all), coveredTo: '', exportedOn: '' };
   if (!all.length) return res;
   const { sources, merged, check } = mergedAttendance(data);
   const rules = normalizeRules();
@@ -520,7 +520,13 @@ export function attendanceFor(data, cls, trackedIds) {
   sources.forEach((src, i) => {
     const add = (sid, r) => (res.coverOf.get(sid) ?? res.coverOf.set(sid, []).get(sid)).push(r);
     const own = blockOf[i] ? null : merged.known[i].get(cls.id);
-    if (own) for (const sid of roster.keys()) add(sid, own);
+    if (own) {
+      for (const sid of roster.keys()) add(sid, own);
+      // #328：這班缺曠資料到哪天、最晚哪天匯出（檔案修改日，或檔內最晚的登錄日期；匯入那天不算）
+      if (own.to > res.coveredTo) res.coveredTo = own.to;
+      const out = src.preview.rowDates.reduce((m, r) => (r.registered > m ? r.registered : m), src.imp.modified ? localDay(src.imp.modified) : '');
+      if (out > res.exportedOn) res.exportedOn = out;
+    }
     for (const w of src.who.values()) {
       const r = w.sid && roster.has(w.sid) ? merged.known[i].get(w.coverClass) : null;
       if (r && r !== own) add(w.sid, r);

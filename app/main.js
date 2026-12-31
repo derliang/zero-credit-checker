@@ -3280,7 +3280,7 @@ async function parseImport(kind, file) {
   }
   if (kind === 'att') {
     const read = await readAttendance(file);
-    return { ...read, imp: { ...read.imp, parser: await stampOf('attendance', file) }, modified: file.lastModified };
+    return { ...read, imp: { ...read.imp, parser: await stampOf('attendance', file), modified: file.lastModified }, modified: file.lastModified };
   }
   if (kind === 'roster') {
     const roster = await readRoster(file);

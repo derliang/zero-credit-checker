@@ -10,6 +10,7 @@ import { dataSummary, readFolder, applyFolderChoice } from './folder.js';
 import { folderDialog } from './views/folderview.js';
 import { setupView } from './views/setup.js';
 import { useSchoolClassOrder } from './dashboard.js';
+import { homeroomOf } from './homeroom.js';
 import { emptyData, normalizeData, migrationNoteOf, newClass, applyLeaveRecords, attendanceOf, compute, computeAll, canCompute, uid, addDays, allMarkTypes, classView, classKeyOf, ensureSchoolClass, marksOf, trackedStudents, trackedClasses, toggleImportedMajor , emptySchool, movesConfirmed, movesSignature, countedPeriodsOf, syncCalendar, modeRulesOf, subjectOrder, timetableOf, numberSetting } from './model.js';
 import { calRulesOf } from '../src/calendar-rules.js';
 import { CAL_RULES } from '../src/calendar-rules.js';
@@ -1195,7 +1196,7 @@ function slipFile(cls, studentId, kind, mode) {
   const model = buildWarningSlip(result, {
     studentId, mode: mode || reportModeOf(app), variant: app.ui.variant,
     className: cls.name, termLabel: app.data.semester.label ?? '',
-    homeroom: app.data.school?.classes?.[cls.classKey]?.homeroomTeacher ?? cls.homeroomTeacher ?? '',
+    homeroom: homeroomOf(app.data, cls),
     through: dates.at(-1) ?? '', generatedAt: todayIso(),
     dataDates: dataDatesText(dataDates(app.data), formatShortDate), schoolNote: app.data.settings.warningNote,
   });

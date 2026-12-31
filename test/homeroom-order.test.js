@@ -55,3 +55,33 @@ test('較新的課表沒寫導師時，較早那份的導師照樣帶入', async
   const [, school, cls] = run([none, early]);
   assert.deepEqual([school, cls], ['乙師', '乙師']);
 });
+
+test('使用者自己改過導師後，預警單（檢核結果、自訂下載）與班級總表都印改過的', async () => {
+  const { demoData } = await import('../app/demo.js');
+  const { compute } = await import('../app/model.js');
+  const { dashboardData } = await import('../app/dashboard.js');
+  const { dialogRoster, overKeys, planDownload, buildDownload } = await import('../app/download.js');
+  const data = demoData();
+  const cls = data.classes[0];
+  cls.homeroomTeacher = '自改師';   // 全校課表上的仍是原本那位
+  assert.notEqual(data.school.classes[cls.classKey].homeroomTeacher, '自改師');
+
+  const row = dashboardData(data, 1).classes.find((c) => c.id === cls.id).students.find((s) => s.model);
+  assert.equal(row.model.homeroom, '自改師');
+
+  const result = compute(data, cls, 'homeroom');
+  const roster = dialogRoster([{ cls, result }], result.meta.officialMode, 'noExclusion');
+  const prefs = { reports: ['slip'], formats: ['pdf'], subjectMode: 'over', subjects: [], split: 'student', byClass: true, omit: {} };
+  const plan = planDownload(roster, overKeys(roster), prefs, { mode: result.meta.officialMode, scopeName: cls.name, day: '20261228' });
+  const out = buildDownload(data, plan, { mode: result.meta.officialMode, variant: 'noExclusion', today: '2026-12-28', zipName: 'x.zip' });
+  const text = JSON.stringify(out.prints);
+  assert.match(text, /導師 ?自改師/);
+});
+
+test('預警單導師一律走 homeroomOf（單張下載在 main.js，測試不執行它）', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const f of ['main.js', 'dashboard.js', 'download.js']) {
+    const src = readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
+    for (const [line] of src.matchAll(/homeroom: .*/g)) assert.match(line, /^homeroom: homeroomOf\(/, `${f}: ${line}`);
+  }
+});

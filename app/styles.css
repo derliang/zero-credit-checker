@@ -2120,7 +2120,7 @@ td:has(> .row-pick) { white-space: nowrap; }
 .rule-pick-do { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); }
 .rule-pick code, .rule-pick > span { overflow-wrap: anywhere; }
 
-/* 首頁（DESIGN.md §36.2）與圖表卡（§36.3）。色階用既有 tokens；紅只代表已達、黃代表預警與缺口 */
+/* 首頁與圖表卡（DESIGN.md §49）。色階用既有 tokens；紅只代表已達、黃代表預警與缺口 */
 .flow-home { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-xs); min-height: 44px; min-width: 44px; padding: 0 var(--sp-md); border: 1px solid var(--line-strong); border-radius: var(--radius-md); text-decoration: none; color: var(--ink); white-space: nowrap; }
 .flow-home.on { background: var(--select); border-color: var(--select); color: var(--on-select); font-weight: 700; }
 .flow-home.on:hover { color: var(--on-select); }

@@ -77,7 +77,7 @@ export function emptyData() {
       backupDays: DAILY_BACKUP_DAYS,      // 更早的每天留一份，保留幾天（只能比預設多）
       defaultScope: 'school',      // 第 15 項：打開時看「全校」或「上次看的班」（'school' | 'last'）
       defaultPage: 'home',         // 打開時先看「首頁」（預設）、「檢核結果」('results') 或「待處理」('todo')
-      homeroomClass: '',           // 我是哪一班的導師（班名；首頁預設看那一班，§36.2）
+      homeroomClass: '',           // 我是哪一班的導師（班名；首頁預設看那一班，§49）
       defaultSort: 'seat',         // 第 15 項：學生名單預設排序（seat 座號｜counted 計入 1/3｜near 接近 1/3）
       listSize: 50,                // 第 15 項：名單一次顯示幾人，其餘按「全部顯示」
       fixedItems: emptyFixedSettings(),   // 第 20 項：固定行事表刪掉的內建項目、自己新增的項目（開新學期帶過去）

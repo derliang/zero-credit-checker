@@ -122,6 +122,10 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .page.legal { max-width: 760px; }
 .page.legal section { display: flex; flex-direction: column; gap: var(--sp-xs); }
 .page.legal p { margin: 0; }
+.dialog.consent { width: min(560px, 100%); }
+.consent p { margin: 0; }
+.consent-check { display: flex; align-items: flex-start; gap: var(--sp-sm); min-height: 44px; cursor: pointer; }
+.consent-check input { flex: none; width: 20px; height: 20px; margin: 2px 0 0; }
 /* 缺曠清單：不計入的假別欄淡色，計入的曠、事、缺深色（使用者 2026-12-30） */
 .leave-t td.td-type:not(.nc):not(.zero) { font-weight: 700; }
 .leave-t td.td-type.nc, .leave-t th.nc .btn { color: var(--muted); font-weight: 400; }

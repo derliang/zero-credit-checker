@@ -2103,3 +2103,7 @@ td:has(> .row-pick) { white-space: nowrap; }
 /* 請假與缺曠：寬螢幕用表頭排序，只留一顆捷徑；窄螢幕表頭收起，改用下拉 */
 @media screen and (min-width: 720px) { .leave-sort { display: none; } }
 @media screen and (max-width: 719px) { .leave-near { display: none; } }
+
+/* 我的規則：一條一列，窄畫面自動換行 */
+.rule-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.rule-row>span:first-child{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}

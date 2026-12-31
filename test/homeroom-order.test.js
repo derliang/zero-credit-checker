@@ -5,6 +5,7 @@ import { docx, p, timetableTable } from './helpers/docx-builder.js';
 import { parseTimetableDocx } from '../src/import/index.js';
 import { emptyData } from '../app/model.js';
 import { applyTimetableImport } from '../app/school.js';
+import { appFiles } from './helpers/app-source.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2027-01-20' };
 const grid = (s) => ({ 1: { 1: s, 2: '國語文|陳二華' }, 2: { 1: '英語文|張三明' } });
@@ -78,9 +79,9 @@ test('使用者自己改過導師後，預警單（檢核結果、自訂下載�
   assert.match(text, /導師 ?自改師/);
 });
 
-test('預警單導師一律走 homeroomOf（單張下載在 main.js，測試不執行它）', async () => {
+test('預警單導師一律走 homeroomOf（單張下載在動作模組，測試不執行它）', async () => {
   const { readFileSync } = await import('node:fs');
-  for (const f of ['main.js', 'dashboard.js', 'download.js']) {
+  for (const f of [...appFiles(), 'dashboard.js', 'download.js']) {
     const src = readFileSync(new URL(`../app/${f}`, import.meta.url), 'utf8');
     for (const [line] of src.matchAll(/homeroom: .*/g)) assert.match(line, /^homeroom: homeroomOf\(/, `${f}: ${line}`);
   }

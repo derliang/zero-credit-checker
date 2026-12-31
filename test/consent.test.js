@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CONSENT_KEY, consentDialog, hasConsent, saveConsent, termsStamp } from '../app/consent.js';
+import { appSource } from './helpers/app-source.js';
 
 const memory = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }; };
 
@@ -31,15 +32,15 @@ test('對話框：寫明自行承擔風險、按鈕預設停用、沒有取消�
 });
 
 test('接線：還沒載入資料的畫面沒同意就蓋上對話框；版權聲明頁不蓋', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /hasConsent\(\) \? '' : consentDialog\(\)/);
-  assert.match(main, /case 'consent-accept':/);
+  assert.match(main, /'consent-accept': /);
   assert.match(main, /e\.target\.id === 'consent-check'/);
   const copyrightBranch = main.slice(main.indexOf("if (!app.data && r.name === 'copyright')"), main.indexOf("if (!app.data || r.name === 'setup')"));
   assert.doesNotMatch(copyrightBranch, /consentDialog/);
 });
 
 test('接線：沒同意時背景設成 inert，鍵盤 Tab 走不到後面的按鈕', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.match(main, /if \(!hasConsent\(\)\) for \(const el of root\.children\) if \(!el\.classList\.contains\('dialog-back'\)\) el\.inert = true;/);
 });

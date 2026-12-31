@@ -50,12 +50,12 @@ test('頁首按鈕：有事橘色、沒事灰色；側邊清單依步驟分組�
 });
 
 test('頁內不再畫「還有 N 件…」那一行；下載報告與總表前有未處理項目會先確認', () => {
-  const main = readFileSync(new URL('../app/main.js', import.meta.url), 'utf8');
+  const main = appSource();
   assert.doesNotMatch(main, /nowLine/);
   for (const action of ["'report'", "'report-bundle'", "'pick-download'"]) {
-    assert.match(main, new RegExp(`case ${action}: \\{\\s+if \\(!officialOnly\\(\\) \\|\\| !confirmMoves\\(t\\) \\|\\| !confirmOpen\\(t\\)\\) break;`));
+    assert.match(main, new RegExp(`${action}: [^\\n]*\\{\\s+if \\(!officialOnly\\(\\) \\|\\| !confirmMoves\\(t\\) \\|\\| !confirmOpen\\(t\\)\\) return;`));
   }
-  assert.match(main, /case 'report-summary': \{\s+if \(!confirmMoves\(t\) \|\| !confirmOpen\(t\)\) break;/);
+  assert.match(main, /'report-summary': [^\n]*\{\s+if \(!confirmMoves\(t\) \|\| !confirmOpen\(t\)\) return;/);
   const dlg = String(openAskDialog({ ui: { openAsk: { list: [item({ title: 'A' }), item({ title: 'B' })] } } }));
   assert.match(dlg, /還有 2 件沒處理，仍要下載嗎？/);
   assert.match(dlg, /<li>A<\/li><li>B<\/li>/);
@@ -64,6 +64,7 @@ test('頁內不再畫「還有 N 件…」那一行；下載報告與總表前�
 
 // ───────── 第 14 項：明細頁記得從哪張名單來 ─────────
 import { setListOrder, listNeighbours } from '../app/listorder.js';
+import { appSource } from './helpers/app-source.js';
 
 test('學生頁的上一位／下一位照點進來的名單（可跨班）；不是從那張名單來的就不用', () => {
   const app = { ui: { from: { name: 'leave', hash: '#/leave' } } };

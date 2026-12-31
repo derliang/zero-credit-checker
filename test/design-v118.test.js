@@ -11,9 +11,10 @@ import { undoBar } from '../app/views/undo.js';
 import { startDaySummary } from '../app/school.js';
 import { mvWarnings } from '../app/views/importview.js';
 import { recordCount } from '../app/views/attendance.js';
+import { appSource } from './helpers/app-source.js';
 
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r/g, '');
-const main = read('app/main.js');
+const main = appSource();
 const css = read('app/styles.css');
 
 test('復原列不再是 .page，所以位置列不會畫兩次；復原列接在位置列下面（第 20 項）', () => {

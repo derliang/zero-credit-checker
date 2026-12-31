@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { appFoot } from '../app/foot.js';
 import { COPYRIGHT_HREF, COPYRIGHT_SECTIONS, copyrightText, copyrightView } from '../app/copyright.js';
+import { appSource } from './helpers/app-source.js';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const PRIVATE = /derliang|github|https?:|@|\/\//i;
@@ -45,7 +46,7 @@ test('聲明與頁尾文字沒有帳號、email、網址', () => {
 
 test('頁尾有站內的版權聲明連結；路由接得到，沒載入資料也能開', () => {
   assert.ok(String(appFoot()).includes(`<a href="${COPYRIGHT_HREF}">版權聲明</a>`));
-  const main = read('app/main.js');
+  const main = appSource();
   assert.match(main, /if \(!app\.data && r\.name === 'copyright'\)/);
   assert.match(main, /case 'copyright': body = copyrightView\(\); break;/);
   assert.match(main, /KNOWN_ROUTES = \[[^\]]*'copyright'/);

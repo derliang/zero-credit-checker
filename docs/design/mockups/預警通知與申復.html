@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>預警通知與申復（待確認）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn-soft:#362A12;--warn-text:#EDCB86;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;line-height:24px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.actions{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:44px;min-width:0;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+label{display:grid;gap:4px;font-size:13px;line-height:20px;color:var(--muted);min-width:0}label .btn{font-size:15px;width:100%}
+.form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.row{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,2fr) auto;gap:4px 16px;padding:8px 0;border-top:1px solid var(--line);align-items:center}
+@media (max-width:720px){.row{grid-template-columns:1fr}.row .btn{justify-self:start}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>預警通知與申復（待確認稿，#330）</h1><p class="muted small">全部虛構資料。位置：學生頁「各科判定」分頁，各科判定表格下方。</p></header>
+
+<section class="frame"><h2>① 預警通知：清單＋記一次</h2>
+<div class="card">
+<div class="head"><h3>預警通知</h3><button class="btn">＋ 記一次通知</button></div>
+<div class="row"><span>10/2（五）</span><span>紙本通知單</span><span class="muted">數學</span><button class="btn">刪除</button></div>
+<div class="row"><span>10/9（五）</span><span>電話</span><span class="muted">不分科</span><button class="btn">刪除</button></div>
+<p class="small muted">只記日期、方式、科目，不存通知內容。刪除要按兩下；刪掉的也會記在「人工決定紀錄」。</p>
+<div class="form">
+<label>通知日期<input class="btn" type="date" value="2026-10-16"></label>
+<label>方式<select class="btn"><option>紙本通知單</option><option>電話</option><option>簡訊／通訊軟體</option><option>面談</option><option>其他</option></select></label>
+<label>科目<select class="btn"><option>不分科</option><option>數學</option><option>英文</option></select></label>
+</div>
+<div class="actions"><button class="btn primary">儲存</button><button class="btn">取消</button></div>
+</div></section>
+
+<section class="frame"><h2>② 申復・申訴結果</h2>
+<div class="card">
+<div class="head"><h3>申復・申訴</h3><button class="btn">＋ 記錄結果</button></div>
+<div class="row"><span>1/25（一）</span><span>數學・<b>改判</b></span><span class="muted">學生申訴評議委員會決議</span><button class="btn">刪除</button></div>
+<div class="form">
+<label>科目<select class="btn"><option>數學</option><option>英文</option></select></label>
+<label>日期<input class="btn" type="date" value="2027-01-25"></label>
+<label>結果<select class="btn"><option>維持（照原判定）</option><option>改判：不以零分計</option></select></label>
+<label>依據（必填）<input class="btn" value="學生申訴評議委員會決議"></label>
+</div>
+<div class="actions"><button class="btn primary">儲存</button><button class="btn">取消</button></div>
+</div></section>
+
+<section class="frame"><h2>③ 改判後，「學校決定」欄怎麼顯示</h2>
+<div class="card"><h3>數學</h3>
+<div class="form">
+<div><p class="muted small">依校務系統資料計算（不會被改）</p><p><b>缺課 26／72 節</b> <span class="pill warn">已達三分之一</span></p></div>
+<div><p class="muted small">學校決定</p><p><b>改判：不以零分計</b></p><p class="small muted">1/25 學生申訴評議委員會決議</p></div>
+</div>
+<p class="small muted">缺課明細表與各科總表同樣兩欄並列；沒有任何決定時不多印「學校決定」。</p>
+</div></section>
+</main>
+</body>
+</html>

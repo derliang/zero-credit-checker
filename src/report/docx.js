@@ -8,6 +8,7 @@ import { INK, MUTE, HEAD, ZEBRA, STATUS } from './palette.js';
 import { COUNTED_LEAVE_TEXT, TRIAL_TEXT, confidenceText } from './model.js';
 import { picker } from './items.js';
 import { comparisonDocx, decisionListDocx } from './decision-section.js';
+import { basisDocx } from './basis-section.js';
 
 const W = PAGE.width;
 const C = {
@@ -335,6 +336,8 @@ export function renderDocx(model) {
 
   const header = para({ text: `${h.className}　${h.student.seat ?? ''} 號　${h.student.name}　｜　${h.subject}　｜　${h.title}`, color: C.mute, sz: SZ.note }, { after: 120, border: HEAD });
   const footer = pageFooter(`資料指紋 ${h.fingerprintShort || '—'}　產生 ${h.generatedAtText}`);
+
+  body.push(...basisDocx(model.appendix, W));
 
   return buildDocx({ body, header, footer, titlePg: true, title: `${h.title}－${h.student.name}－${h.subject}`, created: h.generatedAt });
 }

@@ -83,11 +83,11 @@ test('班級總表：取消的欄位不印，公式用到的欄不在就改寫�
 
 test('班級總表：整段說明取消，不得提供家長的警語照印', () => {
   const m = summary(['list', 'details', 'notes']);
-  const doc = words(renderSummaryDocx(m));
+  const doc = words(renderSummaryDocx(m)).split('附錄：判定依據')[0];   // 附錄（#327）一定附上，不算說明段
   assert.ok(doc.includes('本表含全班資料，不可提供給家長') && !doc.includes('算法：') && !doc.includes('任課教師'));
   const cells = sheet(renderSummaryXlsx(m));
   assert.ok(cells.includes('本表含全班資料，不可提供給家長。') && !cells.includes('科目'));
-  assert.equal(readZip(renderSummaryXlsx(m)).has('xl/worksheets/sheet2.xml'), false);
+  assert.ok(!xml(renderSummaryXlsx(m), 'xl/workbook.xml').includes('缺席明細'));
 });
 
 // ---------- 缺課明細表 ----------

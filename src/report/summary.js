@@ -12,6 +12,7 @@ import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerp
 import { dateItems } from './warning.js';
 import { enrollmentText } from '../enrollment.js';
 import { decisionListDocx, decisionTitle, decisionSheet } from './decision-section.js';
+import { basisDocx, basisSheets } from './basis-section.js';
 
 /**
  * @param {object} result computeClass(input) 的結果
@@ -100,7 +101,7 @@ export function buildSummary(result, opts = {}) {
     schoolName: opts.schoolName ?? '', termLabel: opts.termLabel ?? '', className: opts.className ?? '',
     dataDates: opts.dataDates ?? '',
     student, rows, warned, details, skipped, hasMajor,
-    hasDecision: rows.some((r) => r.decision), decisionList: opts.decisionList ?? [],
+    hasDecision: rows.some((r) => r.decision), decisionList: opts.decisionList ?? [], appendix: opts.appendix ?? null,
     studentCount: new Set(rows.map((r) => r.studentId)).size,
     generatedAt, generatedAtText: formatDateTime(generatedAt, ds),
     fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
@@ -201,7 +202,7 @@ export function renderSummaryDocx(m) {
     ...notes.map((n) => para({ text: n, color: MUTE, sz: SZ.note }, { after: 20 })),
     ...(m.skipped.length ? [para({ text: skippedText(m), color: STATUS.reached.text, sz: SZ.dense, b: true }, { before: 80, after: 0 })] : []),
   ];
-  return buildDocx({ body: keepTail(body, notes.length), footer: pageFooter(`資料指紋 ${m.fingerprintShort || '—'}`, W), landscape, title: m.title, created: m.generatedAt });
+  return buildDocx({ body: [...keepTail(body, notes.length), ...basisDocx(m.appendix, W)], footer: pageFooter(`資料指紋 ${m.fingerprintShort || '—'}`, W), landscape, title: m.title, created: m.generatedAt });
 }
 
 export function renderSummaryXlsx(m) {
@@ -234,7 +235,7 @@ export function renderSummaryXlsx(m) {
   r++;
   for (const note of [...notesOf(m), ...(m.skipped.length ? [skippedText(m)] : [])]) { sh.merge(r, 1, r, n, { v: note, s: 'note' }); r++; }
   sh.layout({ caps: {} });
-  const extra = m.decisionList.length ? [decisionSheet(m.decisionList)] : [];
+  const extra = [...(m.decisionList.length ? [decisionSheet(m.decisionList)] : []), ...basisSheets(m.appendix)];
   if (!m.details.length || !has('details')) return buildXlsx([sh, ...extra], { title: m.title, created: m.generatedAt });
   const d = new Sheet('缺席明細');
   const detailW = pickDetail(m, [10, 16, 16, 14, 80]);

@@ -26,12 +26,14 @@ const FILE_NOTES = new Set(['hidden_sheet', 'hidden_row', 'struck_cell', 'multip
 
 /**
  * 預覽改了勾選：用同一批原始格子重新解析。fillDown＝空白列沿用上一列；seatMatch＝學號對不到改用班級＋座號（#318）；
- * ruleOk＝這份檔案確認過的學生對應規則（ruleStamp，#319）
+ * ruleOk＝這份檔案確認過的對應規則（ruleStamp）；picks＝只用在這份檔案的指定（#319）：
+ *   { kind: 'class', match: 班級寫法, to: classKey } 或 { kind: 'student', classKey, match: 檔案學號, to: 名單學號 }
  */
-export function withFixes(read, { fillDown = false, seatMatch = false, ruleOk = read.imp.ruleOk ?? [] } = {}) {
-  if (!!read.imp.fillDown === fillDown && !!read.imp.seatMatch === seatMatch && String(read.imp.ruleOk ?? []) === String(ruleOk)) return read;
-  const { fillDown: _f, seatMatch: _s, ruleOk: _r, ...base } = read.imp;
-  const imp = { ...base, ...(fillDown ? { fillDown: true } : {}), ...(seatMatch ? { seatMatch: true } : {}), ...(ruleOk.length ? { ruleOk } : {}) };
+export function withFixes(read, { fillDown = false, seatMatch = false, ruleOk = read.imp.ruleOk ?? [], picks = read.imp.picks ?? [] } = {}) {
+  if (!!read.imp.fillDown === fillDown && !!read.imp.seatMatch === seatMatch && String(read.imp.ruleOk ?? []) === String(ruleOk)
+    && JSON.stringify(read.imp.picks ?? []) === JSON.stringify(picks)) return read;
+  const { fillDown: _f, seatMatch: _s, ruleOk: _r, picks: _p, ...base } = read.imp;
+  const imp = { ...base, ...(fillDown ? { fillDown: true } : {}), ...(seatMatch ? { seatMatch: true } : {}), ...(ruleOk.length ? { ruleOk } : {}), ...(picks.length ? { picks } : {}) };
   return { ...read, imp, analysis: parseStored(imp, read.analysis.file) };
 }
 
@@ -39,7 +41,7 @@ function parseStored(imp, file) {
   const preview = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fileName: imp.fileName, sheetName: imp.sheetName, fillDown: !!imp.fillDown });
   if (file) preview.anomalies.unshift(...file.notes);
   const analysis = analyzeAttendance({ rows: imp.rows, preview, date1904: !!imp.date1904, fillDown: !!imp.fillDown, sheetCells: file?.sheetCells });
-  return { ...analysis, seatMatch: !!imp.seatMatch, ruleOk: imp.ruleOk ?? [], ...(file ? { file } : {}) };
+  return { ...analysis, seatMatch: !!imp.seatMatch, ruleOk: imp.ruleOk ?? [], picks: imp.picks ?? [], ...(file ? { file } : {}) };
 }
 
 /** 讀 .xls（同步） */
@@ -95,6 +97,15 @@ export function classesOfFile(classes, st, aliases) {
   return [...new Set(names.map((n) => aliases.get(n)).filter(Boolean))];
 }
 
+/** 這份檔案適用的規則：本次指定（視為已確認）蓋過清單裡同一個寫法的規則 */
+function rulesFor(data, analysis, kind) {
+  const once = (analysis.picks ?? []).filter((p) => p.kind === kind)
+    .map((p) => ({ id: '本次指定', kind, scope: { file: 'attendance', ...(p.classKey ? { classKey: p.classKey } : {}) }, match: p.match, to: p.to, once: true }));
+  const taken = new Set(once.map((r) => `${r.scope.classKey ?? ''}|${r.match}`));
+  const saved = kind === 'class' ? classRulesOf(data) : studentRulesOf(data);
+  return [...once, ...saved.filter((r) => !taken.has(`${r.scope.classKey ?? ''}|${r.match}`))];
+}
+
 /**
  * 班名對應規則（#319，改「哪一班」）套到這份檔案。why 為 null＝可以套用；否則不套用。
  * why：unconfirmed＝這份檔案還沒確認；seatover＝檔案的座號超過那班人數；known＝這個寫法名單本身就認得別班；
@@ -103,7 +114,7 @@ export function classesOfFile(classes, st, aliases) {
  */
 export function classRuleHits(data, analysis) {
   const out = new Map();
-  const rules = classRulesOf(data);
+  const rules = rulesFor(data, analysis, 'class');
   if (!rules.length) return out;
   const ok = new Set(analysis.ruleOk);
   for (const rule of rules) {
@@ -114,7 +125,7 @@ export function classRuleHits(data, analysis) {
     const why = !cls ? 'target'
       : classesOfFile(data.classes, { className: rule.match }).some((c) => c !== cls) ? 'known'
         : size && students.some((st) => Number(st.seat) > size) ? 'seatover'
-          : ok.has(ruleStamp(rule)) ? null : 'unconfirmed';
+          : rule.once || ok.has(ruleStamp(rule)) ? null : 'unconfirmed';
     out.set(rule.match, { rule, cls, why });
   }
   return out;
@@ -238,7 +249,7 @@ export function matchStudents(data, analysis) {
  */
 export function studentRuleHits(data, analysis) {
   const out = new Map();
-  const rules = studentRulesOf(data);
+  const rules = rulesFor(data, analysis, 'student');
   if (!rules.length) return out;
   const inFileNos = new Set(analysis.attendance.students.map((x) => noOf(x.student.studentNo)).filter(Boolean));
   const known = new Set(data.classes.flatMap((c) => (c.students ?? []).map((s) => noOf(s.studentNo))).filter(Boolean));
@@ -261,7 +272,7 @@ export function studentRuleHits(data, analysis) {
         : here.length > 1 || inFileNos.has(noOf(rule.to)) ? 'many'
           : !inFile.includes(cls) ? 'class'
             : !name || name !== norm(student.name) ? 'name'
-              : ok.has(ruleStamp(rule)) ? null : 'unconfirmed';
+              : rule.once || ok.has(ruleStamp(rule)) ? null : 'unconfirmed';
     out.set(st.key, { rule, st, cls, student, why });
   }
   // 兩個不同的寫法指到同一位：都不套用

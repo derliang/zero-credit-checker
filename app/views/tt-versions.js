@@ -18,7 +18,7 @@ export function versionsCard(app) {
   const picked = list.filter((g) => (app.ui.verPick ?? []).includes(g.startDate));
   const undo = app.ui.verUndo && app.ui.verUndo.rev === app.rev ? app.ui.verUndo : null;
   return html`<section class="card tt-school" aria-labelledby="ttv-h">
-    <div class="card-head"><h2 id="ttv-h">課表版本・共 ${list.length} 版</h2><button type="button" class="btn sm no-print" data-action="ver-school-diff" ${picked.length === 2 ? '' : raw('disabled')}>比較勾選的 2 版</button></div>
+    <div class="card-head"><h2 id="ttv-h">課表版本・共 ${list.length} 版</h2><button type="button" class="btn sm no-print" data-action="ver-school-diff" ${picked.length === 2 ? '' : raw('disabled')}>${picked.length === 2 ? '比較勾選的 2 版' : `勾 2 版來比較（已勾 ${picked.length}）`}</button></div>
     ${undo ? html`<div class="note info no-print" role="status">● ${undo.text}<button type="button" class="btn sm" data-action="ver-school-undo">復原</button></div>` : ''}
     <div class="scroll"><table class="t stack tt-vers">
       <thead><tr><th class="no-print">比較</th><th>版本</th><th>生效期間</th><th>涵蓋</th><th>來源檔</th><th class="no-print">操作</th></tr></thead>

@@ -34,7 +34,7 @@ export function timetableView(app, cls, result, scoped = {}) {
   if (scoped.cross && anySchool) {
     const all = app.data.classes.filter((c) => schoolClassOf(app.data, c)).sort((a, b) => compareClassName(a.name, b.name));
     const on = all.filter((c) => c.scope !== 'none');
-    return html`<div class="page">${stepHead('timetable', html`課表 ${scopeTag(scopeLabel(app, cls, scoped))}`, `全校已匯入 ${schoolN} 班。點一班看實際課表與版本。`, fileButton('tt', '新增班級課表…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
+    return html`<div class="page">${stepHead('timetable', html`課表 ${scopeTag(scopeLabel(app, cls, scoped))}`, `${schoolN} 班有課表${on.length === schoolN ? '' : `，${on.length} 班是檢核對象`}。點一班看實際課表與版本。`, fileButton('tt', '新增班級課表…', '.docx', true), [], wipeButton(app, 'timetable'))}${wipeUndoNote(app, 'timetable')}
       ${versionsCard(app)}
       ${ttCards(app, all)}
     </div>`;
@@ -184,7 +184,8 @@ function actual(app, cls, result) {
         <span class="t-alt">單週／雙週</span><span class="muted">灰底節次不計入（第 0 節、課後）</span>
       </div>
     </section>
-    <aside class="card side">${sel ? cellPanel(app, cls, result, sel, absAt) : html`<h2>這一節</h2><p class="muted">點一格看這節的詳細（原課表、調課、標記、當節缺席）。</p>`}</aside>
+    ${sel ? html`<div class="drawer-back no-print" data-action="ui" data-key="ttSel" data-value=""></div>
+    <aside class="drawer tt-cell-drawer no-print" role="dialog" aria-modal="true" aria-label="這一節"><div class="row"><span class="spacer"></span><button type="button" class="btn sm" data-action="ui" data-key="ttSel" data-value="">✕ 關閉</button></div>${cellPanel(app, cls, result, sel, absAt)}</aside>` : ''}
   </div>`;
 }
 

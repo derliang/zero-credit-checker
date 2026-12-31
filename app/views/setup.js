@@ -12,7 +12,7 @@ const FILES = [
 ];
 
 const fileCards = () => html`<section class="card start-files" aria-labelledby="start-files-h">
-  <div class="start-files-head"><h2 id="start-files-h">會用到的 5 種檔案</h2><span class="small muted">缺的可以之後再補，每一步都能回頭匯入。</span></div>
+  <div class="start-files-head"><h2 id="start-files-h">要準備的 5 種檔案</h2><span class="small muted">第 6 步檢核結果自動產生。缺的可以之後再補，每一步都能回頭匯入。</span></div>
   <ol class="file-cards">${FILES.map(([name, step, often, tone, format]) => html`<li><span class="pill ${tone}">${step}・${often}</span><b>${name}</b><span class="small muted">${format}</span></li>`)}</ol>
 </section>`;
 

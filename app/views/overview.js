@@ -144,7 +144,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       : html`<span class="pill pill-lg ${tone}">${status.key === 'yes' ? '✓ ' : status.key === 'none' ? '' : '! '}${status.label}</span>`;
   // 狀態旁邊直接放下一步（第五批第 4 項）：有原因要看的給「看原因清單」；缺資料的給匯入入口
   const gapAction = lacks.find((x) => x.code === 'timetable_partial' || x.code === 'timetable_none') ?? (waiting ? lacks.find((x) => x.code === 'absence') : null);
-  const pillAction = html`${!trial && issues.open.length ? html`<button type="button" class="btn sm primary no-print" data-action="goto-reasons">看原因清單 ↓</button>` : ''}${gapAction && (status.key === 'none' || partial || waiting) ? html`<a class="btn sm no-print" href="${gapAction.href}">${gapAction.go} ›</a>` : ''}`;
+  const pillAction = html`${!trial && issues.open.length ? html`<button type="button" class="btn sm primary no-print" data-action="goto-reasons">${status.key === 'yes' ? '看要核對的事' : '看原因清單'} ↓</button>` : ''}${gapAction && (status.key === 'none' || partial || waiting) ? html`<a class="btn sm no-print" href="${gapAction.href}">${gapAction.go} ›</a>` : ''}`;
   // 暫定與缺缺曠：狀態標籤沒寫到的，逐條補一行
   const moreLacks = lacks.filter((x) => !(waiting && x.code === 'absence') && !((status.key === 'none' || partial) && x.code.startsWith('timetable')));
   const temps = partial ? '（暫定）' : '';
@@ -291,7 +291,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
         </div>
         ${lacking.length ? html`<p class="small muted">沒有課表或缺曠紀錄的班不列入人數；課表不完整的班照算、是暫定的。見下方「各班資料還缺什麼」。</p>` : ''}
         ${heldNames.length ? html`<p class="small st-warn">! ${heldCount}：${heldShort}</p>` : ''}
-        ${total ? html`<div class="ov-foot"><div class="ov-progress"><progress max="${total}" value="${issues.done.length}" aria-label="處理進度"></progress><span class="small">已處理 ${issues.done.length}／共 ${total} 件</span></div></div>` : ''}
+        ${total ? html`<div class="ov-foot"><div class="ov-progress"><progress max="${total}" value="${issues.done.length}" aria-label="處理進度"></progress><span class="small">${status.key === 'yes' && issues.open.length ? `另有 ${issues.open.length} 件可再核對（不影響結論）` : `已處理 ${issues.done.length}／共 ${total} 件`}</span></div></div>` : ''}
       </div>
       ${downloads}
     </section>
@@ -385,12 +385,12 @@ function matrix(app, cls, result, students, { variant, mode, cross }) {
   if (!students.length) return html`<div class="empty-state">${emptyText(app, cls)}</div>`;
   // 快速篩選（第四批第 12 項）：任一科符合就算；同一人可同時算在兩邊
   const has = (kind) => (st) => !st.pendingVerify && st.subjects.some((sr) => verdictView(sr, variant, mode).cls === kind);
-  const FILTERS = [['', '全部學生', () => true], ['all', '已達 1/3', has('all')], ['near', '已達預警', has('near')]].map(([k, label, fn]) => ({ k, label, list: students.filter(fn) }));
+  const FILTERS = [['', '全部學生', () => true], ['all', '已達 1/3', has('all')], ['near', '已達預警', has('near')], ['any', '只顯示有缺課', (st) => !!st.pendingVerify || st.subjects.some((sr) => sr.hold?.length || officialResult(sr, variant, mode).numerator)]].map(([k, label, fn]) => ({ k, label, list: students.filter(fn) }));
   const filter = FILTERS.find((f) => f.k === (app.ui.ovFilter ?? '')) ?? FILTERS[0];
   const opts = { variant, mode, filter };
   const empty = html`<p class="muted">沒有「${filter.label}」的學生。</p>`;
   return html`<div class="seg ov-quick no-print" role="group" aria-label="篩選學生">${FILTERS.map((f) => html`<button type="button" aria-pressed="${f === filter}" data-action="ui" data-key="ovFilter" data-value="${f.k}">${f.label}　<b>${f.list.length}</b></button>`)}</div>
-    <p class="small ov-legend"><span><b class="st-danger">✕</b> 已達 1/3</span><span><b class="st-warn">!</b> 預警</span><span><b class="st-warn">⇄</b> 科目名前：這科有調課待處理</span><span><b class="st-warn">! 待確認</b> 這科有事項待確認，點格子看原因</span><span><b class="st-danger">紅底</b> 曠課（含缺）達 ${absentAlertOf(app.data.settings.absentAlert)} 節</span><span>合計＝事假＋曠課（含缺）</span><span>暫停判定</span><span>缺課＝曠課＋事假＋缺；格內第二行：曠＝曠課、事＝事假、缺＝缺</span><span>${hasAbsenceData(app.data, cross ? cls.members ?? [] : [cls]) ? '—＝沒有缺課紀錄' : '—＝還沒有缺曠資料，不代表沒有缺課'}</span></p>
+    <p class="small ov-legend"><span><b class="st-danger">✕</b> 已達 1/3</span><span><b class="st-warn">!</b> 預警</span><span><b class="st-warn">⇄</b> 科目名前：這科有調課待處理</span><span><b class="st-warn">! 待確認</b> 這科有事項待確認，點格子看原因</span><span><b class="st-danger">紅底</b> 曠課（含缺）達 ${absentAlertOf(app.data.settings.absentAlert)} 節</span><span>合計＝事假＋曠課（含缺）</span><span>暫停判定</span><span>缺課＝曠課＋事假＋缺；格內第二行：曠＝曠課、事＝事假、缺＝缺</span><span>${hasAbsenceData(app.data, cross ? cls.members ?? [] : [cls]) ? '空白格＝沒有缺課紀錄' : '—＝還沒有缺曠資料，不代表沒有缺課'}</span></p>
     <div class="mx-switch no-print"><button type="button" class="btn sm" data-action="ui-toggle" data-key="ovTable" aria-pressed="${Boolean(app.ui.ovTable)}">${app.ui.ovTable ? '改看學生清單' : '改看表格'}</button></div>
     ${cross ? classTables(app, cls, students, opts) ?? empty : classTable(app, cls, result, students, opts) ?? empty}
     ${result.nonCreditSubjects?.length ? html`<p class="small muted">不列入檢核：${result.nonCreditSubjects.map((s) => s.subject ?? s).join('、')}（可在「設定」修改）。</p>` : ''}`;
@@ -447,7 +447,7 @@ function classTable(app, cls, result, students, { variant, mode, filter }) {
     if (v.cls === 'all') return btn('all', `✕ 缺課 ${r.numerator}／${r.total}`, splitText(r), '已達 1/3');
     if (v.cls === 'near') return btn('near', `! 缺課 ${r.numerator}／${r.total}`, splitText(r), '預警');
     if (r.numerator) return btn('plain', `缺課 ${r.numerator}／${r.total}`, splitText(r));
-    return html`<td><span class="c none" title="${none}"><span aria-hidden="true">—</span><span class="sr-only">${who} ${none}</span></span></td>`;
+    return html`<td><span class="c none" title="${none}">${noData ? html`<span aria-hidden="true">—</span>` : ''}<span class="sr-only">${who} ${none}</span></span></td>`;
   };
   return html`<div class="mx-list ${app.ui.ovTable ? 'off' : ''}">${rows.map((st) => studentCard(st, subjects, { variant, mode, cross: false, noData }))}</div>
     <div class="mx-wrap ${app.ui.ovTable ? '' : 'off'}"><div class="scroll"><table class="mx compact" data-freeze="5">

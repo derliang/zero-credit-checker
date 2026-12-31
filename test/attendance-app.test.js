@@ -1,4 +1,6 @@
 // 介面包 C：缺曠 .xls 接到網頁（app/attendance.js、model.js 的請假合併、報告拒出）。只用虛構資料。
+import { nameRuleOf, nameRulesOf } from '../app/rules.js';
+const fixOf = (d, k) => { const r = nameRuleOf(d, k); return r && { from: r.match, to: r.to }; };
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
@@ -253,14 +255,14 @@ test('#131：建名單時改正的姓名記住了，之後匯入、重建名單�
   addRoster(d, roster.groups, [roster.groups[0].key], { [s.nameKey]: '王正字' });
   applyAttendanceImport(d, imp, analysis);
   assert.equal(d.classes.flatMap((c) => c.students).find((x) => x.studentNo === '999001').name, '王正字');
-  assert.deepEqual(d.nameFixes[s.nameKey], { from: '王錯字', to: '王正字' });
+  assert.deepEqual(fixOf(d, s.nameKey), { from: '王錯字', to: '王正字' });
   assert.equal(importSummary(d, analysis, imp).nameDiffers.length, 0);
 
   // 名單拿掉這人再用同一個檔建：直接用改正過的姓名
   for (const c of d.classes) c.students = c.students.filter((x) => x.studentNo !== '999001');
   assert.equal(rosterCandidates(d, [{ analysis }]).groups[0].students[0].name, '王正字');
   // 存檔讀回後仍在
-  assert.deepEqual(normalizeData(JSON.parse(JSON.stringify(d))).nameFixes, d.nameFixes);
+  assert.deepEqual(normalizeData(JSON.parse(JSON.stringify(d))).rules, d.rules);
 });
 
 test('#131：在名單上改掉缺曠檔帶進來的姓名，一併記住；手打的名單改名不記', () => {
@@ -271,9 +273,9 @@ test('#131：在名單上改掉缺曠檔帶進來的姓名，一併記住；手�
   applyAttendanceImport(d, imp, analysis);
   const st = d.classes.flatMap((c) => c.students).find((x) => x.studentNo === '999001');
   rememberNameEdit(d, st, '王正字');
-  assert.deepEqual(d.nameFixes['no:999001'], { from: '王錯字', to: '王正字' });
+  assert.deepEqual(fixOf(d, 'no:999001'), { from: '王錯字', to: '王正字' });
   rememberNameEdit(d, d.classes[0].students[0], '另一個名字');
-  assert.equal(Object.keys(d.nameFixes).length, 1);
+  assert.equal(nameRulesOf(d).length, 1);
 });
 
 test('#131：匯入預覽勾了建名單後，可以逐字改正姓名', () => {

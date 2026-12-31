@@ -174,7 +174,7 @@ test('第 13 版舊存檔：內容不變、版本升到 14', async () => {
   const old = { ...structuredClone(d), dataVersion: 13 };
   const now = normalizeData(structuredClone(old));
   assert.equal(now.dataVersion, DATA_VERSION);
-  assert.equal(DATA_VERSION, 14);
+  assert.ok(DATA_VERSION >= 14);
   assert.deepEqual(versions(now), versions(d));
 });
 

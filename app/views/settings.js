@@ -1,4 +1,5 @@
 // 設定（第 15 項，五區）：計算規則、提醒與顯示、學校與報表、匯入與對應、資料與備份
+import { aliasesOf, codesOf } from '../rules.js';
 import { unlockCard } from './termview.js';
 import { remindFor, absentAlertOf } from '../../src/constants.js';
 import { MARK_TYPES, ENGINE_VERSION, MODES, deductionText } from '../../src/index.js';
@@ -287,12 +288,11 @@ function markerCard(app) {
 
 /** 缺曠代碼對照（第 15 項）：學校系統用了不同代碼時，對到既有假別；計入 1/3 的假別不變 */
 function codesCard(app) {
-  const s = app.data.settings;
-  const own = Object.entries(s.attendanceCodes ?? {});
+  const own = Object.entries(codesOf(app.data));
   const builtin = Object.entries(ATTENDANCE_CODES);
   const opt = (sel = '') => Object.entries(ATTENDANCE_TYPE_LABELS).map(([k, l]) => html`<option value="${k}" ${k === sel ? 'selected' : ''}>${l}</option>`);
   return html`<section class="card">
-    <h2>缺曠代碼對照 ${changed(s, 'attendanceCodes')}</h2>
+    <h2>缺曠代碼對照</h2>
     <p class="small muted">匯入的缺曠檔格子裡寫的代碼。內建：${builtin.map(([c, t]) => `${c}＝${ATTENDANCE_TYPE_LABELS[t]}`).join('、')}。學校用了別的代碼時在這裡加，已匯入的缺曠檔會重新解析。</p>
     ${own.length ? html`<div class="scroll"><table class="t"><thead><tr><th scope="col">代碼</th><th scope="col">對到假別</th><th scope="col">操作</th></tr></thead>
       <tbody>${own.map(([c, t]) => html`<tr><td class="strong">${c}</td><td>${ATTENDANCE_TYPE_LABELS[t] ?? t}</td><td><button class="btn sm" data-action="attcode-del" data-code="${c}" aria-label="刪除代碼 ${c}">刪除</button></td></tr>`)}</tbody></table></div>` : ''}
@@ -302,7 +302,7 @@ function codesCard(app) {
 
 /** 使用者確認過的「單據寫法 → 課表科目」：之後匯入調課單只帶入建議，可在這裡刪除 */
 function aliasCard(app) {
-  const list = app.data.school?.learnedAliases ?? [];
+  const list = aliasesOf(app.data);
   const name = (ck) => app.data.school?.classes?.[ck]?.className ?? ck;
   return html`<section class="card">
     <h2>調課單科目對應</h2>

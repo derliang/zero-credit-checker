@@ -55,3 +55,41 @@ export function migrateRules(data) {
   delete data.nameFixes;
   if (data.settings) delete data.settings.attendanceCodes;
 }
+
+// ---- 停用、匯出、匯入
+
+/** 停用（on=false）或重新啟用；狀態沒變回傳 false */
+export function setRuleOn(data, id, on, note) {
+  const old = rulesOf(data).find((r) => r.id === id);
+  if (!old || (old.on !== false) === on) return false;
+  data.rules = rulesOf(data).map((r) => (r === old ? { ...old, on } : r));
+  log(data, on ? 'on' : 'off', id, note);
+  return true;
+}
+
+/** 規則清單的匯出內容。姓名改正綁在某一位學生身上，換學期、換處室沿用沒有意義又帶姓名，不匯出 */
+export const exportRules = (data) => ({
+  zccRules: 1,
+  rules: rulesOf(data).filter((r) => r.kind !== 'name').map(({ kind, scope, match, to }) => ({ kind, scope, match, to })),
+});
+
+const str = (v) => typeof v === 'string' && v !== '';
+const valid = (r) => !!r && str(r.match) && str(r.to) && str(r.scope?.file)
+  && (r.kind === 'code' || (r.kind === 'subject' && str(r.scope.classKey)));
+
+/**
+ * 匯入規則清單。已有的規則（同一位置）不蓋掉，避免匯入悄悄改掉判定。
+ * 回傳 { added, same, conflicts: [匯入檔裡和現有不同的規則] }；格式不對丟中文訊息，什麼都不改。
+ */
+export function importRules(data, file) {
+  if (file?.zccRules !== 1 || !Array.isArray(file.rules) || !file.rules.every(valid)) throw new Error('這不是規則清單的匯出檔，沒有匯入任何東西。');
+  const out = { added: 0, same: 0, conflicts: [] };
+  for (const r of file.rules) {
+    const { kind, scope, match, to } = r;
+    const old = rulesOf(data).find((x) => slotOf(x) === slotOf({ kind, scope, match, to }));
+    if (!old) { saveRule(data, { kind, scope: { file: scope.file, ...(scope.classKey ? { classKey: scope.classKey } : {}) }, match, to, from: { by: '匯入規則清單' } }); out.added++; }
+    else if (old.to === to) out.same++;
+    else out.conflicts.push({ kind, scope, match, to });
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 // 原始檔核對（#310）：舊版規則讀的資料不會自己更新，拿原始檔用目前規則重讀一次，和存檔逐項比。
 // 比對只讀不寫；使用者按「套用選擇」或「確認沿用」才改資料。
 import { isStaleParser, PARSER_REV } from '../src/import/rev.js';
-import { findHeader, parseAttendanceDate, parseAttendanceRows } from '../src/attendance/import.js';
+import { findHeader, parseAttendanceRows } from '../src/attendance/import.js';
 import { applyTimetableFiles, scheduleVersions } from './school.js';
 import { previewMoves, applyMovesBatch, levelSnapshot } from './importbatch.js';
 import { uid } from './model.js';
@@ -121,8 +121,8 @@ function moveDiffs(classKey, stored, original) {
 
 const sheetKey = (imp) => `${imp.fileName}\u0000${imp.sheetName ?? ''}`;
 /** 一份缺曠匯入照目前規則解析出的紀錄：學生|日期|節次 → { code, student } */
-function attendanceCells(imp) {
-  const parsed = parseAttendanceRows(imp.rows, { date1904: imp.date1904 });
+function attendanceCells(imp, fillDown) {
+  const parsed = parseAttendanceRows(imp.rows, { date1904: imp.date1904, fillDown });
   const students = new Map(parsed.students.map((s) => [s.key, s]));
   const cells = new Map();
   for (const r of parsed.records) if (!r.duplicate) cells.set(`${r.studentKey}|${r.date}|${r.period}`, { code: r.code, studentKey: r.studentKey, date: r.date, period: r.period, student: students.get(r.studentKey) });
@@ -138,9 +138,9 @@ function attendanceDiffs(data, reads) {
     if (!names.has(imp.fileName)) continue;
     const hit = originals.get(sheetKey(imp));
     if (!hit) { out.push({ kind: 'attendance', type: 'only-stored', id: imp.id, fileName: imp.fileName }); continue; }
-    const a = attendanceCells(imp);
-    const b = attendanceCells(hit);
-    const source = { rows: hit.rows, date1904: !!hit.date1904 };
+    const a = attendanceCells(imp, !!imp.fillDown);
+    const b = attendanceCells(hit, !!imp.fillDown);   // 匯入時的勾選照舊
+    const source = { rows: hit.rows, date1904: !!hit.date1904, fillDown: !!imp.fillDown };
     let n = 0;
     for (const key of new Set([...a.cells.keys(), ...b.cells.keys()])) {
       const mine = a.cells.get(key);
@@ -273,7 +273,8 @@ function applyMoves(data, rows, at) {
 }
 
 const text = (v) => String(v ?? '').trim();
-const keyOfRow = (row, cols) => text(row[cols.studentNo]) || (text(row[cols.seat]) ? `${text(row[cols.classCode]) || text(row[cols.className])}#${text(row[cols.seat])}` : '');
+/** 列索引 → 解析器讀出的 { studentKey, date } */
+const rowsIn = (rows, date1904, fillDown) => new Map(parseAttendanceRows(rows, { date1904, fillDown }).rowDates.map((x) => [x.row - 1, x]));
 
 /** 只把挑到的幾格換成原始檔的值 */
 function patchRows(imp, rows) {
@@ -281,9 +282,11 @@ function patchRows(imp, rows) {
   const { headerRow, cols, periodCols } = findHeader(out);
   const source = rows[0].diff.source;
   const from = findHeader(source.rows);
-  const same = (row, h, date1904, d) => keyOfRow(row, h) === d.studentKey && parseAttendanceDate(row[h.date], date1904) === d.date;
+  const mine = rowsIn(out, imp.date1904, !!imp.fillDown);
+  const theirs = rowsIn(source.rows, source.date1904, source.fillDown);
+  const same = (map, i, d) => map.get(i)?.studentKey === d.studentKey && map.get(i).date === d.date;
   for (const { diff } of rows) {
-    const hits = out.map((row, i) => (i > headerRow && same(row, cols, imp.date1904, diff) ? row : null)).filter(Boolean);
+    const hits = out.filter((row, i) => i > headerRow && same(mine, i, diff));
     const col = periodCols[diff.period];
     if (col == null) continue;
     if (hits.length) {
@@ -291,7 +294,7 @@ function patchRows(imp, rows) {
       hits[0][col] = diff.original ?? '';
       continue;
     }
-    const origin = source.rows.find((row, i) => i > from.headerRow && same(row ?? [], from.cols, source.date1904, diff));
+    const origin = source.rows.find((row, i) => i > from.headerRow && same(theirs, i, diff));
     if (!origin) continue;
     const row = Array.from({ length: out[headerRow].length }, () => '');
     for (const [name, i] of Object.entries(cols)) if (from.cols[name] != null) row[i] = origin[from.cols[name]] ?? '';

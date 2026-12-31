@@ -67,7 +67,7 @@ import { originalsDialog, staleNote } from './views/originals.js';
 import { currentVerdicts, sourceSignature, updateVerdicts, acknowledgeVerdicts, verdictChanges } from './verdicts.js';
 import { verdictLogDialog } from './views/verdictcard.js';
 import { staleReason, acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows } from './originals.js';
-import { rememberName, rememberNameEdit, confirmSameName } from './attendance.js';
+import { rememberName, rememberNameEdit, confirmSameName, withFixes } from './attendance.js';
 import { MULTI_KINDS, KIND_NAME, readAttendance, prepareAttendance, applyAttendanceBatch, previewMoves, applyMovesBatch, kindsForDrop, readTimetable, readMoves, readRoster, planDrop, rosterCandidates, addRoster, applyVacantSeats, rosterFileCandidates, defaultRosterChoice, rosterProblemsFor, levelSnapshot, newlyFlagged, noChangeText } from './importbatch.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary } from './report.js';
 import { MODE_LABELS } from '../src/constants.js';
@@ -2987,6 +2987,7 @@ async function applyChange(t) {
 
       case 'wipe-manual': { if (app.ui.wipe) app.ui.wipe.manual = t.checked; render(); break; }
       case 'att-clear': { app.ui.impAttClear = t.checked; later(reprepareAttendance); render(); break; }
+      case 'att-clean': { app.ui[d.key] = t.checked; later(reprepareAttendance); render(); break; }
       case 'att-name': { app.ui.impAttNames = { ...app.ui.impAttNames, [d.key]: t.value }; break; }
       case 'att-same': { const s = new Set(app.ui.impAttSame ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impAttSame = [...s]; render(); break; }
       case 'att-diff-name': { app.ui.impAttDiffNames = { ...app.ui.impAttDiffNames, [d.key]: t.value }; break; }
@@ -3112,7 +3113,8 @@ async function parseImport(kind, file) {
 /** 缺曠預覽裡改了勾選（清舊紀錄、建名單）：重算 */
 function reprepareAttendance() {
   const att = app.ui.imp.att;
-  att.items = prepareAttendance(app.data, att.items, { clearStale: app.ui.impAttClear, roster: { groups: att.roster.groups, keys: app.ui.impAttRoster } });
+  const items = att.items.map((x) => withFixes(x, { fillDown: !!app.ui.impAttFill, seatMatch: !!app.ui.impAttSeat }));
+  att.items = prepareAttendance(app.data, items, { clearStale: app.ui.impAttClear, roster: { groups: att.roster.groups, keys: app.ui.impAttRoster } });
 }
 
 /** 匯入前記下目前「預警／已達」的狀態，整批（調課單＋缺曠檔）套完後列出新增的 */
@@ -3211,7 +3213,7 @@ async function readImport(kind, files, next = null, zipNote = null) {
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, detail: failed[0].detail, failed }); }
   else try {
     if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
-    else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
+    else if (kind === 'att') { const items = prepareAttendance(app.data, read); mine.att = { items, failed, roster: rosterCandidates(app.data, items) }; app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
     else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
     else mine[kind] = read[0];
     if (kind === 'roster') app.ui.impRoster = null;

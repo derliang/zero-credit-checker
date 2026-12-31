@@ -9,15 +9,18 @@ import { readDocx, tableGrid } from './docx.js';
 import { readXls } from '../attendance/xls.js';
 import { isCfb } from '../attendance/cfb.js';
 import { classKey, toHalfWidth } from './common.js';
+import { HEADERS, cleanHeader, cleanStudentNo, cleanText, cleanClassName, isFooterRow, tally, noteClean, rosterWarnings } from './clean.js';
 
-const flat = (v) => toHalfWidth(String(v ?? '')).replace(/\s+/g, '');
+const flat = (v) => cleanText(v).replace(/\s+/g, '');
+/** 班名用：「高１甲」→「高一甲」 */
+const klass = (v) => cleanClassName(flat(v));
 const tidy = (v) => String(v ?? '').replace(/[\s\u3000]+/g, ' ').trim();
 /** 「高一甲」「高一甲班」「高三12」。只認高中部與國中部的寫法，其他不猜 */
 const CLASS_RE = /^[高初國][一二三][^\s/／()（）:：,，、]{1,2}班?$/;
 const JUNIOR_RE = /^[初國]/;
 const ID_RE = /^[A-Za-z]?\d{4,10}$/;
 const SEAT_RE = /^\d{1,2}$/;
-const HEAD = { className: /^(班級|班級名稱|班別)$/, seat: /^(座號|號碼|座位號碼)$/, studentNo: /^(學號|學生學號|學生證號)$/, name: /^(姓名|學生姓名|中文姓名)$/ };
+const HEAD = { className: ['班級', ...HEADERS.className], seat: HEADERS.seat, studentNo: HEADERS.studentNo, name: HEADERS.name };
 const HEADER_ROWS = 10;
 const nameLike = (v) => !!v && !/[0-9@]/.test(flat(v)) && flat(v).length <= 30;
 
@@ -26,8 +29,8 @@ function listHeader(rows) {
   for (let r = 0; r < Math.min(rows.length, HEADER_ROWS); r++) {
     const cols = {};
     (rows[r] ?? []).forEach((v, c) => {
-      const t = flat(v);
-      for (const [field, re] of Object.entries(HEAD)) if (cols[field] == null && re.test(t)) cols[field] = c;
+      const t = cleanHeader(v);
+      for (const [field, names] of Object.entries(HEAD)) if (cols[field] == null && names.includes(t)) cols[field] = c;
     });
     if (cols.name != null && (cols.studentNo != null || cols.seat != null)) return { row: r, cols };
   }
@@ -38,8 +41,8 @@ function listHeader(rows) {
 function blockHeader(rows) {
   for (let r = 0; r < Math.min(rows.length, HEADER_ROWS); r++) {
     const at = [];
-    (rows[r] ?? []).forEach((v, c) => { if (CLASS_RE.test(flat(v))) at.push({ c, name: flat(v) }); });
-    const below = (c) => rows.slice(r + 1, r + 8).filter((x) => ID_RE.test(flat(x?.[c]))).length;
+    (rows[r] ?? []).forEach((v, c) => { if (CLASS_RE.test(klass(v))) at.push({ c, name: klass(v) }); });
+    const below = (c) => rows.slice(r + 1, r + 8).filter((x) => ID_RE.test(cleanStudentNo(x?.[c]))).length;
     if (at.some((b) => below(b.c) >= 1)) return { row: r, blocks: at };
   }
   return null;
@@ -63,7 +66,7 @@ function blockColumns(rows, from, start, end) {
 
 /** 一列 → 一位學生；讀不準回傳 { reason } */
 function readStudent(row, cols) {
-  const studentNo = cols.studentNo != null ? flat(row[cols.studentNo]) : '';
+  const studentNo = cols.studentNo != null ? cleanStudentNo(row[cols.studentNo]) : '';
   const seatText = cols.seat != null ? flat(row[cols.seat]).replace(/號$/, '') : '';
   const name = cols.name != null ? tidy(row[cols.name]) : '';
   if (!studentNo && !seatText && !name) return null;
@@ -80,14 +83,26 @@ function readStudent(row, cols) {
  * 各工作表的儲存格 → 名單。
  * @param {Array<{ name: string, rows: any[][], struck?: Set<string>, hiddenRows?: number[], hidden?: boolean }>} sheets
  * @returns {{ classes: Array<{ name: string|null, classKey: string|null, sheet: string, students: Array<{ studentNo, seat, name }> }>,
- *             problems: Array<{ where: string, reason: string }>, notes: string[] }}
+ *             problems: Array<{ where: string, reason: string }>, notes: string[],
+ *             warnings: Array<{ classKey: string|null, text: string }>, cleaned: object }}
  */
 export function rosterFromSheets(sheets) {
   const classes = new Map();
   const problems = [];
   const notes = [];
   const seenNo = new Map();
+  const cleaned = { header: tally(), value: tally(), skipped: { n: 0, rows: [] } };
   let junior = 0;
+  const skip = (label, r) => { cleaned.skipped.n++; cleaned.skipped.rows.push(`${label}第 ${r + 1} 列`); };
+  // 一列裡改過寫法的格子（預覽的「已自動整理」）
+  const noteRow = (row, cols) => {
+    for (const [field, fn] of [['studentNo', cleanStudentNo], ['seat', cleanText], ['className', (v) => cleanClassName(cleanText(v))]]) {
+      const c = cols[field];
+      if (c == null) continue;
+      const from = String(row[c] ?? '').trim();
+      if (from && fn(from) !== from) noteClean(cleaned.value, from, fn(from));
+    }
+  };
   const classOf = (name, sheet) => {
     const key = name ? classKey(name) : null;
     const id = key ?? `?${sheet}`;
@@ -114,6 +129,8 @@ export function rosterFromSheets(sheets) {
     // 每筆問題記下所屬班級（classKey；認不出班名時為 null），套用時只提醒勾選的班
     const take = (r, cols, group, column = '', className = null) => {
       const row = rows[r] ?? [];
+      // 頁尾（製表人、列印日期）與換頁重複的標題列不是學生
+      if (isFooterRow(row) || HEAD.name.includes(cleanHeader(row[cols.name]))) { if (row.some((v) => flat(v))) skip(label, r); return; }
       const got = readStudent(row, cols);
       if (!got) return;
       const where = `${label}第 ${r + 1} 列${column}`;
@@ -130,8 +147,16 @@ export function rosterFromSheets(sheets) {
       const st = got.student;
       if (st.studentNo && seenNo.has(st.studentNo)) { add(`學號 ${st.studentNo} 和${seenNo.get(st.studentNo)}重複，沒有再讀一次`); return; }
       if (st.studentNo) seenNo.set(st.studentNo, where);
+      noteRow(row, cols);
       group().students.push(st);
     };
+
+    const head = rows[(list ?? block).row] ?? [];
+    for (const v of head) {
+      const from = String(v ?? '').trim();
+      const to = block ? klass(from) : cleanHeader(from);
+      if (from && from !== to && (block ? CLASS_RE.test(to) : Object.values(HEAD).some((n) => n.includes(to)))) noteClean(cleaned.header, from, to);
+    }
 
     if (block) {
       block.blocks.forEach((b, i) => {
@@ -142,20 +167,24 @@ export function rosterFromSheets(sheets) {
           return;
         }
         if (JUNIOR_RE.test(b.name)) { junior++; return; }
-        for (let r = block.row + 1; r < rows.length; r++) take(r, cols, () => classOf(b.name, sh.name), `（${b.name}）`, b.name);
+        for (let r = block.row + 1; r < rows.length; r++) {
+          if (klass(rows[r]?.[b.c]) === b.name) { skip(label, r); continue; }   // 換頁重複的班名列
+          take(r, cols, () => classOf(b.name, sh.name), `（${b.name}）`, b.name);
+        }
       });
       continue;
     }
 
     // 一般清單：班名依序看「班級」欄、標題列以上的班名、工作表名稱
-    const above = rows.slice(0, list.row).flatMap((r) => r ?? []).map((v) => /[高初國][一二三][^\s/／()（）:：,，、]{1,2}班/.exec(flat(v))?.[0]).find(Boolean);
-    const fallback = above ?? (CLASS_RE.test(flat(sh.name)) ? flat(sh.name) : null);
+    const above = rows.slice(0, list.row).flatMap((r) => r ?? []).map((v) => /[高初國][一二三][^\s/／()（）:：,，、]{1,2}班/.exec(klass(v))?.[0]).find(Boolean);
+    const fallback = above ?? (CLASS_RE.test(klass(sh.name)) ? klass(sh.name) : null);
     let current = fallback;
     let unknown = null;   // 上面認不出的班名：底下留白的列是它的延續，不能算到更前面的班
     for (let r = list.row + 1; r < rows.length; r++) {
-      const cell = list.cols.className != null ? flat(rows[r]?.[list.cols.className]) : '';
+      const cell = list.cols.className != null ? klass(rows[r]?.[list.cols.className]) : '';
       if (list.cols.className != null) {
-        if (HEAD.className.test(cell)) continue;   // 換頁重複的標題列
+        if (HEAD.className.includes(cleanHeader(cell))) { skip(label, r); continue; }   // 換頁重複的標題列
+        if (isFooterRow(rows[r])) { skip(label, r); continue; }
         if (cell) unknown = CLASS_RE.test(cell) ? null : cell;
         if (unknown != null) {
           if (readStudent(rows[r] ?? [], list.cols)) problems.push({ where: `${label}第 ${r + 1} 列`, reason: cell ? `班級「${cell}」認不出是哪一班` : `班級欄空白，上面寫的「${unknown}」認不出是哪一班` });
@@ -168,7 +197,8 @@ export function rosterFromSheets(sheets) {
     }
   }
   if (junior) notes.push('國中部的班級沒有匯入（本工具只算高中部）');
-  return { classes: [...classes.values()].filter((c) => c.students.length), problems, notes };
+  const list = [...classes.values()].filter((c) => c.students.length);
+  return { classes: list, problems, notes, warnings: rosterWarnings(list), cleaned };
 }
 
 /** 逗號或定位字元分隔；支援引號。文字不是 UTF-8 就當 Big5（學校系統常見） */
@@ -177,8 +207,10 @@ export function parseDelimited(bytes) {
   try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
   catch { text = new TextDecoder('big5').decode(bytes); }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) text = new TextDecoder('utf-16le').decode(bytes);
-  text = text.replace(/^\ufeff/, '');
-  const sep = text.split(/\r?\n/, 5).join('\n').includes('\t') ? '\t' : ',';
+  text = text.replace(/^\ufeff/, '').replace(/^sep=.\r?\n/i, '');
+  const top = text.split(/\r?\n/, 5).join('\n');
+  const count = (ch) => top.split(ch).length - 1;
+  const sep = top.includes('\t') ? '\t' : count(';') > count(',') ? ';' : ',';
   const rows = [[]];
   let cell = '';
   let quoted = false;

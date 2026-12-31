@@ -5,22 +5,10 @@ import { readXls, excelSerialToIso } from './xls.js';
 import { isCfb, openCfb, toBytes } from './cfb.js';
 import { readXlsx } from '../import/xlsx.js';
 import { toHalfWidth, parseWeekday } from '../import/common.js';
+import { HEADERS as COLUMN_ALIASES, cleanHeader, cleanStudentNo, cleanDateText, cleanText, cleanClassName, isFooterRow, tally, noteClean as note } from '../import/clean.js';
 import { isValidDate, toDayNumber } from '../date.js';
 import { classifyCode, buildAttendance, normalizeRules } from './engine.js';
 import { verifyAttendance, countLeaveCells } from './verify.js';
-
-const COLUMN_ALIASES = {
-  classCode: ['班級', '班級代碼', '班級代號'],
-  className: ['班級名稱'],
-  seat: ['座號'],
-  studentNo: ['學號'],
-  name: ['姓名', '學生姓名'],
-  teacher: ['導師姓名', '導師'],
-  date: ['日期', '缺曠日期', '請假日期'],
-  week: ['週別', '週次'],
-  weekday: ['星期'],
-  registered: ['登錄日期', '登錄時間'],
-};
 
 const CN = '一二三四五六七八九';
 
@@ -49,7 +37,7 @@ export function parseAttendanceDate(v, date1904 = false) {
     if (Number.isInteger(v) && v >= 1000000 && v <= 99999999) return parseAttendanceDate(String(v), date1904);
     return excelSerialToIso(v, date1904);
   }
-  const t = toHalfWidth(v).trim().replace(/[年月.\-]/g, '/').replace(/日$/, '');
+  const t = cleanDateText(v).replace(/[年月.\-]/g, '/').replace(/日$/, '');
   let m = t.match(/^(\d{2,4})\/(\d{1,2})\/(\d{1,2})$/);
   if (!m) {
     const r = t.match(/^(\d{3})(\d{2})(\d{2})$/) ?? t.match(/^(\d{4})(\d{2})(\d{2})$/);
@@ -70,10 +58,13 @@ export function weekdayOf(iso) {
 /** 找標頭列：含「日期」且至少一個節次欄、且有學號或座號 */
 export function findHeader(rows) {
   for (let i = 0; i < Math.min(rows.length, 30); i++) {
-    const cells = (rows[i] ?? []).map(cellText);
+    const raw = (rows[i] ?? []).map(cellText);
+    const cells = raw.map(cleanHeader);
     const cols = {};
     for (const [field, names] of Object.entries(COLUMN_ALIASES)) {
-      const idx = cells.findIndex((c) => names.includes(c));
+      // 完全同名的欄優先（「日期」和「日期(備註)」同時有時）
+      const exact = raw.findIndex((c) => names.includes(c));
+      const idx = exact >= 0 ? exact : cells.findIndex((c) => names.includes(c));
       if (idx >= 0) cols[field] = idx;
     }
     const periodCols = {};
@@ -91,7 +82,8 @@ export function findHeader(rows) {
 /**
  * 解析缺曠工作表的列。
  * @param {Array<Array<any>>} rows 工作表儲存格（第一維為列）
- * @param {{ date1904?: boolean, fileName?: string, sheetName?: string }} [opts]
+ * @param {{ date1904?: boolean, fileName?: string, sheetName?: string, fillDown?: boolean }} [opts]
+ *   fillDown＝學號、座號、姓名都空白的列沿用上一列（合併儲存格；要使用者勾了才做，#318）
  */
 export function parseAttendanceRows(rows, opts = {}) {
   const h = findHeader(rows);
@@ -112,8 +104,12 @@ export function parseAttendanceRows(rows, opts = {}) {
   const invalidRows = [];
   const lostRows = []; // 無效列裡會影響判定的格：[{ row, date（看不懂＝null）, student（看不出是誰＝null）, className, cells }]
   const rowDates = []; // 每個可採用的資料列（含沒有任何假別的列）：多份匯入依日期範圍合併時用
-  let blankRows = 0, droppedCells = 0, dataRows = 0, rawCells = 0;
+  let blankRows = 0, droppedCells = 0, dataRows = 0, rawCells = 0, skippedCells = 0;
   const get = (row, f) => (cols[f] == null ? '' : cellText(row[cols[f]]));
+  const cleaned = { header: tally(), value: tally(), date: tally(), skipped: { n: 0, rows: [] } };
+  for (const c of Object.values(cols)) { const from = cellText(rows[headerRow][c]); if (cleanHeader(from) !== from) note(cleaned.header, from, cleanHeader(from)); }
+  const merged = [];   // 學號、座號、姓名都空白、可以沿用上一列的列：{ row, from }
+  let previous = null;   // 上一筆讀得出是誰的列
 
   for (let i = headerRow + 1; i < rows.length; i++) {
     const row = rows[i] ?? [];
@@ -122,28 +118,56 @@ export function parseAttendanceRows(rows, opts = {}) {
       .map(([p, c]) => ({ period: Number(p), text: cellText(row[c]) }))
       .filter((x) => x.text !== '');
     if (row.every((v) => cellText(v) === '')) { blankRows++; continue; }
-    dataRows++;
-    rawCells += leaveCells.length;
-    const studentNo = get(row, 'studentNo');
-    const seat = get(row, 'seat');
-    const classCode = get(row, 'classCode');
-    const className = get(row, 'className');
-    const key = studentNo || (seat ? `${classCode || className}#${seat}` : '');
     const rawDate = cols.date == null ? null : row[cols.date];
     const date = rawDate == null || rawDate === '' ? null : parseAttendanceDate(rawDate, opts.date1904);
+    // 換頁重複的標題列、頁尾（合計、製表、列印）：不是資料
+    if (!date && (COLUMN_ALIASES.date.includes(cleanHeader(rawDate)) || isFooterRow(row))) {
+      skippedCells += leaveCells.length;
+      if (previous?.last === excelRow - 1) previous.last = excelRow;
+      cleaned.skipped.n++;
+      cleaned.skipped.rows.push(excelRow);
+      continue;
+    }
+    dataRows++;
+    rawCells += leaveCells.length;
+    let studentNo = cleanStudentNo(get(row, 'studentNo'));
+    if (studentNo !== get(row, 'studentNo')) note(cleaned.value, get(row, 'studentNo'), studentNo);
+    let seat = cleanText(get(row, 'seat'));
+    if (seat !== get(row, 'seat')) note(cleaned.value, get(row, 'seat'), seat);
+    let classCode = get(row, 'classCode');
+    let className = get(row, 'className');
+    let name = get(row, 'name');
+    // 班名「高１甲」對名單時才換（src/import/clean.js），這裡只記下來給預覽看
+    const shownClass = className || classCode;
+    if (cleanClassName(cleanText(shownClass)) !== shownClass) note(cleaned.value, shownClass, cleanClassName(cleanText(shownClass)));
+    if (date && typeof rawDate === 'string') { const t = cleanDateText(rawDate); if (t !== cleanText(rawDate)) note(cleaned.date, rawDate.trim(), t); }
+    let carried = null;   // 這一列空白、上一列是誰
+    // 合併儲存格只會是緊接著的列，班級欄有寫就要和上一列相同
+    if (!studentNo && !seat && !name && previous?.last === excelRow - 1 && (!classCode || classCode === previous.classCode) && (!className || className === previous.className)) {
+      previous.last = excelRow;
+      if (leaveCells.length) {
+        merged.push({ row: excelRow, from: previous });
+        if (opts.fillDown) ({ studentNo, seat, name } = previous), (classCode ||= previous.classCode), (className ||= previous.className);
+        else carried = previous;
+      }
+    }
+    const key = studentNo || (seat ? `${classCode || className}#${seat}` : '');
+    if (key) previous = { key, classCode, className, seat, studentNo, name, last: excelRow };
     const problems = [];
-    if (!key) problems.push('沒有學號也沒有座號');
+    if (!key) problems.push(carried ? '學號、座號、姓名空白（可能是合併儲存格），沒有勾「沿用上一列」' : '沒有學號也沒有座號');
     if (!date) problems.push(`日期「${cellText(rawDate)}」看不懂`);
     if (problems.length) {
       invalidRows.push(excelRow);
       droppedCells += leaveCells.length;
       const cells = leaveCells.filter(matters).map(({ period, text }) => ({ period, code: text }));
-      if (cells.length) lostRows.push({ row: excelRow, date, className: className || classCode, cells, student: key ? { key, classCode, className, seat, studentNo, name: get(row, 'name') } : null });
-      add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, ...(!key && cells.length ? { ask: true } : {}), message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用${cells.length ? (key ? '；這位學生的各科會暫停判定' : '；不知道要算給誰') : ''}` });
+      const { last: _, ...above } = carried ?? {};
+      const owner = key ? { key, classCode, className, seat, studentNo, name } : carried ? above : null;
+      if (cells.length) lostRows.push({ row: excelRow, date, className: className || classCode, cells, student: owner, ...(!key && carried ? { why: 'merged' } : {}) });
+      add({ code: !key ? 'missing_student' : 'invalid_date', severity: 'error', row: excelRow, ...(!owner && cells.length ? { ask: true } : {}), message: `第 ${excelRow} 列：${problems.join('；')}，這列的 ${leaveCells.length} 格假別無法採用${cells.length ? (owner ? '；這位學生的各科會暫停判定' : '；不知道要算給誰') : ''}` });
       continue;
     }
     rowDates.push({ studentKey: key, date, row: excelRow, registered: cols.registered == null ? null : parseAttendanceDate(row[cols.registered], opts.date1904) });
-    const info = { key, classCode, className, seat, studentNo, name: get(row, 'name'), homeroomTeacher: get(row, 'teacher') };
+    const info = { key, classCode, className, seat, studentNo, name, homeroomTeacher: get(row, 'teacher') };
     const known = students.get(key);
     if (!known) students.set(key, { ...info, rows: 1 });
     else {
@@ -181,6 +205,7 @@ export function parseAttendanceRows(rows, opts = {}) {
       records.push(rec);
     }
   }
+  if (cols.studentNo == null) add({ code: 'no_student_no_column', severity: 'warning', message: '沒有認到「學號」欄，改用班級＋座號對名單，無法核對學號' });
   if (blankRows) add({ code: 'blank_rows', severity: 'info', message: `略過 ${blankRows} 列空白列` });
   const classes = [...new Set([...students.values()].map((s) => s.className || s.classCode).filter(Boolean))];
   if (classes.length > 1) add({ code: 'multiple_classes', severity: 'info', message: `檔案含 ${classes.length} 個班級：${classes.join('、')}` });
@@ -197,7 +222,9 @@ export function parseAttendanceRows(rows, opts = {}) {
     records,
     rowDates,
     dateRange: dates.length ? { from: dates[0], to: dates[dates.length - 1] } : null,
-    stats: { dataRows, blankRows, invalidRows: invalidRows.length, rawCells, droppedCells, records: records.length, duplicates: records.filter((r) => r.duplicate).length },
+    stats: { dataRows, blankRows, invalidRows: invalidRows.length, rawCells, droppedCells, skippedCells, records: records.length, duplicates: records.filter((r) => r.duplicate).length },
+    cleaned,
+    merged,
     invalidRows,
     lostRows,
     anomalies,
@@ -330,7 +357,7 @@ export function parseAttendanceWorkbook(wb, opts = {}) {
 export function analyzeAttendance(parsed, rules = {}) {
   const R = normalizeRules(rules);
   const attendance = buildAttendance(parsed.preview, R);
-  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R, !!(parsed.workbook?.date1904 ?? parsed.date1904), { sheetCells: parsed.sheetCells });
+  const verification = verifyAttendance(parsed.rows, parsed.preview, attendance, R, !!(parsed.workbook?.date1904 ?? parsed.date1904), { sheetCells: parsed.sheetCells, fillDown: !!parsed.fillDown });
   for (const s of attendance.students) s.verified = verification.studentOk[s.student.key] === true;
   return { preview: parsed.preview, attendance, verification, rules: R };
 }

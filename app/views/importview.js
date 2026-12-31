@@ -10,6 +10,7 @@ import { versionNo, creditedWeekly, creditedWeeklyText } from '../credits.js';
 import { diffTimetableImport, diffTimetableFiles, timetableAftermath } from '../ttdiff.js';
 const GRADE = { 1: '高一', 2: '高二', 3: '高三' };
 import { attPreview, failedFiles, errorDetail } from './attendance.js';
+import { cleanBlock } from './cleanblock.js';
 import { askable, reviewBlock } from './mvreview.js';
 import { seatName } from './overview.js';
 import { carryBlock } from './deductions.js';
@@ -76,6 +77,7 @@ function rosterFilePreview(app, roster) {
     pills: html`<span class="pill ok">✓ 可加入 ${groups.length} 班（已勾 ${picked.length} 班）</span>${skipped.length ? html`<span class="pill info">● 重複略過 ${skipped.length}</span>` : ''}${problems.length ? html`<span class="pill warn">! ${problems.length} 列無法辨識</span>` : ''}`,
     body: html`
       <p class="small muted">勾選要加入名單的班級；只讀學號、座號、姓名。班級還沒建立的會一併新增。</p>
+      ${cleanBlock({ warnings: (roster.warnings ?? []).filter((w) => !w.classKey || chosen.has(w.classKey)).map((w) => `${w.text}。`), cleaned: [roster.cleaned] })}
       ${roster.notes.length ? html`<div class="note ${roster.notes.some((t) => t.includes('請')) ? 'warn' : 'info'}">${roster.notes.some((t) => t.includes('請')) ? '!' : '●'} ${roster.notes.join('；')}。</div>` : ''}
       ${problems.length ? html`<h3>無法辨識、沒有匯入的列</h3><div class="scroll"><table class="t"><thead><tr><th>位置</th><th>原因</th></tr></thead>
         <tbody>${problems.map((p) => html`<tr class="row-warn"><td class="nw">${p.where}</td><td>${p.reason}</td></tr>`)}</tbody></table></div>` : ''}

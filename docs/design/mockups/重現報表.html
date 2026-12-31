@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重現報表（待確認）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.warn{background:var(--warn-soft);color:var(--warn-text)}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.grp{border-top:1px solid var(--line);padding:10px 0;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.3fr) minmax(0,.8fr) auto;gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:820px){.row{grid-template-columns:1fr}}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.off{color:var(--muted)}
+.ex{font-size:13px;line-height:20px;color:var(--muted)}code{background:var(--sunk);padding:1px 4px;border-radius:4px;color:var(--ink)}
+label.chk{display:flex;gap:10px;min-height:44px;align-items:flex-start;padding:8px 0}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header><h1>重現報表（待確認稿，#329）</h1><p class="muted small">全部虛構資料。目的：幾個月後拿著一份正式報表，能證明用當時的資料與程式算出來就是這些數字。</p></header>
+
+<section class="frame"><h2>① 入口：設定 → 資料與備份</h2>
+<div class="card"><h3>報表存證</h3>
+<p>下載正式報表時，把當時算這份報表的資料存一份到資料夾的「報表存證」，原始匯入檔存到「原始檔」。只存在你的電腦，不會上傳。</p>
+<div class="row"><span><b>缺課明細表・高一甲班 3 號 陳小明・數學</b><br><span class="ex">指紋 <code>3f9a1c07b2d45e88</code></span></span><span class="ex">1/8 14:20 產生</span><span class="ex">版本 1.70.0</span><span class="acts"><button class="btn">重現</button></span></div>
+<div class="row"><span><b>全校總表</b><br><span class="ex">指紋 <code>b41e0d93aa17c602</code></span></span><span class="ex">1/8 15:02 產生</span><span class="ex">版本 1.70.0</span><span class="acts"><button class="btn">重現</button></span></div>
+<div class="head"><span class="small muted">找不到清單上的那份？照紙本上的指紋找：</span><input class="btn" aria-label="資料指紋" placeholder="紙本上的資料指紋"><button class="btn primary">找這一份</button></div></div></section>
+
+<section class="frame"><h2>② 結果：重現一致</h2>
+<div class="card"><div class="head"><h3>缺課明細表・陳小明・數學</h3><span class="pill">● 重現一致</span></div>
+<p>用 1/8 存下的資料重算，42 個欄位全部相同。</p>
+<div class="row"><span>資料指紋</span><span>相同</span><span class="ex"><code>3f9a1c07b2d45e88</code></span><span></span></div>
+<div class="row"><span>原始檔</span><span>3 個都在，雜湊相同</span><span class="ex">課表、調課單、缺曠</span><span></span></div>
+<div class="row"><span>程式版本</span><span>1.70.0（和產生時相同）</span><span></span><span></span></div></div></section>
+
+<section class="frame"><h2>③ 結果：有差異</h2>
+<div class="card"><div class="head"><h3>缺課明細表・陳小明・數學</h3><span class="pill warn">! 有 2 處不同</span></div>
+<div class="note">! 產生時是 1.70.0，現在是 1.75.0。<br><button class="btn">開啟 1.70.0 版重算</button></div>
+<div class="row"><span><b>缺課節數</b></span><span>報表上 26</span><span>重算 25</span><span></span></div>
+<div class="row"><span><b>缺課比例</b></span><span>報表上 36.1%</span><span>重算 34.7%</span><span></span></div>
+<p class="small muted">判定沒有改變（兩邊都已達 1/3）。這裡只比對，不改任何資料。</p></div></section>
+
+<section class="frame"><h2>④ 無法重現</h2>
+<div class="card"><div class="note">! 原始檔少 1 個：<code>缺曠明細.xlsx</code>。存下的資料仍可重算，但無法證明它和原始檔一致。<br><button class="btn">選放原始檔的資料夾</button></div>
+<div class="note">! 找不到這個指紋的存證。可能是改版前產生的，或在另一台電腦產生的。<br><button class="btn">開啟那台電腦的資料夾</button></div>
+<p class="small muted">不能直接存到資料夾的瀏覽器：下載報表時一併下載一個存證檔，重現時自己選它。</p></div></section>
+
+<section class="frame phone"><h2>手機 390</h2>
+<div class="card"><div class="head"><h3>陳小明・數學</h3><span class="pill warn">! 有 2 處不同</span></div>
+<div class="row"><span><b>缺課節數</b><br>報表上 26 → 重算 25</span></div>
+<div class="row"><span><b>缺課比例</b><br>報表上 36.1% → 重算 34.7%</span></div></div></section>
+
+</main>
+</body>
+</html>

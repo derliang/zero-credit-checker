@@ -13,6 +13,7 @@ import { noteStack, stepHead, choiceCards, fileButton } from './shell.js';
 import { versionsByDate, versionNo, creditStats, creditCheck } from '../credits.js';
 import { compareClassName } from '../dashboard.js';
 import { creditStatsCard } from './creditstats.js';
+import { peerCard } from './reminders.js';
 import { versionsCard } from './tt-versions.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -64,6 +65,7 @@ export function timetableView(app, cls, result, scoped = {}) {
     </div>
     ${tab === 'versions' ? versions(app, cls) : actual(app, cls, result)}
     ${cls.timetableVersions.length ? creditStatsCard(app, cls, shownVersion(app, cls, result, tab)) : ''}
+    ${cls.timetableVersions.length ? peerCard(app, cls) : ''}
   </div>`;
 }
 

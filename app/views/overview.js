@@ -28,6 +28,7 @@ import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
 import { verdictCard } from './verdictcard.js';
+import { reviewCard, patternCard, weekGapCard } from './reminders.js';
 import { finalCard } from './finalcard.js';
 import { waivedTag } from '../decisionlist.js';
 
@@ -304,9 +305,11 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
 
     ${lackCard(app, lacking)}
+    ${weekGapCard(app.data, cls, result)}
 
     <div class="ov-tabs no-print" role="group" aria-label="名單">${[['ov-reached', '✕ 已達', reached.length], ['ov-near', '! 預警', warnOnly.length], ['ov-remind', '△ 提醒', remindOnly.length]].map(([id, label, n]) => html`<button type="button" class="cap" aria-pressed="${tab === id}" data-action="ui" data-key="ovTab" data-value="${id}">${label}${unknown && !n ? '' : ` ${n}`}</button>`)}</div>
     <div class="ov-cards">${reachedCard}${warnCard}${remindCard}</div>
+    ${reviewCard(students, { variant, mode, cross, clsName: cls.name, scopeName: cross ? rangeName(app.data, ui) : cls.name })}
     ${absentCard}
     ${cross ? heldByClass.map((g) => { const item = issues.open.find((x) => x.classId === g.classId && g.ids.some((s) => x.subjects.has(s))); const list = g.subjects.length > 4 ? `${g.subjects.slice(0, 4).join('、')}等 ${g.subjects.length} 科` : g.subjects.join('、'); return html`<p class="note ov-held">暫停　<b>${g.className}</b> ${list}暫停判定：${g.why}，修好前這班名單不含這些科目。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; }) : ''}
     ${cross ? '' : heldNames.map((s) => { const item = issueOf(s); const why = held.find((x) => x.sr.subject === s).sr.hold[0].message; return html`<p class="note ov-held">暫停　<b>${subjectLabel(s, creditsOf(result, held.find((x) => x.sr.subject === s).st, s))}</b>暫停判定：${why}，修好前名單不含這一科。${item ? html` <a class="btn sm" href="#/todo?item=${encodeURIComponent(item.id)}">去處理</a>` : ''}</p>`; })}
@@ -333,6 +336,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       <div class="card-head"><h2>全班每科細節</h2><button type="button" class="btn sm no-print" data-action="ui-toggle" data-key="ovMatrix" aria-expanded="${Boolean(ui.ovMatrix)}">${ui.ovMatrix ? '收起 ▴' : '看全班每科細節 ▾'}</button></div>
       ${ui.ovMatrix ? matrix(app, cls, result, students, { variant, mode, cross }) : ''}
     </section>
+    ${patternCard(students, { variant, mode, cross })}
     ${drawerView(app, result, {
       variant, mode, seatName,
       actions: (st) => html`<a class="btn sm" href="${stuHref(st)}">到學生頁下載個人檔案 ›</a>`,

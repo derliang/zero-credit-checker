@@ -30,7 +30,7 @@ export const rosterClick = {
     const before = JSON.stringify(app.data);
     app.ui.rosterWipe = false;
     app.ui.pastePreview = null; app.ui.pasteText = '';
-    change((data) => wipeRoster(data, ids), { rerender: false });
+    change((data) => wipeRoster(data, ids), { rerender: false, manual: true });
     app.ui.rosterUndo = { name, before, rev: app.rev };   // 只有下一步之前可以復原
     render();
     wipeArchive();
@@ -39,13 +39,13 @@ export const rosterClick = {
     const u = app.ui.rosterUndo;
     if (!u || u.rev !== app.rev) return;
     app.ui.rosterUndo = null;
-    change(() => { app.data = JSON.parse(u.before); });
+    change(() => { app.data = JSON.parse(u.before); }, { manual: true });
     toast('已復原');
   },
   'stu-batch-del': ({ d }) => {
     const ids = new Set(d.keys.split(','));
     app.ui.sel = { ...app.ui.sel, stu: [] };
-    changeUndoable(() => removeStudents(cls(), ids), `已刪除 ${ids.size} 位學生（含缺曠紀錄）`);
+    changeUndoable(() => removeStudents(cls(), ids), `已刪除 ${ids.size} 位學生（含缺曠紀錄）`, { manual: true });
   },
   // 班級與學生
   'class-add': () => {
@@ -53,12 +53,12 @@ export const rosterClick = {
     const exist = app.data.classes.find((x) => x.classKey === classKeyOf(name));
     if (exist) { app.data.currentClassId = exist.id; app.ui.cross = false; render(); toast(`已有「${exist.name}」，已切換過去`); return; }
     // 同名班級自動帶入全校課表、調課、行事曆標記（依 classKey 對應）
-    change((data) => { const nc = newClass(name); const sc = data.school.classes[nc.classKey]; if (sc?.grade) nc.grade = sc.grade + 9; data.classes = [...data.classes, nc]; data.currentClassId = nc.id; }, { rerender: false });
+    change((data) => { const nc = newClass(name); const sc = data.school.classes[nc.classKey]; if (sc?.grade) nc.grade = sc.grade + 9; data.classes = [...data.classes, nc]; data.currentClassId = nc.id; }, { rerender: false, manual: true });
     app.ui.cross = false; render();
   },
   'roster-open': ({ d }) => {
     // 課表裡有、還沒有名冊的班：先建班級資料（預設整班）再貼名單
-    if (!d.id && d.key) { let id = ''; change((data) => { id = ensureClassRecord(data, d.key).id; }); d.id = id; }
+    if (!d.id && d.key) { let id = ''; change((data) => { id = ensureClassRecord(data, d.key).id; }, { manual: true }); d.id = id; }
     if (!d.id) return;
     if (app.data.currentClassId !== d.id) { app.ui.pastePreview = null; app.ui.pasteText = ''; }
     app.data.currentClassId = d.id; app.ui.cross = false; app.ui.rosterOpen = true; render();
@@ -68,7 +68,7 @@ export const rosterClick = {
   'class-del': async ({ c }) => {
     if (app.ui.confirmDelClass !== c.id) { app.ui.confirmDelClass = c.id; render(); return; }
     if (!(await backupBeforeReplace())) return;
-    app.ui.confirmDelClass = ''; change((data) => { dropStudentRecords(data, { classId: c.id }); data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; });
+    app.ui.confirmDelClass = ''; change((data) => { dropStudentRecords(data, { classId: c.id }); data.classes = data.classes.filter((x) => x.id !== c.id); data.currentClassId = data.classes[0]?.id ?? null; }, { manual: true });
   },
   'student-add': ({ d, c }) => {
     const k = (d.cls && app.data.classes.find((x) => x.id === d.cls)) || c;
@@ -77,11 +77,11 @@ export const rosterClick = {
       const seat = app.data.settings.autoSeat ? Math.max(0, ...k.students.map((s) => Number(s.seat) || 0)) + 1 : null;
       const id = uid('s');
       k.students = [...k.students, { id, seat, studentNo: '', name: '' }];
-    });
+    }, { manual: true });
   },
-  'student-del': ({ d }) => { changeUndoable(() => removeStudents(cls(), new Set([d.id])), '已刪除這位學生（含缺曠紀錄）'); },
+  'student-del': ({ d }) => { changeUndoable(() => removeStudents(cls(), new Set([d.id])), '已刪除這位學生（含缺曠紀錄）', { manual: true }); },
   'seat-renumber': ({ c }) => {
-    if (!armed(`renumber:${c.id}`)) return; change(() => { c.students = [...c.students].sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999)).map((s, i) => ({ ...s, seat: i + 1 })); delete c.vacantSeats; });
+    if (!armed(`renumber:${c.id}`)) return; change(() => { c.students = [...c.students].sort((x, y) => (x.seat ?? 999) - (y.seat ?? 999)).map((s, i) => ({ ...s, seat: i + 1 })); delete c.vacantSeats; }, { manual: true });
   },
   'paste-clear': () => { app.ui.pastePreview = null; app.ui.pasteText = ''; app.ui.rosterOpen = false; render(); },
   'paste-apply': ({ c }) => {
@@ -90,7 +90,7 @@ export const rosterClick = {
     change(() => {
       const added = rows.map((r) => ({ id: uid('s'), seat: r.seat, studentNo: r.studentNo, name: r.name }));
       c.students = [...c.students, ...added];
-    }, { rerender: false });
+    }, { rerender: false, manual: true });
     app.ui.pastePreview = null; app.ui.pasteText = ''; render(); toast(`已加入 ${rows.length} 位${skipped ? `，${skipped} 位學號已在名單上，略過` : ''}`);
   },
 };
@@ -103,7 +103,7 @@ export const rosterChange = {
         const { [d.key]: _, ...rest } = s;
         return t.value ? { ...rest, [d.key]: t.value } : rest;   // 清空＝拿掉欄位
       });
-    });
+    }, { manual: true });
   },
   'class-field': ({ t, d, c }) => {
     change((data) => {
@@ -113,13 +113,13 @@ export const rosterChange = {
         const k = classKeyOf(t.value);
         if (k && k !== c.classKey && !data.school.classes[c.classKey] && !data.classes.some((x) => x !== c && x.classKey === k)) c.classKey = k;
       }
-    });
+    }, { manual: true });
   },
   'student-field': ({ t, d, c }) => {
     change(() => {
       if (d.key === 'name') rememberNameEdit(app.data, c.students.find((s) => s.id === d.id) ?? {}, t.value.trim());
       c.students = c.students.map((s) => (s.id === d.id ? { ...s, [d.key]: d.key === 'seat' ? (t.value ? Number(t.value) : null) : t.value.trim() } : s));
-    });
+    }, { manual: true });
   },
 };
 

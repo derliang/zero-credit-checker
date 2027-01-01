@@ -6,7 +6,7 @@ import { csvCell, taiwanStamp } from './roll.js';
 import { LEAVE_TYPES } from '../src/index.js';
 
 /** 和某位學生有關的事（依 key 的 classId、studentId） */
-const STUDENT_KINDS = new Set(['major', 'absence', 'roll', 'warning', 'appeal']);
+const STUDENT_KINDS = new Set(['major', 'absence', 'roll', 'warning', 'appeal', 'student']);
 /** 全校共用的事，任何報表都要列 */
 const SCHOOL_KINDS = new Set(['calendar', 'calendarDeleted', 'rule', 'setting', 'semester', 'final']);
 
@@ -27,10 +27,10 @@ function subjectsOf(data, list, i) {
   for (let j = i - 1; value === undefined && j >= 0; j--) if (list[j].key === rec.key) value = list[j].value;
   let classId = null;
   let studentId = null;
-  if (kind === 'major') { classId = a; studentId = b; }
+  if (kind === 'major' || kind === 'student') { classId = a; studentId = b; }
   else if (kind === 'absence' || kind === 'roll') { classId = a; studentId = value?.studentId ?? null; }
   else if (kind === 'warning' || kind === 'appeal') { classId = value?.classId ?? null; studentId = value?.studentId ?? null; }
-  else if (kind === 'mark' || kind === 'subject') classId = a;
+  else if (kind === 'mark' || kind === 'subject' || kind === 'class') classId = a;
   return { kind, a, b, c, d, value, classId, studentId };
 }
 
@@ -43,12 +43,47 @@ const className = (data, classId) => (data.classes ?? []).find((x) => x.id === c
 const moveClass = (data, key) => data.school?.classes?.[key]?.className ?? key;
 const slot = (s) => (s?.date ? `${md(s.date)} 第 ${s.period} 節` : '');
 
+const WEEKDAY = { 1: '週一', 2: '週二', 3: '週三', 4: '週四', 5: '週五', 6: '週六', 7: '週日' };
+const STUDENT_FIELDS = { seat: '座號', studentNo: '學號', name: '姓名', enrolledFrom: '轉入日期', suspendFrom: '休學起日', suspendTo: '復學日期' };
+const DATE_FIELDS = new Set(['enrolledFrom', 'suspendFrom', 'suspendTo']);
+/** 改了哪幾欄：「座號 3 → 4」；姓名只說改過（紀錄裡沒有字） */
+function studentChanges(was = {}, now = {}) {
+  const show = (k, v) => (v === '' || v === null || v === undefined ? '空白' : DATE_FIELDS.has(k) ? md(v) : v);
+  return Object.entries(STUDENT_FIELDS).filter(([k]) => (was[k] ?? '') !== (now[k] ?? ''))
+    .map(([k, label]) => (k === 'name' ? '姓名改過' : `${label} ${show(k, was[k])} → ${show(k, now[k])}`)).join('、');
+}
+const cellText = (c) => {
+  if (!c) return '沒課';
+  if ('odd' in c || 'even' in c) return `單週 ${c.odd?.s ?? '沒課'}／雙週 ${c.even?.s ?? '沒課'}`;
+  return c.s;
+};
+const versionText = (v) => (v ? `${md(v.startDate)}～${md(v.endDate)}` : '');
+
 /** 一筆紀錄 → { what, basis } */
 function describe(data, rec, x) {
   const who = () => nameOf(data, x.classId, x.studentId);
   const v = x.value;
   const verb = (add) => (rec.act === 'add' ? add : `${ACT[rec.act]}${add}`);
   switch (x.kind) {
+    case 'class': {
+      const label = v?.name ?? rec.was?.name ?? className(data, x.a);
+      const grade = rec.act === 'change' && rec.was?.grade !== v?.grade ? `（年級 ${rec.was?.grade ?? '空白'} → ${v?.grade ?? '空白'}）` : '';
+      const renamed = rec.act === 'change' && rec.was?.name !== v?.name ? `${rec.was?.name} → ` : '';
+      return { what: `${{ add: '新增', change: '修改', remove: '刪除' }[rec.act]}班級：${renamed}${label}${grade}`, basis: '' };
+    }
+    case 'student': {
+      const now = v ?? rec.was ?? {};
+      const name = nameOf(data, x.classId, x.studentId);
+      const head = `${{ add: '名單新增', change: '修改名單', remove: '名單刪除' }[rec.act]}：${className(data, x.a)} ${now.seat ? `${now.seat} 號 ` : ''}${name}`.replace(/ +$/, '');
+      return { what: rec.act === 'change' ? `${head}（${studentChanges(rec.was, v)}）` : head, basis: '' };
+    }
+    case 'ttver': return { what: `${{ add: '新增', change: '修改', remove: '刪除' }[rec.act]}課表版本：${moveClass(data, x.a)} ${rec.act === 'change' ? `${versionText(rec.was)} → ` : ''}${versionText(v ?? rec.was)}`, basis: '' };
+    case 'ttcell': {
+      const now = rec.act === 'remove' ? null : v;
+      const old = rec.act === 'add' ? null : rec.was;
+      const change = cellText(old) === cellText(now) ? `${cellText(now)}（任課老師改過）` : `${cellText(old)} → ${cellText(now)}`;
+      return { what: `修改課表格子：${moveClass(data, x.a)} ${WEEKDAY[x.c] ?? x.c}第 ${x.d} 節 ${change}`, basis: '' };
+    }
     case 'major': return { what: `${verb('重大變故')}${v?.review ? '審議資料' : '標記'}：${who()} ${md(x.c)} 第 ${x.d} 節`, basis: reviewText(v?.review) };
     case 'absence': return { what: `${verb('手動登記缺曠')}：${who()} ${md(v?.date)} 第 ${v?.period} 節 ${LEAVE_TYPES[v?.type] ?? v?.type ?? ''}`, basis: v?.note ?? '' };
     case 'roll': return { what: `${verb('點名修改')}：${who()} ${md(v?.date)} 第 ${v?.period} 節`, basis: v?.reason ?? '' };
@@ -79,7 +114,7 @@ export function decisionRows(data, scope) {
     const x = subjectsOf(data, list, i);
     if (scope && !SCHOOL_KINDS.has(x.kind)) {
       if (scope.classId && x.classId !== null && x.classId !== scope.classId) return;
-      if (x.kind === 'move' && scope.classKey && x.a !== scope.classKey) return;
+      if (['move', 'ttver', 'ttcell'].includes(x.kind) && scope.classKey && x.a !== scope.classKey) return;
       if (STUDENT_KINDS.has(x.kind) && ids && !ids.has(x.studentId)) return;
     }
     rows.push({ at: rec.at, time: taiwanStamp(rec.at), by: rec.by ?? '', kind: x.kind, ...describe(data, rec, x) });

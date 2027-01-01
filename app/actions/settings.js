@@ -33,7 +33,7 @@ export const settingsClick = {
     if (!kind) return;
     const before = JSON.stringify(app.data);
     app.ui.wipe = null;
-    change((data) => wipe(data, kind, { includeManual: manual }), { rerender: false });
+    change((data) => wipe(data, kind, { includeManual: manual }), { rerender: false, manual: true });
     app.ui.wipeUndo = { kind, before, rev: app.rev };   // 只有下一步之前可以復原
     render();
     wipeArchive();
@@ -42,7 +42,7 @@ export const settingsClick = {
     const u = app.ui.wipeUndo;
     if (!u || u.rev !== app.rev) return;
     app.ui.wipeUndo = null;
-    change(() => { app.data = JSON.parse(u.before); });
+    change(() => { app.data = JSON.parse(u.before); }, { manual: true });
     toast('已復原');
   },
   // 設定

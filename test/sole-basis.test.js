@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { emptyData, compute } from '../app/model.js';
 import { pendKey } from '../app/pending.js';
+import { trackDecisions } from '../app/decisions.js';
+import { decisionRows } from '../app/decisionlist.js';
 import { readAttendanceFile } from '../app/attendance.js';
 import { prepareAttendance, applyAttendanceBatch } from '../app/importbatch.js';
 import { calendarGaps, finalChecks, finalFacts, finalize, unfinalize } from '../app/final.js';
@@ -115,4 +117,45 @@ test('定案快照：全校資料、結果、定案人、檢查碼；改過就�
   const again = replayProof(record, JSON.parse(dataText));
   assert.deepEqual([again.diffs, again.failed, again.sameFingerprint], [[], [], true]);
   assert.equal(emptyData().finals.length, 0);
+});
+
+// ── 手動修改紀錄 ──
+
+const logged = (data, fn) => {
+  const finish = trackDecisions(data, { manual: true });
+  fn(data);
+  return finish(data, '2026-11-02T00:00:00.000Z');
+};
+
+test('名單與轉入休學日期的手動修改：記誰、何時、改了什麼，不留姓名', () => {
+  const data = demoData();
+  data.operator = '承辦甲';
+  const cls = data.classes[0];
+  const s = cls.students[0];
+  const added = logged(data, () => { cls.students = cls.students.map((x) => (x.id === s.id ? { ...x, name: '虛構改名', enrolledFrom: '2026-10-01' } : x)); });
+  assert.equal(added.length, 1);
+  assert.deepEqual([added[0].kind, added[0].act, added[0].by, added[0].at], ['student', 'change', '承辦甲', '2026-11-02T00:00:00.000Z']);
+  assert.ok(!JSON.stringify(added).includes('虛構改名') && !JSON.stringify(added).includes(s.name));
+  const [row] = decisionRows(data);
+  assert.match(row.what, /修改名單：高一甲班 1 號 虛構改名（姓名改過、轉入日期 空白 → 10\/1）/);
+  logged(data, () => { cls.students = cls.students.filter((x) => x.id !== s.id); });
+  assert.match(decisionRows(data)[0].what, /名單刪除：高一甲班 1 號 （名單已移除的學生）/);
+});
+
+test('課表格子與版本的手動修改有紀錄；匯入整批換掉的不記；刪整班只記一筆', () => {
+  const data = demoData();
+  const cls = data.classes[0];
+  const v = data.school.classes[cls.classKey].timetableVersions[0];
+  const added = logged(data, () => { v.cells[1][1] = { subject: '美術', teacher: '虛構師' }; });
+  assert.deepEqual(added.map((x) => [x.kind, x.act]), [['ttcell', 'change']]);
+  assert.ok(!JSON.stringify(added).includes('虛構師'));
+  assert.match(decisionRows(data)[0].what, /修改課表格子：高一甲班 週一第 1 節 國文 → 美術/);
+  assert.equal(decisionRows(data, { classId: data.classes[1].id, classKey: data.classes[1].classKey }).length, 0);
+  // 不是手動修改（匯入）：不比對名單與課表
+  const finish = trackDecisions(data);
+  v.cells[1][2] = { subject: '音樂', teacher: '虛構師' };
+  assert.equal(finish(data).length, 0);
+  const gone = logged(data, () => { data.classes = data.classes.slice(1); });
+  assert.deepEqual(gone.filter((x) => x.kind === 'student' || x.kind === 'class').map((x) => x.kind), ['class']);
+  assert.match(decisionRows(data)[0].what, /刪除班級：高一甲班/);
 });

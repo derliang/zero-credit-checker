@@ -2,6 +2,9 @@
 // 集中在這裡比對，任何一條改資料的路徑（含復原、清除）都記得到，不必在每個按鈕各寫一次。
 // 一筆紀錄：{ at, by?, act: 'add'|'change'|'remove', kind, key, value? }。只記代號不記姓名。紀錄只增不刪。
 // 另有兩種學校端的事實：預警通知（data.warnings）、申復申訴結果（data.appeals），以及重大變故的審議資料。
+// 名單、轉入休學日期、班級、課表版本與格子只在「手動修改」時比對（change(fn, { manual: true })）：匯入整批換掉的不算人工決定。
+// 這幾種的 change／remove 另記 was（改之前的值）；姓名與任課老師只存雜湊，看得出改過、不留字。
+import { sha256Hex } from '../src/report/sha256.js';
 
 export const decisionsOf = (data) => data.decisions ?? [];
 export const warningsOf = (data) => data.warnings ?? [];
@@ -13,8 +16,30 @@ const UI_SETTINGS = new Set(['schoolName', 'signers', 'schoolSummarySign', 'repo
 
 const fromImport = (m) => String(m.source ?? '').startsWith('ics:') && !m.edited;
 
+const code = (text) => (text ? sha256Hex(String(text)).slice(0, 8) : '');
+const slotCode = (x) => (x?.subject ? { s: x.subject, ...(x.teacher ? { t: code(x.teacher) } : {}) } : null);
+const cellCode = (cell) => (cell?.odd || cell?.even ? { odd: slotCode(cell.odd), even: slotCode(cell.even) } : slotCode(cell));
+
+/** 手動改得到、但匯入也會整批換掉的資料：名單、班級、課表版本與格子（解除休學產生的版本是推算的，不算） */
+function manualSnapshot(data, put) {
+  for (const c of data.classes ?? []) {
+    put('class', c.id, { name: c.name, grade: c.grade ?? null });
+    for (const s of c.students ?? []) put('student', `${c.id}|${s.id}`, { seat: s.seat ?? null, studentNo: s.studentNo ?? '', name: code(s.name), enrolledFrom: s.enrolledFrom ?? '', suspendFrom: s.suspendFrom ?? '', suspendTo: s.suspendTo ?? '' });
+  }
+  for (const [k, sc] of Object.entries(data.school?.classes ?? {})) {
+    for (const v of sc.timetableVersions ?? []) {
+      if (v.resumes) continue;
+      put('ttver', `${k}|${v.id}`, { startDate: v.startDate, endDate: v.endDate, label: v.label ?? '' });
+      for (const [wd, row] of Object.entries(v.cells ?? {})) {
+        for (const [p, cell] of Object.entries(row ?? {})) if (cell) put('ttcell', `${k}|${v.id}|${wd}|${p}`, cellCode(cell));
+      }
+    }
+  }
+}
+const MANUAL_KINDS = new Set(['class', 'student', 'ttver', 'ttcell']);
+
 /** 目前資料裡所有「人做的決定」：鍵 → { kind, value（字串）, onlyChange? } */
-function snapshot(data) {
+function snapshot(data, manual = false) {
   const out = new Map();
   // onlyChange＝新增、刪除是匯入造成的（不是決定），只有內容改了才記
   const put = (kind, id, value, onlyChange = false) => out.set(`${kind}|${id}`, { kind, value: JSON.stringify(value ?? null), onlyChange });
@@ -46,6 +71,7 @@ function snapshot(data) {
   for (const w of warningsOf(data)) put('warning', w.id, w);
   for (const a of appealsOf(data)) put('appeal', a.id, a);
   for (const f of data.finals ?? []) put('final', f.id, f);
+  if (manual) manualSnapshot(data, put);
   return out;
 }
 
@@ -53,19 +79,26 @@ function snapshot(data) {
  * 包住一次資料變更：回傳 finish(變更後的資料)，把這次多出的決定接在原本的紀錄後面。
  * fn 可能整份換掉資料（復原、清除），所以紀錄以變更前的為準，不會跟著被復原掉。
  */
-export function trackDecisions(before) {
-  const snap = snapshot(before);
+export function trackDecisions(before, { manual = false } = {}) {
+  const snap = snapshot(before, manual);
   const log = decisionsOf(before);
   return (after, at = new Date().toISOString()) => {
-    const next = snapshot(after);
+    const next = snapshot(after, manual);
     const by = after.operator || before.operator;
     const added = [];
-    const add = (act, key, { kind, value }) => added.push({ at, ...(by ? { by } : {}), act, kind, key, ...(act === 'remove' ? {} : { value: JSON.parse(value) }) });
+    const add = (act, key, { kind, value }, was) => added.push({ at, ...(by ? { by } : {}), act, kind, key, ...(act === 'remove' ? {} : { value: JSON.parse(value) }), ...(was && MANUAL_KINDS.has(kind) ? { was: JSON.parse(was.value) } : {}) });
+    // 整個班、整個版本新增或刪除時只記那一筆，裡面的學生、格子不逐一列
+    const whole = (key, other) => {
+      const [kind, a, b] = key.split('|');
+      if (kind === 'student') return !other.has(`class|${a}`);
+      if (kind === 'ttcell') return !other.has(`ttver|${a}|${b}`);
+      return false;
+    };
     for (const [key, x] of next) {
       const old = snap.get(key);
-      if (!old) { if (!x.onlyChange) add('add', key, x); } else if (old.value !== x.value) add('change', key, x);
+      if (!old) { if (!x.onlyChange && !whole(key, snap)) add('add', key, x); } else if (old.value !== x.value) add('change', key, x, old);
     }
-    for (const [key, x] of snap) if (!next.has(key) && !x.onlyChange) add('remove', key, x);
+    for (const [key, x] of snap) if (!next.has(key) && !x.onlyChange && !whole(key, next)) add('remove', key, x, x);
     if (added.length || log.length) after.decisions = [...log, ...added];
     return added;
   };

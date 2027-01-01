@@ -53,3 +53,27 @@ test('#245 缺資料、暫停判定、只有提醒都不顯示綠色安心訊息
   assert.ok(bar([sub('safe')]).includes('status-bar ok'));
   assert.ok(bar([sub('near'), sub('safe', true)]).includes('另 1 科暫停判定'));
 });
+
+test('結論列把改判「不以零分計」的科目和要 0 分的分開算', () => {
+  const two = [sub('reached'), { ...sub('reached'), subject: '科改' }];
+  const mixed = bar(two, { waived: new Set(['科改']) });
+  assert.ok(mixed.includes('status-bar danger') && mixed.includes('✕ 1 科已達 1/3（要 0 分）'));
+  assert.ok(mixed.includes('另 1 科改判：不以零分計（科改 3／18）'));
+  assert.ok(mixed.includes('<span>科reached 3／18</span>'), '紅字那段只列要 0 分的科目');
+  const all = bar(two, { waived: new Set(['科改', '科reached']) });
+  assert.ok(all.includes('status-bar info') && !all.includes('status-bar danger') && !all.includes('要 0 分'));
+  assert.ok(all.includes('● 2 科已達 1/3，改判：不以零分計') && all.includes('科改 3／18'));
+  assert.ok(bar(two).includes('✕ 2 科已達 1/3（要 0 分）'));
+});
+
+test('學生頁依最新一筆申復結果決定結論列', () => {
+  const { d, c, app, r } = setup();
+  const st = r.students.find((s) => s.subjects.some((x) => !x.hold?.length && x.modes[r.meta.officialMode ?? 'broad']?.noExclusion.level === 'reached'));
+  const page = () => String(studentView(app, c, r, st.student.id));
+  const names = st.subjects.map((s) => s.subject);
+  d.appeals = names.map((subject, i) => ({ id: `a${i}`, classId: c.id, studentId: st.student.id, subject, date: '2026-01-05', result: 'changed', basis: '虛構決議' }));
+  assert.ok(!page().includes('（要 0 分）') && page().includes('科已達 1/3，改判：不以零分計'));
+  d.appeals.push(...names.map((subject, i) => ({ id: `b${i}`, classId: c.id, studentId: st.student.id, subject, date: '2026-01-06', result: 'upheld', basis: '虛構決議' })));
+  assert.ok(page().includes('（要 0 分）'));
+});
+

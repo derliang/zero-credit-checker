@@ -1856,7 +1856,7 @@ div.manage h3 { margin: 0; color: var(--muted); }
   .set-nav button { flex: none; }
   .mode-pick { grid-template-columns: 1fr; }
 }
-.status-bar > .status-tail { flex: 0 0 auto; margin-left: auto; }
+.status-bar > .status-tail { flex: 0 1 auto; min-width: 0; margin-left: auto; }
 .stu-subj th.gap-col, .stu-subj td.gap-col { text-align: left; }
 /* 行事曆判讀規則（設定、行事曆頁判讀結果卡） */
 .cal-rule-list { list-style: none; margin: var(--sp-sm) 0 0; padding: 0; display: grid; gap: var(--sp-xs); }

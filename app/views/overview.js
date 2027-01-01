@@ -22,6 +22,8 @@ import { hasAbsenceData } from '../flow.js';
 import { issuesFor, issueState, finalStatus } from '../issues.js';
 import { classLacks, lackingClasses } from '../lack.js';
 import { drawerView } from './drawer.js';
+import { overviewChart } from './ovchart.js';
+import { printHead } from '../printhead.js';
 import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
@@ -275,6 +277,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   return html`
   <div class="page ov">
     ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : `${cls.name}${homeroomTag(app.data, cls)}`}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
+    ${printHead(app.data, lastDate, { term: false })}
     ${staleBanner(app)}
     ${trial ? '' : verdictCard(app.verdictModel, { all: !!app.ui.vdAll, readOnly: !!app.termInfo?.readOnly })}
     <section class="card ov-verdict" aria-labelledby="ov-verdict-h">
@@ -295,6 +298,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       ${downloads}
     </section>
     ${finalCard(app, app.termInfo?.cur ?? app.data.semester.label)}
+    ${overviewChart(app, cls, result, students, { cross, variant, mode, unknown, lastDate, title: cross ? rangeName(app.data, ui) : cls.name })}
     ${cross ? crossPanel(app, scope, ui.range?.grade ?? null) : ''}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}
 

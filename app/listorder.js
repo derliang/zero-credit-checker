@@ -10,6 +10,12 @@ export function setListOrder(app, items, hash = hereHash()) {
   app.ui.listOrder = { hash, items: list };
 }
 
+/** 換頁時記下「明細頁是從哪一頁點進來的」。明細頁之間（上一位／下一位、單科）和週課表補登來回不改 */
+export function noteListFrom(app, oldHash, newHash) {
+  const name = (h) => h.split('?')[0].split('/')[1] ?? '';
+  if (['student', 'subject'].includes(name(newHash)) && !['student', 'subject', 'roll'].includes(name(oldHash))) app.ui.from = { hash: oldHash };
+}
+
 /** 學生頁的上一位／下一位：從名單進來的照名單；回傳 null＝沒有名單可用 */
 export function listNeighbours(app, studentId, classId) {
   const o = app.ui?.listOrder;

@@ -9,6 +9,7 @@ import { canStartInDownloads, pickFromDownloads } from './pickfile.js';
 import { filesFromEntries } from './folderimport.js';
 import { BRUSHES, cellKey, planBrush, strokeMode } from './roll.js';
 import { nextTrail, fitCrumbs } from './trail.js';
+import { noteListFrom } from './listorder.js';
 import { pickState } from './pickall.js';
 import { renderDl, FORMAL_DOCS, blockedByStale, closeDl } from './actions/download.js';
 import { readImport, closeImport, readImportFolder, dropImport } from './actions/import.js';
@@ -20,6 +21,7 @@ import { render, cls, ReadOnlyError } from './core.js';
 import { setAnchor, problem } from './feedback.js';
 import { setClicked, modalDialog } from './focus.js';
 import { pickBoxesOf, syncPickAll } from './pickboxes.js';
+import { stampPrintTime } from './printhead.js';
 import { paint } from './render.js';
 import { parseRoute } from './route.js';
 import { host, app, painting, root, input } from './state.js';
@@ -74,8 +76,9 @@ window.addEventListener('scroll', () => {
   if (y > 220) document.body.classList.add('scrolled'); else if (y < 20) document.body.classList.remove('scrolled');
 }, { passive: true });
 
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', (e) => {
   const r = parseRoute();
+  if (e.oldURL) noteListFrom(app, new URL(e.oldURL).hash, location.hash);
   const key = `${r.name}/${r.args.join('/')}`;
   if (app.ui.problem) app.ui.problem = Date.now() - app.ui.problem.time < 800 ? { ...app.ui.problem, route: location.hash, at: null } : null;
   // 位置列的足跡（設計稿第 7 項）：回到剛才那頁時，捲動位置也還原
@@ -173,6 +176,7 @@ const closeMore = (keep) => document.querySelectorAll('details.head-more[open]')
 document.addEventListener('click', (e) => closeMore(e.target));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(null); });
 window.addEventListener('resize', () => fitCrumbs(document));
+window.addEventListener('beforeprint', () => stampPrintTime(document));
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

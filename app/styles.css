@@ -1292,6 +1292,35 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   .cols > * + * { margin-top: var(--sp-2h); }
 }
 
+/* 網頁列印：首頁與檢核結果只留內容（DESIGN.md §53.6）。圖改灰階，靠 ✕、! 與線型分辨 */
+.print-only { display: none; }
+@media print {
+  .print-only { display: block; }
+  .print-head p { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-sm); }
+  .projection-note, .home-center { display: none !important; }
+  .chart-card, .home-stats, .home-side {
+    --danger: #1E2430; --danger-soft: #C9CDD4; --danger-text: #1E2430; --warn: #4A5260; --warn-soft: #EEF0F3; --warn-text: #1E2430;
+    --select: #3A414D; --holiday: #6B7280; --holiday-soft: #E5E7EB; --control-border: #8A919C; --line-strong: #C9CDD4;
+  }
+  .chart-card, .exc { break-inside: avoid; }
+  .chart-card table { min-width: 0 !important; font-size: 9pt; line-height: 13pt; }
+  .chart-card th, .chart-card td { min-width: 0 !important; padding: 2px 3px; white-space: normal; }
+  .chart-card td button, .home-cal td a { min-height: 0; padding: 0; line-height: 13pt; }
+  .risk-heat td.risk-all { outline: 1.5pt solid var(--ink); outline-offset: -2pt; }
+  .page .home-main, .page .ov-verdict { display: block; }
+  .home-main > * + *, .home-side > * + * { margin-top: var(--sp-2h); }
+  .home-side { display: block; }
+  .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-sm); }
+  /* 上面的 .card 是 block，四格數字要維持一格直排 */
+  .page .card.home-stat { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2xs); border: 1px solid var(--line); border-radius: var(--radius-md); padding: var(--sp-sm); }
+  .home-stat > * + * { margin-top: 0 !important; }
+  .home-num { font-size: var(--fs-md); line-height: var(--lh-md); }
+  /* 折線圖撐滿橫向紙會太高、把整張圖擠到下一頁 */
+  .chart-card .trend { max-width: 180mm; }
+  /* 檢核結果的年級、班級卡是導覽，不印；不計入的摘要照印（§32） */
+  .cross-panel > .card-head, .cross-panel .dash-grid, .cross-panel .dash-hits { display: none !important; }
+}
+
 /* 缺曠學生清單超過 40 人時畫面只先顯示 30 人，列印一律全部 */
 @media screen { table.att-students > tbody > tr.att-more { display: none; } }
 
@@ -1859,7 +1888,7 @@ div.manage h3 { margin: 0; color: var(--muted); }
   .set-nav button { flex: none; }
   .mode-pick { grid-template-columns: 1fr; }
 }
-.status-bar > .status-tail { flex: 0 0 auto; margin-left: auto; }
+.status-bar > .status-tail { flex: 0 1 auto; min-width: 0; margin-left: auto; }
 .stu-subj th.gap-col, .stu-subj td.gap-col { text-align: left; }
 /* 行事曆判讀規則（設定、行事曆頁判讀結果卡） */
 .cal-rule-list { list-style: none; margin: var(--sp-sm) 0 0; padding: 0; display: grid; gap: var(--sp-xs); }
@@ -2179,6 +2208,27 @@ td.heat2 { background: var(--line-strong); }
 td.heat3 { background: var(--control-border); color: var(--heat3-ink, var(--ink)); }
 td.heat4 { background: var(--holiday); color: var(--on-select); }
 td.heat5 { background: var(--select); color: var(--on-select); }
+/* 檢核結果的圖表卡（§53.3）：風險熱度格、節次格可點，點了在圖下列名單 */
+.risk-heat td, .slot-heat td { min-width: 3.5em; text-align: center; }
+.risk-heat tbody th, .slot-heat tbody th { text-align: left; white-space: nowrap; font-weight: 400; }
+.risk-heat td.risk-all { background: var(--danger-soft); color: var(--danger-text); font-weight: 700; }
+.risk-heat td.risk-near { background: var(--warn-soft); color: var(--warn-text); }
+.risk-heat td.risk-none { color: var(--muted); }
+.risk-heat td button, .slot-heat td button { display: block; width: 100%; min-height: 44px; padding: 0 var(--sp-xs); border: 0; background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.risk-heat td button[aria-pressed="true"], .slot-heat td button[aria-pressed="true"] { outline: 3px solid var(--focus); outline-offset: -3px; }
+.risk-detail { display: grid; gap: var(--sp-xs); }
+.risk-detail p { margin: 0; }
+.risk-detail a { display: inline-flex; align-items: center; min-height: 44px; }
+.risk-names { display: flex; flex-wrap: wrap; column-gap: var(--sp-lg); }
+/* 手機：節次熱度五天要放得進一屏 */
+@media screen and (max-width: 479px) { table.slot-heat th, table.slot-heat td { min-width: 0; padding-left: var(--sp-2xs); padding-right: var(--sp-2xs); } .slot-heat td button { min-width: 44px; padding: 0; } }
+.trend polyline.reached { stroke: var(--danger); stroke-width: 3; }
+.trend polyline.near { stroke: var(--warn); stroke-dasharray: 9 4; }
+.trend polyline.remind { stroke: var(--control-border); stroke-dasharray: 2 4; }
+.trend circle.reached { fill: var(--danger); }
+.trend circle.near { fill: var(--warn); }
+.trend circle.remind { fill: var(--control-border); }
+.trend line.now { stroke: var(--control-border); stroke-dasharray: 2 3; }
 .home-cal td.cal-hard { background: var(--select); }
 .home-cal td.cal-hard a { color: var(--on-select); font-weight: 700; }
 .home-cal td.cal-soft { background: var(--holiday-soft); }

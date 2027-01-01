@@ -63,7 +63,7 @@ test('頁內不再畫「還有 N 件…」那一行；下載報告與總表前�
 });
 
 // ───────── 第 14 項：明細頁記得從哪張名單來 ─────────
-import { setListOrder, listNeighbours } from '../app/listorder.js';
+import { setListOrder, listNeighbours, noteListFrom } from '../app/listorder.js';
 import { appSource } from './helpers/app-source.js';
 
 test('學生頁的上一位／下一位照點進來的名單（可跨班）；不是從那張名單來的就不用', () => {
@@ -76,3 +76,17 @@ test('學生頁的上一位／下一位照點進來的名單（可跨班）；�
   app.ui.from = { name: 'overview', hash: '#/overview' };
   assert.equal(listNeighbours(app, 's9', 'B'), null);
 });
+
+test('進明細頁記下來源名單；上一位／下一位、單科、週課表補登來回不蓋掉', () => {
+  const app = { ui: {} };
+  setListOrder(app, [{ id: 's1', cls: 'A', name: '甲' }, { id: 's2', cls: 'A', name: '乙' }], '#/leave');
+  assert.equal(listNeighbours(app, 's1', 'A'), null, '還沒換過頁');
+  noteListFrom(app, '#/leave', '#/student/s1?class=A');
+  assert.equal(listNeighbours(app, 's1', 'A').next.id, 's2');
+  for (const [from, to] of [['#/student/s1', '#/student/s2'], ['#/student/s2', '#/subject/s2/x'], ['#/subject/s2/x', '#/student/s2'], ['#/student/s2', '#/roll?student=s2'], ['#/roll?student=s2', '#/student/s2']]) noteListFrom(app, from, to);
+  assert.equal(listNeighbours(app, 's2', 'A').prev.id, 's1');
+  noteListFrom(app, '#/todo', '#/student/s1');
+  assert.equal(listNeighbours(app, 's1', 'A'), null, '從別頁進來就不用那張名單');
+  assert.match(appSource(), /noteListFrom\(app, new URL\(e\.oldURL\)\.hash, location\.hash\)/);
+});
+

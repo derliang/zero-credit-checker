@@ -25,7 +25,7 @@ export const UI_FIELDS = {
   narrow: {},                                          // 首頁是否以手機寬度畫
   trail: {},                                           // 位置列的足跡
   here: {},                                            // 目前這一頁（下一頁的返回目標）
-  from: {},                                            // listorder.js 的「上一位／下一位」仍讀這個欄位，目前沒有地方寫入
+  from: {},                                            // 明細頁是從哪一頁點進來的（listorder.js 的「上一位／下一位」）
   crumbOpen: { leave: false },
   stepMenu: { leave: false },
   termMenu: {},
@@ -163,6 +163,11 @@ export const UI_FIELDS = {
   ovMatrix: { init: true },
   ovTab: {},
   ovTable: {},
+  ovchartTab: {},                                      // 檢核結果的圖表卡
+  ovchartTable: {},
+  ovchartFold: {},
+  ovCell: { leave: '' },                               // 圖上點開的那一格（熱度圖、節次）
+  ovSlot: { leave: '' },
   homeTab: {},
   homeTable: {},
   homeFold: {},

@@ -2423,3 +2423,16 @@ table.diff-grid summary.add { background: var(--select); color: var(--on-select)
 table.diff-grid summary.del { border: 2px solid var(--control-border); }
 table.diff-grid summary.chg { border: 2px dashed var(--control-border); }
 table.diff-grid details p { margin: var(--sp-xs) 0; text-align: left; white-space: nowrap; }
+
+/* 週次首欄直向合併的一般資料表（DESIGN §53.4） */
+@media print, screen and (min-width: 720px) {
+  table.t tbody.week-group > tr:first-child > td, table.t tbody.week-group > tr:first-child > th { border-top: 2px solid var(--control-border); }
+  table.t td.week-cell { background: var(--surface-sunk); border-right: 1px solid var(--line); vertical-align: top; }
+}
+/* 可排序的欄頭：按鈕不要撐寬欄位；調課紀錄欄多，內距收小、狀態不直排 */
+table.t th[aria-sort] > .btn.ghost.sm { padding-left: var(--sp-2xs); padding-right: var(--sp-2xs); border-color: transparent; white-space: nowrap; }
+@media screen and (min-width: 720px) {
+  table.t.moves-t th, table.t.moves-t td { padding-left: var(--sp-xs); padding-right: var(--sp-xs); }
+  table.t.moves-t td.mv-state .pill { white-space: nowrap; }
+  table.t.moves-t td[data-label="科目・老師"] > span.muted { display: block; }
+}

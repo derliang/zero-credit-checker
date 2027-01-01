@@ -32,6 +32,7 @@ import { majorReviewCard, factCard } from './decisions.js';
 import { latestAppeal } from '../decisionlist.js';
 import { warningCard, appealCard } from './notices.js';
 import { studentCharts, gapBar } from './studentcharts.js';
+import { patternNotes } from './reminders.js';
 
 export const STATUS = { counted: '', planned: '預排請假（日期未到）', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -179,6 +180,7 @@ export function studentView(app, cls, result, studentId) {
     ${gate.note}
     ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠檢核</button></div>` : ''}
     ${moveAlerts([...new Map(subs.flatMap((sr) => sr.notices ?? []).map((n) => [n.key, n])).values()])}
+    ${pend ? '' : patternNotes(st, { mode, variant })}
     ${pend ? '' : studentCharts(app, cls, result, st, { mode, variant, through: asOf })}
     <section class="card stu-judge sticky-list">
       <div class="card-head"><h2>各科判定</h2>${modeTag(app)}</div>

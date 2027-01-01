@@ -170,7 +170,8 @@ test('檢核結果矩陣：科目標頭連到單科的扣除清單', () => {
   const s = setup();
   Object.assign(s.app.ui, { ovMatrix: true, ovAll: true });
   const out = String(overviewView(s.app, s.cls, s.result));
-  const head = out.slice(out.indexOf('<thead>'), out.indexOf('</thead>'));
+  const mx = out.slice(out.indexOf('class="mx compact"'));   // 上方圖表卡也有表格
+  const head = mx.slice(mx.indexOf('<thead>'), mx.indexOf('</thead>'));
   const links = [...head.matchAll(/<a class="mx-head" href="#\/subject\/([^\/]+)\/([^"?]+)\?at=ded"/g)];
   assert.equal(links.length, s.result.subjects.length);
   for (const [, id, subject] of links) {

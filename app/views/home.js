@@ -14,6 +14,8 @@ import { weekNo, weekMonday } from '../../src/weeks.js';
 import { chartCard, heatCell, heatLevel } from './chartcard.js';
 import { seatName } from './overview.js';
 import { typeLabel } from '../leavecounts.js';
+import { TERMS } from '../../src/wording.js';
+import { printHead } from '../printhead.js';
 
 const enc = encodeURIComponent;
 export const homeClassHref = (id) => `#/home?class=${enc(id)}`;
@@ -140,12 +142,13 @@ function mixTab(data, model, leaves) {
   return { body, point: total ? `曠課、事假、缺占全部請假的 ${Math.round((hard / total) * 100)}%（${hard}／${total} 節）。` : '目前沒有請假紀錄。' };
 }
 
-function studentWeekTab(data, model, cls) {
+/** 學生×週熱度格；href＝點學生要去哪（首頁是個人視角，檢核結果是學生頁） */
+export function studentWeekTab(data, model, cls, href = homeStudentHref) {
   const { weeks, rows } = studentWeeks(data, cls, model.week);
   const max = Math.max(0, ...rows.flatMap((r) => r.cells));
   const body = html`<div class="scroll"><table class="grid home-heat"><thead><tr><th>學生＼週次</th>${weeks.map((w) => html`<th>${w}</th>`)}</tr></thead>
-    <tbody>${rows.map((r) => html`<tr><th scope="row"><a href="${homeStudentHref(cls.id, r.student.id)}">${nameOf(r.student)}</a></th>${r.cells.map((n) => heatCell(heatLevel(n, max), n || '·'))}</tr>`)}</tbody></table></div>
-    <p class="small muted">每週曠課、事假、缺節數；顏色愈深愈多。點學生看個人。</p>`;
+    <tbody>${rows.map((r) => html`<tr><th scope="row"><a href="${href(cls.id, r.student.id)}">${nameOf(r.student)}</a></th>${r.cells.map((n) => heatCell(heatLevel(n, max), n || '·'))}</tr>`)}</tbody></table></div>
+    <p class="small muted">每週曠課、事假、缺節數；顏色愈深愈多。<span class="no-print">點學生看個人。</span></p>`;
   const top = rows[0];
   return { body, point: top?.sum ? `${nameOf(top.student)}最近 ${weeks.length} 週缺最多（${top.sum} 節）。` : '這幾週沒有曠課、事假、缺。' };
 }
@@ -156,7 +159,7 @@ function calendarTab(data, model, cls, sid) {
   const short = (t) => (typeLabel(t) || '').slice(0, 1);
   const body = html`<div class="scroll"><table class="grid home-cal"><thead><tr><th>週次</th>${WEEKDAYS.map((w) => html`<th>${w}</th>`)}</tr></thead>
     <tbody>${rows.map((r) => html`<tr><th scope="row">${r.week}</th>${r.days.map((d) => html`<td class="${d.n ? (d.hard ? 'cal-hard' : 'cal-soft') : d.off ? 'cal-off' : ''}">${d.n ? html`<a href="#/student/${enc(sid)}?class=${enc(cls.id)}&tab=leave&month=${d.date.slice(0, 7)}" title="${day(d.date)}">${short(d.type)}${d.n}</a>` : d.off ? '放假' : '·'}</td>`)}</tr>`)}</tbody></table></div>
-    <p class="small muted">深色＝計入 1/3（曠課、事假、缺），淺色＝其他假別，數字＝節數；點一天看節次。</p>`;
+    <p class="small muted">深色＝計入 1/3（曠課、事假、缺），淺色＝其他假別，數字＝節數<span class="no-print">；點一天看節次</span>。</p>`;
   const byDay = [0, 0, 0, 0, 0];
   for (const r of rows) r.days.forEach((d, i) => { if (d.hard) byDay[i] += 1; });
   const top = Math.max(...byDay);
@@ -202,9 +205,9 @@ function chartFor(app, model, leaves, view) {
 function streakCard(app, model) {
   const list = streaks(app.data, model);
   return html`<section class="card"><h2>連續缺課 3 天以上</h2>
-    ${list.length ? html`<div class="scroll"><table class="t"><thead><tr><th>班級</th><th>學生</th><th>連續天數</th><th>最後到校</th><th>操作</th></tr></thead>
+    ${list.length ? html`<div class="scroll"><table class="t"><thead><tr><th>班級</th><th>學生</th><th>連續天數</th><th>最後到校</th><th class="no-print">操作</th></tr></thead>
       <tbody>${list.map((x) => html`<tr><td>${x.className}</td><td>${nameOf(x.student)}</td><td>${x.days} 天</td><td>${x.lastAt ? day(x.lastAt) : '—'}</td>
-        <td><a href="${homeStudentHref(x.classId, x.student.id)}">學生頁</a></td></tr>`)}</tbody></table></div>` : html`<p class="small muted">目前沒有。</p>`}
+        <td class="no-print"><a href="${homeStudentHref(x.classId, x.student.id)}">學生頁</a></td></tr>`)}</tbody></table></div>` : html`<p class="small muted">目前沒有。</p>`}
     <p class="small muted">給輔導室提早介入；不含公假。第 1～7 節都有請假紀錄才算一天，假日不中斷。</p></section>`;
 }
 
@@ -213,14 +216,24 @@ function topCard(app, model) {
   const max = Math.max(1, ...list.map((c) => c.total));
   return html`<section class="card"><h2>本週請假最多的班</h2>
     ${list.length ? html`<ul class="plain-list home-top">${list.map((c) => html`<li><a href="${homeClassHref(c.id)}">${c.name} ›</a>${bar([['hard', c.used], ['soft', c.total - c.used]], max)}<span class="small muted">${c.total} 節（列入各科 ${c.used}）</span></li>`)}</ul>
-      <p class="small muted">點班級，「目前查看」換成那一班。</p>` : html`<p class="small muted">${model.stale ? '本週還沒有缺曠資料。' : '本週沒有請假紀錄。'}</p>`}</section>`;
+      <p class="small muted no-print">點班級，「目前查看」換成那一班。</p>` : html`<p class="small muted">${model.stale ? '本週還沒有缺曠資料。' : '本週沒有請假紀錄。'}</p>`}</section>`;
 }
 
 function studentSide(view) {
   const sid = view.row.student.id;
-  return html`<section class="card"><h2>這位學生</h2><div class="actions">
+  return html`<section class="card no-print"><h2>這位學生</h2><div class="actions">
     <a class="btn" href="#/student/${enc(sid)}?class=${enc(view.cls.id)}">各科判定（第 6 步）</a>
     <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${view.cls.id}" data-student="${sid}" data-report="slip">下載預警單</button></div></section>`;
+}
+
+/** 只在列印時出現的「已達 1/3 的學生」（§53.6、模擬頁 E4）：畫面上的名單在第 6 步 */
+function printReached(model) {
+  const rows = model.classes.filter((c) => c.hasData).flatMap((c) => c.students.filter((s) => !s.pending && s.level === 'reached').map((s) => ({
+    className: c.name, student: s.student, n: [...c.used].filter((k) => k.startsWith(`${s.student.id}|`)).length, subjects: s.model.subjects.filter((x) => x.level === 'reached').length,
+  }))).sort((a, b) => b.n - a.n);
+  return html`<section class="card print-only home-print-reached"><h2>已達 1/3 的學生</h2>
+    ${rows.length ? html`<table class="t"><thead><tr><th>班級</th><th>學生</th><th>${TERMS.inSubjects}</th><th>狀態</th></tr></thead>
+      <tbody>${rows.map((r) => html`<tr><td>${r.className}</td><td>${nameOf(r.student)}</td><td>${r.n}</td><td>✕ ${r.subjects} 科</td></tr>`)}</tbody></table>` : html`<p>目前沒有人已達 1/3。</p>`}</section>`;
 }
 
 // ---------- 控制中心 ----------
@@ -316,12 +329,14 @@ export function homeView(app, { flow, issues, model, members, scope, studentId }
     : !model.through ? html`<div class="note warn home-stale">! 還沒有缺曠資料。<a class="btn sm primary no-print" href="#/leave">匯入缺曠檔</a></div>` : '';
   return html`<div class="page home">
     <div class="page-head"><div class="ph-main"><h1>${head}</h1><p class="sub">${sub}</p></div></div>
+    ${printHead(app.data, model.through)}
     ${stale}
     ${stats(app, model, leaves, view)}
     <div class="home-main">
       ${chartFor(app, model, leaves, view)}
       <div class="home-side">${view.kind === 'student' ? studentSide(view) : html`${view.kind !== 'class' ? topCard(app, model) : ''}${streakCard(app, model)}`}</div>
     </div>
+    ${view.kind === 'student' ? '' : printReached(model)}
     ${controlCenter(app, { flow, model, members, issues, view })}
   </div>`;
 }

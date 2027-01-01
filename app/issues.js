@@ -5,7 +5,7 @@ import { noticeKey, isMoveProblem, subjectWord } from '../src/move-notices.js';
 import { sheetLabel } from '../src/schedule.js';
 import { LEAVE_TYPES } from '../src/index.js';
 import { MARK_TYPES, DEFAULT_COUNTED_PERIODS } from '../src/constants.js';
-import { movesOf, dismissedNotices, legacyActivityImpact, unreadVersions, countedReadIssues } from './model.js';
+import { movesOf, isWaiting, dismissedNotices, legacyActivityImpact, unreadVersions, countedReadIssues } from './model.js';
 import { openItems, seatName } from './views/overview.js';
 import { fmtDate, periodLabel, readableDates } from './ui.js';
 import { fixTarget } from './views/fixlink.js';
@@ -108,7 +108,7 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
   const push = (ids, fact) => { const sheets = sheetsOf(ids); if (!sheets.length) return false; union(sheets); facts.push({ sheets, moveIds: ids.filter((i) => byId.has(i)), ...fact }); return true; };
 
   const withSubject = (s) => (s ? ` ${subjectWord(s)}` : '');
-  for (const m of moves.filter((x) => x.pending)) push([m.id], { text: m.pendingReason ? readableDates(m.pendingReason) : `${short(m.from?.date, m.from?.period)}${withSubject(m.subject)} → ${short(m.to?.date, m.to?.period)} 待確認`, pending: m, noticeKey: noticeKey({ classId: cls.id, code: 'move_pending', moveId: m.id, date: m.from?.date, period: m.from?.period }) });
+  for (const m of moves.filter(isWaiting)) push([m.id], { text: m.pendingReason ? readableDates(m.pendingReason) : `${short(m.from?.date, m.from?.period)}${withSubject(m.subject)} → ${short(m.to?.date, m.to?.period)} 待確認`, pending: m, noticeKey: noticeKey({ classId: cls.id, code: 'move_pending', moveId: m.id, date: m.from?.date, period: m.from?.period }) });
   const touched = new Set();   // 調課動到的節次 → 缺曠登記對不上時併到那張單
   const slotMoves = new Map();
   for (const m of result.moveLog ?? []) for (const x of [m.from, m.to]) if (x?.date && byId.has(m.id)) { const k = slotKey(x.date, x.period); slotMoves.set(k, [...(slotMoves.get(k) ?? []), m.id]); }

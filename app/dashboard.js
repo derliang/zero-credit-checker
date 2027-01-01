@@ -7,7 +7,7 @@ import { buildWarningSlip } from '../src/report/warning.js';
 import { knownRanges } from '../src/attendance/index.js';
 import { officialModeOf } from '../src/constants.js';
 import { monthDay as md } from '../src/date.js';
-import { compute, canCompute, readableDates, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, movesOf, autoSupersededOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
+import { compute, canCompute, readableDates, trackedClasses, trackedStudents, schoolClassOf, timetableOf, marksOf, autoSupersededOf, isWaiting, pendingMovesOf, moveSummary, normGrade, addDays, weekdayOf, eachDay } from './model.js';
 import { overlayOf, rollAbsences } from './roll.js';
 import { homeroomOf } from './homeroom.js';
 import { mergedAttendance } from './attendance.js';
@@ -300,7 +300,7 @@ export function movesBasis(data) {
       const f = fileOf(m.source ?? '人工登記');
       f.sheets.add(`${sc.className}|${m.sheetId ?? ''}`);
       f.count++;
-      if (m.pending) f.pending++;
+      if (isWaiting(m)) f.pending++;
       for (const d of [m.from?.date, m.to?.date]) {
         if (!d) continue;
         if (!f.from || d < f.from) f.from = d;
@@ -371,7 +371,7 @@ export function findGaps(data, classes, today = todayLocal()) {
   }
 
   // 調課單、行事曆是全校一份
-  const pendingMoves = classes.reduce((n, c) => n + movesOf(data, c.cls, { withPending: true }).filter((m) => m.pending).length, 0);
+  const pendingMoves = classes.reduce((n, c) => n + pendingMovesOf(data, c.cls).length, 0);
   if (pendingMoves) add('warn', `調課單：${pendingMoves} 筆待確認，確認前不計入`, 'moves', '去確認');
   const mv = movesBasis(data);
   if (mv.unapplied) add('warn', `調課單：${mv.unapplied} 筆未能套用`, 'moves-list', '看清單');

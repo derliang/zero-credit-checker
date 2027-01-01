@@ -1,6 +1,6 @@
 // 調課單問題卡的證據（第三批回饋第 01 項、規則 10）：整張單每一列的原始課表與目前課表，加上造成改變的較早單據。
 import { html, raw, fmtDate, periodLabel } from '../ui.js';
-import { compute, movesOf, autoSupersededOf } from '../model.js';
+import { compute, movesOf, autoSupersededOf, isWaiting } from '../model.js';
 import { pendingKind, swapGroups, canSplitSheet, isSwapPair } from '../move-groups.js';
 import { pickToggle } from '../pickall.js';
 import { issuedDateOf, sheetLabel } from '../../src/schedule.js';
@@ -52,7 +52,7 @@ export function sheetEvidence(app, item, open, { marked = true } = {}) {
   const split = own.length > 1 && sheets.every((list) => canSplitSheet(list.map((r) => r.m), held));
   const table = (list) => html`<div class="scroll"><table class="t stack"><thead><tr><th>單號</th><th>單上科目</th><th>原訂</th><th>改訂</th><th></th></tr></thead>
     <tbody>${list.map(({ m, tag, from, to }) => html`<tr class="${marked && tag === '有問題' ? 'row-warn' : ''}">
-      <td data-label="單號">${sheetLabel(m)}<div class="small muted">${marked || tag !== '有問題' ? tag : '同一張單'}${m.pending ? '・待確認' : m.cancelled ? '・已取消' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>
+      <td data-label="單號">${sheetLabel(m)}<div class="small muted">${marked || tag !== '有問題' ? tag : '同一張單'}${m.cancelled ? '・已取消' : m.pending ? '・待確認' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>
       <td class="td-full" data-label="原訂">${slot(from)}</td><td class="td-full" data-label="改訂">${slot(to)}</td>
       <td class="td-end no-print"><button type="button" class="btn sm" data-action="move-cancel" data-ck="${cls.classKey}" data-id="${m.id}">${m.cancelled ? '恢復這筆' : '取消這筆'}</button></td></tr>`)}</tbody></table></div>`;
   const earlier = rows.filter((r) => r.tag === '較早的單');
@@ -67,20 +67,20 @@ function groupCards(app, cls, list) {
   const byMove = new Map(list.map((r) => [r.m, r]));
   const groups = swapGroups(list.map((r) => r.m));
   const picked = new Set(app.ui.mvPick ?? []);
-  const pendingGroups = groups.filter((g) => g.some((m) => m.pending));
-  const pendingIds = pendingGroups.flat().filter((m) => m.pending).map((m) => m.id);
+  const pendingGroups = groups.filter((g) => g.some(isWaiting));
+  const pendingIds = pendingGroups.flat().filter(isWaiting).map((m) => m.id);
   const chosen = pendingGroups.filter((g) => g.some((m) => picked.has(`${ck}:${m.id}`)));
-  const chosenIds = chosen.flat().filter((m) => m.pending).map((m) => m.id);
+  const chosenIds = chosen.flat().filter(isWaiting).map((m) => m.id);
   const total = list.length;
-  const waiting = list.filter((r) => r.m.pending).length;
+  const waiting = list.filter((r) => isWaiting(r.m)).length;
   const off = list.filter((r) => r.m.cancelled).length;
   const act = (action, ids, label, primary = false) => html`<button type="button" class="btn sm ${primary ? 'primary' : ''}" data-action="${action}" data-ck="${ck}" data-id="${ids[0]}" data-ids="${ids.join(',')}">${label}</button>`;
   const card = (g, i) => {
     const ids = g.map((m) => m.id);
-    const wait = g.filter((m) => m.pending).map((m) => m.id);
+    const wait = g.filter(isWaiting).map((m) => m.id);
     const unit = g.length > 1 ? '組' : '筆';
     const name = isSwapPair(g) ? `⇄ 第 ${i + 1} 組互換` : g.length > 1 ? `⇄ 第 ${i + 1} 組（${g.length} 筆相關）` : `第 ${i + 1} 組：單向調課`;
-    const why = g.find((m) => m.pending && pendingKind(m) !== 'linked') ?? g.find((m) => m.pending);
+    const why = g.find((m) => isWaiting(m) && pendingKind(m) !== 'linked') ?? g.find(isWaiting);
     const kind = why && (pendingKind(why) === 'subject' ? '單上科目和課表不同' : pendingKind(why) === 'version' ? '課表版本不同' : '同張單其他筆有問題');
     const [tone, state, buttons] = wait.length ? ['warn', `! 待確認：${kind}`, html`${act('mvg-apply', wait, `套用這${unit}`, true)}${act('mvg-reject', wait, `不套用這${unit}`)}`]
       : g.every((m) => m.cancelled) ? ['info', '● 不套用', act('mvg-restore', ids, `恢復這${unit}`)]

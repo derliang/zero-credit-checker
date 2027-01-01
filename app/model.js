@@ -807,7 +807,9 @@ export function applyLeaveRecords(data, list, currentClassId) {
   return { added, skipped, ...(replaced ? { replaced } : {}) };
 }
 
-export const pendingMovesOf = (data, cls) => movesOf(data, cls, { withPending: true }).filter((m) => m.pending && !m.cancelled);
+/** 還在等使用者確認的調課：按過「取消這筆」的仍帶 pending（恢復後回到待確認），不算 */
+export const isWaiting = (m) => !!m.pending && !m.cancelled;
+export const pendingMovesOf = (data, cls) => movesOf(data, cls, { withPending: true }).filter(isWaiting);
 /** 使用者按過「確認」解除的調課提示 */
 export const dismissedNotices = (data) => new Set((data.pendingDone ?? []).filter((x) => x.action === 'ack' && x.key?.startsWith('movenote|')).map((x) => x.key));
 

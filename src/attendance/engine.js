@@ -51,9 +51,11 @@ export function classifyCode(raw) {
   return type ? { type, label: ATTENDANCE_TYPE_LABELS[type] ?? LEAVE_TYPES[type] ?? code } : { type: null, label: code };
 }
 
-/** 第 8、9 節（輔導課、課後營隊）不列學分，缺曠統計也不算（使用者 2026-12-27）；原始紀錄與驗算仍完整保留 */
-export const NO_STAT_PERIODS = Object.freeze([8, 9]);
-export const isStatPeriod = (p) => !NO_STAT_PERIODS.includes(Number(p));
+/**
+ * 缺曠統計（假別統計）算哪幾節：第 8 節（輔導課）固定不算（使用者 2026-12-27）；
+ * 第 9 節（課後營隊）只在設定勾成計入節次時算，和「符合缺課條件」一致（使用者 2027-01-01）。原始紀錄與驗算仍完整保留。
+ */
+export const isStatPeriod = (p) => Number(p) !== 8 && (Number(p) !== 9 || !!configured.countedPeriods?.includes(9));
 /** 一位學生列入缺曠統計的紀錄／筆數 */
 export const statRecords = (att) => (att?.records ?? []).filter((r) => isStatPeriod(r.period));
 export const statTotal = (att) => statRecords(att).length;

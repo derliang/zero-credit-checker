@@ -39,7 +39,8 @@ test('單科明細：算式、清單只顯示；應出席節數和引擎一致',
   assert.doesNotMatch(out, /data-action="(ded-set|rule|cal-new|cal-edit|cal-del)"/, '這頁改不到全校設定');
   assert.match(out, /href="#\/calendar">到行事曆修改/);
   assert.match(out, /本科不上課（到校都算）/);
-  assert.match(String(calendarView(s.app, s.cls)), /data-action="ded-set" data-v="off" aria-pressed="true"/);
+  // 逐筆清單的狀態只顯示文字，上不上課在「修改」裡改（使用者 2027-01-01）
+  assert.match(String(calendarView(s.app, s.cls)), /data-label="狀態">不上課/);
   assert.doesNotMatch(out, /單筆指定<\/span>/);
 });
 

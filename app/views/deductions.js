@@ -35,8 +35,7 @@ export function gradeUnsure(e) {
   const label = String(e.label ?? '');
   return PARTIAL_WORDS.test(label) && !scopeOf(label).high;
 }
-/** 適用範圍標籤：點了直接打開修改，改適用範圍 */
-const scopeTag = (e) => html`<button type="button" class="scope-chip editable${gradeUnsure(e) ? ' unsure' : ''}" data-action="cal-edit" ${refAttrs(e.ref)} title="點一下修改適用哪些年級、班級">${gradeUnsure(e) ? '! 年級待確認' : scopeText(e)}${editBadge()}</button>`;
+
 const dateText = (e) => `${fmtDate(e.date)}${e.endDate && e.endDate !== e.date ? `～${fmtDate(e.endDate)}` : ''}`;
 function entryPeriods(data, e) {
   return periodText(e.periods);
@@ -75,9 +74,21 @@ function switchButton(data, e) {
   const btn = (v, label, on) => html`<button type="button" data-action="ded-set" data-v="${v}" aria-pressed="${on}" ${refAttrs(e.ref)}>${label}</button>`;
   return html`<span class="seg sm deduct-seg" role="group" aria-label="${dateText(e)} ${e.label}：這天上不上課">${btn('off', '不上課', off)}${btn('on', '照常上課', !off)}</span>`;
 }
-const pinnedNote = (data, e) => (switchable(e) && isPinned(data, e)
-  ? html`<div><span class="tag own">單筆指定</span> <button type="button" class="link no-print" data-action="ded-follow" ${refAttrs(e.ref)}>改回依類別設定</button></div>` : '');
 
+/** 逐筆清單的「狀態」只顯示、不切換：要改就按「修改」 */
+function statusText(data, e) {
+  if (e.ref?.store === 'fixed' || !switchable(e)) return switchButton(data, e);
+  return html`${deductsActual(data, e) ? '不上課' : '照常上課'}${isPinned(data, e) ? html` <span class="tag own">單筆指定</span>` : ''}`;
+}
+/** 逐筆清單每列只有一顆「修改」（使用者 2027-01-01）；採用、改回、刪除、上不上課都在打開的畫面裡 */
+function editOnly(e) {
+  const fixed = e.ref?.store === 'fixed';
+  return html`<div class="actions">${fixed
+    ? html`<button class="btn sm" data-action="fx-date" data-id="${e.fixedItem}" title="到固定行事表改">${icon('edit', 16)}修改</button>`
+    : html`<button class="btn sm" data-action="cal-edit" ${refAttrs(e.ref)}>${icon('edit', 16)}修改</button>`}</div>`;
+}
+
+/** 「每天一列」等其他清單的操作 */
 function actions(e) {
   if (e.ref?.store === 'fixed') return html`<div class="actions"><button class="btn sm" data-action="fx-date" data-id="${e.fixedItem}">${icon('edit', 16)}到固定行事表改</button></div>`;
   return html`<div class="actions">
@@ -457,7 +468,7 @@ export function schoolDeductions(app, cls, scoped = {}, { hidden = false } = {})
     <div class="card-head"><h2>不上課的節次（不算進應出席節數）・${g ? GRADE[g] : '全校'}</h2><button class="btn" data-action="cal-new">＋ 新增行事曆項目</button></div>
     <p class="small muted">全校共用一份，依「適用」欄套到各班；改一筆會影響所有適用的班級（在課表頁對單一班級調整過的除外）。${ok ? `「扣掉幾節」欄是${real.name}那天扣掉的有學分課節數；要看別班，在頁首「目前查看」換班。` : crossCells ? '「各班扣掉幾節」依年級列出各班那天扣掉幾節有學分的課（第 8、9 節與沒有學分的課不算）；同年級各班不同時寫出範圍。整天的項目＝那班當天全部有學分的課。' : ''}</p>
     ${noGradeClass ? html`<div class="note info">這個年級沒有檢核班級，所以「各班扣掉幾節」欄沒有數字。</div>` : ''}
-    ${waiting ? html`<div class="note warn">! ${waiting} 筆待確認，按「採用」前不會計入。</div>` : ''}
+    ${waiting ? html`<div class="note warn">! ${waiting} 筆待確認，採用前不會計入：按「修改」→「儲存並採用」，或勾選後整批採用。</div>` : ''}
     <div class="toolbar">
       ${headGrade ? html`<span class="small">年級：${GRADE[headGrade]}（跟著頁首「目前查看」）</span>` : html`<label class="field">年級<select data-action="cal-filter" data-key="calGrade">${opt('', '全部', g || '')}${[1, 2, 3].map((n) => opt(n, GRADE[n], g))}</select></label>`}
       <label class="field">類別<select data-action="cal-filter" data-key="calType">${opt('', '全部', t)}${opt('pending', '只看待確認', t)}${usedTypes.map((k) => opt(k, typeName(types, k), t))}</select></label>
@@ -505,12 +516,12 @@ export function schoolDeductions(app, cls, scoped = {}, { hidden = false } = {})
         cells: html`
           <td class="td-head nw">${pickBox(e)}${dateText(e)}</td>
           <td data-label="節次">${entryPeriods(data, e)}${e.dismiss ? '，考完放學' : ''}</td>
-          <td class="td-full l"><button type="button" class="edit-cell editable" data-action="cal-edit" ${refAttrs(e.ref)} title="點一下修改哪些年級、哪些節不上課">${editBadge()}<b>${e.label || typeName(types, e.type)}</b>${fixedTag(e)} <span class="small muted">${sourceText(e)}</span></button>${e.took ? html` <span class="pill info">● 你改的</span>` : ''}${e.pending ? html`<div class="t-warn small">! 待確認：${e.reason}</div>` : ''}${pinnedNote(data, e)}${examHint(e)}</td>
+          <td class="td-full l"><b>${e.label || typeName(types, e.type)}</b>${fixedTag(e)} <span class="small muted">${sourceText(e)}</span>${e.took ? html` <span class="pill info">● 你改的</span>` : ''}${e.pending ? html`<div class="t-warn small">! 待確認：${e.reason}</div>` : ''}${examHint(e)}</td>
           <td class="nw" data-label="類別">${typeName(types, e.type)}${e.type === 'makeup' && e.followWeekday ? `（上週${WD[e.followWeekday - 1]}的課）` : ''}</td>
-          <td class="col-scope" data-label="適用">${scopeTag(e)}${affects(e)}</td>
+          <td class="col-scope" data-label="適用">${gradeUnsure(e) ? html`<span class="t-warn">! 年級待確認</span>` : scopeText(e)}${affects(e)}</td>
           <td class="nw" data-label="扣掉節數">${classCell(e)}</td>
-          <td data-label="狀態">${switchButton(data, e)}</td>
-          <td class="td-full no-print">${actions(e)}</td>`,
+          <td data-label="狀態">${statusText(data, e)}</td>
+          <td class="td-full no-print">${editOnly(e)}</td>`,
         after: [opened(e) && counts(e) ? breakdownRow(app, real ? [real] : crossMembers, e) : ''],
       }) })}</table></div>`;
   }
@@ -594,7 +605,8 @@ function formDialog(app, cls, student) {
   if (f.take) return takeDialog(app, cls, student);
   const v = f.values;
   const types = { ...allMarkTypes(app.data), makeup: '補課' };
-  const tookNow = f.ref && !f.take && !!schoolEntries(app.data).find((x) => refKey(x.ref) === refKey(f.ref))?.took;
+  const current = f.ref && !f.take ? schoolEntries(app.data).find((x) => refKey(x.ref) === refKey(f.ref)) : null;
+  const tookNow = !!current?.took;
   const classes = Object.values(app.data.school?.classes ?? {}).map((c) => c.className);
   for (const n of [...app.data.classes.map((c) => c.name), ...v.classes]) if (!classes.includes(n)) classes.push(n);
   const box = (name, value, label, on) => html`<label class="check"><input type="checkbox" name="${name}" value="${value}" data-action="cal-field" ${on ? raw('checked') : ''}>${label}</label>`;
@@ -630,7 +642,7 @@ function formDialog(app, cls, student) {
         <fieldset><legend>這天上不上課</legend><div class="actions">${radio('follow', '依類別設定')}${radio('yes', '不上課')}${radio('no', '照常上課')}</div></fieldset>
         <div id="cal-preview">${formPreview(app, cls, v, f.ref, student)}</div>
       </div>
-      <footer>${tookNow ? html`<button class="btn" data-action="cal-untake" ${refAttrs(f.ref)}>改回照常上課</button>` : ''}<button class="btn" data-action="cal-cancel">取消</button><button class="btn primary" data-action="cal-save">儲存</button></footer>
+      <footer>${current ? html`<button class="btn row-del" data-action="cal-del" ${refAttrs(f.ref)}>${icon('trash', 16)}${current.auto ? '停用' : '刪除'}</button>` : ''}${tookNow ? html`<button class="btn" data-action="cal-untake" ${refAttrs(f.ref)}>改回照常上課</button>` : ''}<button class="btn" data-action="cal-cancel">取消</button><button class="btn primary" data-action="cal-save">${f.ref?.store === 'pending' ? '儲存並採用' : '儲存'}</button></footer>
     </section></div>`;
 }
 

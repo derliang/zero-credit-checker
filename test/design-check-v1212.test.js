@@ -8,7 +8,8 @@ import { freshUi } from '../app/ui.js';
 import { overviewView } from '../app/views/overview.js';
 import { studentView } from '../app/views/student.js';
 import { dataAsOf } from '../app/views/movenote.js';
-import { ruleHighlights, schoolDeductions } from '../app/views/deductions.js';
+import { ruleHighlights, schoolDeductions, deductionDialogs } from '../app/views/deductions.js';
+import { calValues } from '../app/actions/calendar.js';
 import { renderTodoXlsx } from '../src/report/todo-list.js';
 import { readZip } from '../src/report/zip.js';
 
@@ -132,7 +133,9 @@ test('照常上課的行事每一筆都能改成不上課：存成手動項目�
   assert.ok(takenKeys(d).has(takeKey(mock)));
   assert.doesNotMatch(normalPart(), new RegExp(mock.label), '原本那筆不再列在照常上課');
   assert.match(mainPart(), /手動改/);
-  assert.match(mainPart(), /data-action="cal-untake"[^>]*>改回照常上課</);
+  // 清單只有「修改」，「改回照常上課」在打開的視窗裡（使用者 2027-01-01）
+  assert.doesNotMatch(mainPart(), /data-action="cal-untake"/);
+  assert.match(String(deductionDialogs({ data: d, rev: 2, ui: { ...freshUi(), calForm: { ref: made.ref, error: '', values: calValues(made) } } }, null)), /data-action="cal-untake"[^>]*>改回照常上課</);
   // 重新匯入行事曆（同一份）：手動項目保留，原本那筆照樣是照常上課
   const prev = d.school.calendar;
   const imported = (list) => (list ?? []).filter((m) => String(m.source).startsWith('ics:') && !m.edited);
@@ -178,7 +181,7 @@ test('點了會打開編輯的格子：整格是 button、右上角固定顯示�
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
   const d = demo();
-  for (const calView of ['grade', 'list']) {
+  for (const calView of ['grade']) {   // 逐筆清單改成每列只有「修改」（使用者 2027-01-01）
     const out = String(schoolDeductions({ data: d, rev: 1, ui: { ...freshUi(), calView } }, null, { cross: true }));
     const cells = out.match(/<button type="button" class="(?:cal-chip|edit-cell) editable[^"]*" data-action="cal-edit"[^>]*>[\s\S]*?<\/button>/g) ?? [];
     assert.ok(cells.length > 3, calView);

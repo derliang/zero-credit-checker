@@ -9,7 +9,7 @@ import { fmtDate, resetUi } from '../ui.js';
 import { suggestedKeys } from '../views/mvreview.js';
 import { expandArchives, isArchiveName } from '../../src/import/archive.js';
 import { scanFolder, defaultFolderChoice, folderQueue } from '../folderimport.js';
-import { timetableSkipReason } from '../views/importview.js';
+import { timetableSkipReason, timetableMissList } from '../views/importview.js';
 import { saveOriginal } from '../proofstore.js';
 import { columnsState } from '../readcols.js';
 import { confirmSameName, withFixes } from '../attendance.js';
@@ -212,11 +212,11 @@ export async function readImport(kind, files, next = null, zipNote = null, readP
       mine.att = { items, failed, roster: rosterCandidates(app.data, items) };
       if (keepUi) reprepareAttendance();
     }
-    else if (kind === 'tt' && read.length > 1) { mine.tts = read; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
+    else if (kind === 'tt' && read.length > 1) { mine.tts = read; mine.ttFailed = failed; app.ui.impTtMissOk = false; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFroms = {}; app.ui.impDiffOpen = {}; }
     else mine[kind] = read[0];
     if (kind === 'roster' && !keepUi) { app.ui.impRoster = null; app.ui.impRosterRules = noChoices(); }
     if (kind === 'ics') { app.ui.impIcsAccept = rememberedAccepts(app.data, mine.ics); app.ui.impIcsDrop = []; app.ui.impIcsAllRemoved = false; app.ui.impIcsAllHeld = false; }
-    if (kind === 'tt' && mine.tt) { app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; app.ui.impDiffOpen = {}; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
+    if (kind === 'tt' && mine.tt) { mine.ttFailed = failed; app.ui.impTtMissOk = false; app.ui.impTtClasses = null; app.ui.impTtReplace = ''; app.ui.impTtFrom = ''; app.ui.impDiffOpen = {}; if (!read[0].classes.length) mine.error = timetableSkipReason(read[0]) === '教師個人課表，不是班級課表' ? '這個檔案是教師個人課表，不是班級課表。請改選各班的班級課表。' : read[0].skipped?.some((x) => x.reason.startsWith('課表沒有')) ? `${read[0].skipped.filter((x) => x.reason.startsWith('課表沒有')).map((x) => `${x.className}：${x.reason}`).join('；')}。請用完整的課表。` : '這個檔案裡找不到高中部的課表。'; }
   } catch (err) {
     console.error(err);
     const why = importError(err);
@@ -323,7 +323,9 @@ const timeNoteTail = () => { const note = periodTimeNote(app.data); return note 
 function applyTimetable() {
   // 填完日期直接按套用：先照新日期重畫預覽，讓使用者看過結果
   if (syncTtFrom()) { render(); return; }
-  const { tt, next } = app.ui.imp;
+  const { tt, ttFailed, next } = app.ui.imp;
+  // 有整張課表漏匯、還沒勾選確認就不套用（按鈕停用之外再擋一次：發布日欄位會把停用的按鈕打開）
+  if (timetableMissList([tt], ttFailed).length && !app.ui.impTtMissOk) { render(); return; }
   const chosen = app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt);
   const labelOf = (v) => v.label || (v.startsFromRemark ? `${fmtDate(v.startDate, false)} 起課表` : '課表');
   let out;
@@ -336,7 +338,8 @@ function applyTimetable() {
 
 /** 多份課表一次套用：生效日照清單上的值 */
 function applyTimetableList() {
-  const { tts, next } = app.ui.imp;
+  const { tts, ttFailed, next } = app.ui.imp;
+  if (timetableMissList(tts, ttFailed).length && !app.ui.impTtMissOk) { render(); return; }
   const semester = semesterOrNull();
   const typed = app.ui.impTtFroms ?? {};
   const files = tts.map((tt, i) => ({ tt, from: validFrom(typed[i]) }));

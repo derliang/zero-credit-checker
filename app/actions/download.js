@@ -14,6 +14,8 @@ import { formatShortDate } from '../../src/report/model.js';
 import { customSections, pickedSections, pickedSubjects } from '../views/reportpick.js';
 import { overturnedSubjects } from '../decisionlist.js';
 import { REPORT_SECTIONS, downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart, createZip, renderTodoXlsx, renderTodoDocx } from '../../src/report/index.js';
+import { renderReviewXlsx } from '../reminders.js';
+import { reviewForExport } from '../views/reminders.js';
 import { itemKeys } from '../../src/report/items.js';
 import { downloadDialog } from '../views/downloaddlg.js';
 import { REPORT_KINDS, FORMATS, mergedPrint, downloadPrefs, savePrefs, dialogRoster, overKeys, onlyStudent, subjectStats, planDownload, planSummary, buildDownload, zipNameOf, studentKey } from '../download.js';
@@ -372,6 +374,14 @@ function downloadTodoList() {
   toast(`已產生待處理清單（${list.rows.length} 件）`);
 }
 
+function downloadReviewList() {
+  const list = reviewForExport();
+  if (!list?.rows.length) { toast('目前沒有需要複核的學生'); return; }
+  const title = '複核清單（差幾節就翻盤）';
+  downloadFile({ bytes: renderReviewXlsx({ title, sub: `${list.scopeName}　｜　製表 ${todayIso()}　｜　共 ${list.rows.length} 筆`, rows: list.rows }), mime: MIME.xlsx, fileName: `複核清單_${fileNamePart(list.scopeName)}_${todayIso().replace(/-/g, '')}.xlsx` });
+  toast(`已產生複核清單（${list.rows.length} 筆）`);
+}
+
 function downloadSchoolBundle() {
   const mode = reportModeOf(app);
   const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
@@ -472,6 +482,7 @@ export const downloadClick = {
   'summary-school': ({ t }) => { if (confirmMoves(t) && confirmOpen(t)) downloadSchoolSummaries(); },
   'school-summary': ({ t, d }) => { if (confirmMoves(t) && confirmOpen(t)) downloadSchoolSummary(d.kind); },
   'todo-export': () => { downloadTodoList(); },
+  'review-export': () => { downloadReviewList(); },
 };
 
 const dlStChange = ({ t, d, a }) => {

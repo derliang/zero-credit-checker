@@ -2442,3 +2442,7 @@ table.t th[aria-sort] > .btn.ghost.sm { padding-left: var(--sp-2xs); padding-rig
   table.t.moves-t td.mv-state .pill { white-space: nowrap; }
   table.t.moves-t td[data-label="科目・老師"] > span.muted { display: block; }
 }
+
+/* 智慧提醒（DESIGN.md §54） */
+.rm-more > summary, .rm-patterns > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.rm-preview .vd-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }

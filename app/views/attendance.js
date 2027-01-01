@@ -19,6 +19,7 @@ import { effectiveAttendance } from '../roll.js';
 import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES, noStatPeriodsText } from '../leavecounts.js';
 import { localDate } from '../dashboard.js';
 import { fixedName, nameKey } from '../attendance.js';
+import { levelPreview } from './reminders.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const SEV_MARK = { error: '✕', warning: '!', info: '●' };
@@ -180,6 +181,7 @@ function attBatch(app, { items, failed, roster }) {
       ${cleanOf(app, items)}
       ${rosterAsk(app, roster)}
       ${staleAsk(app, items)}
+      ${levelPreview(app, items, roster && { groups: roster.groups, keys: app.ui.impAttRoster })}
       <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
         <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
           <td class="small">${it.skip ? '—' : sum(it, 'replaced') ? `取代 ${sum(it, 'replaced')} 筆（移除 ${sum(it, 'removed')} 筆），新增 ${sum(it, 'added')} 筆` : `新增 ${sum(it, 'added')} 筆`}</td>
@@ -269,7 +271,8 @@ function attOne(app, p, batch = false, roster = null) {
         ${diffs.length ? nameDiffTable(app, diffs) : ''}
       </div>
       ${batch ? '' : staleAsk(app, [p])}
-      ${mergePlan(summary.plan)}`,
+      ${mergePlan(summary.plan)}
+      ${batch ? '' : levelPreview(app, app.ui.imp?.att?.items ?? [p], roster && { groups: roster.groups, keys: app.ui.impAttRoster })}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
     apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列、${periodsOf([p])} 節</button>`,
   };

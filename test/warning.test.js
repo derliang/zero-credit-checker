@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
 import { compute } from '../app/model.js';
+import { weekNo } from '../src/weeks.js';
 import { buildWarningSlip, renderWarningDocx, renderWarningXlsx, readZip } from '../src/report/index.js';
 
 const data = demoData();
@@ -64,26 +65,40 @@ test('預警單文字依計算設定的接近門檻與計入節次產生，不�
   assert.equal(calm.headline, '貴子弟目前各科缺課都未達五分之一，請留意出席。');
 });
 
-test('預警單 Excel：日期換行時列高放得下全部行數（#82）', () => {
-  const d = demoData();
-  const r = compute(d, d.classes[0], 'xh');
-  const slip = buildWarningSlip(r, { studentId: 's1', className: '高一甲班' });
-  const dates = Array.from({ length: 27 }, (_, i) => `${9 + Math.floor(i / 9)}/${(i % 9) * 3 + 1}(${1 + (i % 7)})`);
-  const heightOf = (n) => {
-    slip.detail = [{ subject: '數學', type: '曠課', dates: dates.slice(0, n).join('、'), count: n }];
-    const xml = unzipText(renderWarningXlsx(slip));
-    const row = xml.match(/<row r="\d+"(?: ht="(\d+)" customHeight="1")?>(?:(?!<\/row>).)*9月 +1\(1\)/);
-    return Number(row[1] ?? 16.5);
-  };
-  // 欄寬約 52 個半形字，一行最多 7 個日期，每行至少 15 點
-  for (const n of [1, 5, 6, 14, 27]) assert.ok(heightOf(n) >= Math.ceil(n / 7) * 15, `${n} 個日期列高 ${heightOf(n)}`);
+test('日期明細一天一列：週次→日期→節次，週次照開學日算（#427）', () => {
+  const semester = data.semester;
+  const st = result.students.find((s) => !s.pendingVerify && s.subjects.some((x) => x.modes.broad.noExclusion.numerator > 1));
+  const m = buildWarningSlip(result, { studentId: st.student.id, semester });
+  const keys = m.detail.map((d) => `${d.date}|${d.periods[0].padStart(2, '0')}`);
+  assert.deepEqual(keys, [...keys].sort());
+  for (const d of m.detail) {
+    assert.equal(d.count, d.periods.length);
+    assert.equal(d.week, weekNo(data, d.date));
+  }
+  const word = unzipText(renderWarningDocx(m));
+  assert.match(word, /週次<\/w:t>/);
+  assert.match(word, /\d+\/\d+（[一二三四五六日]）/);
+  // 同一週的週次格直向合併
+  if (m.detail.some((d, i) => i && m.detail[i - 1].week === d.week)) assert.match(word, /<w:vMerge w:val="restart"\/>/);
+});
+
+test('學分一行與缺課比例進度條（#427，模擬稿 E1、V11）', () => {
+  const st = result.students.find((s) => !s.pendingVerify && s.subjects.some((x) => x.modes.broad.noExclusion.level === 'reached'));
+  const m = buildWarningSlip(result, { studentId: st.student.id });
+  assert.match(m.creditLine, /^本學期 \d+ 學分中，已達 \d+ 學分、預警 \d+ 學分/);
+  const word = unzipText(renderWarningDocx(m));
+  assert.ok(word.includes(m.creditLine));
+  assert.match(word, /w:fill="8A919C"|w:fill="1E2430"/);
+  const excel = unzipText(renderWarningXlsx(m));
+  assert.ok(excel.includes(m.creditLine));
+  assert.match(excel, /<conditionalFormatting sqref="[A-Z]+\d+[^"]*"><cfRule type="dataBar"/);
 });
 
 test('Word 預警單：列數越多版面越緊，避免跨到第二頁', async () => {
   const { warningDensity } = await import('../src/report/warning.js');
-  const m = (s, d) => ({ subjects: Array(s).fill({}), detail: Array(d).fill({ dates: '12/1(1)' }) });
+  const m = (s, d) => ({ subjects: Array(s).fill({}), detail: Array(d).fill({}) });
   assert.equal(warningDensity(m(5, 5)).tight, false);
-  assert.equal(warningDensity(m(8, 16)).sz, 18);   // 縮到附註級 9pt 為止（DESIGN.md §35：紙上最小 9pt）
+  assert.equal(warningDensity(m(5, 16)).sz, 18);   // 縮到附註級 9pt 為止（DESIGN.md §35：紙上最小 9pt）
   // 超過第一頁的列數：明細移到附頁，第一頁只剩科目列，不再壓字
   assert.equal(warningDensity(m(15, 25)).tight, false);
   assert.equal(warningDensity(m(8, 26)).tight, false);

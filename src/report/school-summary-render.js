@@ -3,7 +3,7 @@
 
 import { buildDocx, para, table, pageFooter } from './docx-writer.js';
 import { SZ, PAGE, PT } from './theme.js';
-import { INK, MUTE, LINE, HEAD, NOTE_BG, WHITE, SCHOOL } from './palette.js';
+import { INK, MUTE, LINE, HEAD, NOTE_BG, WHITE, SCHOOL, HEAT, LEAVE_BAR } from './palette.js';
 import { esc } from './xlsx-writer.js';
 
 const TW = 15;
@@ -36,8 +36,8 @@ const gapPara = (after = 120) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0
 /** 儲存格裡的分段長條（巢狀表格）；label 是長條右邊的合計數 */
 function barTable(bar, cellWidth) {
   const scale = (bar.width * TW) / bar.max;
-  const segs = bar.segments.map((n, i) => ({ w: Math.round(n * scale), fill: BAR_FILL[i] })).filter((x) => x.w > 0);
-  const labelW = bar.label != null ? 560 : 0;
+  const segs = bar.segments.map((n, i) => ({ w: Math.round(n * scale), fill: bar.fill ?? BAR_FILL[i] })).filter((x) => x.w > 0);
+  const labelW = bar.label != null ? (bar.fill ? 900 : 560) : 0;
   const used = segs.reduce((a, x) => a + x.w, 0);
   const rest = Math.max(0, cellWidth - 160 - used - labelW);
   if (!segs.length && bar.label == null) return P('');
@@ -96,8 +96,9 @@ function wordTable(b) {
       const at = col;
       const span = c.span ?? 1;
       col += span;
-      const text = { sz: SZ.dense, ...(row.cls === 'nodata' ? { color: MUTE } : {}), ...(row.cls === 'total' ? { b: true } : {}) };
+      const text = { sz: SZ.dense, ...(row.cls === 'nodata' ? { color: MUTE } : {}), ...(row.cls === 'total' ? { b: true } : {}), ...(c.heat >= 4 ? { color: WHITE } : {}) };
       const cell = {
+        ...(c.heat ? { fill: HEAT[c.heat - 1] } : {}),
         ...(row.cls === 'nodata' ? { fill: NOTE_BG } : {}),
         ...(row.cls === 'total' ? { borders: { top: { sz: 12, color: INK } } } : {}),
         ...(b.split === at ? { borders: { left: { sz: 12, color: INK } } } : {}),
@@ -199,11 +200,11 @@ const html = (parts) => parts.map((p) => {
 function barHtml(bar) {
   const scale = bar.width / bar.max;
   const cls = ['reached', 'near', 'remind'];
-  const segs = bar.segments.map((n, i) => (n ? `<i class="${cls[i]}" style="width:${(n * scale).toFixed(1)}px"></i>` : '')).join('');
+  const segs = bar.segments.map((n, i) => (n ? `<i class="${bar.fill ? 'leave' : cls[i]}" style="width:${(n * scale).toFixed(1)}px"></i>` : '')).join('');
   return `${segs ? `<span class="bar">${segs}</span>` : ''}${bar.label != null ? `<span class="sum">${esc(String(bar.label))}</span>` : ''}`;
 }
 function cellHtml(c, extra = '') {
-  const cls = [c.align === 'left' ? 'l' : '', c.wrap ? 'wrap' : '', extra].filter(Boolean).join(' ');
+  const cls = [c.align === 'left' ? 'l' : '', c.wrap ? 'wrap' : '', c.heat ? `heat${c.heat}` : '', extra].filter(Boolean).join(' ');
   const body = c.bar ? barHtml(c.bar) : c.lines.length > 1 ? c.lines.map((l) => `<div>${html(l)}</div>`).join('') : html(c.lines[0] ?? []);
   return `<td${cls ? ` class="${cls}"` : ''}${c.span ? ` colspan="${c.span}"` : ''}>${body}</td>`;
 }
@@ -302,7 +303,9 @@ body{margin:0;background:#fff}
 .school-print .bar i.reached{background:#${SCHOOL.reached}}
 .school-print .bar i.near{background:#${SCHOOL.barNear}}
 .school-print .bar i.remind{background:#${SCHOOL.barRemind};box-shadow:inset 0 0 0 1px #${SCHOOL.nearLine}}
+.school-print .bar i.leave{background:#${LEAVE_BAR}}
 .school-print .sum{margin-left:6px;font-weight:700}
+${HEAT.map((fill, i) => `.school-print .t td.heat${i + 1}{background:#${fill}${i >= 3 ? ';color:#fff' : ''}}`).join('\n')}
 .school-print .box{border:2px solid #${INK};border-radius:4px;padding:6px 10px;margin:4px 0 10px;break-inside:avoid}
 .school-print .box p{margin:0}
 .school-print .box .bh{font-weight:700;font-size:${PT.body}pt}

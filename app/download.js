@@ -11,6 +11,7 @@ import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput, formalResult } from './model.js';
 import { compareSubjects } from '../src/subject-order.js';
 import { basisFor } from './basis.js';
+import { overturnedSubjects } from './decisionlist.js';
 import { reportOptions, decisionExtra, reportDatesText } from './report.js';
 import { homeroomOf } from './homeroom.js';
 
@@ -264,7 +265,7 @@ export function buildDownload(data, plan, ctx) {
         className: e.cls.name, termLabel: data.semester?.label ?? '',
         homeroom: homeroomOf(data, e.cls),
         actualCourses: e.cls.actualCourses,
-        generatedAt: ctx.today, dataDates: dd, schoolNote: data.settings?.warningNote, omit: plan.omit?.slip, appendix: basisFor(data, e.cls),
+        generatedAt: ctx.today, semester: data.semester, overturned: overturnedSubjects(data, e.cls.id), dataDates: dd, schoolNote: data.settings?.warningNote, omit: plan.omit?.slip, appendix: basisFor(data, e.cls),
       });
       if (!model.subjects.length) return [];
       return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model)) }];

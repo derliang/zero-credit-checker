@@ -2,12 +2,15 @@
 // buildSchoolSummary 把各班的計算結果整理成一串版面區塊；Word 與列印（PDF）兩種輸出都吃同一份區塊，文字只寫一份。
 // 不做新的判定，節數與等級直接取自引擎結果。
 
+import { appealNote } from './appeal-note.js';
 import { BASIS_TITLE, basisParts, basisLead } from './basis-section.js';
 import { DEFAULT_NEAR, DEFAULT_OFFICIAL_MODE, MODE_LABELS, deductedLabels, remindFor, ELECTIVE_NOTE, electiveMark, actualCourseOf } from '../constants.js';
 import { gapOf, GAP_HEAD, denominatorFormula, MOVED_IN_NOTE } from '../wording.js';
 import { taiwanDate } from './model.js';
 import { addDays } from '../date.js';
+import { compareSubjects } from '../subject-order.js';
 import { cleanOmit, picker } from './items.js';
+import { LEAVE_BAR } from './palette.js';
 
 export const SCHOOL_SIGNERS = Object.freeze(['製表人', '生輔組長', '學務主任', '教務主任', '校長']);
 export const PERSONAL_DATA_NOTE = '含學生個資，僅供校內業務使用，不得提供家長或對外';
@@ -55,7 +58,8 @@ function readClass(part, mode, variant) {
       if (LEVELS.includes(r.level)) {
         const elective = r.level === 'reached' ? part.result.subjects?.find((x) => x.subject === sr.subject)?.elective : null;
         const label = elective ? `${sr.subject}（${electiveMark(elective, true, actualCourseOf(part.actualCourses, st.student.id, sr.subject))}）` : sr.subject;
-        subjects.push({ subject: sr.subject, label, level: r.level, numerator: r.numerator, total: r.total, absent, personal: r.personal, gap, crossing: r.crossing?.date ?? '' });
+        const appeal = appealNote(part.overturned, st.student.id, sr.subject);
+        subjects.push({ subject: sr.subject, label: `${label}${appeal}`, appeal, level: r.level, numerator: r.numerator, total: r.total, absent, personal: r.personal, gap, crossing: r.crossing?.date ?? '' });
       }
     }
     subjects.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
@@ -70,10 +74,72 @@ function readClass(part, mode, variant) {
   return out;
 }
 
+/** 熱度格的深淺階：0＝沒有，1～5 依占最大值的比例（和網頁的圖表卡同一套） */
+const heatOf = (n, max) => (n > 0 && max > 0 ? Math.min(5, Math.max(1, Math.ceil((n / max) * 5))) : 0);
+const HEAT_COLS = 10;   // 一列表格最多放幾科
+
+/** 第 2 頁「全校總表・圖表」（DESIGN.md §53.5，模擬稿 E2）：年級×科目熱度格、本學期請假最多的班 */
+function chartBlocks(usable, grades) {
+  const blocks = [{ k: 'break' }, { k: 'h2', text: '全校總表・圖表' }, { k: 'h2', text: '一、哪個年級哪一科最需要注意' }];
+  const counts = new Map();   // 年級|科目 → { reached, near }
+  for (const c of usable) {
+    for (const r of c.data.rows) {
+      if (r.level !== 'reached' && r.level !== 'near') continue;
+      const key = `${c.grade || '其他'}|${r.subject}`;
+      if (!counts.has(key)) counts.set(key, { grade: c.grade || '其他', subject: r.subject, reached: 0, near: 0 });
+      counts.get(key)[r.level]++;
+    }
+  }
+  const all = [...counts.values()];
+  if (!all.length) blocks.push({ k: 'p', style: 'foot', parts: ['目前沒有科目有人已達 1/3 或預警。'] });
+  else {
+    const subjects = [...new Set(all.map((x) => x.subject))].sort((a, b) => compareSubjects(a, b));
+    const max = Math.max(...all.map((x) => x.reached + x.near));
+    const head = 64;
+    const colWidth = Math.floor((698 - head) / Math.min(subjects.length, HEAT_COLS));
+    for (let i = 0; i < subjects.length; i += HEAT_COLS) {
+      const part = subjects.slice(i, i + HEAT_COLS);
+      blocks.push({
+        k: 'table', name: 'heat', widths: [head, ...part.map(() => Math.min(colWidth, 120))],
+        head: ['年級', ...part],
+        rows: grades.map((g) => ({ cells: [cell(g), ...part.map((subject) => {
+          const x = counts.get(`${g}|${subject}`);
+          if (!x) return cell('·');
+          const text = [x.reached ? `✕${x.reached}` : '', x.near ? `!${x.near}` : ''].filter(Boolean).join(' ');
+          return cell(bold(text), { heat: heatOf(x.reached + x.near, max) });
+        })] })),
+      });
+    }
+    const worst = [...all].sort((a, b) => b.reached + b.near - (a.reached + a.near) || b.reached - a.reached)[0];
+    blocks.push(
+      { k: 'p', style: 'foot', parts: ['✕n＝已達 1/3 人數，!n＝預警人數；格子越深，兩者合計越多。'] },
+      { k: 'p', style: 'defn', parts: [bold('重點：'), `${worst.grade}${worst.subject}已達 ${num(worst.reached)} 人、預警 ${num(worst.near)} 人，最集中。`] },
+    );
+  }
+
+  const busy = usable.filter((c) => c.leaves?.total).sort((a, b) => b.leaves.total - a.leaves.total).slice(0, 10);
+  if (usable.some((c) => c.leaves)) {
+    blocks.push({ k: 'h2', text: '二、本學期請假最多的班' });
+    if (!busy.length) blocks.push({ k: 'p', style: 'foot', parts: ['本學期還沒有請假紀錄。'] });
+    else {
+      const max = busy[0].leaves.total;
+      blocks.push(
+        { k: 'table', name: 'leave', widths: [90, 608], head: ['班級', '請假節數'], rows: busy.map((c) => ({ cells: [
+          cell(c.label), { bar: { segments: [c.leaves.total], max, width: 500, label: `${num(c.leaves.total)} 節`, fill: LEAVE_BAR }, lines: [], align: 'left' },
+        ] })) },
+        { k: 'p', style: 'foot', parts: ['節數含病假、公假等所有假別，只算計入節次、到製表當天為止。'] },
+        { k: 'p', style: 'defn', parts: [bold('重點：'), `${busy[0].label}請假最多，其中曠課、事假、缺占 ${Math.round((busy[0].leaves.hard / busy[0].leaves.total) * 100)}%。`] },
+      );
+    }
+  }
+  return blocks;
+}
+
 /**
  * @param {Array<object>} parts 依學校班序，每個檢核班級一項：
  *   { name, grade（「高一」等）, teacher, tracked（檢核人數）, result（計算結果或 null）,
- *     hasAbsence, noTimetable, gaps（課表缺的期間文字，沒缺給 ''）, through（缺曠紀錄到哪天 ISO）, pendingMoves }
+ *     hasAbsence, noTimetable, gaps（課表缺的期間文字，沒缺給 ''）, through（缺曠紀錄到哪天 ISO）, pendingMoves,
+ *     leaves（本學期請假 { total, hard }，hard＝曠課、事假、缺；沒給就不畫請假圖） }
  * @param {object} opts schoolName、termLabel、allClassCount、mode、officialMode、variant、near、modeRules、markTypes、countedPeriods、
  *   lastDate（缺曠紀錄最後一天 ISO）、dataDates（文字）、movesConfirmed、generatedAt、fingerprint、signers（null＝不印簽核欄；空陣列＝定案稿五格）、
  *   omit（取消勾選的條項，items.js 的 school；抬頭、參考試算、資料狀態提醒與個資警語固定印）
@@ -226,9 +292,10 @@ export function buildSchoolSummary(parts, opts = {}) {
     const missingNote = gradeRows.filter((r) => r.missing.length).map((r) => `${r.g}不含${r.missing.every((c) => !c.hasAbsence && !c.noTimetable) ? '沒有缺曠紀錄的' : '資料不足的'}${r.missing.map((c) => c.name).join('、')}。`).join('');
     if (has('grades')) blocks.push({ k: 'p', style: 'foot', parts: [`${missingNote ? `† ${missingNote}` : ''}曠課含「缺」，節數只計會算進 1/3 的節次。`] });
     if (statusBox) blocks.push(statusBox);
-    const order = [has('reached') && '✕ 已達 1/3 名單', has('near') && '! 預警名單', has('remind') && '△ 提醒名單', has('classes') && '班級分布', has('subjects') && '科目分布',
+    const order = [has('charts') && '圖表', has('reached') && '✕ 已達 1/3 名單', has('near') && '! 預警名單', has('remind') && '△ 提醒名單', has('classes') && '班級分布', has('subjects') && '科目分布',
       [has('complete') && '資料完整度', has('basis') && '計算依據'].filter(Boolean).join('與')].filter(Boolean);
     if (order.length) blocks.push({ k: 'p', style: 'toc', parts: [`本報表依序：${order.join(' → ')}`] });
+    if (has('charts')) blocks.push(...chartBlocks(usable, grades));
 
     // ---------- 名單 ----------
     if (['reached', 'near', 'remind'].some((k) => has(k))) blocks.push({ k: 'break' });
@@ -255,7 +322,7 @@ export function buildSchoolSummary(parts, opts = {}) {
         })) : [emptyRow(level, 8)],
       }, [null, null, null, null, 'list.ratio', 'list.leave', 'list.gap', 'list.crossing'], 3));
     }
-    const half = (p) => (p ? [cell(p.cls), cell(String(p.seat)), cell(p.name), stack(p.subjects.filter((s) => s.level === 'remind').map((s) => (has('list.ratio') ? `${s.subject} ${s.numerator}／${s.total}` : s.subject)), { align: 'left' })] : [cell(''), cell(''), cell(''), cell('')]);
+    const half = (p) => (p ? [cell(p.cls), cell(String(p.seat)), cell(p.name), stack(p.subjects.filter((s) => s.level === 'remind').map((s) => (has('list.ratio') ? `${s.subject}${s.appeal} ${s.numerator}／${s.total}` : `${s.subject}${s.appeal}`)), { align: 'left' })] : [cell(''), cell(''), cell(''), cell('')]);
     const reminds = byLevel.remind;
     const remindHead = has('list.ratio') ? '科目 缺／應' : '科目';
     if (has('remind')) blocks.push({

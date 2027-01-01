@@ -10,6 +10,7 @@ import { stepHead } from './shell.js';
 import { seatName } from './overview.js';
 import { scopeTag, scopeLabel, classPicker } from './scope.js';
 import { diffCard, diffClassesCard } from './diffcard.js';
+import { weekNo } from '../../src/weeks.js';
 import { BRUSHES, PRESENT, overlayOf, baseCodes, effectiveCode, cellKey, diffRows, codeLabel, codeClass, sameCode } from '../roll.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -290,9 +291,9 @@ function diffList(app, diff, nEvents) {
   return html`<section class="card" id="roll-diff">
     <div class="card-head"><h2>和學務處底稿的差異</h2><span class="small muted">${diff.length ? `共 ${diff.length} 格，最近的在前` : '目前沒有差異：補登的內容都和底稿一致，或還沒有補登'}</span></div>
     ${diff.length ? html`<div class="scroll"><table class="t stack">
-      <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>學生</th><th>學務處底稿</th><th>補登後</th><th>原因</th><th>補登時間</th><th></th></tr></thead>
+      <thead><tr><th class="num">週次</th><th>日期</th><th>節次</th><th>科目</th><th>學生</th><th>學務處底稿</th><th>補登後</th><th>原因</th><th>補登時間</th><th>操作</th></tr></thead>
       <tbody>${diff.map((r, i) => html`<tr class="${!showAll && i >= size ? 'att-more' : ''}">
-        <td class="td-head">${fmtDate(r.date)}</td><td>第 ${r.period} 節</td><td>${r.subject}</td><td class="strong">${r.seat} ${r.name}</td>
+        <td class="num" data-label="週次">${weekNo(app.data, r.date)}</td><td class="td-head">${fmtDate(r.date)}</td><td>第 ${r.period} 節</td><td>${r.subject}</td><td class="strong">${r.seat} ${r.name}</td>
         <td data-label="底稿">${r.was ? html`<span class="chip c-${codeClass(r.was)}">${codeLabel(r.was)}</span>` : html`<span class="muted">無記錄</span>`}</td>
         <td data-label="補登後"><span class="chip c-${codeClass(r.now)}">${codeLabel(r.now)}</span></td>
         <td data-label="原因">${r.reason ?? ''}</td><td class="small muted">${stamp(r.at)}</td>

@@ -74,7 +74,7 @@ test('明細抽屜：點姓名打開，寫缺／應上、門檻與每次缺席',
   const id = result.students[0].student.id;
   const s = render({ drawer: { student: id, subject: '數學' } });
   // 科目列以下照 v1.26.0 改版前
-  assert.match(s, /role="dialog"[\s\S]*事假 <b>[\s\S]*曠課 <b>[\s\S]*合計 <b>[\s\S]*缺 37 節<\/b>／應出席節數 93（門檻 31）[\s\S]*達 1\/3 是 31 節[\s\S]*<h3>每週缺課<\/h3>\s*<ul class="dr-weeks">[\s\S]*<h3>缺曠紀錄<\/h3>[\s\S]*<th scope="col">算不算<\/th>[\s\S]*不算進應出席節數的節次[\s\S]*到學生頁下載個人檔案[\s\S]*>到學生頁<\/a>/);
+  assert.match(s, /role="dialog"[\s\S]*曠課 <b>[\s\S]*事假 <b>[\s\S]*事曠累計 <b>[\s\S]*缺 37 節<\/b>／應出席節數 93（門檻 31）[\s\S]*達 1\/3 是 31 節[\s\S]*<h3>每週缺課<\/h3>\s*<ul class="dr-weeks">[\s\S]*<h3>缺曠紀錄<\/h3>[\s\S]*<th scope="col">計入 1\/3<\/th>[\s\S]*不算進應出席節數的節次[\s\S]*到學生頁下載個人檔案[\s\S]*>到學生頁<\/a>/);
   assert.doesNotMatch(s, /dr-caps|dr-abs|看其餘/);
 });
 

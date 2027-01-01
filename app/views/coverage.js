@@ -24,7 +24,9 @@ function classTrack(data, model, r, away) {
   </div>`;
 }
 
-function timeline(data, model, away) {
+const GAP_HINT = '點黃色缺口到「請假與缺曠」匯入那段日期。';
+
+function timeline(data, model, away, hint) {
   const todayAt = model.today ? place(data, model.today).left : 0;
   return html`<div class="cov" role="group" aria-label="資料覆蓋時間軸">
     <div class="cov-row cov-axis" aria-hidden="true"><span class="cov-name"></span><div class="cov-track">
@@ -43,7 +45,7 @@ function timeline(data, model, away) {
     <span><i class="cov-sw cov-off"></i>放假</span><span><i class="cov-sw cov-exam"></i>考試</span>
     <span>｜ 課表換版</span><span><i class="cov-sw cov-move"></i>有調課的日子</span>
     ${model.rows.some((r) => r.moves.some((x) => x.pending)) ? html`<span><i class="cov-sw cov-move pending"></i>調課待確認</span>` : ''}
-    <span class="no-print">點黃色缺口到「請假與缺曠」匯入那段日期。</span></p>`;
+    <span class="no-print">${hint}</span></p>`;
 }
 
 function table(data, model) {
@@ -62,7 +64,7 @@ function table(data, model) {
  * @param {object[]} classes data.classes 裡的班
  * @param {{ student?: object, today?: string }} [o]
  */
-export function coverageTab(app, classes, { student = null, today } = {}) {
+export function coverageTab(app, classes, { student = null, today, hint = GAP_HINT } = {}) {
   const data = app.data;
   const found = coverageModel(data, classes, today ? { today } : {});
   if (!found) return null;
@@ -72,7 +74,7 @@ export function coverageTab(app, classes, { student = null, today } = {}) {
   const said = away.map((x) => `${x.atLabel}：${dates(x.from, x.to)}${x.label === x.atLabel ? '' : '不在校'}`);
   return {
     key: 'cov', label: '資料覆蓋', many: manyGaps(model),
-    body: timeline(data, model, away), table: table(data, model),
+    body: timeline(data, model, away, hint), table: table(data, model),
     point: `${coveragePoint(model)}${said.length ? `${said.join('；')}。` : ''}`,
   };
 }
@@ -80,6 +82,6 @@ export function coverageTab(app, classes, { student = null, today } = {}) {
 /** 請假與缺曠頁頂端 */
 export function coverageCard(app, classes) {
   const ids = new Set(classes.map((c) => c.id));
-  const tab = coverageTab(app, app.data.classes.filter((c) => ids.has(c.id)));
+  const tab = coverageTab(app, app.data.classes.filter((c) => ids.has(c.id)), { hint: '黃色缺口那段日期，用上面的「匯入缺曠檔」補。' });
   return tab ? html`<div class="no-print">${chartCard({ id: 'covc', ui: app.ui, title: '資料覆蓋', tabs: [tab] })}</div>` : '';
 }

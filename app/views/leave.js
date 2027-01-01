@@ -14,7 +14,6 @@ import { attendanceEmpty, attFileButton } from './attendance.js';
 import { scopeTag, scopeLabel } from './scope.js';
 import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES } from '../leavecounts.js';
 import { compareClassName, dashboardData } from '../dashboard.js';
-import { coverageCard } from './coverage.js';
 
 export function leaveView(app, cls, result, scoped = {}) {
   const pasteOpen = !!app.ui.leavePaste || !!app.ui.leaveText;
@@ -33,7 +32,7 @@ export function leaveView(app, cls, result, scoped = {}) {
   return html`<div class="page">${head}
     ${undo && undo.rev === app.rev ? html`<div class="note info no-print" role="status">● 已刪除全校缺曠紀錄。<button type="button" class="btn sm" data-action="att-wipe-undo">復原</button></div>` : ''}${wipeUndoNote(app, 'attendance')}
     ${scoped.cross ? '' : classLacks(app.data, cls, result).map((x) => html`<div class="note warn no-print">! ${x.banner}${x.href === '#/leave' ? '' : html` <a class="fix-link" href="${x.href}">${x.go} ›</a>`}</div>`)}
-    ${emptyShown ? attendanceEmpty() : coverageCard(app, classes)}
+    ${emptyShown ? attendanceEmpty() : ''}
     ${pasteOpen ? pasteCard(app, cls, result, scoped) : ''}
     ${leaveTable(app, classes, scoped.cross)}
   </div>`;

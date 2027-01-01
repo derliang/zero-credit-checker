@@ -13,7 +13,7 @@ import { enrollmentText, isEnrolled } from '../../src/enrollment.js';
 import { rangeText, uncertainNote } from '../../src/uncertainty.js';
 import { allMarkTypes, classView, modeRulesOf, movesConfirmed } from '../model.js';
 import { variantSeg, seatName } from './overview.js';
-import { coverageNote, moveAlerts } from './movenote.js';
+import { coverageNote, moveAlerts, dataAsOf } from './movenote.js';
 import { subjectRecords, countNote } from '../records.js';
 import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
@@ -22,6 +22,7 @@ import { sheetLabel } from '../../src/schedule.js';
 import { subjectDeductions } from './deductions.js';
 import { thirdText, movedText, movedNotes, MOVED_IN_NOTE, MISSING_RULE } from '../../src/wording.js';
 import { ST } from './moves.js';
+import { subjectCharts } from './studentcharts.js';
 
 const shortDay = (d) => fmtDate(d, false);
 
@@ -186,11 +187,13 @@ export function subjectView(app, cls, result, studentId, subject) {
         <ul class="list-tight">${s.basisNote.lines.map((l) => html`<li>${l}</li>`)}${s.basisNote.unexplained.map((u) => html`<li>第${u.week}週：${u.why}</li>`)}</ul></details>` : ''}
     </section>
 
+    ${subjectCharts(app, result, st, s, sr, { mode: shown, variant, through: dataAsOf(app.data, [cls]).date, rules, types: markNames })}
+
     ${subjectDeductions(app, cls, result, studentId, subject)}
 
     <section class="card">
-      <div class="card-head"><h2>逐週上課與缺課</h2><span class="small muted">本科缺曠紀錄${countNote(records.length, records.filter((a) => a.countsTowardThird).length)}</span><span class="small muted no-print">點缺席標籤可追溯：課表版本、調課、行事曆標記、請假資料來源</span></div>
-      <div class="cols">
+      <div class="card-head"><h2>逐週上課與缺課</h2><span class="small muted">本科缺曠紀錄${countNote(records.length, records.filter((a) => a.countsTowardThird).length)}</span><span class="small muted no-print">點缺席標籤可追溯：課表版本、調課、行事曆標記、請假資料來源</span><button type="button" class="btn sm ghost no-print" data-action="ui-toggle" data-key="subjWeeks" aria-expanded="${!!app.ui.subjWeeks}">${app.ui.subjWeeks ? '收合 ▴' : '展開 ▾'}</button></div>
+      <div class="cols${app.ui.subjWeeks ? '' : ' screen-hidden'}">
         <div class="main scroll">
           <table class="minw900 t">
             <thead><tr><th>週次</th><th>日期</th>${s.basis === 'credits' ? html`<th class="num">原定</th>` : ''}<th>不上課節數與原因</th><th class="num">${modeLabel(shown)}</th><th class="num">曠課</th><th class="num">事假</th><th class="num">缺</th><th class="num">累計</th><th class="minw240">缺曠明細（日期・節次・假別；淡色＝不計入）</th></tr></thead>

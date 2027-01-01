@@ -1,5 +1,5 @@
 // 第 4 步 調課單的動作（#324）：確認、取消、刪除、批次、手動新增
-import { uid, classView, movesConfirmed, movesSignature } from '../model.js';
+import { uid, classView, movesConfirmed, movesSignature, isWaiting } from '../model.js';
 import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, deleteMove, forgetAlias, rejectPendingMoves, logMove } from '../school.js';
 import { fmtDate, periodLabel, todayIso } from '../ui.js';
 import { manualValue, weekdayNote } from '../views/moves.js';
@@ -126,8 +126,9 @@ export const movesClick = {
     // 可疑但允許：先列出來，按「仍要新增」才送出
     if (check.warnings.length && d.confirmed !== '1') { app.ui.mv = { ...app.ui.mv, ask: true }; refreshMoveCheck(); return; }
     for (const key of ['from-day', 'to-day', 'from-d', 'to-d', 'subj', 'ask']) if (app.ui.mv) delete app.ui.mv[key];   // 月份、節次留著，下一筆填日期就好
+    const subject = value.subject || check.from.subject;   // 單據科目留白：提示寫原訂那節課表上的科目（存的資料不補）
     applyUndoable(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: value.subject || undefined, from: { date: value.from.date, period: value.from.period }, to: { date: value.to.date, period: value.to.period }, source: '人工登記' }]; })
-      .label = `已新增調課：${fmtDate(value.from.date)} ${periodLabel(value.from.period)}${value.subject ? ` ${value.subject}` : ''} → ${fmtDate(value.to.date)} ${periodLabel(value.to.period)}`;
+      .label = `已新增調課：${fmtDate(value.from.date)} ${periodLabel(value.from.period)}${subject ? ` ${subject}` : ''} → ${fmtDate(value.to.date)} ${periodLabel(value.to.period)}`;
     render();
   },
   'mv-open': () => { app.ui.mvOpen = true; render(); },
@@ -135,7 +136,10 @@ export const movesClick = {
   'mv-backdrop': ({ t, e }) => { if (e.target === t) { app.ui.mvOpen = false; render(); } },
   'move-add-no': () => { app.ui.mv = { ...app.ui.mv, ask: false }; refreshMoveCheck(); },
   'move-cancel': ({ t, d, c }) => {
-    keepSheetPlace(t, () => change(() => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; return { ...rest, cancelled: !m.cancelled, log: logMove(m, m.cancelled ? 'restore' : 'cancel') }; }); }));
+    const toggle = () => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; return { ...rest, cancelled: !m.cancelled, log: logMove(m, m.cancelled ? 'restore' : 'cancel') }; }); };
+    // 取消待確認的那一筆會從待處理清單消失：提示裡給「復原」
+    const m = (d.ck ? app.data.school.classes[d.ck] : sch(c)).moves.find((x) => x.id === d.id);
+    keepSheetPlace(t, () => (m && isWaiting(m) ? changeUndoable(toggle, '已取消這筆調課；之後要改回來，在調課紀錄按「恢復這筆」') : change(toggle)));
   },
   'sheet-pin-close': () => { app.ui.sheetPin = null; app.ui.sheetOpen = {}; render(); },
   'move-cancel-leftover': ({ d }) => { let n = 0; change((data) => { n = cancelMoves(data, d.ck, JSON.parse(d.ids)); }); toast(`已取消 ${n} 筆舊調課；要改回來在調課紀錄按「恢復這筆」`); },

@@ -12,7 +12,7 @@ import { useSchoolClassOrder } from './dashboard.js';
 import { homeModel } from './home.js';
 import { homeView } from './views/home.js';
 import { studentNames, applyProjection } from './projection.js';
-import { compute, computeAll, canCompute, classView, trackedClasses } from './model.js';
+import { compute, computeAll, canCompute, classView, trackedClasses, isWaiting } from './model.js';
 import { html, raw, verdictView, joinArrows } from './ui.js';
 import { overviewView, isClassHold, seatName } from './views/overview.js';
 import { todoView } from './views/todo.js';
@@ -156,7 +156,7 @@ function renderPage() {
     app.ui.mvIssue = ''; app.ui.mvCls = ''; app.ui.mvKind = '';   // 清單改展開指到的那一件
     // 頁首選的那一班沒有這幾筆：頁首改看全校（第 8 項：範圍只看頁首）
     const own = classView(app.data, cls())?.moves ?? [];
-    if (!app.ui.cross && !own.some((m) => (want === 'pending' ? m.pending : app.ui.moveAt.includes(m.id)))) { app.ui.cross = true; app.ui.range = null; }
+    if (!app.ui.cross && !own.some((m) => (want === 'pending' ? isWaiting(m) : app.ui.moveAt.includes(m.id)))) { app.ui.cross = true; app.ui.range = null; }
     app.ui.mvView = app.ui.mvView === 'date' ? 'sheet' : app.ui.mvView;
     history.replaceState(null, '', '#/moves');
   }

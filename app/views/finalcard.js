@@ -64,6 +64,14 @@ export function finalCard(app, term) {
   </section>`;
 }
 
+/** 年級、班級視角（三視角清單 F）：定案是全校的動作，只寫狀態，到全校才看條件與按鈕 */
+export function finalLine(app, term) {
+  const data = app.data;
+  const locked = lockedFinal(data);
+  if (!locked && !(data.semester.startDate && data.semester.endDate)) return '';
+  return html`<div class="note info no-print" id="final" role="status">● ${term} 學期最終定案：${locked ? '已定案（全校資料已鎖定）' : '尚未定案'}。<button type="button" class="btn sm" data-action="view-school">到全校查看</button></div>`;
+}
+
 /** 設定 → 學校與報表：缺曠定案等待期 */
 export function finalWaitCard(app) {
   const w = waitOf(app.data.settings);

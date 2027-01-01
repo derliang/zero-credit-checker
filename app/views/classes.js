@@ -3,7 +3,8 @@ import { batchBar, pickRowBox } from '../batch.js';
 import { html, icon } from '../ui.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { trackedStudents, duplicateMessages } from '../model.js';
-import { scopeTag, scopeLabel, onlyNote } from './scope.js';
+import { scopeTag, scopeLabel, onlyNote, isSchoolView, viewFilter } from './scope.js';
+import { rangeName } from './rangecard.js';
 import { compareClassName } from '../dashboard.js';
 import { rosterWipeScope } from './wipe.js';
 import { homeroomTag } from '../homeroom.js';
@@ -82,8 +83,8 @@ export function classesView(app, scoped = {}) {
       !!cls && app.ui.confirmDelClass === cls.id)}
     ${app.ui.rosterUndo && app.ui.rosterUndo.rev === app.rev ? html`<div class="note info no-print" role="status">● 已刪除${app.ui.rosterUndo.name}的名單。<button type="button" class="btn sm" data-action="roster-wipe-undo">復原</button></div>` : ''}
     ${(app.data.school?.notes ?? []).map((n) => html`<div class="note warn">! ${n}</div>`)}
-    ${cls ? onlyNote(cls.name, 1, rosterRows(app).length, '班') : ''}
-    ${rosterCheck(app, cls)}
+    ${viewNote(app, cls)}
+    ${cls ? rosterDups(app.data, [cls]) : rosterCheck(app)}
     ${cls ? rosterCard(app, cls) : ''}
     ${rosterRows(app).length ? '' : html`<section class="card cls-add">${addClassRow()}</section>`}
   </div>`;
@@ -102,8 +103,8 @@ const canWipeRoster = (app) => {
 function rosterRows(app) { return rosterRowsOf(app.data); }
 const rowIssue = (r) => (!r.rec?.students?.length ? '名單是空的' : !r.sc?.timetableVersions?.length ? '沒有課表' : '');
 /** 第 1 步還要補的班：給頁首狀態列用 */
-export function rosterIssues(data) {
-  return rosterRowsOf(data).filter((r) => rowIssue(r)).map((r) => ({ ...r, issue: rowIssue(r) }));
+export function rosterIssues(data, inView = null) {
+  return rosterRowsOf(data).filter((r) => rowIssue(r) && (!inView || inView(r.rec ?? { name: r.name, classKey: r.k }))).map((r) => ({ ...r, issue: rowIssue(r) }));
 }
 function rosterRowsOf(d) {
   const keys = [...new Set([...Object.keys(d.school?.classes ?? {}), ...d.classes.map((c) => c.classKey)])];
@@ -113,29 +114,49 @@ function rosterRowsOf(d) {
 
 const addClassRow = () => html`<div class="toolbar cls-add-row no-print"><label class="field">新增課表裡沒有的班級<input type="text" id="new-class" placeholder="例如：高一甲班"></label><button class="self-end btn" data-action="class-add">＋ 新增班級</button></div>`;
 
-/** 全校名冊檢查：各班人數、缺名單或缺課表的班標出來；點班名把頁首切到那一班 */
-function rosterCheck(app, cls) {
-  const d = app.data;
+/** 這個視角要列的班（三視角清單 A）：全校＝全部；年級、班級＝只有範圍內的 */
+function viewRows(app) {
+  const inView = viewFilter(app);
   const rows = rosterRows(app);
+  return inView ? rows.filter((r) => inView(r.rec ?? { name: r.name, classKey: r.k })) : rows;
+}
+
+/** 重複學號的提醒：全校全列；其他視角只列提到這幾班的 */
+function rosterDups(data, only = null) {
+  const all = duplicateMessages(data);
+  const list = only ? all.filter((m) => only.some((c) => m.includes(c.name))) : all;
+  return list.map((m) => html`<div class="note warn">! ${m}</div>`);
+}
+
+function viewNote(app, cls) {
+  if (isSchoolView(app)) return '';
+  return onlyNote(cls ? cls.name : rangeName(app.data, app.ui), viewRows(app).length, rosterRows(app).length, '班');
+}
+
+/** 名冊檢查（全校與年級視角）：各班人數、缺名單或缺課表的班標出來；點班名把頁首切到那一班 */
+function rosterCheck(app) {
+  const d = app.data;
+  const school = isSchoolView(app);
+  const rows = viewRows(app);
   if (!rows.length) return '';
   const issue = rowIssue;
   rows.sort((a, b) => !!issue(b) - !!issue(a) || compareClassName(a.name, b.name));
-  const total = d.classes.reduce((n, c) => n + trackedStudents(c).length, 0);
+  const total = rows.reduce((n, r) => n + (r.rec ? trackedStudents(r.rec).length : 0), 0);
   const status = (r) => (issue(r) ? html`<span class="pill warn">! ${issue(r)}</span>` : html`<span class="pill ok">✓ 完成</span>`);
   // 設計稿 P03：要補的事只在頁首狀態列講一次（附按鈕）；這張表一列一班，問題列整列標黃
   return html`
-    ${duplicateMessages(d).map((m) => html`<div class="note warn">! ${m}</div>`)}
+    ${rosterDups(d, school ? null : rows.map((r) => r.rec).filter(Boolean))}
     <section class="card cls-check flush" aria-labelledby="cls-check-h">
-      <div class="card-head"><h2 id="cls-check-h">全校名冊</h2><span class="small muted">${rows.length} 班・${total} 人</span></div>
+      <div class="card-head"><h2 id="cls-check-h">${school ? '全校' : rangeName(d, app.ui)}名冊</h2><span class="small muted">${rows.length} 班・${total} 人</span></div>
       <div class="scroll"><table class="t stack">
         <thead><tr><th>班級</th><th class="num">名冊人數</th><th>狀態</th><th class="no-print"><span class="sr-only">動作</span></th></tr></thead>
-        <tbody>${rows.map((r) => html`<tr class="${issue(r) ? 'row-warn' : ''}${r.rec && r.rec.id === cls?.id ? ' row-cur' : ''}">
+        <tbody>${rows.map((r) => html`<tr class="${issue(r) ? 'row-warn' : ''}">
           <td class="td-head">${r.rec ? html`<button type="button" class="link strong" data-action="pick-class" data-id="${r.rec.id}">${r.name}</button>` : html`<span class="strong">${r.name}</span>`}</td>
           <td class="num" data-label="名冊人數">${r.rec?.students?.length ?? 0}</td>
           <td data-label="狀態">${status(r)}</td>
           <td class="td-end no-print"><div class="actions">${!r.rec?.students?.length ? html`<button class="btn sm" data-action="roster-open" data-id="${r.rec?.id ?? ''}" data-key="${r.k}">貼上名單…</button>` : html`<button class="btn sm" data-action="pick-class" data-id="${r.rec.id}">看名單</button>`}${r.rec?.students?.length && !r.sc?.timetableVersions?.length ? html`<a class="btn sm" href="#/timetable">匯入課表</a>` : ''}</div></td></tr>`)}</tbody>
       </table></div>
-      ${addClassRow()}
+      ${school ? addClassRow() : ''}
     </section>`;
 }
 

@@ -29,7 +29,9 @@ import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
 import { verdictCard } from './verdictcard.js';
 import { reviewCard, patternCard, weekGapCard } from './reminders.js';
-import { finalCard } from './finalcard.js';
+import { finalCard, finalLine } from './finalcard.js';
+import { isSchoolView } from './scope.js';
+import { scopeChanges } from '../verdicts.js';
 import { waivedTag } from '../decisionlist.js';
 
 /** #307：三欄名單各先列幾人 */
@@ -281,7 +283,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     ${stepHead('overview', `檢核結果・${cross ? rangeName(app.data, ui) : `${cls.name}${homeroomTag(app.data, cls)}`}`, html`${sem.label || ''}・${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)}・${students.length} 位學生${modeTag(app)}`)}
     ${printHead(app.data, lastDate, { term: false })}
     ${staleBanner(app)}
-    ${trial ? '' : verdictCard(app.verdictModel, { all: !!app.ui.vdAll, readOnly: !!app.termInfo?.readOnly })}
+    ${trial ? '' : verdictCard(scopeChanges(app.verdictModel, isSchoolView(app) ? null : scope.map((c) => c.id)), { all: !!app.ui.vdAll, readOnly: !!app.termInfo?.readOnly, school: isSchoolView(app) })}
     <section class="card ov-verdict" aria-labelledby="ov-verdict-h">
       <div class="ov-verdict-main">
         <h2 id="ov-verdict-h" class="sr-only">${sentence}</h2>
@@ -299,7 +301,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       </div>
       ${downloads}
     </section>
-    ${finalCard(app, app.termInfo?.cur ?? app.data.semester.label)}
+    ${(isSchoolView(app) ? finalCard : finalLine)(app, app.termInfo?.cur ?? app.data.semester.label)}
     ${overviewChart(app, cls, result, students, { cross, variant, mode, unknown, lastDate, title: cross ? rangeName(app.data, ui) : cls.name })}
     ${cross ? crossPanel(app, scope, ui.range?.grade ?? null) : ''}
     ${cross ? duplicateMessages(app.data).map((m) => html`<div class="note warn">! ${m}</div>`) : ''}

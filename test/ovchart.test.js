@@ -51,6 +51,21 @@ test('每週人數：依缺課日期累計，跨過門檻的那一週才算；�
   assert.deepEqual(weeks.map((w) => [w.remind, w.near, w.reached]), [[0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 0, 1]]);
 });
 
+test('學生×週：預設最近 8 週，切「全部週次」從第 1 週起；首頁和檢核結果一樣', () => {
+  const weeksIn = (out) => [...out.slice(out.indexOf('stu-week"'), out.indexOf('</thead>', out.indexOf('stu-week"'))).matchAll(/<th>(\d+)<\/th>/g)].map((m) => Number(m[1]));
+  const m = homeModel(data, 1, { classIds: [members[0].id] });
+  assert.ok(m.week > 8, '範例資料要超過 8 週');
+  const home = (ui) => String(homeView(app(ui), { flow: { steps: [] }, issues: { open: [] }, model: m, members: [members[0]], scope: { cross: false, cls: members[0] } }));
+  for (const draw of [home, (ui) => one({ ovchartTab: 'stuweek', ...ui })]) {
+    const recent = draw({});
+    assert.deepEqual(weeksIn(recent), Array.from({ length: 8 }, (_, i) => m.week - 7 + i));
+    assert.match(recent, /data-key="stuWeekAll" data-value="1">全部週次/);
+    const full = draw({ stuWeekAll: '1' });
+    assert.deepEqual(weeksIn(full), Array.from({ length: m.week }, (_, i) => i + 1));
+    assert.match(full, /data-freeze="1"/);
+  }
+});
+
 test('最後一週的人數＝三張數字卡的人數', () => {
   const out = school({ ovchartTab: 'trend', ovchartTable: 'trend' });
   const tiles = [...out.matchAll(/<button type="button" class="ov-tile[^>]*>.*?<b><span>(\d+) 人/gs)].map((m) => Number(m[1]));

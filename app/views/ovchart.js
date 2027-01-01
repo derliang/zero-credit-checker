@@ -147,7 +147,7 @@ export function overviewChart(app, cls, result, students, { cross, variant, mode
   let tabs = [risk, trend, slot];
   if (!cross) {
     // 班級：節次熱度是主圖
-    const week = model.ready && model.week ? [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(app.data, model, model.classes[0], (classId, sid) => `#/student/${encodeURIComponent(sid)}?class=${encodeURIComponent(classId)}`) }] : [];
+    const week = model.ready && model.week ? [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(app.data, model, model.classes[0], { all: !!app.ui.stuWeekAll, href: (classId, sid) => `#/student/${encodeURIComponent(sid)}?class=${encodeURIComponent(classId)}` }) }] : [];
     tabs = [slot, risk, trend, ...week];
   }
   return chartCard({ id: 'ovchart', ui: app.ui, title: `${title}・圖表`, tabs });

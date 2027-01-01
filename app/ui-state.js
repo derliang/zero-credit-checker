@@ -16,6 +16,7 @@ export const UI_FIELDS = {
   pickExcel: { init: true, keep: true },
   attSort: { keep: true },                             // 缺曠清單排序
   attDir: { keep: true },
+  stuWeekAll: { keep: true },                          // 「學生×週」熱度圖顯示全部週次（預設最近 8 週）
 
   // ---------- 全站：範圍、導覽、提示、浮層 ----------
   cross: {},                                           // 頁首「目前查看」是全校或年級；undefined＝還沒決定開啟畫面

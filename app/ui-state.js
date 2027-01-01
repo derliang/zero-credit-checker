@@ -214,6 +214,8 @@ export const UI_FIELDS = {
   majorEdit: {},
   recForm: { leave: '' },                              // 預警通知、申復的表單
   finalReason: {},
+  finalBy: {},
+  finalizing: {},
   ackPick: {},
   creditFrom: {},                                      // 從設定頁看某班學分前的範圍
 

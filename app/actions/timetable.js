@@ -14,7 +14,7 @@ import { app } from '../state.js';
 function ttChange(label, fn, { rerender = true } = {}) {
   const c = cls();
   const before = parseRoute().name === 'timetable' && c ? ttSnapshot(c, sch(c)) : null;
-  change(fn, { rerender: false });
+  change(fn, { rerender: false, manual: true });
   const entry = before && ttEntry(label, before, ttSnapshot(c, sch(c)));
   if (entry) app.ttUndo = [...(app.ttUndo ?? []), { ...entry, data: app.data, classId: c.id }].slice(-100);
   if (rerender) render();
@@ -25,12 +25,12 @@ export function ttUndo() {
   const entry = c && app.ttUndo?.findLast((x) => x.data === app.data && x.classId === c.id);
   if (!entry) { problem('沒有可以還原的課表修改'); return; }
   const s = sch(c);
-  if (!ttRevert(entry, c, s)) {
+  if (!ttRevert(entry, structuredClone(c), structuredClone(s))) {   // 先試一次：真的還原要在 change 裡做，才記得到
     app.ttUndo = app.ttUndo.filter((x) => x.classId !== c.id);
     problem('這一步之後資料已在別處改過，無法還原'); render(); return;
   }
   app.ttUndo = app.ttUndo.filter((x) => x !== entry);
-  change(() => {});
+  change(() => ttRevert(entry, c, s), { manual: true });
   toast(`已還原：${entry.label}`);
 }
 
@@ -98,7 +98,7 @@ const verSchoolSaveClick = ({ a }) => {
   const no = schoolVersions(app.data).find((x) => x.startDate === dlg.start)?.no;
   const before = JSON.stringify(app.data);
   app.ui.verDlg = null; app.ui.verPick = []; app.ui.ttVersion = '';
-  change((data) => { if (removing) removeSchoolVersion(data, dlg.start); else setVersionStart(data, dlg.start, dlg.date); }, { rerender: false });
+  change((data) => { if (removing) removeSchoolVersion(data, dlg.start); else setVersionStart(data, dlg.start, dlg.date); }, { rerender: false, manual: true });
   app.ui.verUndo = { before, rev: app.rev, text: removing ? `已刪除第 ${no} 版。` : `第 ${no} 版的生效日期已改。` };   // 只有下一步之前可以復原
   render();
 };
@@ -176,7 +176,7 @@ export const timetableClick = {
     const u = app.ui.verUndo;
     if (!u || u.rev !== app.rev) return;
     app.ui.verUndo = null;
-    change(() => { app.data = JSON.parse(u.before); });
+    change(() => { app.data = JSON.parse(u.before); }, { manual: true });
     toast('已復原');
   },
 };

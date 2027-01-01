@@ -6,6 +6,7 @@ import { movesClick, movesChange } from '../app/actions/moves.js';
 import { timetableClick } from '../app/actions/timetable.js';
 import { calendarClick } from '../app/actions/calendar.js';
 import { resultsClick } from '../app/actions/results.js';
+import { rosterChange } from '../app/actions/roster.js';
 
 beforeEach(() => reset());
 
@@ -101,4 +102,21 @@ test('解除定案要寫原因', () => {
   run(resultsClick, 'final-unlock');
   assert.match(app.ui.problem.msg, /原因/);
   assert.equal(app.manualDirty, 0);
+});
+
+// ---------- 手動修改紀錄（使用者 2027-01-01） ----------
+test('名單欄位與課表格子的手動動作都會記一筆', () => {
+  app.data.operator = '承辦甲';
+  const s = cls().students[0];
+  const count = () => (app.data.decisions ?? []).length;
+  const n = count();
+  run(rosterChange, 'enroll-field', { d: { student: s.id, key: 'enrolledFrom' }, t: { value: '2026-10-01' } });
+  assert.deepEqual(app.data.decisions.slice(n).map((x) => [x.kind, x.act, x.by]), [['student', 'change', '承辦甲']]);
+  app.ui.ttTool = '';
+  const version = app.data.school.classes[cls().classKey].timetableVersions[0];
+  app.ui.ttVersion = version.id;
+  app.ui.ttVCell = '1#1';
+  run(timetableClick, 'ver-cell-clear', { d: {} });
+  run(timetableClick, 'ver-cell-clear', { d: {} });
+  assert.ok(app.data.decisions.slice(n + 1).some((x) => x.kind === 'ttcell' && x.act === 'remove'), '清掉格子要記');
 });

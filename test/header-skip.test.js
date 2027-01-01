@@ -232,6 +232,7 @@ test('名單匯入寫套用紀錄；人數不拿來判斷缺曠的突然大量�
 test('學期最終定案畫面提醒整理規則', () => {
   const data = demoData();
   const app = { data, rev: 1, ui: { ...freshUi() } };
+  data.operator = '承辦甲';
   finalize(data, [{ code: 'x', label: 'x', ok: true, detail: [] }]);
   assert.doesNotMatch(String(finalCard(app, '115-1')), /我的規則/);
   data.rules = [{ id: 'r1', kind: 'header', scope: { file: 'any' }, match: '缺課日', to: 'date', on: true, from: {} }];

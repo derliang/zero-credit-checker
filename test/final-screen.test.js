@@ -13,6 +13,7 @@ const ok = [{ code: 'x', label: 'x', ok: true, detail: [] }];
 
 test('定案前卡片逐項列出缺什麼、按鈕停用；定案後顯示鎖定與解除', () => {
   const data = demoData();
+  data.operator = '承辦甲';
   const app = { data, rev: 1, ui: { ...freshUi() } };
   const before = String(finalCard(app, '115-1'));
   assert.match(before, /還差 \d+ 項/);
@@ -28,6 +29,7 @@ test('定案前卡片逐項列出缺什麼、按鈕停用；定案後顯示鎖�
 
 test('報表抬頭：定案前暫定、定案後正式、解除重定案標版次', () => {
   const data = demoData();
+  data.operator = '承辦甲';
   assert.match(reportStatus(data), /^暫定（資料截至 /);
   finalize(data, ok);
   assert.equal(reportStatus(data), '正式');

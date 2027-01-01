@@ -1326,7 +1326,8 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
 }
 
 /* 缺曠學生清單超過 40 人時畫面只先顯示 30 人，列印一律全部 */
-@media screen { table.att-students > tbody > tr.att-more { display: none; } }
+/* 超過「名單一次顯示」的列：畫面藏起來、列印照印 */
+@media screen { table.t > tbody > tr.att-more { display: none; } }
 
 /* 行事曆對話框：目前選的快捷鈕（整天／上午／下午） */
 .period-quick .btn[aria-pressed="true"] { background: var(--select); border-color: var(--select); color: var(--on-select); }
@@ -2273,6 +2274,7 @@ details.home-center > summary { cursor: pointer; min-height: 44px; display: flex
   .home-top li .home-bar { grid-column: 1 / -1; grid-row: 2; }
   .home-num { font-size: var(--fs-lg); line-height: var(--lh-lg); }
   .chart-tabs .seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .chart-tabs .seg > :only-child { grid-column: 1 / -1; }
   .home-bar { min-width: 40px; }
   table.t.home-rank thead th { white-space: normal; }
   table.t.home-rank td.l { min-width: 0; }
@@ -2389,3 +2391,35 @@ table.weekcal td.wk-today { box-shadow: inset 0 0 0 2px var(--ink); }
   .cov-name { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-sm); }
   .cov-axis .cov-name { display: none; }
 }
+
+/* 調課週曆（DESIGN.md §53.3）：格子整格可點，色階沿用 heat1～heat5 */
+table.t.move-cal th, table.t.move-cal td { text-align: center; padding: var(--sp-xs) 2px; }
+table.t.move-cal { table-layout: fixed; }
+table.t.move-cal thead th:first-child { width: 5.5em; }
+table.t.move-cal tbody th { white-space: nowrap; }
+.move-cal .cal-day { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.move-cal .cal-day:hover, .move-cal .cal-day:focus-visible { text-decoration: underline; }
+.move-cal .cal-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }
+
+/* 假別組成與 1/2 門檻（DESIGN §53.3）、補登差異（V9） */
+.mix-track { position: relative; display: block; min-width: 100px; }
+.mix-half { position: absolute; top: -3px; bottom: -3px; border-left: 2px solid var(--warn); }
+.mix-rows { display: grid; gap: var(--sp-xs); list-style: none; margin: 0; padding: 0; }
+/* 右欄固定寬，每一列的橫條才一樣長、1/2 黃線才對得齊 */
+.mix-rows summary, .mix-rows .mix-line { display: grid; grid-template-columns: 8em minmax(0, 1fr) 14em; gap: var(--sp-sm); align-items: center; min-height: 44px; }
+@media screen and (max-width: 700px) { .mix-rows summary, .mix-rows .mix-line { grid-template-columns: 1fr auto; } .mix-rows summary > :nth-child(2), .mix-rows .mix-line > :nth-child(2) { grid-row: 2; grid-column: 1 / -1; } }
+/* 這裡的 summary 不套全站的按鈕外框：整列可點，箭頭放在名字前面 */
+.mix-rows summary { cursor: pointer; width: auto; padding: 0; border: 0; background: transparent; }
+.mix-rows details > summary:not(.btn)::before { content: none; }
+.mix-rows summary > :first-child::before { content: '▸ '; }
+.mix-rows details[open] > summary > :first-child::before { content: '▾ '; }
+.mix-rows details p { margin: 0 0 var(--sp-sm); }
+.mix-own { display: grid; gap: var(--sp-xs); margin-top: var(--sp-sm); }
+.mix-own p { margin: 0; }
+table.diff-grid td { min-width: 2.5em; }
+table.diff-grid summary { cursor: pointer; min-height: 44px; min-width: 44px; padding: 0 var(--sp-xs); display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); border: 2px solid transparent; font-weight: 700; }
+table.diff-grid details > summary:not(.btn)::before { content: none; }
+table.diff-grid summary.add { background: var(--select); color: var(--on-select); }
+table.diff-grid summary.del { border: 2px solid var(--control-border); }
+table.diff-grid summary.chg { border: 2px dashed var(--control-border); }
+table.diff-grid details p { margin: var(--sp-xs) 0; text-align: left; white-space: nowrap; }

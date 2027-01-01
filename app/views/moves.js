@@ -11,6 +11,7 @@ import { stepHead, choiceCards, fileButton, noteStack } from './shell.js';
 import { trackedKeys, leftoverMovesOf, confirmPendingMove } from '../school.js';
 import { pendingKind, swapGroups, canSplitSheet } from '../move-groups.js';
 import { batchBar, pickRowBox } from '../batch.js';
+import { moveCalCard } from './movecal.js';
 export { pendingKind };
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
@@ -63,6 +64,7 @@ export function movesView(app, cls, result, scoped = {}) {
       ...leftoverNotes(app, keys))}
     ${moveIssueCard(app, list, (r) => pendRow(app, r, rows))}
     ${uncountedCard(app, extra, rows, !!issues)}
+    ${moveCalCard(app, rows, scopeLabel(app, cls, scoped))}
     ${movesBody(app, cls, result, rows, scoped, flaggedMoves(list))}
     ${cls ? manualDialog(app, cls) : ''}
   </div>`;

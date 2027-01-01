@@ -2271,3 +2271,59 @@ details.home-center > summary { cursor: pointer; min-height: 44px; display: flex
   table.t.home-rank td.l { min-width: 0; }
 }
 @media screen and (max-width: 719px) { .home .btn.sm { min-height: 44px; } }
+
+/* 學生頁與單科的圖表卡（DESIGN.md §53.3；模擬頁 V3、V4、V8、V11） */
+.stu-cal td { min-width: 2.75em; }
+.stu-cal tbody th { text-align: left; white-space: nowrap; font-weight: 400; }
+.stu-cal td.cal-hard { background: var(--select); }
+.stu-cal td.cal-soft { background: var(--holiday-soft); }
+.stu-cal td.cal-off { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.stu-cal td.cal-future { border: 1px dashed var(--control-border); }
+.stu-cal td button { display: block; width: 100%; min-width: 2.75em; min-height: 44px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.stu-cal td.cal-hard button { color: var(--on-select); font-weight: 700; }
+.stu-cal td button[aria-pressed="true"] { outline: 3px solid var(--focus); outline-offset: -3px; }
+.stu-cal td.cal-hard button[aria-pressed="true"] { outline-color: var(--on-select); }
+.stu-day { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-xs); padding: var(--sp-sm) var(--sp-md); margin-top: var(--sp-sm); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.stu-day .scroll { width: 100%; }
+.chart-sub { margin: 0 0 var(--sp-xs); font-size: var(--fs-base); line-height: var(--lh-base); }
+.share-bar { display: flex; gap: var(--sp-2xs); height: var(--sp-lg); }
+.share-bar i { display: block; border-radius: var(--radius-xs); }
+.share-bar i.reached { background: var(--danger); }
+.share-bar i.near { background: var(--warn); }
+.share-bar i.other { background: var(--line-strong); }
+.share-legend { display: flex; flex-wrap: wrap; gap: var(--sp-xs) var(--sp-lg); margin: var(--sp-xs) 0; }
+.ratio-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm) var(--sp-md); }
+.ratio-bar { position: relative; flex: 1 1 220px; height: var(--sp-2h); border-radius: var(--radius-xs); background: var(--surface-sunk); }
+.ratio-bar i { display: block; height: 100%; border-radius: var(--radius-xs); background: var(--select); }
+.ratio-bar b { position: absolute; left: 33.333%; top: calc(-1 * var(--sp-xs)); bottom: calc(-1 * var(--sp-xs)); border-left: 2px solid var(--ink); }
+.cum-chart .at-third { stroke: var(--danger); stroke-width: 2; }
+.cum-chart .at-near { stroke: var(--warn); stroke-width: 2; stroke-dasharray: 6 4; }
+.cum-chart .through { stroke: var(--control-border); stroke-dasharray: 2 3; }
+.cum-chart polyline.actual { stroke: var(--select); }
+.cum-chart circle.actual { fill: var(--select); }
+.cum-chart line.guess { stroke: var(--select); stroke-width: 2; stroke-dasharray: 2 4; }
+.cum-chart circle.guess { fill: var(--surface); stroke: var(--select); stroke-width: 2; }
+.steps { display: flex; flex-direction: column; gap: var(--sp-xs); }
+.step-row { display: grid; grid-template-columns: minmax(9.5em, auto) minmax(0, 1fr) 3.5em; gap: var(--sp-sm); align-items: center; min-height: 32px; }
+.step-row > b { text-align: right; }
+.step-row .step-name { justify-self: start; min-height: 44px; padding: 0 var(--sp-xs); white-space: normal; text-align: left; }
+.step-row.total { border-top: 1px solid var(--line); padding-top: var(--sp-xs); font-weight: 700; }
+.step-track { position: relative; height: var(--sp-md); }
+.step-track i { position: absolute; top: 0; bottom: 0; border-radius: var(--radius-xs); box-sizing: border-box; }
+.step-track i.base { background: var(--line-strong); }
+.step-track i.cut { border: 1px dashed var(--control-border); background: var(--surface-sunk); }
+.step-track i.add { background: var(--control-border); }
+.step-track i.final { background: var(--select); }
+.step-track s { position: absolute; top: calc(-1 * var(--sp-xs)); bottom: calc(-1 * var(--sp-xs)); border-left: 2px solid var(--danger); }
+.stu-margin .gap-col { min-width: 180px; }
+@media screen { .screen-hidden { display: none; } }
+@media screen and (max-width: 479px) {
+  .step-row { grid-template-columns: minmax(0, 1fr) 3.5em; }
+  .step-row .step-track { grid-column: 1 / -1; grid-row: 2; }
+  .step-row > b { grid-column: 2; grid-row: 1; }
+  .step-row { row-gap: 0; }
+}
+@media screen and (max-width: 719px) {
+  table.stu-cal th, table.stu-cal td { padding-left: var(--sp-2xs); padding-right: var(--sp-2xs); }
+  table.stu-margin > tbody > tr > td.gap-col { flex: 1 0 100%; min-width: 0; }
+}

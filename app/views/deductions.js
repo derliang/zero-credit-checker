@@ -235,8 +235,7 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
   const formula = html`<section class="card ded-formula" id="ded">
     <div class="card-head"><h2>「${modeLabel(mode)}」的應出席節數怎麼算</h2>${officialOf(data) === mode || held ? verdict : html`<span class="pill info">參考試算，非正式判定</span>`}</div>
     ${officialOf(data) === mode ? '' : html`<div class="note info">● 本校正式判定依「${modeLabel(officialOf(data))}」，不依下列行事曆類別扣節；下面清單的「不上課／照常上課」不影響正式判定。</div>`}
-    <p class="ded-eq"><b>${baseText}</b>${out ? html` − <b>${out}</b> <span class="muted">${MOVED_OUT_LABEL}</span>` : ''} − <b>${s.deducted[mode]}</b> <span class="muted">不上課節數</span>${makeup ? html` ＋ <b>${makeup}</b> <span class="muted">週末補課</span>` : ''}${removed ? html` − <b>${removed}</b> <span class="muted">轉入前／休學期間</span>` : ''} ＝ <b>${r.total}</b> <span class="muted">${modeLabel(mode)}應出席節數</span></p>
-    <p class="small">${base}${out ? ` − ${out}` : ''} − ${s.deducted[mode]}${makeup ? ` ＋ ${makeup}` : ''}${removed ? ` − ${removed}` : ''} ＝ ${r.total}；不上課 ${s.deducted[mode]} 節 ＝ ${byType}</p>
+    <p class="ded-eq"><b>${baseText}</b>${out ? html` − <b>${out}</b> <span class="muted">${MOVED_OUT_LABEL}</span>` : ''} − <b>${s.deducted[mode]}</b> <span class="muted">不上課節數</span>${makeup ? html` ＋ <b>${makeup}</b> <span class="muted">週末補課</span>` : ''}${removed ? html` − <b>${removed}</b> <span class="muted">轉入前／休學期間</span>` : ''} ＝ <b>${r.total}</b> <span class="muted">${modeLabel(mode)}應出席節數</span><span class="small">（不上課 ${s.deducted[mode]} 節 ＝ ${byType}）</span></p>
     ${out || s.movedIn?.length ? html`<p class="small">${movedNotes(s, () => true, (d) => fmtDate(d, false)).join('；')}</p>` : ''}
     ${r.level === 'no_sessions' ? '' : html`<p class="ded-eq">${thirdText(r.numerator, r.total, held ? null : r.reached)}</p>`}
     ${held ? html`<p class="small">這一科暫停判定，上面的數字只供核對。</p>`

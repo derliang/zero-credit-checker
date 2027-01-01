@@ -31,6 +31,7 @@ import { staleNote } from './originals.js';
 import { majorReviewCard, factCard } from './decisions.js';
 import { latestAppeal } from '../decisionlist.js';
 import { warningCard, appealCard } from './notices.js';
+import { studentCharts, gapBar } from './studentcharts.js';
 
 export const STATUS = { counted: '', planned: '預排請假（日期未到）', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
 
@@ -60,14 +61,6 @@ function exportCard(app, st, subs, variant, pend, gate) {
     ${row('缺課明細表', '每科一份逐節明細，含簽核欄。', repOff, html`<button class="btn sm primary" data-action="report-bundle" data-scope="student" data-student="${id}" ${repOff ? 'disabled' : ''}>${icon('download', 16)} 下載各科（zip）</button><button class="btn sm" data-action="pick-open" data-scope="student" data-student="${id}" ${repOff ? 'disabled' : ''}>挑選科目…</button>`)}
     ${held.length && !pend ? html`<a class="fix-link small" href="#/todo">到「待處理」看暫停原因與處理 ›</a>` : ''}
   </section>`;
-}
-
-/** 設計稿 P08：缺課長條＋1/3 虛線刻度；長條以 1/2 應出席節數為滿格，虛線落在 2/3 處 */
-function gapBar(m, level) {
-  const full = Math.max(1, m.total / 2);
-  const w = Math.min(100, Math.round((m.numerator / full) * 100));
-  const tone = level === 'reached' ? 'danger' : level === 'near' ? 'warn' : level === 'watch' ? 'info' : '';
-  return html`<div class="gap-bar ${tone}" aria-hidden="true"><i style="width:${w}%"></i><b class="gap-third"></b></div>`;
 }
 
 /**
@@ -184,6 +177,7 @@ export function studentView(app, cls, result, studentId) {
     ${gate.note}
     ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠檢核</button></div>` : ''}
     ${moveAlerts([...new Map(subs.flatMap((sr) => sr.notices ?? []).map((n) => [n.key, n])).values()])}
+    ${pend ? '' : studentCharts(app, cls, result, st, { mode, variant, through: asOf })}
     <section class="card stu-judge sticky-list">
       <div class="card-head"><h2>各科判定</h2>${modeTag(app)}</div>
       <div class="scroll"><table class="t stack stu-subj" data-freeze="1">

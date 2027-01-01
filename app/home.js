@@ -25,18 +25,24 @@ export function countedUpTo(st, subject, mode, upTo) {
   return st.absences.filter((a) => a.subject === subject && a.status === 'counted' && a.counted?.[mode] && a.date <= upTo).length;
 }
 
+/** 計入節次內、到今天為止的請假格（遲到、早退、自不算），圖與首頁共用 */
+export function leaveSlots(data, cls, result, { roster, today, periods = new Set(countedPeriodsOf(data.settings).map(String)) }) {
+  const leaves = [];
+  for (const cell of absenceCells(data, cls, result).values()) {
+    const [date, period] = cell.at.split('#');
+    if (!cell.type || NOT_LEAVE.has(cell.type) || !roster.has(cell.sid) || date > today || !periods.has(String(period))) continue;
+    leaves.push({ sid: cell.sid, date, period: Number(period), type: cell.type, hard: HARD.includes(cell.type) });
+  }
+  return leaves;
+}
+
 /** 一班：名單、缺曠格（到今天為止、計入節次內）、二分之一、已計入各科的格 */
 function classLeaves(data, c, rev, today, periods) {
   const result = compute(data, c.cls, rev);
   if (!result || result.error) return { leaves: [], half: new Map(), used: new Set(), result: null };
   const roster = new Set(c.students.map((s) => s.student.id));
   const mode = officialModeOf(data.settings.officialMode);
-  const leaves = [];
-  for (const cell of absenceCells(data, c.cls, result).values()) {
-    const [date, period] = cell.at.split('#');
-    if (!cell.type || NOT_LEAVE.has(cell.type) || !roster.has(cell.sid) || date > today || !periods.has(String(period))) continue;
-    leaves.push({ sid: cell.sid, date, period: Number(period), type: cell.type, hard: HARD.includes(cell.type) });
-  }
+  const leaves = leaveSlots(data, c.cls, result, { roster, today, periods });
   const used = new Set();   // 「列入各科」：學生|日期|節次
   for (const st of result.students ?? []) {
     const ids = new Set((st.subjects ?? []).flatMap((s) => s.modes[mode].noExclusion.absenceIds));

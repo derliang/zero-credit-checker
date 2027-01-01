@@ -179,6 +179,15 @@ export const UI_FIELDS = {
   excClass: {},
   stuTab: {},
   stuFor: {},
+  stucTab: {},                                         // 學生頁圖表卡（chartCard 的分頁、收合、看表格）
+  stucFold: {},
+  stucTable: {},
+  stuDay: { leave: '' },                               // 缺曠日曆點開的那一天
+  subjcTab: {},                                        // 單科明細圖表卡
+  subjcFold: {},
+  subjcTable: {},
+  subjSeg: { leave: '' },                              // 拆解圖點開的那一段
+  subjWeeks: {},                                       // 單科逐週表是否展開
   stuAt: { leave: '' },
   majorEdit: {},
   recForm: { leave: '' },                              // 預警通知、申復的表單

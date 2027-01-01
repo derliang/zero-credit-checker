@@ -50,7 +50,7 @@ export function sheetEvidence(app, item, open, { marked = true } = {}) {
   // 逐組（#308）：每張單各自分組；任何一張屬於整張決定的種類，就維持原本的表
   const sheets = [...new Set(own.map((r) => sheetKey(r.m)))].map((k) => own.filter((r) => sheetKey(r.m) === k));
   const split = own.length > 1 && sheets.every((list) => canSplitSheet(list.map((r) => r.m), held));
-  const table = (list) => html`<div class="scroll"><table class="t stack"><thead><tr><th>單號</th><th>單上科目</th><th>原訂</th><th>改訂</th><th></th></tr></thead>
+  const table = (list) => html`<div class="scroll"><table class="t stack"><thead><tr><th>單號</th><th>單上科目</th><th>原訂</th><th>改訂</th><th>操作</th></tr></thead>
     <tbody>${list.map(({ m, tag, from, to }) => html`<tr class="${marked && tag === '有問題' ? 'row-warn' : ''}">
       <td data-label="單號">${sheetLabel(m)}<div class="small muted">${marked || tag !== '有問題' ? tag : '同一張單'}${m.cancelled ? '・已取消' : m.pending ? '・待確認' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>
       <td class="td-full" data-label="原訂">${slot(from)}</td><td class="td-full" data-label="改訂">${slot(to)}</td>

@@ -405,7 +405,7 @@ function versionCompare(r) {
   };
   const want = String(r.m.subject ?? '');
   const fits = (x) => !!want && !!x && (x.includes(want) || want.includes(x));
-  return html`<div class="ver-cmp"><table class="t compact"><thead><tr><th>課表版本</th><th>原訂那節</th><th>改訂那節</th><th></th></tr></thead><tbody>
+  return html`<div class="ver-cmp"><table class="t compact"><thead><tr><th>課表版本</th><th>原訂那節</th><th>改訂那節</th><th>操作</th></tr></thead><tbody>
     ${vs.map((v) => { const a = subjectAt(v, r.m.from); const b = subjectAt(v, r.m.to); const ok = fits(a);
       return html`<tr class="${ok ? 'ver-fit' : ''}"><td>${v.label ?? v.id}<div class="small muted">${fmtDate(v.startDate, false)}～${fmtDate(v.endDate, false)}</div></td><td>${ok ? '✓ ' : ''}${a || '沒課'}</td><td>${b || '沒課'}</td>
         <td>${ok ? html`<button class="btn sm" data-action="move-confirm-one" data-ck="${r.k}" data-id="${r.m.id}">照這版套用</button>` : ''}</td></tr>`; })}
@@ -495,7 +495,7 @@ function sheetGroups(app, rows, opts) {
   for (const r of rows) { const key = `${String(r.m.sheetId ?? '').replace(/@.*$/, '')}|${issuedDateOf(r.m) ?? ''}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); }
   const open = new Set(app.ui.mvSheets ?? []);
   const list = [...groups].sort((a, b) => (issuedDateOf(b[1][0].m) ?? '').localeCompare(issuedDateOf(a[1][0].m) ?? '') || a[0].localeCompare(b[0], 'zh-Hant', { numeric: true }));
-  return html`<div class="scroll"><table class="t stack sheet-t"><thead><tr><th>調課單</th><th class="num">筆數</th>${opts.multi ? html`<th>牽涉班級</th>` : ''}<th>狀態</th><th></th></tr></thead>
+  return html`<div class="scroll"><table class="t stack sheet-t"><thead><tr><th>調課單</th><th class="num">筆數</th>${opts.multi ? html`<th>牽涉班級</th>` : ''}<th>狀態</th><th>操作</th></tr></thead>
     <tbody>${withMonthRows(list, ([, g]) => issuedDateOf(g[0].m), opts.multi ? 5 : 4, ([key, g]) => {
       const on = open.has(key) || g.some((r) => isAt(app, r.m));
       const pend = g.filter((r) => r.m.pending).length;

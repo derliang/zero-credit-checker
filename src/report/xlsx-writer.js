@@ -144,6 +144,7 @@ export class Sheet {
     this.printTitleRows = null;
     this.keeps = [];
     this.rowBreaks = [];
+    this.bars = [];
   }
   /** 列 r1～r2 必須印在同一頁（例如標題＋表頭＋內容），放不下就整段移到下一頁 */
   keep(r1, r2) { if (r2 >= r1) this.keeps.push([r1, r2]); return this; }
@@ -173,6 +174,8 @@ export class Sheet {
     for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (!(r === r1 && c === c1) && !this.get(r, c)) this.set(r, c, { s });
     return this;
   }
+  /** 條件式格式「資料橫條」：sqref 內的數字畫成條，min、max 固定，排序篩選後仍對得上（DESIGN.md §53.5） */
+  dataBar(sqref, color, { min = 0, max = 1 } = {}) { if (sqref) this.bars.push({ sqref, color, min, max }); return this; }
   width(c, w) { this.widths[c] = w; return this; }
   height(r, h) { this.heights[r] = h; return this; }
 
@@ -323,8 +326,9 @@ export class Sheet {
       ? `<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane${this.freeze.col > 1 ? ` xSplit="${this.freeze.col - 1}"` : ''} ySplit="${this.freeze.row - 1}" topLeftCell="${ref(this.freeze.row, this.freeze.col)}" activePane="bottomRight" state="frozen"/></sheetView></sheetViews>`
       : '<sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>';
     const merges = this.merges.length ? `<mergeCells count="${this.merges.length}">${this.merges.map((m) => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '';
+    const bars = this.bars.map((b, i) => `<conditionalFormatting sqref="${b.sqref}"><cfRule type="dataBar" priority="${i + 1}"><dataBar minLength="0" maxLength="100"><cfvo type="num" val="${b.min}"/><cfvo type="num" val="${b.max}"/><color rgb="FF${b.color}"/></dataBar></cfRule></conditionalFormatting>`).join('');
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="${DEFAULT_ROW_PT}" customHeight="1"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${this.onePage ? 1 : 0}"/><headerFooter><oddFooter>&amp;L${escCellText(this.name.replace(/&/g, '&&'))}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><dimension ref="A1:${ref(maxRow, maxCol)}"/>${pane}<sheetFormatPr defaultRowHeight="${DEFAULT_ROW_PT}" customHeight="1"/>${cols ? `<cols>${cols}</cols>` : ''}<sheetData>${sheetData}</sheetData>${merges}${bars}<printOptions horizontalCentered="1"/><pageMargins left="0.25" right="0.25" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="${this.landscape ? 'landscape' : 'portrait'}" fitToWidth="1" fitToHeight="${this.onePage ? 1 : 0}"/><headerFooter><oddFooter>&amp;L${escCellText(this.name.replace(/&/g, '&&'))}&amp;R第 &amp;P 頁／共 &amp;N 頁</oddFooter></headerFooter>${this.rowBreaks.length ? `<rowBreaks count="${this.rowBreaks.length}" manualBreakCount="${this.rowBreaks.length}">${this.rowBreaks.map((r) => `<brk id="${r - 1}" max="16383" man="1"/>`).join('')}</rowBreaks>` : ''}</worksheet>`;
   }
 }
 

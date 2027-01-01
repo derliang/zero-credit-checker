@@ -16,6 +16,7 @@ import { seatName } from './overview.js';
 import { typeLabel } from '../leavecounts.js';
 import { TERMS } from '../../src/wording.js';
 import { printHead } from '../printhead.js';
+import { WAIVED_TEXT, waivedNote, waivedTag } from '../decisionlist.js';
 
 const enc = encodeURIComponent;
 export const homeClassHref = (id) => `#/home?class=${enc(id)}`;
@@ -50,7 +51,7 @@ function stats(app, model, leaves, view) {
     const closest = row.model?.subjects.filter((s) => s.level !== 'reached' && s.left != null).sort((a, b) => a.left - b.left)[0];
     const h = view.cls.half.get(row.student.id);
     return html`<div class="home-stats">${weekStat}
-      ${stat('已達 1/3', `${reached.length} 科`, html`${reached.length ? html`${pill('danger', '✕ 已達')} ${reached.map((s) => s.subject).join('、')}` : ''} ${stale}`)}
+      ${stat('已達 1/3', `${reached.length} 科`, html`${reached.length ? html`${pill('danger', '✕ 已達')} ${reached.map((s, i) => html`${i ? '、' : ''}${s.subject}${waivedTag(app.data, view.cls.id, row.student.id, s.subject)}`)}` : ''} ${stale}`)}
       ${stat('最接近的科目', closest?.subject ?? '—', html`${closest ? html`${closest.level === 'near' ? pill('warn', '! 預警') : ''} 再缺 ${closest.left} 節就達 1/3` : ''} ${stale}`)}
       ${stat('1/2 適性輔導', h?.total ? `${Math.round((h.missed / h.total) * 100)}%` : '—', html`${h?.total ? `${h.missed} 節／${h.total} 節，門檻 ${Math.ceil(h.total / 2)} 節（公假除外）` : ''} ${stale}`)}</div>`;
   }
@@ -171,15 +172,15 @@ function calendarTab(data, model, cls, sid) {
   return { body, point: top && max ? `${WEEKDAYS[byDay.indexOf(top)]}缺得最多（最近 ${rows.length} 週有 ${top} 天）。` : '這幾週沒有曠課、事假、缺。' };
 }
 
-function marginTab(row) {
+function marginTab(row, noteOf) {
   const list = subjectMargins(row);
   const body = list.length ? html`<div class="scroll"><table class="t home-rank"><thead><tr><th class="l">科目</th><th class="l">缺課節數／1/3 門檻</th><th>節數</th><th>狀態</th></tr></thead>
     <tbody>${list.map((s) => {
     const max = Math.max(s.threshold ?? 1, s.counted);
-    return html`<tr><td class="l">${s.subject}</td><td class="l">${bar([[s.level === 'reached' ? 'over' : s.level === 'near' ? 'near' : 'soft', s.counted]], max)}</td><td>${s.counted}／${s.threshold ?? '—'}</td>
+    return html`<tr><td class="l">${s.subject}${s.level === 'reached' && noteOf(s.subject) ? html` <span class="tag waived">${noteOf(s.subject)}</span>` : ''}</td><td class="l">${bar([[s.level === 'reached' ? 'over' : s.level === 'near' ? 'near' : 'soft', s.counted]], max)}</td><td>${s.counted}／${s.threshold ?? '—'}</td>
       <td>${s.level === 'reached' ? pill('danger', '✕ 已達') : s.left != null ? html`${s.level === 'near' ? pill('warn', '! 預警') : ''} 再缺 ${s.left} 節` : '—'}</td></tr>`;
   })}</tbody></table></div>` : html`<p class="muted">沒有缺課紀錄。</p>`;
-  const reached = list.filter((s) => s.level === 'reached').map((s) => s.subject);
+  const reached = list.filter((s) => s.level === 'reached').map((s) => (noteOf(s.subject) ? `${s.subject}（${noteOf(s.subject)}）` : s.subject));
   return { body, point: reached.length ? `${reached.join('、')}已達 1/3。` : list.length ? '目前沒有科目達 1/3。' : '目前沒有缺課紀錄。' };
 }
 
@@ -192,7 +193,7 @@ function chartFor(app, model, leaves, view) {
     const mix = mixTab(data, { ...model, classes: [{ ...view.cls, leaves }] }, leaves);
     title = `${nameOf(view.row.student)}・缺曠`;
     tabs = [{ key: 'calendar', label: '缺曠日曆', ...calendarTab(data, model, view.cls, view.row.student.id) },
-      { key: 'margin', label: '各科餘裕', ...marginTab(view.row) }, { key: 'mix', label: '假別組成', ...mix }];
+      { key: 'margin', label: '各科餘裕', ...marginTab(view.row, (subject) => waivedNote(data, view.cls.id, view.row.student.id, subject)) }, { key: 'mix', label: '假別組成', ...mix }];
   } else if (view.kind === 'class') {
     title = `${view.cls.name}・學生×週`;
     tabs = [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(data, model, view.cls, { all: !!ui.stuWeekAll }) }, { key: 'slot', label: '節次熱度', ...slotTab(data, leaves) },
@@ -232,13 +233,14 @@ function studentSide(view) {
 }
 
 /** 只在列印時出現的「已達 1/3 的學生」（§53.6、模擬頁 E4）：畫面上的名單在第 6 步 */
-function printReached(model) {
+function printReached(data, model) {
   const rows = model.classes.filter((c) => c.hasData).flatMap((c) => c.students.filter((s) => !s.pending && s.level === 'reached').map((s) => ({
     className: c.name, student: s.student, n: [...c.used].filter((k) => k.startsWith(`${s.student.id}|`)).length, subjects: s.model.subjects.filter((x) => x.level === 'reached').length,
+    waived: s.model.subjects.filter((x) => x.level === 'reached' && waivedNote(data, c.id, s.student.id, x.subject)).map((x) => x.subject),
   }))).sort((a, b) => b.n - a.n);
   return html`<section class="card print-only home-print-reached"><h2>已達 1/3 的學生</h2>
     ${rows.length ? html`<table class="t"><thead><tr><th>班級</th><th>學生</th><th>${TERMS.inSubjects}</th><th>狀態</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr><td>${r.className}</td><td>${nameOf(r.student)}</td><td>${r.n}</td><td>✕ ${r.subjects} 科</td></tr>`)}</tbody></table>` : html`<p>目前沒有人已達 1/3。</p>`}</section>`;
+      <tbody>${rows.map((r) => html`<tr><td>${r.className}</td><td>${nameOf(r.student)}</td><td>${r.n}</td><td>✕ ${r.subjects} 科${r.waived.length ? `（${r.waived.join('、')} ${WAIVED_TEXT}）` : ''}</td></tr>`)}</tbody></table>` : html`<p>目前沒有人已達 1/3。</p>`}</section>`;
 }
 
 // ---------- 控制中心 ----------
@@ -341,7 +343,7 @@ export function homeView(app, { flow, issues, model, members, scope, studentId }
       ${chartFor(app, model, leaves, view)}
       <div class="home-side">${view.kind === 'student' ? studentSide(view) : html`${view.kind !== 'class' ? topCard(app, model) : ''}${streakCard(app, model)}`}</div>
     </div>
-    ${view.kind === 'student' ? '' : printReached(model)}
+    ${view.kind === 'student' ? '' : printReached(app.data, model)}
     ${controlCenter(app, { flow, model, members, issues, view })}
   </div>`;
 }

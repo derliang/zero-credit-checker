@@ -22,6 +22,8 @@ const xml = (bytes, part = 'word/document.xml') => new TextDecoder().decode(read
 const words = (bytes, part) => [...xml(bytes, part).matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join('');
 /** 第一張工作表的文字格 */
 const sheet = (bytes) => [...xml(bytes, 'xl/worksheets/sheet1.xml').matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]);
+/** 預警單的文字格：日期明細列多時在第二張（附頁） */
+const slipCells = (bytes) => [...sheet(bytes), ...(readZip(bytes).has('xl/worksheets/sheet2.xml') ? [...xml(bytes, 'xl/worksheets/sheet2.xml').matchAll(/<t[^>]*>([^<]*)<\/t>/g)].map((m) => m[1]) : [])];
 const slip = (omit, extra = {}) => buildWarningSlip(result, { studentId, className: cls.name, generatedAt: '2026-12-28', through: '2026-12-20', omit, ...extra });
 
 test('條項清單：每種資料的代碼不重複；不認得的代碼丟掉', () => {
@@ -36,10 +38,10 @@ test('預警單：取消的欄位不印，科目與日期照印', () => {
   const m = slip(['summary.ratio', 'summary.credits', 'detail.credits', 'detail.count']);
   const doc = words(renderWarningDocx(m));
   assert.ok(!doc.includes('缺課比例') && !doc.includes('學分學期') && doc.includes('1/3 門檻'));
-  assert.ok(doc.includes('科目') && doc.includes('日期（節次）') && doc.includes('假別'));
-  const cells = sheet(renderWarningXlsx(m));
+  assert.ok(doc.includes('週次日期節次科目') && doc.includes('假別'));
+  const cells = slipCells(renderWarningXlsx(m));
   assert.ok(!cells.includes('缺課比例') && !cells.includes('學分') && !cells.includes('節數'));
-  assert.ok(cells.includes('日期（節次）') && cells.includes('狀態'));
+  assert.ok(cells.includes('日期') && cells.includes('節次') && cells.includes('狀態'));
 });
 
 test('預警單：取消段落後小節序號往前遞補；不印假別時同一科併成一列', () => {
@@ -48,7 +50,7 @@ test('預警單：取消段落後小節序號往前遞補；不印假別時同�
   assert.ok(sheet(renderWarningXlsx(slip(['summary']))).some((t) => t.startsWith('一、缺曠日期明細')));
   const full = slip();
   const merged = slip(['detail.type']);
-  assert.equal(merged.detail.length, merged.subjects.length);
+  assert.equal(new Set(merged.detail.map((d) => `${d.date}|${d.subject}`)).size, merged.detail.length);   // 同一天同一科只有一列
   assert.equal(merged.detail.reduce((n, d) => n + d.count, 0), full.detail.reduce((n, d) => n + d.count, 0));
 });
 
@@ -61,8 +63,8 @@ test('預警單：提醒句取消了，參考試算仍要寫明', () => {
 
 test('預警單：累計表只剩科目欄時，日期明細的欄仍排得下', () => {
   const m = slip(itemKeys('slip').filter((k) => k.startsWith('summary.')));
-  const cells = sheet(renderWarningXlsx(m));
-  assert.ok(cells.includes('日期（節次）') && cells.includes('節數') && cells.includes('假別'));
+  const cells = slipCells(renderWarningXlsx(m));
+  assert.ok(['週次', '日期', '節次', '科目', '學分', '假別', '節數'].every((t) => cells.includes(t)));
 });
 
 // ---------- 各科總表／班級總表 ----------
@@ -182,7 +184,7 @@ const school = (omit) => schoolSummaryModel({ ...data, settings: { ...data.setti
 const tables = (m) => m.blocks.filter((b) => b.k === 'table');
 
 test('全校總表：取消段落整塊不印，導覽句跟著改；抬頭與個資警語照印', () => {
-  const m = school(['tiles', 'todo', 'near', 'remind', 'subjects', 'complete', 'sign']);
+  const m = school(['tiles', 'todo', 'charts', 'near', 'remind', 'subjects', 'complete', 'sign']);
   // 最後的「判定依據」附錄（name: appendix）固定印，不受取消項目影響
   assert.deepEqual(tables(m).map((b) => b.name).filter((n) => n !== 'appendix'), ['grade', 'list-reached', 'class', 'basis']);
   assert.ok(!m.blocks.some((b) => ['tiles', 'sign'].includes(b.k)));

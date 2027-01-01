@@ -82,7 +82,7 @@ test('科目頁、明細抽屜、總覽的不計入清單也列出病假', () =>
   const mode = officialModeOf(s.d.settings.officialMode);
   const drawer = String(drawerView({ ...s.app, ui: { ...freshUi(), drawer: { student: s.st.student.id, subject } } }, s.result, { variant: 'noExclusion', mode, seatName: (x) => x.name, actions: () => '' }));
   assert.match(drawer, /<h3>缺曠紀錄<\/h3>\s*<p class="small muted">共 \d+ 筆，其中計入 \d+ 筆/);
-  assert.match(drawer, /2病/);
+  assert.match(drawer, /<td class="num">2<\/td><td class="nw">病假<\/td><td>—<\/td>/);
   const c = dashboardData(s.d, Symbol('rev'), {}).classes.find((x) => x.id === s.cls.id);
   const off = c.students.find((x) => x.student.id === s.st.student.id).excluded;
   assert.deepEqual(off.map((x) => Number(x.period)).sort(), [2, 3, 4]);

@@ -97,18 +97,18 @@ export function fixedTable(app) {
   return html`<section class="card sticky-list fx-card" id="fixed" aria-labelledby="fx-title">
     <div class="card-head"><h2 id="fx-title">固定行事表・${termName(term)}</h2>
       <span class="actions no-print"><button class="btn sm" data-action="fx-new">＋ 新增固定項目</button><button class="btn sm" data-action="fx-restore">還原預設項目</button></span></div>
-    <p class="small muted">每學期例行的行事，本學期沒有的可以刪掉。匯入行事曆時依名稱自動對上日期；對不上的標「缺日期」。手動填的日期優先，重新匯入不會蓋掉。扣節欄照目前的正式算法（${MODE_LABELS[officialOf(data)]}）顯示。</p>
+    <p class="small muted">每學期例行的行事，本學期沒有的可以刪掉。匯入行事曆時依名稱自動對上日期；對不上的標「缺日期」。手動填的日期優先，重新匯入不會蓋掉。扣掉節數欄照目前的正式算法（${MODE_LABELS[officialOf(data)]}）顯示。</p>
     ${statusLine(app, rows, c)}
     <div class="seg fx-filter no-print" role="group" aria-label="篩選固定項目">${FILTERS.map(([v, label, k]) => html`<button type="button" data-action="fx-filter" data-v="${v}" aria-pressed="${f === v}">${label} ${n[k]}</button>`)}</div>
     ${batchBar(app, 'fx', shown.filter((r) => !r.item.user).map((r) => r.item.id), [{ action: 'fx-batch-del', del: true, label: (n) => `刪除 ${n} 項` }])}
     ${shown.length ? html`<div class="scroll"><table class="t stack fx-table">
-      <thead><tr><th>固定項目</th><th>適用</th><th>扣節</th><th>日期</th><th>來源</th><th class="no-print">操作</th></tr></thead>
+      <thead><tr><th>固定項目</th><th>適用</th><th>扣掉節數</th><th>適用期間</th><th>來源</th><th class="no-print">操作</th></tr></thead>
       <tbody>${groups.map(({ g, list }) => html`<tr class="month-row"><th colspan="6">${g.name}${g.note ? html`<span class="small muted fx-gnote">${g.note}</span>` : ''}</th></tr>
         ${list.map((r) => html`<tr class="${r.source === 'miss' ? 'row-warn' : ''}" id="fx-${esc(r.item.id)}">
           <td class="td-head l">${r.item.user ? '' : pickRowBox(app, 'fx', r.item.id, r.item.name)}${r.item.name}</td>
           <td class="nw" data-label="適用">${gradesText(r.item)}</td>
-          <td class="nw" data-label="扣節">${deductText(r, data)}</td>
-          <td class="l" data-label="日期">${datesText(r)}</td>
+          <td class="nw" data-label="扣掉節數">${deductText(r, data)}</td>
+          <td class="l" data-label="適用期間">${datesText(r)}</td>
           <td class="nw" data-label="來源">${badge(r)}</td>
           <td class="td-full no-print">${rowOps(app, r)}</td></tr>`)}`)}</tbody></table></div>`
       : html`<div class="empty-state">沒有符合篩選的項目。</div>`}

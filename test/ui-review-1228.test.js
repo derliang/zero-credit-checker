@@ -136,14 +136,14 @@ test('#205 三個年級套到的項目完全一樣的日子合併成一格「全
   assert.ok(css.lastIndexOf('.cal-chip.pending {') > css.indexOf('.cal-chip.cat-makeup'));
 });
 
-test('#207 清單欄名寫「扣掉幾節」；整天的項目標「整天＝」', () => {
+test('#207 清單欄名寫「扣掉節數」；整天的項目標「整天＝」', () => {
   const d = demoData();
   const page = calPage(d, { calView: 'list' });
-  assert.match(page, /<th>各班扣掉幾節（有學分的課）<\/th>/);
+  assert.match(page, /<th>各班扣掉節數（有學分的課）<\/th>/);
   assert.doesNotMatch(page, /各年級不上課/);
   assert.match(page, /整天＝當天全部：/);
   const one = calPage(d, { calView: 'list' }, false);
-  assert.match(one, /扣掉幾節<\/th>/);
+  assert.match(one, /扣掉節數<\/th>/);
 });
 
 test('#209 固定行事表的停課日：清單照樣顯示扣幾節，操作欄寫「依固定行事表」', () => {

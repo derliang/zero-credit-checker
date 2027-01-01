@@ -257,7 +257,7 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
     <div class="card-head"><h2>不上課的節次</h2><a class="btn no-print" href="#/calendar">到行事曆修改 ›</a></div>
     <p class="small muted">這裡只顯示，改不到任何設定。清單是全校共用的一份，要改到第 3 步「學期與行事曆」（單筆）或「設定」（整類）。「本科不上課」是依「${modeLabel(mode)}」算的。</p>
     ${shown.length ? html`<div class="scroll"><table class="t stack ded-list">
-      <thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th>本科不上課（${modeLabel(mode)}）</th><th>上不上課</th></tr></thead>
+      <thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th>本科不上課（${modeLabel(mode)}）</th><th>狀態</th></tr></thead>
       <tbody>${withMonthRows(shown, (e) => e.date, 6, (e) => {
         const p = impacts.get(e);
         const on = deductsActual(data, e);
@@ -272,7 +272,7 @@ export function subjectDeductions(app, cls, result, studentId, subject) {
             ${on && p.covered.length ? html`<div class="small">${p.covered.length} 節另一筆已算不上課</div>` : ''}
             ${!on && p.covered.length ? html`<div class="small">另一筆仍有 ${p.covered.length} 節不上課</div>` : ''}
             ${absent ? html`<div class="small ded-absent">! 這幾節有 ${absent} 節缺課，現在計入</div>` : ''}</td>
-          <td data-label="上不上課">${switchable(e) ? (on ? '不上課' : '照常上課') : '—'}</td></tr>`;
+          <td data-label="狀態">${switchable(e) ? (on ? '不上課' : '照常上課') : '—'}</td></tr>`;
       })}</tbody></table></div>` : html`<div class="empty-state">本科沒有不上課的節次。</div>`}
     <p class="strong">不上課合計 ${s.deducted[mode]} 節</p>
     ${zero ? html`<p class="no-print"><button type="button" class="link" data-action="ded-zero">${app.ui.dedZero ? '收起' : '顯示'}本科沒課的 ${zero} 筆</button></p>` : ''}
@@ -493,15 +493,15 @@ export function schoolDeductions(app, cls, scoped = {}, { hidden = false } = {})
   }
   function listTable(list) {
     return html`<div class="scroll"><table class="t cal-list stack" data-freeze-right="1">
-      <thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th class="col-scope">適用</th><th>${ok ? `${real.name}扣掉幾節` : crossCells ? '各班扣掉幾節（有學分的課）' : '扣掉幾節'}</th><th>上不上課</th><th class="no-print">操作</th></tr></thead>
+      <thead><tr><th>日期</th><th>事由</th><th>類別</th><th>節次</th><th class="col-scope">適用</th><th>${ok ? `${real.name}扣掉節數` : crossCells ? '各班扣掉節數（有學分的課）' : '扣掉節數'}</th><th>狀態</th><th class="no-print">操作</th></tr></thead>
       <tbody>${withMonthRows(list, (e) => e.date, 8, (e) => html`<tr class="${e.pending ? 'row-warn' : ''}">
           <td class="td-head nw">${pickBox(e)}${dateText(e)}</td>
           <td class="td-full l"><button type="button" class="edit-cell editable" data-action="cal-edit" ${refAttrs(e.ref)} title="點一下修改哪些年級、哪些節不上課">${editBadge()}<b>${e.label || typeName(types, e.type)}</b>${fixedTag(e)} <span class="small muted">${sourceText(e)}</span></button>${e.took ? html` <span class="pill info">● 你改的</span>` : ''}${e.pending ? html`<div class="t-warn small">! 待確認：${e.reason}</div>` : ''}${pinnedNote(data, e)}${examHint(e)}</td>
           <td class="nw" data-label="類別">${typeName(types, e.type)}${e.type === 'makeup' && e.followWeekday ? `（上週${WD[e.followWeekday - 1]}的課）` : ''}</td>
           <td data-label="節次">${entryPeriods(data, e)}${e.dismiss ? '，考完放學' : ''}</td>
           <td class="col-scope" data-label="適用">${scopeTag(e)}${affects(e)}</td>
-          <td class="nw" data-label="扣掉幾節">${classCell(e)}</td>
-          <td data-label="上不上課">${switchButton(data, e)}</td>
+          <td class="nw" data-label="扣掉節數">${classCell(e)}</td>
+          <td data-label="狀態">${switchButton(data, e)}</td>
           <td class="td-full no-print">${actions(e)}</td></tr>${opened(e) && counts(e) ? breakdownRow(app, real ? [real] : crossMembers, e) : ''}`)}</tbody></table></div>`;
   }
 }

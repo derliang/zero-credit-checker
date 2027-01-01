@@ -27,3 +27,10 @@ export const SCHOOL = {
   barRemind: 'EBCF93', // 長條第三段
   tileLine: '878E99',
 };
+
+/** 預警單缺課比例的灰階進度條（DESIGN.md §53.5，模擬稿 E1）：填色、已達、外框 */
+export const GAUGE = { fill: '8A919C', reached: INK, frame: MUTE };
+
+/** 全校總表圖表頁的熱度格（灰階，第 4、5 階白字；DESIGN.md §53.3）與請假長條 */
+export const HEAT = ['E6E8EC', 'C9CED5', '878E99', '4F5765', '2E3A4B'];
+export const LEAVE_BAR = '878E99';

@@ -4,7 +4,7 @@ import { totalDoubts } from '../credits.js';
 import { doubtMark } from './doubt.js';
 import { gapSentence, subjectLabel } from '../../src/wording.js';
 import { html, fmtDate, periodLabel, modeLabel, officialOf, splitText, countTypes } from '../ui.js';
-import { groupByDay, shortType } from './daygrid.js';
+import { weekNo } from '../../src/weeks.js';
 import { subjectRecords, countNote } from '../records.js';
 import { weeklyBreakdown, LEAVE_TYPES } from '../../src/index.js';
 import { MOVED_OUT_LABEL } from '../../src/wording.js';
@@ -13,7 +13,7 @@ import { DEFAULT_NEAR, absentAlertOf } from '../../src/constants.js';
 const nearOf = (result) => result.meta?.near ?? DEFAULT_NEAR;
 const frac = (f) => `${f.numerator}/${f.denominator}`;
 
-const lines = (result, st, subject, mode, variant, doubt) => {
+const lines = (data, result, st, subject, mode, variant, doubt) => {
   const sr = st.subjects.find((x) => x.subject === subject);
   const r = sr.modes[mode][variant];
   const near = nearOf(result);
@@ -37,11 +37,8 @@ const lines = (result, st, subject, mode, variant, doubt) => {
       <span>第 ${w.week} 週</span><span class="dr-bar"><i style="width:${(w.counted / max * 100).toFixed(0)}%"></i></span><span>${w.counted} 節${w.counted ? `（${splitText(countTypes(w.absences.filter((a) => a.countsTowardThird)))}）` : ''}${c === 'third' ? '　✕ 這週達 1/3' : c === 'quarter' ? `　! 這週達 ${frac(near)}` : ''}</span></li>`; })}</ul>` : html`<p class="small muted">沒有缺課。</p>`}
     <h3>缺曠紀錄</h3>
     ${absences.length ? html`<p class="small muted">${countNote(absences.length, absences.filter((a) => a.countsTowardThird).length)}</p>` : ''}
-    ${absences.length ? html`<div class="scroll"><table class="t dr-days"><thead><tr><th scope="col">日期</th><th scope="col">節次・假別</th><th scope="col">算不算</th></tr></thead>
-      <tbody>${groupByDay(absences).map(({ date, list }) => {
-        const n = list.filter((a) => a.countsTowardThird).length;
-        return html`<tr><td class="nw">${fmtDate(date)}</td><td class="l">${list.map((a) => html`<span class="dr-slot ${a.countsTowardThird ? 'strong' : 'nc'}" title="${periodLabel(a.period)} ${LEAVE_TYPES[a.type] ?? a.typeLabel ?? a.type}">${a.period}${shortType(a.type, a.typeLabel ?? a.type)}</span>`)}</td><td class="nw">${n === list.length ? '算' : n === 0 ? '不算' : `算 ${n}・不算 ${list.length - n}`}</td></tr>`;
-      })}</tbody></table></div><p class="small muted">數字是節次；灰底＝不算。</p>` : html`<p class="small muted">沒有缺曠紀錄。</p>`}
+    ${absences.length ? html`<div class="scroll"><table class="t dr-days"><thead><tr><th scope="col" class="num">週次</th><th scope="col">日期</th><th scope="col" class="num">節次</th><th scope="col">假別</th><th scope="col">計入 1/3</th></tr></thead>
+      ${drawerWeeks(data, absences).map((g) => html`<tbody class="week-group">${g.list.map((x, i) => html`<tr class="${x.countsTowardThird ? '' : 'nc'}">${i ? '' : html`<td class="num week-cell" rowspan="${g.list.length}">${g.week}</td>`}<td class="nw">${fmtDate(x.date)}</td><td class="num">${x.period}</td><td class="nw">${LEAVE_TYPES[x.type] ?? x.typeLabel ?? x.type}</td><td>${x.countsTowardThird ? '✓' : '—'}</td></tr>`)}</tbody>`)}</table></div>` : html`<p class="small muted">沒有缺曠紀錄。</p>`}
     <details><summary>不算進應出席節數的節次（${off.length + moved.length}）：依「${modeLabel(mode)}」</summary>
       <ul class="small">${off.map((x) => html`<li>${fmtDate(x.date)} ${periodLabel(x.period)}：${(x.deductions ?? []).map((d) => d.label || d.type).join('、') || '不列入'}</li>`)}${moved.map((m) => html`<li>${fmtDate(m.toDate)} ${periodLabel(m.toPeriod)}：${MOVED_OUT_LABEL}（原 ${fmtDate(m.date)} ${periodLabel(m.period)}）</li>`)}</ul></details>`;
 };
@@ -67,6 +64,16 @@ const subjectRow = (st, subject, mode, variant, label) => html`<div class="dr-me
 })}</div>`;
 
 /** ui.drawer＝{ student, subject }；找不到就不畫 */
+/** 缺曠紀錄依週次分組（同一週只寫一次週次，§53.4），日期、節次由早到晚 */
+function drawerWeeks(data, absences) {
+  const groups = new Map();
+  for (const x of [...absences].sort((a, b) => a.date.localeCompare(b.date) || Number(a.period) - Number(b.period))) {
+    const week = data.semester?.startDate ? weekNo(data, x.date) : '';
+    (groups.get(week) ?? groups.set(week, []).get(week)).push(x);
+  }
+  return [...groups].map(([week, list]) => ({ week, list }));
+}
+
 export function drawerView(app, result, { variant, mode, seatName, actions }) {
   const d = app.ui.drawer;
   if (!d) return '';
@@ -82,9 +89,9 @@ export function drawerView(app, result, { variant, mode, seatName, actions }) {
   return html`<div class="drawer-back no-print" data-action="drawer-close"></div>
   <section class="drawer no-print" role="dialog" aria-modal="true" aria-labelledby="dr-title">
     <div class="row"><h2 id="dr-title" tabindex="-1">${seatName(st.student)}</h2><button type="button" class="btn ghost sm" data-action="drawer-close" aria-label="關閉明細">✕</button></div>
-    <p class="small">事假 <b>${st.leaveAbsentTotal - st.absentTotal} 節</b>・曠課 <b>${st.absentTotal} 節</b>・合計 <b>${st.leaveAbsentTotal} 節</b>${st.absentAlert ? html` <span class="pill danger">曠課已達 ${absentAlertOf(app.data.settings.absentAlert)} 節</span>` : ''}${mode === officialOf(app.data) ? '' : `・參考試算（${modeLabel(mode)}）`}</p>
+    <p class="small">曠課 <b>${st.absentTotal} 節</b>・事假 <b>${st.leaveAbsentTotal - st.absentTotal} 節</b>・事曠累計 <b>${st.leaveAbsentTotal} 節</b>${st.absentAlert ? html` <span class="pill danger">曠課已達 ${absentAlertOf(app.data.settings.absentAlert)} 節</span>` : ''}${mode === officialOf(app.data) ? '' : `・參考試算（${modeLabel(mode)}）`}</p>
     ${st.subjects.length > 1 ? subjectRow(st, subject, mode, variant, label) : subject ? html`<h3>${label(subject, subject)}</h3>` : ''}
-    ${!sr ? html`<p>沒有科目缺課達 ${frac(nearOf(one))}。</p>` : sr.hold?.length ? html`<p class="note danger">✕ 暫停判定：${sr.hold[0].message}</p>` : lines(one, st, subject, mode, variant, totalDoubts(app.data, app.data.classes.find((c) => c.id === (st.classId ?? app.data.currentClassId)) ?? {}, one).get(subject))}
+    ${!sr ? html`<p>沒有科目缺課達 ${frac(nearOf(one))}。</p>` : sr.hold?.length ? html`<p class="note danger">✕ 暫停判定：${sr.hold[0].message}</p>` : lines(app.data, one, st, subject, mode, variant, totalDoubts(app.data, app.data.classes.find((c) => c.id === (st.classId ?? app.data.currentClassId)) ?? {}, one).get(subject))}
     <div class="actions">${actions(st, sr)}<a class="btn sm" href="#/student/${encodeURIComponent(st.student.id)}${st.classId ? `?class=${encodeURIComponent(st.classId)}` : ''}">到學生頁</a></div>
   </section>`;
 }

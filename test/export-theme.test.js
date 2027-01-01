@@ -12,11 +12,9 @@ const slip = (rows, days) => ({
   student: { name: '虛構生', seat: 1 }, className: '虛構班', termLabel: '虛構學期', homeroom: '', through: '2026-10-01', generatedAt: '2026-10-02', dataDates: '',
   headline: '提醒', periodText: '第 1～7 節', other: '', notes: ['說明'], held: [],
   subjects: Array.from({ length: Math.min(rows, 8) }, (_, i) => ({ subject: `科${i}`, total: 36, threshold: 12, counted: days, left: 0, ratio: '1%', level: 'safe', status: '注意' })),
-  detail: Array.from({ length: rows }, (_, i) => {
-    const items = Array.from({ length: days }, (_, k) => `${9 + Math.floor(k / 28)}/${(k % 28) + 1}(1)`);
-    return { subject: `科${i % 8}`, type: '曠課', count: days, items, dates: items.join('、') };
-  }),
+  detail: Array.from({ length: rows }, (_, i) => ({ week: 1 + Math.floor(i / 5), date: `2026-${String(9 + Math.floor(i / 28)).padStart(2, '0')}-${String((i % 28) + 1).padStart(2, '0')}`, periods: Array.from({ length: Math.min(days, 7) }, (_, k) => String(k + 1)), subject: `科${i % 8}`, type: '曠課', count: Math.min(days, 7) })),
 });
+
 
 test('字級：五級加全校總表大字，最小 9pt', () => {
   assert.deepEqual(PT, { title: 18, head: 13, body: 11, dense: 10, note: 9, figure: 26 });
@@ -40,8 +38,8 @@ test('Excel 用同一套字型、字級不小於 9pt', () => {
   assert.doesNotMatch(styles, /Calibri|PMingLiU|新細明體/);
 });
 
-test('附頁：表頭每頁重印，同一科的各列一起換頁', () => {
-  const word = files(renderWarningDocx(slip(24, 90))).get('word/document.xml');
+test('附頁：表頭每頁重印，同一週的各列一起換頁', () => {
+  const word = files(renderWarningDocx(slip(40, 7))).get('word/document.xml');
   assert.match(word, /<w:tblHeader\/>/);
   assert.match(word, /<w:keepNext\/>/);
 });

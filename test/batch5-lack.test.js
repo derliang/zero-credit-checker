@@ -104,7 +104,7 @@ test('沒有缺曠紀錄：人數寫「—」不寫「0 人」，寫缺什麼，
   assert.doesNotMatch(top, /\d 人<\/b>/);
   assert.match(top, /還沒有請假或缺曠紀錄/);
   assert.match(top, /缺課要匯入後才知道/);
-  assert.doesNotMatch(top, /可定案|可以下載報告了/);
+  assert.doesNotMatch(top, /可出報告|可定案|可以下載報告了/);
   const cards = overview(d, c, r);
   assert.doesNotMatch(cards.slice(cards.indexOf('class="ov-cards"'), cards.indexOf('aria-label="計算依據"')), /class="small muted">0 人/);
   assert.match(top, /href="#\/leave"/);

@@ -1,4 +1,5 @@
 // 檢核結果頁（表格優先）：資料狀態、摘要、手機學生清單（範例虛構資料）
+import { finalStatus } from '../app/issues.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from './helpers/demo-fixture.js';
@@ -14,7 +15,7 @@ const render = (ui = {}) => String(overviewView({ data: d, rev: 1, ui: { ...fres
 
 test('第一屏：結論句、狀態標籤、進度與資料範圍；下面是三張名單卡與原因清單', () => {
   const s = render();
-  assert.match(s, /class="card ov-verdict"[\s\S]*2 人已達 1\/3[\s\S]*(可定案|還不能定案|部分可定案)/);
+  assert.match(s, /class="card ov-verdict"[\s\S]*2 人已達 1\/3[\s\S]*(可出報告|還不能出報告|部分可出報告)/);
   // 第 3 項（v1.19）：資料來源移到下方「計算依據」，結論卡只留結論與原因
   const verdict = s.slice(s.indexOf('class="card ov-verdict"'), s.indexOf('class="ov-cards"'));
   assert.doesNotMatch(verdict, /尚未匯入缺曠檔|調課單已匯入到|扣除清單/);
@@ -38,7 +39,7 @@ test('名單卡：座號姓名、各科缺課與應上節數；「調課單都�
   assert.doesNotMatch(unconfirmed, /下載前要先確認調課單|還差一步：還沒確認調課單/);
   // 還沒確認不算待處理（2026-12-29 第五批第 3 項）：不因此「還不能定案」，只留一行灰字
   assert.match(unconfirmed, /調課單是否都匯入了，下載報告時會再問一次[\s\S]*data-action="moves-confirm"/);
-  assert.doesNotMatch(unconfirmed, /還不能定案（/);
+  assert.doesNotMatch(unconfirmed, /還不能出報告（/);
 });
 
 test('全班表格預設展開、列全班；有缺課的格子寫合計與曠事分列，點了開明細（使用者 2026-12-27）', () => {
@@ -86,4 +87,12 @@ test('明細抽屜的科目列直接列出該生全部科目，預警與已達�
   const names = [...menu.matchAll(/data-subject="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(names, st.subjects.map((x) => x.subject));
   assert.match(menu, /id="dr-cur" class="cap d" aria-pressed="true"[^>]*>✕ 數學（\d+ 學分） 37／93<\/button>/);
+});
+
+test('頁首與結論卡不寫「可定案」（定案由定案卡另外判斷）', () => {
+  for (const key of [
+    finalStatus({ students: [], classes: null, readiness: [] }, { open: [] }).label,
+    finalStatus({ students: [{ pendingVerify: true, subjects: [] }, { subjects: [] }], readiness: [] }, { open: [1] }).label,
+    finalStatus({ students: [{ pendingVerify: true, subjects: [] }], readiness: [] }, { open: [1] }).label,
+  ]) assert.doesNotMatch(key, /可定案|能定案/);
 });

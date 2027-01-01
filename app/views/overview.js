@@ -132,7 +132,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const sentence = unknown
     ? `—　${unknown}${unknown === '整班暫停判定' ? '' : '，不代表沒有缺課'}`
     : `${lastDate ? `截至 ${fmtDate(lastDate, false)}：` : ''}${zero(reached.length, `${reached.length} 人已達 1/3`, '沒有人達 1/3')}、${zero(warnOnly.length, `${reached.length ? '另 ' : ''}${warnOnly.length} 人要預警`, reached.length ? '沒有其他人要預警' : '沒有人要預警')}、${zero(heldNames.length, heldCount, '沒有科目暫停判定')}`;
-  // 沒有缺曠紀錄：不寫「可定案」，寫缺什麼（別的要核對的照樣列在下面）
+  // 沒有缺曠紀錄：不寫「可出報告」，寫缺什麼（別的要核對的照樣列在下面）
   const waiting = !trial && noData && status.ok;
   const next = trial ? '這是參考試算，不能當正式結果，也不能下載缺課明細表。'
     : staleReason(app.data) ? '有資料是舊版規則讀的：核對原始檔或確認沿用後，才能下載缺課明細表、預警單與總表。'

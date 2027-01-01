@@ -47,7 +47,7 @@ export function hasAbsenceData(data, classes) {
  * state：done 完成（沒有阻擋問題才打 ✓）、info 有資料但不代表完成（中性）、attn 待確認、todo 未開始、blocked 資料不足
  * @param {object} data 存檔資料
  * @param {{students?:number, heldSubjects?:number, classHeld?:boolean}|null} [verdicts] 檢核結果（目前範圍）：已達人數、暫停判定科數、是否整班暫停；沒有就不寫
- * @param {{ok: boolean}|null} [final] 能不能定案（app/issues.js 的 finalStatus）：第 6 步摘要和結論卡一致
+ * @param {{ok: boolean}|null} [final] 能不能出報告（app/issues.js 的 finalStatus）：第 6 步摘要和結論卡一致
  * @param {{open: object[]}|null} [issues] 待處理清單（app/issues.js）：第 4、5 步的待確認數字讀這一份，和待處理頁一致
  * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, guide: boolean, prepCount: number, attention: number }}
  */
@@ -116,7 +116,7 @@ export function flowStatus(data, verdicts = null, issues = null, final = null) {
   }
 
   if (final && st.overview.state !== 'blocked' && hasAtt && ['temp', 'none'].includes(final.key) && !issues?.open.length) st.overview = { state: 'info', summary: final.key === 'none' ? '還沒有課表' : '暫定' };
-  else if (final && st.overview.state !== 'blocked' && hasAtt) st.overview = final.ok && !byStep.get('overview') ? { state: 'done', summary: '可定案' } : { state: 'attn', summary: final.ok ? `${byStep.get('overview')} 件待核對` : `${issues.open.length} 件待處理` };
+  else if (final && st.overview.state !== 'blocked' && hasAtt) st.overview = final.ok && !byStep.get('overview') ? { state: 'done', summary: '可出報告' } : { state: 'attn', summary: final.ok ? `${byStep.get('overview')} 件待核對` : `${issues.open.length} 件待處理` };
 
   const steps = STEPS.map((s) => ({ ...s, ...st[s.key], open: byStep.get(s.key) ?? 0 }));
   const prep = steps.filter((s) => s.phase === 'prep');

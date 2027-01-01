@@ -66,14 +66,25 @@ test('結論列把改判「不以零分計」的科目和要 0 分的分開算',
   assert.ok(bar(two).includes('✕ 2 科已達 1/3（要 0 分）'));
 });
 
+test('結論列寫出要 0 分的科目合計幾學分（改判的不算；有一科看不出學分就不寫）', () => {
+  const two = [sub('reached'), { ...sub('reached'), subject: '科乙' }];
+  const credits = new Map([['科reached', 3], ['科乙', 2]]);
+  assert.ok(bar(two, { credits }).includes('✕ 2 科已達 1/3（共 5 學分，要 0 分）'));
+  assert.ok(bar(two, { credits, waived: new Set(['科乙']) }).includes('✕ 1 科已達 1/3（共 3 學分，要 0 分）'));
+  assert.ok(bar(two, { credits: new Map([['科reached', 3]]) }).includes('✕ 2 科已達 1/3（要 0 分）'));
+  const { app, c, r } = setup();
+  const pages = r.students.map((st) => String(studentView(app, c, r, st.student.id))).filter((x) => x.includes('要 0 分）'));
+  assert.ok(pages.length && pages.every((x) => /科已達 1\/3（共 \d+ 學分，要 0 分）/.test(x)));
+});
+
 test('學生頁依最新一筆申復結果決定結論列', () => {
   const { d, c, app, r } = setup();
   const st = r.students.find((s) => s.subjects.some((x) => !x.hold?.length && x.modes[r.meta.officialMode ?? 'broad']?.noExclusion.level === 'reached'));
   const page = () => String(studentView(app, c, r, st.student.id));
   const names = st.subjects.map((s) => s.subject);
   d.appeals = names.map((subject, i) => ({ id: `a${i}`, classId: c.id, studentId: st.student.id, subject, date: '2026-01-05', result: 'changed', basis: '虛構決議' }));
-  assert.ok(!page().includes('（要 0 分）') && page().includes('科已達 1/3，改判：不以零分計'));
+  assert.ok(!page().includes('要 0 分）') && page().includes('科已達 1/3，改判：不以零分計'));
   d.appeals.push(...names.map((subject, i) => ({ id: `b${i}`, classId: c.id, studentId: st.student.id, subject, date: '2026-01-06', result: 'upheld', basis: '虛構決議' })));
-  assert.ok(page().includes('（要 0 分）'));
+  assert.ok(page().includes('要 0 分）'));
 });
 

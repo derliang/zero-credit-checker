@@ -21,13 +21,13 @@ export function versionsCard(app) {
     <div class="card-head"><h2 id="ttv-h">課表版本・共 ${list.length} 版</h2><button type="button" class="btn sm no-print" data-action="ver-school-diff" ${picked.length === 2 ? '' : raw('disabled')}>${picked.length === 2 ? '比較勾選的 2 版' : `勾 2 版來比較（已勾 ${picked.length}）`}</button></div>
     ${undo ? html`<div class="note info no-print" role="status">● ${undo.text}<button type="button" class="btn sm" data-action="ver-school-undo">復原</button></div>` : ''}
     <div class="scroll"><table class="t stack tt-vers">
-      <thead><tr><th class="no-print">比較</th><th>版本</th><th>生效期間</th><th>涵蓋</th><th>來源檔</th><th class="no-print">操作</th></tr></thead>
+      <thead><tr><th class="no-print">比較</th><th>版本</th><th>適用期間</th><th>涵蓋</th><th>來源</th><th class="no-print">操作</th></tr></thead>
       <tbody>${list.map((g) => html`<tr>
         <td class="no-print" data-label="比較"><label class="check"><input type="checkbox" data-action="ver-school-pick" data-start="${g.startDate}" ${picked.includes(g) ? raw('checked') : ''} aria-label="比較第 ${g.no} 版"></label></td>
         <td class="td-head nw">第 ${g.no} 版</td>
-        <td data-label="生效期間">${period(g)}${g.resumes ? html`<div class="small muted">到期後接回原課表</div>` : ''}</td>
+        <td data-label="適用期間">${period(g)}${g.resumes ? html`<div class="small muted">到期後接回原課表</div>` : ''}</td>
         <td class="nw" data-label="涵蓋">${g.partial ? `補充（${g.classKeys.length} 班）` : `${g.classKeys.length} 班`}</td>
-        <td class="l ver-src" data-label="來源檔">${sourceName(g)}${g.importedAt ? html`<div class="small muted">${fmtDate(g.importedAt.slice(0, 10), false)} 匯入</div>` : ''}</td>
+        <td class="l ver-src" data-label="來源">${sourceName(g)}${g.importedAt ? html`<div class="small muted">${fmtDate(g.importedAt.slice(0, 10), false)} 匯入</div>` : ''}</td>
         <td class="td-full no-print"><div class="actions">
           <button type="button" class="btn sm" data-action="ver-school-open" data-kind="view" data-start="${g.startDate}">看課表</button>
           <button type="button" class="btn sm ro-hide" data-action="ver-school-open" data-kind="date" data-start="${g.startDate}" ${g.startDate ? '' : raw('disabled')}>改生效日期</button>

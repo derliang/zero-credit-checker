@@ -162,7 +162,7 @@ function rosterCard(app, cls) {
     </div>` : ''}
     ${batchBar(app, 'stu', cls.students.map((s) => s.id), [{ action: 'stu-batch-del', del: true, label: (n) => `刪除 ${n} 位` }])}
     ${cls.students.length ? html`<div class="scroll"><table class="t roster stack">
-      <thead><tr><th class="w100">座號</th><th>學號</th><th>姓名</th><th></th></tr></thead>
+      <thead><tr><th class="w100">座號</th><th>學號</th><th>姓名</th><th>操作</th></tr></thead>
       <tbody>${withVacant(cls).map((s) => s.vacant ? html`<tr class="row-vacant"><td colspan="4" class="small muted"><span class="tag">空號</span> ${s.seat} 號：名冊上沒有這位學生，不算人數、不判定</td></tr>` : html`<tr>
         <td data-label="座號">${pickRowBox(app, 'stu', s.id, s.name ?? '')}<input class="w80" type="number" min="1" value="${s.seat ?? ''}" aria-label="座號" data-action="student-field" data-id="${s.id}" data-key="seat"></td>
         <td class="td-no" data-label="學號"><input type="text" value="${s.studentNo ?? ''}" aria-label="學號" data-action="student-field" data-id="${s.id}" data-key="studentNo"></td>

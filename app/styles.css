@@ -476,6 +476,9 @@ table.day-t td.day-diff { background: var(--warn-soft); color: var(--warn-text);
 /* 一天一行的缺席紀錄 */
 table.day-grid :is(th, td) { padding-left: var(--sp-xs); padding-right: var(--sp-xs); }
 table.day-grid td.num { min-width: 2em; text-align: center; }
+table.day-grid td.day-date { white-space: nowrap; }
+/* 手機：週次、日期兩欄都凍結，日期後面的按鈕換到下一行，節次欄才看得到（DESIGN.md §53.4） */
+@media screen and (max-width: 719px) { table.day-grid td.day-date { white-space: normal; } }
 table.day-grid td.nc, .dr-slot.nc { background: var(--surface-sunk); color: var(--muted); }
 table.day-grid tr.day-detail > td { background: var(--surface-sunk); }
 @media screen { table.day-grid tr.collapsed-row, table.day-grid tr.day-closed { display: none; } }

@@ -19,8 +19,7 @@ test('日格表：欄序 週次｜日期（附星期）｜節次，週次寫數�
   const heads = [...out.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
   assert.deepEqual(heads, ['週次', '日期', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '附註']);
   assert.match(out, /data-freeze="2"/);
-  assert.match(out, /<td class="num">2<\/td><td class="day-date"><span class="nw">9\/9（三）<\/span><\/td>/);
-  assert.match(out, /<th colspan="13" scope="colgroup">/);
+  assert.match(out, /<td class="num week-cell" rowspan="1"><b>2<\/b><\/td><td class="day-date"><span class="nw">9\/9（三）<\/span><\/td>/);
 });
 
 test('日格表的週次按開學日推算；沒設開學日或開學週之前留白', () => {

@@ -194,11 +194,11 @@ function renderPage() {
   if (r.name !== 'moves') app.ui.mvOpen = false;
   if (r.name === 'student') {
     // 換了學生回到「各科判定」；?tab=att 等直接開指定分頁（學生缺曠清單的「看檢核」）
-    if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; app.ui.confirmDelAbs = ''; }
-    // ?month=2026-10：請假紀錄直接展開那個月
-    if (r.query.get('month')) app.ui.absMonths = { ...app.ui.absMonths, [`${r.args[0]}|${r.query.get('month')}`]: true };
+    if (app.ui.stuFor !== r.args[0]) { app.ui.stuFor = r.args[0]; app.ui.stuTab = 'subjects'; app.ui.confirmDelAbs = ''; app.ui.absMonth = ''; }
+    // ?month=2026-10：請假紀錄直接篩到那個月
+    if (r.query.get('month')) app.ui.absMonth = r.query.get('month');
     // ?at=2026-10-05_3：標出那一筆（篩選條件會藏住它，一併清掉）
-    if (r.query.get('at')) { app.ui.stuAt = r.query.get('at'); app.ui.absSubject = ''; app.ui.absKind = ''; }
+    if (r.query.get('at')) { app.ui.stuAt = r.query.get('at'); app.ui.absSubject = ''; app.ui.absKind = ''; app.ui.absMonth = ''; }
     if (r.query.get('tab')) {
       app.ui.stuTab = r.query.get('tab');
       const q = new URLSearchParams(r.query); q.delete('tab'); q.delete('month'); q.delete('at');

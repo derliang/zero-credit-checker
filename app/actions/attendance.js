@@ -54,7 +54,6 @@ export const attendanceClick = {
     app.ui.confirmDelAbs = '';
     change(() => { c.absences = c.absences.filter((x) => x.id !== d.id); }); toast('已刪除');
   },
-  'abs-month': ({ d }) => { app.ui.absMonths = { ...app.ui.absMonths, [d.key]: d.value === '1' }; render(); },
   'att-wipe-open': () => { app.ui.wipeFiles = false; app.ui.attWipe = true; render(); },
   'att-wipe-cancel': () => { app.ui.attWipe = false; render(); },
   'att-wipe-confirm': () => {

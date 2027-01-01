@@ -4,13 +4,13 @@ import { pickAll } from '../pickall.js';
 import { totalDoubts } from '../credits.js';
 import { doubtMark } from './doubt.js';
 import { leaveCounts, countsText } from '../leavecounts.js';
-import { dayGrid, groupByDay, semesterWeek, shortType, DAY_GRID_HINT } from './daygrid.js';
+import { dayGrid, groupByDay, monthFilter, pickedMonth, semesterWeek, shortType, DAY_GRID_HINT } from './daygrid.js';
 import { compareSubjects } from '../../src/subject-order.js';
 import { daySlots, ELECTIVE_NOTE, electiveTag, LEAVE_TYPES } from '../../src/index.js';
 import { enrollmentError, enrollmentText, hasEnrollment } from '../../src/enrollment.js';
 import { missingNote } from '../../src/pending-leave.js';
 import { uncertainNote } from '../../src/uncertainty.js';
-import { html, raw, fmtDate, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportGate, blockedNote, splitText, countTypes, gapCell, GAP_HEAD } from '../ui.js';
+import { html, raw, fmtDate, monthLabel, periodLabel, verdictView, todayIso, icon, officialOf, officialResult, modeLabel, reportModeOf, reportGate, blockedNote, splitText, countTypes, gapCell, GAP_HEAD } from '../ui.js';
 import { attendanceOf, movesConfirmed, countedPeriodsOf } from '../model.js';
 import { periodsText, ratioText, MOVED_IN_TALLY } from '../../src/wording.js';
 import { ABSENT_TALLY_TYPES } from '../../src/engine.js';
@@ -243,7 +243,7 @@ const typeOf = (a) => a.typeLabel ?? a.type;
 /** 這一筆有沒有算進缺課（本校正式算法） */
 const isCounted = (app, a) => a.status === 'counted' && !!a.counted?.[officialOf(app.data)];
 
-/** 請假紀錄：一天一行、按月分段可收合，可依科目、假別篩選。收合的部分只在畫面上藏起來，列印時全部印出 */
+/** 請假紀錄：一天一行、同一週的週次直向合併，可依科目、假別、月份篩選（列印跟著篩選） */
 function leaveList(app, studentId, absences, result) {
   const uniq = (f) => [...new Set(absences.map(f))].sort((a, b) => a.localeCompare(b, 'zh-Hant'));
   const credits = new Map(result?.subjects.map((s) => [s.subject, s.credits]));
@@ -252,14 +252,17 @@ function leaveList(app, studentId, absences, result) {
   const subject = subjects.includes(app.ui.absSubject) ? app.ui.absSubject : '';
   const type = types.includes(app.ui.absKind) ? app.ui.absKind : '';
   const rows = absences.filter((a) => (!subject || (a.subject ?? '—') === subject) && (!type || typeOf(a) === type));
-  const months = [...new Set(rows.map((a) => a.date.slice(0, 7)))];
-  const isOpen = (m, i) => app.ui.absMonths?.[`${studentId}|${m}`] ?? i === 0;
+  const days = groupByDay(rows);
+  const month = pickedMonth(days, app.ui.absMonth);
+  const shown = month ? rows.filter((a) => a.date.startsWith(month)) : rows;
   const select = (key, label, list, cur) => html`<label class="field">${label}<select data-action="ui-input" data-key="${key}"><option value="">全部</option>${list.map((x) => html`<option value="${x}" ${x === cur ? raw('selected') : ''}>${x}</option>`)}</select></label>`;
   return html`<div class="toolbar no-print">
       ${select('absSubject', '科目', subjects, subject)}${select('absKind', '假別', types, type)}
-      <span class="small muted">顯示 ${rows.length}／${absences.length} 筆，其中計入 ${rows.filter((a) => isCounted(app, a)).length} 筆</span>
+      <span class="small muted">顯示 ${shown.length}／${absences.length} 筆，其中計入 ${shown.filter((a) => isCounted(app, a)).length} 筆</span>
     </div>
-    ${rows.length ? leaveGrid(app, studentId, rows, { months, isOpen }) : html`<div class="empty-state">沒有符合篩選的紀錄。</div>`}`;
+    ${monthFilter(days, 'absMonth', month)}
+    ${month ? html`<p class="small print-only">只列 ${monthLabel(month)}的紀錄，共 ${shown.length} 筆（全部 ${absences.length} 筆）。</p>` : ''}
+    ${rows.length ? leaveGrid(app, studentId, days, month) : html`<div class="empty-state">沒有符合篩選的紀錄。</div>`}`;
 }
 
 /** 「前往這一筆」指到的紀錄：日期（＋節次）相同 */
@@ -268,14 +271,14 @@ const isFocus = (app, date, list) => {
   return date === d && (period === undefined || list.some((a) => String(a.period) === period));
 };
 
-function leaveGrid(app, studentId, rows, { months, isOpen }) {
-  const open = new Set(months.filter((m, i) => isOpen(m, i) || String(app.ui.stuAt ?? '').startsWith(m)));   // 指到的那一筆所在月份一定打開
+function leaveGrid(app, studentId, days, month) {
   const dayKey = (day) => `${studentId}|${day.date}`;
   const expanded = (day) => app.ui.absDayOpen === dayKey(day);
   const counted = (a) => isCounted(app, a);
-  const days = groupByDay(rows);
-  return html`<p class="small muted">${DAY_GRID_HINT} 按「明細」看科目、改重大變故或刪除。</p>${dayGrid({
+  // 合併格的 rowspan 要和實際列數一致，畫面和列印各畫一份：列印時每天的明細全部印出
+  const grid = (print) => dayGrid({
     days,
+    month,
     cell: (a) => ({ text: shortType(a.type, typeOf(a)), counted: counted(a), title: `第 ${a.period} 節 ${a.subject ?? ''} ${typeOf(a)}`.trim() }),
     week: semesterWeek(app.data),
     // 不計入的節次併成一句：整天病假不必一節寫一行
@@ -288,14 +291,11 @@ function leaveGrid(app, studentId, rows, { months, isOpen }) {
         // 收合時也看得出曠課還算在曠課累計（#313）
         line(off(true), `${STATUS.moved_non_counted}${day.list.some((a) => a.status === 'moved_non_counted' && ABSENT_TALLY_TYPES.includes(a.type)) ? `；${MOVED_IN_TALLY}` : ''}`)])];
     },
-    head: (day) => html` <button type="button" class="btn ghost sm no-print" data-action="abs-day" data-key="${dayKey(day)}" aria-expanded="${expanded(day)}">明細 ${expanded(day) ? '▾' : '▸'}</button>${isFocus(app, day.date, day.list) ? html` <span class="pill info no-print">● 你剛才點選要看的紀錄</span>` : ''}`,
-    rowAttrs: (day) => {
-      const cls = [isFocus(app, day.date, day.list) ? 'row-focus' : '', open.has(day.date.slice(0, 7)) ? '' : 'collapsed-row'].filter(Boolean).join(' ');
-      return raw(`class="${cls}"${isFocus(app, day.date, day.list) ? ' tabindex="-1"' : ''}`);
-    },
-    monthRow: (m, cols) => { const mine = rows.filter((a) => a.date.startsWith(m)); const on = open.has(m); return html`<tr class="month-row"><td colspan="${cols}" class="l"><button class="month-toggle" data-action="abs-month" data-key="${studentId}|${m}" data-value="${on ? '' : '1'}" aria-expanded="${on}"><span class="no-print">${on ? '▾' : '▸'} </span>${Number(m.slice(5))} 月・${mine.length} 筆（計入 ${mine.filter(counted).length}）</button></td></tr>`; },
-    after: (day, cols) => html`<tr class="day-detail ${expanded(day) && open.has(day.date.slice(0, 7)) ? '' : 'day-closed'}"><td colspan="${cols}" class="l"><table class="t stack day-sub"><thead><tr><th>節次</th><th>科目</th><th>假別</th><th>計入 1/3</th><th class="no-print"></th></tr></thead><tbody>${day.list.map((a) => leaveRow(app, studentId, a))}</tbody></table></td></tr>`,
-  })}`;
+    head: (day) => (print ? '' : html` <button type="button" class="btn ghost sm no-print" data-action="abs-day" data-key="${dayKey(day)}" aria-expanded="${expanded(day)}">明細 ${expanded(day) ? '▾' : '▸'}</button>${isFocus(app, day.date, day.list) ? html` <span class="pill info no-print">● 你剛才點選要看的紀錄</span>` : ''}`),
+    rowAttrs: (day) => (!print && isFocus(app, day.date, day.list) ? raw('class="row-focus" tabindex="-1"') : ''),
+    after: (day, cols) => (print || expanded(day) ? html`<tr class="day-detail"><td colspan="${cols}" class="l"><table class="t stack day-sub"><thead><tr><th>節次</th><th>科目</th><th>假別</th><th>計入 1/3</th><th class="no-print"></th></tr></thead><tbody>${day.list.map((a) => leaveRow(app, studentId, a))}</tbody></table></td></tr>` : ''),
+  });
+  return html`<p class="small muted">${DAY_GRID_HINT} 按「明細」看科目、改重大變故或刪除。</p><div class="no-print">${grid(false)}</div><div class="print-only">${grid(true)}</div>`;
 }
 
 /** 第 5 項：這一節在行事曆上是活動、考試或假日，只註記，算不算照節次規則（狀態欄已寫） */

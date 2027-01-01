@@ -87,14 +87,16 @@ function stylesXml() {
     : f === 'gray125' ? '<fill><patternFill patternType="gray125"/></fill>'
       : `<fill><patternFill patternType="solid"><fgColor rgb="FF${f}"/><bgColor indexed="64"/></patternFill></fill>`)).join('');
   const side = (n) => `<${n} style="thin"><color rgb="FF${LINE}"/></${n}>`;
-  const borders = `<border><left/><right/><top/><bottom/><diagonal/></border><border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border><border><left/><right/><top/>${side('bottom')}<diagonal/></border>`;
-  const xfs = STYLE_NAMES.map((n) => {
-    const [font, fill, border, al, fmt] = STYLES[n];
+  const borders = `<border><left/><right/><top/><bottom/><diagonal/></border><border>${side('left')}${side('right')}${side('top')}${side('bottom')}<diagonal/></border><border><left/><right/><top/>${side('bottom')}<diagonal/></border><border>${side('left')}${side('right')}<top style="medium"><color rgb="FF${INK}"/></top>${side('bottom')}<diagonal/></border>`;
+  // 後半段是同一批樣式的「週界」版本（上框粗線），cell.weekTop 用
+  const xfs = [false, true].flatMap((weekTop) => STYLE_NAMES.map((n) => {
+    const [font, fill, base, al, fmt] = STYLES[n];
+    const border = weekTop && base === 1 ? 3 : base;
     const align = al ? `<alignment${al.h ? ` horizontal="${al.h}"` : ''}${al.v ? ` vertical="${al.v}"` : ''}${al.wrap ? ' wrapText="1"' : ''}/>` : '';
     return `<xf numFmtId="${fmt ?? 0}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${fmt ? ' applyNumberFormat="1"' : ''}${align ? ' applyAlignment="1"' : ''}>${align}</xf>`;
-  }).join('');
+  })).join('');
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="${FONTS.length}">${fonts}</fonts><fills count="${FILLS.length}">${fills}</fills><borders count="3">${borders}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLE_NAMES.length}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.0%"/></numFmts><fonts count="${FONTS.length}">${fonts}</fonts><fills count="${FILLS.length}">${fills}</fills><borders count="4">${borders}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${STYLE_NAMES.length * 2}">${xfs}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 }
 
 
@@ -145,13 +147,15 @@ export class Sheet {
   }
   /** 列 r1～r2 必須印在同一頁（例如標題＋表頭＋內容），放不下就整段移到下一頁 */
   keep(r1, r2) { if (r2 >= r1) this.keeps.push([r1, r2]); return this; }
-  /** cell: { v, f, s }；v 為數字或文字，f 為公式（不含 =），s 為樣式名稱 */
+  /** cell: { v, f, s, weekTop }；v 為數字或文字，f 為公式（不含 =），s 為樣式名稱，weekTop＝上框畫週界粗線 */
   set(r, c, cell) {
     if (!this.cells.has(r)) this.cells.set(r, new Map());
     this.cells.get(r).set(c, cell);
     return this;
   }
   get(r, c) { return this.cells.get(r)?.get(c); }
+  /** 這一列的 1～cols 欄上框畫週界粗線（每格仍保留自己的值） */
+  weekRule(r, cols) { for (let c = 1; c <= cols; c++) { const cell = this.get(r, c); if (cell) cell.weekTop = true; } }
   /** 寫一列；values 可為原始值或 cell 物件 */
   row(r, values, style = 'td', startCol = 1) {
     values.forEach((v, i) => {
@@ -325,7 +329,7 @@ export class Sheet {
 }
 
 function cellXml(r, c, cell) {
-  const a = ` r="${ref(r, c)}" s="${sIdx(cell.s)}"`;
+  const a = ` r="${ref(r, c)}" s="${sIdx(cell.s) + (cell.weekTop ? STYLE_NAMES.length : 0)}"`;
   const { v, f } = cell;
   if (f != null) {
     if (typeof v === 'number') return `<c${a}><f>${esc(f)}</f><v>${v}</v></c>`;

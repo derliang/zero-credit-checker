@@ -196,7 +196,7 @@ export const calendarClick = {
     if (error) { f.values = raw; f.error = error; render(); return; }
     app.ui.calForm = null; render(); toast('已儲存');
   },
-  'cal-del': ({ d }) => { if (d.store === 'fixed') { openFxDate(d.which); return; } app.ui.dedDel = refKey(calRef(d)); render(); },
+  'cal-del': ({ d }) => { if (d.store === 'fixed') { openFxDate(d.which); return; } app.ui.calForm = null; app.ui.dedDel = refKey(calRef(d)); render(); },
   'fx-filter': ({ d }) => { app.ui.fxFilter = d.v ?? ''; render(); },
   'fx-del': ({ d }) => {
     const name = fixedRows(app.data).find((r) => r.item.id === d.id)?.item.name ?? '';

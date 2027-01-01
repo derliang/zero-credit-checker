@@ -16,8 +16,12 @@ test('預設是逐筆清單（使用者 2026-12-29）；年級並排可切換：
   assert.match(s, /class="cal-chip[^"]*" data-action="cal-edit"/);
   const list = page({ calView: 'list' });
   assert.match(list, /class="t cal-list stack"/);
-  assert.match(list, /class="scope-chip editable" data-action="cal-edit"[^>]*>(全校|高[一二三])/);
+  // 逐筆清單每列只有一顆「修改」（使用者 2027-01-01）：適用只是文字，其他動作進修改視窗
+  assert.match(list, /data-label="適用">(全校|高[一二三])/);
   assert.match(list, /影響 \d+ 班/);
+  const table = list.slice(list.indexOf('class="t cal-list stack"'), list.indexOf('</table>', list.indexOf('class="t cal-list stack"')));
+  assert.deepEqual([...new Set([...table.matchAll(/<button[^>]*data-action="([^"]+)"/g)].map((m) => m[1]))].filter((a) => !['sort', 'ded-open', 'ui'].includes(a)).sort(), ['cal-edit', 'fx-date'].filter((a) => table.includes(`data-action="${a}"`)));
+  assert.doesNotMatch(table, /data-action="(ded-set|ded-follow|cal-adopt|cal-untake|cal-del)"/);
 });
 
 test('看不出年級的匯入項目標「年級待確認」；寫明年級、全校或手動的都不標', () => {

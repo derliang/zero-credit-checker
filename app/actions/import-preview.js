@@ -90,6 +90,7 @@ export const importPreviewChange = {
     render();
   },
   'tt-replace': ({ d }) => { app.ui.impTtReplace = d.value; render(); },
+  'tt-miss-ok': ({ t }) => { syncTtFrom(); app.ui.impTtMissOk = t.checked; render(); },   // 重畫前先記住剛填的發布日
   'folder-choose': ({ t, d }) => { const s = new Set(app.ui.impFolder ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impFolder = [...s]; render(); },
   'roster-choose': ({ t, d }) => {
     const s = new Set(app.ui.impRoster ?? defaultRosterChoice(app.data, rosterFileCandidates(app.data, rosterNow()).groups));

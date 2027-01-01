@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { needsAppendix } from '../src/report/warning.js';
+import { needsAppendix, twoColumnPages } from '../src/report/warning.js';
 import { buildWarningSlip, renderWarningDocx, renderWarningXlsx, readZip } from '../src/report/index.js';
 const unzipText = (bytes) => [...readZip(bytes).values()].map((d) => new TextDecoder().decode(d.data ?? d)).join('');
 
@@ -50,4 +50,28 @@ test('預警單 Excel 欄寬用滿直向 A4，列印不必縮小（#133）', () 
   const px = [...xml.matchAll(/<col [^>]*width="([\d.]+)"/g)].reduce((n, x) => n + Math.round(Number(x[1]) * 8 + 5), 0);
   const printable = (8.27 - 0.5) * 96;
   assert.ok(px >= printable * 0.9 && px <= printable, String(px));
+});
+
+test('附頁排兩欄：先左後右、一頁排滿換頁，每一筆只出現一次（使用者 2027-01-01）', () => {
+  const items = Array.from({ length: 101 }, (_, i) => i);
+  const pages = twoColumnPages(items, () => 1, 20);
+  assert.deepEqual(pages.map(([l, r]) => [l.length, r.length]), [[20, 20], [20, 20], [11, 10]]);
+  assert.deepEqual(pages.flat(2), items, '閱讀順序＝原順序');
+  assert.deepEqual(twoColumnPages([1], () => 1, 20), [[[1], []]]);
+  assert.deepEqual(twoColumnPages(items.slice(0, 40), (i) => (i === 0 ? 5 : 1), 20)[0][0].length, 16, '會換行的列算比較高');
+
+  const m = slip(100, 2);
+  const word = unzipText(renderWarningDocx(m));
+  // 100 筆：兩頁兩欄（單欄要三頁以上）
+  assert.equal(word.match(/<w:pageBreakBefore\/>/g).length, 2);
+  assert.match(word, /缺曠日期明細（附頁，續）/);
+  // 左右兩欄：表頭列有兩個「週次」
+  assert.match(word, /<w:tblHeader\/>(?:(?!<\/w:tr>)[\s\S])*週次(?:(?!<\/w:tr>)[\s\S])*週次/);
+  const excel = unzipText(renderWarningXlsx(m));
+  assert.match(excel, /<col min="15" max="15"/);   // 7 欄＋空隙＋7 欄
+  assert.match(excel, /<rowBreaks count="1"/);
+  for (const d of m.detail) {
+    const day = `${Number(d.date.slice(5, 7))}/${Number(d.date.slice(8))}（`;
+    assert.ok(word.includes(day) && excel.includes(day), d.date);
+  }
 });

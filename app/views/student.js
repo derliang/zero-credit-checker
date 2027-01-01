@@ -278,6 +278,7 @@ function leaveGrid(app, studentId, days, month) {
   // 合併格的 rowspan 要和實際列數一致，畫面和列印各畫一份：列印時每天的明細全部印出
   const grid = (print) => dayGrid({
     days,
+    ui: app.ui, sortKey: 'absSort',
     month,
     cell: (a) => ({ text: shortType(a.type, typeOf(a)), counted: counted(a), title: `第 ${a.period} 節 ${a.subject ?? ''} ${typeOf(a)}`.trim() }),
     week: semesterWeek(app.data),

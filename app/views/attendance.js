@@ -420,6 +420,7 @@ export function attendanceTab(app, cls, st, att) {
       ${month ? html`<p class="small print-only">只列 ${monthLabel(month)}的紀錄。</p>` : ''}
       ${dayGrid({
         days,
+        ui: app.ui, sortKey: 'attDaySort',
         month,
         cell: (r) => ({ text: r.code, counted: r.counted, title: `第 ${r.period} 節 ${r.code} ${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}` }),
         week: semesterWeek(app.data),

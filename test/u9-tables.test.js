@@ -44,7 +44,7 @@ test('明細抽屜的缺曠紀錄：週次｜日期｜節次｜假別｜計入 1
   const st = s.result.students[0];
   const subject = [...st.subjects].sort((a, b) => b.modes.broad.noExclusion.numerator - a.modes.broad.noExclusion.numerator)[0].subject;
   const out = String(drawerView({ ...s.app, ui: { ...freshUi(), drawer: { student: st.student.id, subject } } }, s.result, { variant: 'noExclusion', mode: officialModeOf(s.data.settings.officialMode), seatName: (x) => x.name, actions: () => '' }));
-  assert.match(out, /<th scope="col" class="num">週次<\/th><th scope="col">日期<\/th><th scope="col" class="num">節次<\/th><th scope="col">假別<\/th><th scope="col">計入 1\/3<\/th>/);
+  assert.match(out, />週次 [▲▼⇅]<\/button><\/th><th[^>]*><button[^>]*>日期 ▲<\/button><\/th><th[^>]*><button[^>]*>節次 ⇅<\/button><\/th><th[^>]*><button[^>]*>假別 ⇅<\/button><\/th><th scope="col">計入 1\/3<\/th>/);
   const bodies = out.slice(out.indexOf('dr-days')).split('<tbody class="week-group">').slice(1).map((b) => b.split('</tbody>')[0]);
   assert.ok(bodies.length >= 1);
   for (const b of bodies) {

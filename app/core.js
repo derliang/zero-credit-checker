@@ -59,10 +59,10 @@ export function cls() { return app.data?.classes.find((c) => c.id === app.data.c
 /** 目前班級在全校資料裡的課表與調課（必要時建立） */
 export function sch(c) { return ensureSchoolClass(app.data, c.classKey, c.name); }
 
-export function change(fn, { rerender = true, unlocking = false } = {}) {
+export function change(fn, { rerender = true, unlocking = false, manual = false } = {}) {
   if (unlocking ? otherTabNow() || oldTermNow() : readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
   app.ui.problem = null;
-  const recordDecisions = trackDecisions(app.data);   // #330
+  const recordDecisions = trackDecisions(app.data, { manual });   // #330；manual＝名單、課表的手動修改也記
   fn(app.data);
   syncFixed(app.data);   // 第 20 項：固定行事表產生的扣除項目跟著資料重算
   recordDecisions(app.data);
@@ -108,14 +108,14 @@ export function undoApply() {
 }
 
 /** 按一下就做、提示裡給「復原」（#302）：之後沒再改過資料才能復原 */
-export function changeUndoable(fn, msg) {
+export function changeUndoable(fn, msg, { manual = false } = {}) {
   if (readOnlyNow()) throw new ReadOnlyError(readOnlyMessage());
   const before = JSON.stringify(app.data);
-  change(fn);
+  change(fn, { manual });
   const rev = app.rev;
   toast(typeof msg === 'function' ? msg() : msg, { label: '復原', run: () => {
     if (app.rev !== rev) { toast('之後又改過資料，沒辦法復原了'); return; }
-    change(() => { app.data = JSON.parse(before); });
+    change(() => { app.data = JSON.parse(before); }, { manual });
     toast('已復原');
   } });
 }

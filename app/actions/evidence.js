@@ -47,7 +47,14 @@ export function keepProof(kindName, kind, scopes, { mode, school = false } = {})
   } catch (err) { fail(err); }
 }
 
-async function writeProof(record, dataText, store) {
+/** 定案快照：資料夾模式存進「報表存證」（寫不進去就丟錯，不定案）、手動存檔模式下載一個檔、範例資料不存 */
+export async function saveFinalSnapshot({ record, dataText }) {
+  if (app.mode === 'demo') return;
+  if (readOnlyNow()) throw new Error('目前是唯讀，不能寫入');
+  await writeProof(record, dataText, app.mode === 'folder' ? app.store : null, { delay: 0 });
+}
+
+async function writeProof(record, dataText, store, { delay = 1200 } = {}) {
   record.dataHash = await hashText(dataText);
   if (!record.dataHash) return;
   if (store) {
@@ -58,8 +65,9 @@ async function writeProof(record, dataText, store) {
     return;
   }
   const bytes = new TextEncoder().encode(JSON.stringify({ ...record, data: JSON.parse(dataText) }));
+  const save = () => downloadFile({ bytes, mime: 'application/json', fileName: `報表存證_${fileNamePart(record.label)}_${record.day}.json` });
   // 晚一點下載：和報表同一瞬間觸發，瀏覽器可能只放行一個
-  setTimeout(() => downloadFile({ bytes, mime: 'application/json', fileName: `報表存證_${fileNamePart(record.label)}_${record.day}.json` }), 1200);
+  if (delay) setTimeout(save, delay); else save();
 }
 
 export function keepSchoolProof() {

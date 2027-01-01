@@ -24,6 +24,7 @@ test('改過的設定標「本校設定」並寫出值', () => {
 
 test('定案記下當時的規則版本', () => {
   const d = emptyData();
-  finalize(d, finalChecks({ classes: [{ name: '甲', lastDay: '2027-01-20', deadline: '2027-01-29', coveredTo: '2027-01-20', exportedOn: '2027-02-01', blocked: '', held: 0 }], movesOk: true, calendarTo: '2027-01-20' }));
+  d.operator = '承辦甲';
+  finalize(d, finalChecks({ classes: [{ name: '甲', lastDay: '2027-01-20', deadline: '2027-01-29', coveredTo: '2027-01-20', exportedOn: '2027-02-01', blocked: '', held: 0 }], movesOk: true, calendarTo: '2027-01-20', operator: '承辦甲' }));
   assert.equal(d.finals[0].rulebook, RULEBOOK_VERSION);
 });

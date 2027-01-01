@@ -9,6 +9,7 @@ import { coverageTab } from './coverage.js';
 import { seatName, subjHref, stuHref } from './overview.js';
 import { gradeHref, classHref } from './crosspanel.js';
 import { remindFor } from '../../src/constants.js';
+import { waivedTag } from '../decisionlist.js';
 import { weekNo, weekCount, weekMonday } from '../../src/weeks.js';
 
 const WEEKDAYS = ['週一', '週二', '週三', '週四', '週五'];
@@ -36,12 +37,12 @@ function riskTab(app, cls, result, students, { cross, unknown, variant, mode }) 
   };
   const head = cross ? (grid.rows[0]?.grade != null ? '年級' : '班級') : '班級';
   const picked = grid.rows.flatMap((r) => grid.subjects.map((s) => ({ r, s, c: r.cells.get(s) }))).find((x) => x.c && `${x.r.key}|${x.s}` === ui.ovCell);
-  const people = (list, subject) => html`<ul class="plain-list risk-names">${list.slice(0, NAMES_CAP).map((st) => html`<li><a href="${subjHref(st, subject)}">${cross ? `${st.className} ` : ''}${seatName(st.student)} ›</a></li>`)}${list.length > NAMES_CAP ? html`<li class="muted">等 ${list.length} 人</li>` : ''}</ul>`;
+  const people = (list, subject, reached = false) => html`<ul class="plain-list risk-names">${list.slice(0, NAMES_CAP).map((st) => html`<li><a href="${subjHref(st, subject)}">${cross ? `${st.className} ` : ''}${seatName(st.student)} ›</a>${reached ? waivedTag(app.data, st.classId ?? cls.id, st.student.id, subject) : ''}</li>`)}${list.length > NAMES_CAP ? html`<li class="muted">等 ${list.length} 人</li>` : ''}</ul>`;
   const body = html`<div class="scroll"><table class="grid risk-heat" data-freeze="1"><thead><tr><th scope="col">${head}</th>${grid.subjects.map((s) => html`<th scope="col">${s}</th>`)}</tr></thead>
     <tbody>${grid.rows.map((r) => html`<tr><th scope="row">${hrefOf(r) ? html`<a href="${hrefOf(r)}">${r.label}<span class="no-print"> ›</span></a>` : r.label}</th>${grid.subjects.map((s) => cell(r, s))}</tr>`)}</tbody></table></div>
     <p class="small muted">✕n 已達 1/3 人數，!n 預警人數，· 沒有人；只列有人已達或預警的科目。<span class="no-print">${cross ? '點列往下一層、點格子看名單。' : '點格子看名單。'}</span></p>
     ${picked ? html`<div class="risk-detail" role="status"><b>${picked.r.label}・${picked.s}</b>
-      ${picked.c.reached.length ? html`<p class="small">✕ 已達 1/3 ${picked.c.reached.length} 人</p>${people(picked.c.reached, picked.s)}` : ''}
+      ${picked.c.reached.length ? html`<p class="small">✕ 已達 1/3 ${picked.c.reached.length} 人</p>${people(picked.c.reached, picked.s, true)}` : ''}
       ${picked.c.near.length ? html`<p class="small">! 預警 ${picked.c.near.length} 人</p>${people(picked.c.near, picked.s)}` : ''}</div>` : ''}`;
   return { body, point: riskPoint(grid, cross) };
 }

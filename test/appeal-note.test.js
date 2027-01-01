@@ -1,35 +1,54 @@
-import { test } from 'node:test';
+// 申復改判「不以零分計」：照算在已達 1/3、人數不變，名單上在該科旁加註（使用者 2027-01-01）。虛構資料。
+import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compute } from '../app/model.js';
-import { overturnedSubjects } from '../app/decisionlist.js';
-import { buildWarningSlip, buildSummary } from '../src/report/index.js';
 import { demoData } from './helpers/demo-fixture.js';
+import { compute, classView } from '../app/model.js';
+import { freshUi, officialResult } from '../app/ui.js';
+import { officialModeOf } from '../src/constants.js';
+import { addAppeal } from '../app/decisions.js';
+import { waivedNote, waivedTag, WAIVED_TEXT } from '../app/decisionlist.js';
+import { overviewView } from '../app/views/overview.js';
+import { homeModel } from '../app/home.js';
 
-const NOTE = '（改判：不以零分計）';
+function reachedOne(data) {
+  const mode = officialModeOf(data.settings.mode);
+  for (const cls of data.classes) {
+    const result = compute(data, cls);
+    for (const st of result.students ?? []) {
+      const sr = st.subjects.find((x) => !x.hold?.length && officialResult(x, 'noExclusion', mode).reached);
+      if (sr) return { cls, result, studentId: st.student.id, subject: sr.subject };
+    }
+  }
+  return null;
+}
+const appOf = (data, ui = {}) => ({ data, rev: 1, ui: { ...freshUi(), ...ui }, route: { name: 'overview', params: {} } });
+const view = (data, x, ui) => String(overviewView(appOf(data, ui), classView(data, x.cls), compute(data, x.cls)));
 
-test('改判的科目照算，只在科目旁加註（預警單、班級總表）', () => {
+test('結論名單：改判的科目照列在已達 1/3，人數不變，科目旁加註', () => {
   const data = demoData();
-  const cls = data.classes[0];
-  const result = compute(data, cls, 1);
-  const st = result.students.find((s) => s.student.name === '林一帆');
-  const opts = { studentId: st.student.id, className: cls.name, semester: data.semester, generatedAt: '2026-12-14' };
-  const plain = buildSummary(result, { className: cls.name, input: {}, generatedAt: '2026-12-14T00:00:00Z' });
+  const x = reachedOne(data);
+  assert.ok(x, '虛構資料要有人已達 1/3');
+  const before = view(data, x);
+  const count = (s) => s.match(/<h2>✕ 已達 1\/3<\/h2><span class="small muted">([^<]*)</)[1];
+  assert.doesNotMatch(before, /改判：不以零分計/);
+  addAppeal(data, { classId: x.cls.id, studentId: x.studentId, subject: x.subject, date: '2027-01-01', result: 'changed', basis: '申評會決議' });
+  assert.equal(waivedNote(data, x.cls.id, x.studentId, x.subject), WAIVED_TEXT);
+  data.rev = (data.rev ?? 0) + 1;
+  const after = view(data, x);
+  assert.equal(count(after), count(before), '人數不變');
+  const card = after.slice(after.indexOf('id="ov-reached"'), after.indexOf('id="ov-near"'));
+  assert.match(card, /<span class="tag waived">改判：不以零分計<\/span>/);
+});
 
-  const appeal = (date, res) => ({ classId: cls.id, studentId: st.student.id, subject: '數學', date, result: res, basis: '會議決議' });
-  data.decisions = [];
-  data.appeals = [appeal('2026-12-01', 'changed')];
-  const overturned = overturnedSubjects(data, cls.id);
-  assert.deepEqual(overturned, [`${st.student.id}|數學`]);
+test('維持原判定不加註', () => {
+  const data = demoData();
+  const x = reachedOne(data);
+  addAppeal(data, { classId: x.cls.id, studentId: x.studentId, subject: x.subject, date: '2027-01-01', result: 'upheld', basis: '申評會決議' });
+  assert.equal(String(waivedTag(data, x.cls.id, x.studentId, x.subject)), '');
+});
 
-  const slip = buildWarningSlip(result, { ...opts, overturned });
-  assert.equal(slip.subjects.find((s) => s.subject === '數學').appeal, NOTE);
-  assert.ok(slip.headline.includes(`三分之一${NOTE}`));
-
-  const marked = buildSummary(result, { className: cls.name, input: {}, generatedAt: '2026-12-14T00:00:00Z', overturned });
-  assert.equal(marked.rows.length, plain.rows.length);
-  assert.equal(marked.studentCount, plain.studentCount);
-  assert.deepEqual(marked.rows.filter((r) => r.appeal).map((r) => r.subject), ['數學']);
-
-  data.appeals.push(appeal('2026-12-05', 'upheld'));
-  assert.deepEqual(overturnedSubjects(data, cls.id), []);
+test('首頁模型的班級帶 id，列印名單才查得到改判', () => {
+  const data = demoData();
+  const model = homeModel(data, 1, { classIds: data.classes.map((c) => c.id) });
+  assert.deepEqual(model.classes.map((c) => c.id).sort(), data.classes.map((c) => c.id).sort());
 });

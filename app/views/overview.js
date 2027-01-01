@@ -29,6 +29,7 @@ import { staleReason } from '../originals.js';
 import { staleBanner } from './originals.js';
 import { verdictCard } from './verdictcard.js';
 import { finalCard } from './finalcard.js';
+import { waivedTag } from '../decisionlist.js';
 
 /** #307：三欄名單各先列幾人 */
 export const OV_CAP = 10;
@@ -218,7 +219,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
     <div class="card-head"><h2>✕ 已達 1/3</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
     ${capped('ov-reached', reached, ({ st, reached: list }) => html`
       <div class="row">${nameBtn(st, list[0].subject)}${own(st)}</div>
-      ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), subjectName(st, sr.subject, true), over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
+      ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), html`${subjectName(st, sr.subject, true)}${waivedTag(app.data, st.classId ?? cls.id, st.student.id, sr.subject)}`, over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`)}
     ${more('ov-reached', reached.length)}
     ${reached.length ? (blockReason ? html`<p class="small muted">${blockReason}。</p>` : '') : emptyList('目前沒有人達 1/3。')}
@@ -369,7 +370,7 @@ const emptyText = () => '這個班還沒有學生。';
 const headCount = (people, times) => `${people} 人・${times} 人次`;
 
 /** 窄螢幕預設版型：一位學生一張卡，只列有缺課或待確認的科目（第三批回饋第 29 項） */
-function studentCard(st, subjects, { variant, mode, cross, noData }) {
+function studentCard(st, subjects, { variant, mode, cross, noData, waived }) {
   const lines = subjects.map((s) => {
     const sr = st.subjects.find((x) => x.subject === s.subject);
     if (!sr) return '';
@@ -379,7 +380,8 @@ function studentCard(st, subjects, { variant, mode, cross, noData }) {
     const v = verdictView(sr, variant, mode);
     const r = officialResult(sr, variant, mode);
     if (!r.numerator) return '';
-    return line(v.cls === 'all' ? 'danger' : v.cls === 'near' ? 'warn' : '', `${v.cls === 'all' ? '✕ ' : v.cls === 'near' ? '! ' : ''}缺 ${r.numerator}／應出席節數 ${r.total}`);
+    const text = `${v.cls === 'all' ? '✕ ' : v.cls === 'near' ? '! ' : ''}缺 ${r.numerator}／應出席節數 ${r.total}`;
+    return line(v.cls === 'all' ? 'danger' : v.cls === 'near' ? 'warn' : '', v.cls === 'all' ? html`${text}${waived(st, s.subject)}` : text);
   }).filter(Boolean);
   return html`<div class="ov-person"><div class="row"><a href="${stuHref(st)}" class="ov-name">${cross ? `${st.className} ` : ''}${seatName(st.student)}</a><span class="small muted">曠課 ${st.absentTotal}・事假 ${st.leaveAbsentTotal - st.absentTotal}・事曠累計 ${st.leaveAbsentTotal} 節</span></div>
     ${st.pendingVerify ? html`<p class="small st-warn">! 待驗算</p>` : lines.length ? lines : html`<p class="small muted">${noData ? '— 還沒有缺曠資料' : '— 沒有缺課紀錄'}</p>`}</div>`;
@@ -451,7 +453,7 @@ function classTable(app, cls, result, students, { variant, mode, filter }) {
     if (r.numerator) return btn('plain', `缺課 ${r.numerator}／${r.total}`, splitText(r));
     return html`<td><span class="c none" title="${none}">${noData ? html`<span aria-hidden="true">—</span>` : ''}<span class="sr-only">${who} ${none}</span></span></td>`;
   };
-  return html`<div class="mx-list ${app.ui.ovTable ? 'off' : ''}">${rows.map((st) => studentCard(st, subjects, { variant, mode, cross: false, noData }))}</div>
+  return html`<div class="mx-list ${app.ui.ovTable ? 'off' : ''}">${rows.map((st) => studentCard(st, subjects, { variant, mode, cross: false, noData, waived: (x, subject) => waivedTag(app.data, x.classId ?? cls.id, x.student.id, subject) }))}</div>
     <div class="mx-wrap ${app.ui.ovTable ? '' : 'off'}"><div class="scroll"><table class="mx compact" data-freeze="5">
       <thead><tr><th scope="col">座號</th><th scope="col" class="ta-left name-col">姓名</th><th class="nowrap" scope="col">曠課<div class="h2">含缺・紅底＝達 ${absentAlertOf(app.data.settings.absentAlert)}</div></th><th class="nowrap" scope="col">事假<div class="h2">節</div></th><th class="nowrap" scope="col">事曠累計<div class="h2">節</div></th>${subjects.map(head)}</tr></thead>
       <tbody>${rows.map((st) => html`<tr>

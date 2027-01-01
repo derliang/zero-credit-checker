@@ -29,6 +29,7 @@ import { homeroomTag } from '../homeroom.js';
 import { staleReason } from '../originals.js';
 import { staleNote } from './originals.js';
 import { majorReviewCard, factCard } from './decisions.js';
+import { latestAppeal } from '../decisionlist.js';
 import { warningCard, appealCard } from './notices.js';
 
 export const STATUS = { counted: '', planned: '預排請假（日期未到）', not_counted_type: '不計入（假別）', activity_skipped: '活動上的曠課，已設為不計', no_class: '該節沒課', non_counted_period: '不計入的節次', moved_non_counted: '不計節次調入，不算授課也不算缺課', non_credit: '無學分科目', duplicate: '重複登記', outside_semester: '學期外', after_term: '學期已結束', not_enrolled: '轉入前／休學期間', superseded: '缺曠檔沒有這筆，未計入', unknown_type: '假別無法辨識', invalid: '資料有誤' };
@@ -73,18 +74,21 @@ function gapBar(m, level) {
  * 設計稿 P08：結論放大在姓名下。缺資料、暫停判定、只是提醒都不能寫成「沒事」（#245）：
  * 綠色只用在「有缺曠資料、每一科都判得出來、也沒有任何一科達提醒門檻」。
  */
-export function verdictBar(st, { mode, variant, pend, noData, near: nearAt }) {
+export function verdictBar(st, { mode, variant, pend, noData, near: nearAt, waived = new Set() }) {
   if (pend) return '';
   const live = st.subjects.filter((s) => !s.hold?.length);
   const held = st.subjects.length - live.length;
   const at = (lv) => live.filter((s) => s.modes[mode][variant].level === lv);
-  const reached = at('reached');
+  const reached = at('reached').filter((s) => !waived.has(s.subject));
+  const changed = at('reached').filter((s) => waived.has(s.subject));   // 申復改判：已達但不以零分計，不算在要 0 分的科目裡
   const near = at('near');
   const remind = at('remind');
   const nums = (list) => list.map((s) => `${s.subject} ${s.modes[mode][variant].numerator}／${s.modes[mode][variant].total}`).join('、');
   const bar = (tone, title, text, tail = '') => html`<div class="status-bar ${tone}" role="status"><b>${title}</b><span>${text}</span>${tail ? html`<span class="small status-tail">${tail}</span>` : ''}</div>`;
   const heldText = held ? `另 ${held} 科暫停判定` : '';
-  if (reached.length) return bar('danger', `✕ ${reached.length} 科已達 1/3（要 0 分）`, nums(reached), [near.length ? `另有 ${near.length} 科預警` : '沒有其他科預警', heldText].filter(Boolean).join('；'));
+  const others = [near.length ? `另有 ${near.length} 科預警` : '沒有其他科預警', heldText];
+  if (reached.length) return bar('danger', `✕ ${reached.length} 科已達 1/3（要 0 分）`, nums(reached), [changed.length ? `另 ${changed.length} 科改判：不以零分計（${nums(changed)}）` : '', ...others].filter(Boolean).join('；'));
+  if (changed.length) return bar('info', `● ${changed.length} 科已達 1/3，改判：不以零分計`, nums(changed), others.filter(Boolean).join('；'));
   if (near.length) return bar('warn', `! ${near.length} 科要預警（缺課達 ${ratioText(nearAt)}）`, nums(near), heldText);
   if (held && !live.length) return bar('warn', '! 暫停判定', `${held} 科都還不能判定，請先到「待處理」處理資料問題。`);
   if (noData) return bar('info', '● 還沒有缺曠資料', '不能確認有沒有缺課；匯入缺曠檔後才知道。', heldText);
@@ -153,6 +157,7 @@ export function studentView(app, cls, result, studentId) {
   const asOf = dataAsOf(app.data, [cls]).date;
   const heldList = st.subjects.filter((s) => s.hold?.length);
   const stale = staleReason(app.data);
+  const waived = new Set(subs.filter((sr) => latestAppeal(app.data, cls.id, studentId, sr.subject)?.result === 'changed').map((sr) => sr.subject));
   const slipOff = stale ? stale : st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : heldList.length ? `${heldList.map((s) => s.subject).join('、')}暫停判定` : '';
   const sumOff = stale ? stale : st.blocked ? st.blocked : pend ? '缺曠驗算不一致' : subs.some((sr) => !sr.hold?.length && sr.modes[mode].noExclusion.reached) ? '' : '依所選算法沒有達 1/3 的科目';
 
@@ -174,7 +179,7 @@ export function studentView(app, cls, result, studentId) {
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
     ${tab === 'subjects' ? html`
-    ${verdictBar(st, { mode, variant, pend, noData: !st.absences.length && !hasAbsenceData(app.data, [cls]), near: result.meta.near })}
+    ${verdictBar(st, { mode, variant, pend, noData: !st.absences.length && !hasAbsenceData(app.data, [cls]), near: result.meta.near, waived })}
     ${blockedNote(st.blocked)}
     ${gate.note}
     ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠檢核</button></div>` : ''}

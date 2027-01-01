@@ -6,7 +6,7 @@ export { parseAttendanceXls, parseAttendanceFile, parseAttendanceWorkbook, readA
 export {
   DEFAULT_ATTENDANCE_RULES, ATTENDANCE_CODES, ATTENDANCE_TYPE_LABELS, classifyCode, configureAttendance, typeKeyOf, countReason, normalizeRules,
   buildAttendance, attendanceDetails, toEngineStudents, toEngineAbsences, engineSupport, reconcileWithEngine,
-  NO_STAT_PERIODS, isStatPeriod, statRecords, statTotal,
+  isStatPeriod, statRecords, statTotal,
 } from './engine.js';
 export { verifyAttendance, recountFromRows } from './verify.js';
 export { mergeSources, coverRanges, knownRanges, inRange, rawCellKey } from './merge.js';

@@ -146,10 +146,10 @@ export function moreMenu(items, label = '其他方式') {
  * 步驟頁頁首（#303，DESIGN.md §44.2）：actions 是一顆主要＋最多兩顆次要；more、匯入整個資料夾、整批刪除收進「更多 ▾」，
  * 刪除在選單最底、和其他項目用分隔線隔開。「這頁怎麼用」固定在最右。
  */
-export function stepHead(key, title, desc, actions = '', more = [], danger = '') {
+export function stepHead(key, title, desc, actions = '', more = [], danger = '', menuOpen = false) {
   const extra = [...more, FOLDER_STEPS.has(key) ? folderButton() : ''].filter(Boolean);
   const wipe = danger ? html`<div class="more-danger"><a class="link" href="#/settings?tab=data#bulk">到「設定 → 資料與備份」整批刪除或重新匯入</a>${danger}</div>` : '';
-  const menu = extra.length || wipe ? html`<details class="more head-more"><summary class="btn">更多 ▾</summary><div class="pop more-menu">${extra}${wipe}</div></details>` : '';
+  const menu = extra.length || wipe ? html`<details class="more head-more"${menuOpen ? raw(' open') : ''}><summary class="btn">更多 ▾</summary><div class="pop more-menu">${extra}${wipe}</div></details>` : '';
   // 說明文字三層（使用者 2026-12-28 定案的設計稿）：標題下一句話；完成條件變成狀態列（main 畫在 page-head 後面）；細節規則在「這頁怎麼用」
   return html`<div class="page-head" ${key ? raw(`data-step="${key}"`) : ''}>
     <div class="ph-main"><h1>${title}</h1>${desc ? html`<p class="sub">${desc}</p>` : ''}</div>
@@ -167,7 +167,7 @@ export const helpButton = (key) => (HELP[key] ? html`<button type="button" class
 export const HELP = {
   classes: { items: [['名冊', '匯入全校學生名冊後，有名單的班全部檢核。名單可從 Excel 或 Word 複製貼上。'], ['範圍由頁首決定', '要看哪一班或全校，一律在頁首「目前查看」切換。']] },
   timetable: { items: [['全校課表', '匯入學校的課表檔（Word .docx、文字型 PDF 或 ZIP 壓縮檔），一次就有全校各班。'], ['課表版本', '學期中換課表時再匯入新的一份，系統依起用日期分成不同版本。'], ['學分合計', '各科每週節數和學分要相符；不符的在「設定」的科目學分修正。']] },
-  calendar: { items: [['學期日期', '開學日與休業式決定應出席節數的範圍。'], ['不上課的節次', '假日、考試、停課等不上課的節次，不算進應出席節數；各類別上不上課，在「設定」調整。'], ['考試那天', '自動套用：整天考整天不上課；只考上午、考完就放學，下午也不上課。只有只考上午、考完照常上課，才在那一筆按「考完照常上課」改成只有考試節次不上課。'], ['休業式', (s) => `上午照常上課，只有下午${pmText(s.amLast)}不列入。`], ['待確認', '從行事曆檔匯入但看不出那天上不上課的項目，按「採用」前都算照常上課。']] },
+  calendar: { items: [['學期日期', '開學日與休業式決定應出席節數的範圍。'], ['不上課的節次', '假日、考試、停課等不上課的節次，不算進應出席節數；各類別上不上課，在「設定」調整。'], ['考試那天', '自動套用：整天考整天不上課；只考上午、考完就放學，下午也不上課。只有只考上午、考完照常上課，才在那一筆按「考完照常上課」改成只有考試節次不上課。'], ['休業式', (s) => `上午照常上課，只有下午${pmText(s.amLast)}不列入。`], ['待確認', '從行事曆檔匯入但看不出那天上不上課的項目，採用前都算照常上課（按「修改」→「儲存並採用」，或勾選後整批採用）。']] },
   moves: { items: [['匯入調課單', '每週把學校的調課單（Word .docx、文字型 PDF 或 ZIP 壓縮檔）匯入，系統依日期節次核對全校課表；較新的單自動取代先前的單（發單日較晚；同一天或沒寫看後匯入）。電腦上也可以把檔案直接拖進視窗。'], ['待確認', '調課單和課表對不上的會列出來，確認前照原課表計算。'], ['問題清單', '調課單的問題逐條列在本頁上方，按「展開處理」就地處理。'], ['都匯入了', '本學期調課單都匯入後按「確認都匯入了…」，下載正式報告時才不會再問。']] },
   leave: { items: [['缺曠紀錄', '匯入學務處系統匯出的缺曠檔（.xls、.xlsx）；同一段日期重複匯入會自動合併。'], ['缺課怎麼算', (s) => `曠課、事假（評量辦法第25條）與缺（本校規定），在${periodsText(countedPeriodsOf(s))}才計入缺課；病假、公假等不計入。${MISSING_RULE}。`], ['週課表補登', '點名不確實時，在週課表直接補登學生出缺，補登疊在匯入的紀錄上。']] },
   overview: { items: [['能不能定案', '影響結論的事都處理完才能定案；只是可再核對的事不影響結論。'], ['算法', '正式判定依設定裡選的算法，其他算法只供參考試算。'], ['下載', '缺課明細表、預警單、班級總表以班為單位；全校時每班一個資料夾。'], ['符號', '✓ 沒問題，! 要注意或預警，✕ 已達 1/3（要 0 分）。']] },

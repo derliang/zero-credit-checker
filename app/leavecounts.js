@@ -1,5 +1,5 @@
 // 各假別節數（第四批回饋第 6 項）：病假、事假、公假各算各的，不把總和叫「缺曠」。
-// 第 8、9 節不統計。
+// 第 8 節不統計；第 9 節只在設定勾成計入時統計（isStatPeriod）。
 import { ATTENDANCE_TYPE_LABELS, isStatPeriod, statRecords } from '../src/attendance/index.js';
 import { LEAVE_TYPES } from '../src/index.js';
 import { effectiveAttendance } from './roll.js';
@@ -8,6 +8,9 @@ const ORDER = Object.keys(ATTENDANCE_TYPE_LABELS);
 const rank = (key) => { const i = ORDER.indexOf(key); return i < 0 ? ORDER.length : i; };
 
 export const typeLabel = (key) => (String(key).startsWith('?') ? `未知「${String(key).slice(1)}」` : ATTENDANCE_TYPE_LABELS[key] ?? LEAVE_TYPES[key] ?? key);
+
+/** 畫面說明用：不列入假別統計的節次 */
+export const noStatPeriodsText = () => (isStatPeriod(9) ? '第 8 節（輔導課）' : '第 8、9 節（輔導課、課後營隊）');
 
 export const sortTypes = (keys) => [...new Set(keys)].sort((a, b) => rank(a) - rank(b));
 

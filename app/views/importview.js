@@ -186,7 +186,7 @@ function icsPreview(app, cal) {
         <span class="small muted">由「${sem.startEvent ?? ''}」與「${sem.endEvent ?? ''}」判讀，請確認</span></div>` : (sem
         ? html`<div class="note info">● 檔案裡沒有開學日與休業式，沿用已設定的學期 ${fmtDate(sem.startDate, false)}～${fmtDate(sem.endDate, false)} 判讀。</div>`
         : html`<div class="note warn">! 檔案裡沒有開學日與休業式，也還沒設定學期，讀不出任何項目。請先在「學期與行事曆」填寫開學日與休業式，再匯入一次。</div>`)}
-      ${!sem ? html`<div class="note info ics-removed">● 目前不能套用，原有的行事曆標記維持不變。</div>` : removed.length ? html`<div class="note warn ics-removed">! 套用後會移除原有的 ${removed.length} 筆行事曆標記（這個檔案裡沒有）：${names(removed, 'impIcsAllRemoved')}。手動新增、改過、在清單按「採用」的會保留。</div>`
+      ${!sem ? html`<div class="note info ics-removed">● 目前不能套用，原有的行事曆標記維持不變。</div>` : removed.length ? html`<div class="note warn ics-removed">! 套用後會移除原有的 ${removed.length} 筆行事曆標記（這個檔案裡沒有）：${names(removed, 'impIcsAllRemoved')}。手動新增、改過、在清單採用的會保留。</div>`
         : html`<div class="note info ics-removed">● 套用後不會移除任何原有的行事曆標記。</div>`}
       ${held.length ? html`<div class="note warn">! 原本採用中的 ${held.length} 筆沒有勾選，套用後會改成待確認、算照常上課：${names(held, 'impIcsAllHeld')}。要保留請在下面勾選。</div>` : ''}
       ${sem ? carryBlock(app, cal) : ''}
@@ -204,7 +204,7 @@ function icsPreview(app, cal) {
         <div class="scroll"><table class="t"><thead><tr><th>日期</th><th>名稱</th><th>略過理由</th></tr></thead>
         <tbody>${ignored.map((i) => html`<tr><td class="nw">${fmtDate(i.startDate)}${i.endDate !== i.startDate ? `～${fmtDate(i.endDate)}` : ''}</td><td>${i.event.summary}</td><td class="small">${i.reason ?? ''}</td></tr>`)}</tbody></table></div></details>` : ''}
       ${outside > 0 ? html`<p class="small muted">另有 ${outside} 個事件不在學期起訖內，沒有列出。</p>` : ''}`,
-    note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單按「採用」。重新匯入時，手動新增、改過、在清單按「採用」、刪掉的都維持原樣；這裡勾選過的會先幫你勾好。',
+    note: '按套用前不會改動任何資料。沒勾選的待確認項目之後可在清單採用。重新匯入時，手動新增、改過、在清單採用、刪掉的都維持原樣；這裡勾選過的會先幫你勾好。',
     apply: html`<button class="btn primary" data-action="ics-apply" ${sem ? '' : 'disabled'}>套用 ${n} 個標記${removed.length ? `、移除 ${removed.length} 筆` : ''}</button>`,
   };
 }
@@ -280,6 +280,8 @@ function ttPreview(app, tt) {
   const movedN = plan.filter((p) => p.moved.length).length;
   const newVersions = plan.filter((p) => !p.duplicate && p.status !== 'needdate').length;
   const choice = app.ui.impTtReplace;
+  const miss = tt.classes.length ? timetableMissList([tt], app.ui.imp?.ttFailed) : [];
+  const missBlocked = !!miss.length && !app.ui.impTtMissOk;
   const option = (value, text) => html`<label class="check"><input type="radio" name="tt-replace" data-action="tt-replace" data-value="${value}" ${choice === value ? 'checked' : ''}> ${text}</label>`;
   const ask = same.length ? html`<div class="note warn tt-same" role="radiogroup" aria-label="同一發布日的舊版本"><span class="strong">! ${same.length} 班已經有同一發布日、內容不同的課表，要取代舊版本嗎？</span>
       <div>${same.slice(0, 10).map((p) => `${p.tc.className}${p.at ? `（${fmtDate(p.at, false)} 起）` : ''}`).join('、')}${same.length > 10 ? ` 等 ${same.length} 班` : ''}</div>
@@ -323,7 +325,8 @@ function ttPreview(app, tt) {
     pills: html`<span class="pill ok">✓ 讀到 ${tt.classes.length} 班</span>${warnN ? html`<span class="pill warn">! ${warnN} 班有提醒</span>` : ''}${bad.length ? html`<span class="pill danger">✕ ${bad.length} 張表無法讀取</span>` : ''}`,
     body: html`
       <p class="small muted">整份讀入，建立全校每天的正式課表（調課單也會套用在全校課表上）。已經有課表的班是新增一個版本，舊版本和檔案裡沒有的班不動。讀到的班全部檢核。</p>
-      ${warnList(tt.warnings.filter((w) => !w.className))}
+      ${missBlock(app, miss)}
+      ${warnList(tt.warnings.filter((w) => !w.className && !(miss.length && MISS_CODES.has(w.code))))}
       ${readHoldNote(app, plan)}
       ${fromField}
       ${ask}
@@ -340,8 +343,9 @@ function ttPreview(app, tt) {
       ${aftermathBlock(app, [{ tt, from }], app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt), { semester: sem, replaceSameDate: choice === 'replace' })}`,
     note: needDate ? '請先填這次課表的發布日。按套用前不會改動任何資料。'
       : same.length && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。'
+      : missBlocked ? MISS_NOTE
       : '按套用前不會改動任何資料。',
-    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && !needDate && (!same.length || choice) ? '' : 'disabled'}>${needDate ? '套用：請先填發布日' : adding ? (newVersions ? `套用：${newVersions} 班新增課表版本` : '套用：沒有新版本') : `套用：建立 ${tt.classes.length} 班課表`}</button>`,
+    apply: html`<button class="btn primary" data-action="tt-apply" ${tt.classes.length && !needDate && (!same.length || choice) && !missBlocked ? '' : 'disabled'}>${needDate ? '套用：請先填發布日' : adding ? (newVersions ? `套用：${newVersions} 班新增課表版本` : '套用：沒有新版本') : `套用：建立 ${tt.classes.length} 班課表`}</button>`,
   };
 }
 
@@ -365,6 +369,38 @@ export function timetableSkipReason(tt) {
   if (rs.every((r) => r.reason === '非高中部班級')) return '沒有高中部班級';
   return null;
 }
+
+/**
+ * 整張課表沒有匯入的清單（少了整天欄位、找不到班級標題、整個檔讀不了）：有任何一項就要勾選確認才能套用（使用者 2027-01-01）。
+ * 教師個人課表、初中部是本來就不收的表，不算。
+ */
+export function timetableMissList(tts, failed = []) {
+  const many = tts.length + failed.length > 1;
+  const out = [];
+  for (const tt of tts) {
+    const of = many ? `${tt.fileName}：` : '';
+    for (const s of tt.skipped ?? []) {
+      if (s.teacher || s.reason === '非高中部班級') continue;
+      out.push(`${of}${s.className ?? `第 ${s.tableIndex} 張表`}：${s.reason}`);
+    }
+    if (many && !tt.classes.length && !tt.skipped?.length) out.push(`${of}沒有讀到任何班級課表`);
+  }
+  return [...out, ...failed.map((f) => f.message)];
+}
+
+function missBlock(app, miss) {
+  if (!miss.length) return '';
+  return html`<div class="note danger tt-miss" role="group" aria-label="沒有匯入的課表">
+    <span class="strong">✕ 有 ${miss.length} 項課表沒有匯入</span>
+    <ul>${miss.map((m) => html`<li>${m}</li>`)}</ul>
+    <div class="small">這些班這次不會更新：以前匯入過的照舊版本判定，沒匯入過的沒有課表。建議改好原始檔後重新匯入。</div>
+    <label class="check"><input type="checkbox" data-action="tt-miss-ok" ${app.ui.impTtMissOk ? 'checked' : ''}> 我知道上面這些沒有匯入，仍要匯入其他班</label>
+  </div>`;
+}
+
+const MISS_NOTE = '請先勾選確認沒有匯入的課表。按套用前不會改動任何資料。';
+/** 這兩種提醒在漏匯清單裡列過，上面的提醒不再重複 */
+const MISS_CODES = new Set(['timetable_no_title', 'timetable_missing_weekdays']);
 
 /** 多份課表：一張清單確認各檔的發布日，按一次匯入 */
 function ttListPreview(app, tts) {
@@ -400,7 +436,9 @@ function ttListPreview(app, tts) {
     if (!added && !parts.length) return tts[i].classes.length ? '沒有變更' : '✕ 找不到高中部課表';
     return html`${startLines}${gapLines}${parts.length ? html`<div>${parts.join('・')}</div>` : ''}`;
   };
-  const ready = !needDate && (!conflicts || choice) && classes.length;
+  const miss = classes.length ? timetableMissList(tts, app.ui.imp?.ttFailed) : [];
+  const missBlocked = !!miss.length && !app.ui.impTtMissOk;
+  const ready = !needDate && (!conflicts || choice) && classes.length && !missBlocked;
   const skipped = tts.filter((tt) => timetableSkipReason(tt)).length;
   const useful = tts.length - skipped;
   return {
@@ -408,6 +446,7 @@ function ttListPreview(app, tts) {
     sub: '依發布日由早到晚套用',
     pills: html`<span class="pill ok">✓ ${useful} 份課表、${classes.length} 班</span>${skipped ? html` <span class="pill">另有 ${skipped} 個檔不是高中部班級課表，略過</span>` : ''}`,
     body: html`
+      ${missBlock(app, miss)}
       ${readHoldNote(app, plans.flat())}
       <p class="small muted">發布日已照各檔的備註與檔名預填，可以改。各班的第一份課表從開學日起用（備註寫了日期的照備註），之後的課表從發布日起用；實際起用日寫在右欄。</p>
       <div class="scroll"><table class="t"><thead><tr><th>檔案</th><th>班級數</th><th>發布日</th><th>各班從哪天起用</th></tr></thead>
@@ -419,7 +458,7 @@ function ttListPreview(app, tts) {
         ${option('replace', '取代舊版本（照發布日順序，後面的蓋掉前面的）')}${option('keep', '兩份都保留（日期重疊，相關班級會暫停判定）')}</div>` : ''}
       ${ttDiffBlock(app, tts.map((tt, i) => ({ name: tt.fileName, diffs: diffs[i] })))}
       ${aftermathBlock(app, files, [...chosen], options)}`,
-    note: needDate ? '請先填缺的發布日。按套用前不會改動任何資料。' : conflicts && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。' : '按套用前不會改動任何資料。',
+    note: needDate ? '請先填缺的發布日。按套用前不會改動任何資料。' : conflicts && !choice ? '請先選擇要不要取代舊版本。按套用前不會改動任何資料。' : missBlocked ? MISS_NOTE : '按套用前不會改動任何資料。',
     apply: html`<button class="btn primary" data-action="tt-apply-many" ${ready ? '' : 'disabled'}>套用 ${useful} 份課表</button>`,
   };
 }

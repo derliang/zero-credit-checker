@@ -173,7 +173,15 @@ document.addEventListener('keydown', (e) => {
 
 // #303：頁首「更多 ▾」點外面或按 Esc 收起
 const closeMore = (keep) => document.querySelectorAll('details.head-more[open]').forEach((d) => { if (!d.contains(keep)) d.open = false; });
-document.addEventListener('click', (e) => closeMore(e.target));
+// 選單裡的動作已經重畫頁面時（例如「再按一次確定刪除班級」），原本的按鈕不在頁面上了，不能拿它判斷「點在外面」
+document.addEventListener('click', (e) => { if (e.target.isConnected) closeMore(e.target); });
+// 「更多」收起就取消「再按一次確定刪除班級」
+document.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches?.('details.head-more') || !d.isConnected || d.open || !app.ui.confirmDelClass) return;
+  app.ui.confirmDelClass = '';
+  render();
+}, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(null); });
 window.addEventListener('resize', () => fitCrumbs(document));
 window.addEventListener('beforeprint', () => stampPrintTime(document));

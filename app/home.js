@@ -181,7 +181,7 @@ export function typeMix(leaves) {
   return out;
 }
 
-/** 班級視角「學生×週」：最近 8 週，節數多的學生在前 */
+/** 班級視角「學生×週」：預設最近 8 週（span 給資料週數＝全部），節數多的學生在前 */
 export function studentWeeks(data, cls, lastWeek, span = 8) {
   const weeks = [];
   for (let w = Math.max(1, lastWeek - span + 1); w <= lastWeek; w++) weeks.push(w);

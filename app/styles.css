@@ -2202,6 +2202,9 @@ td:has(> .row-pick) { white-space: nowrap; }
 .trend circle.soft { fill: var(--control-border); }
 .home-heat td, .home-cal td { min-width: 3em; }
 .home-heat tbody th { text-align: left; white-space: nowrap; font-weight: 400; }
+/* 學生×週「最近 8 週／全部週次」切換；列印時全部週次要收進紙寬 */
+.stu-week-span { margin-bottom: var(--sp-sm); }
+@media print { .home-heat.stu-week td, .home-heat.stu-week thead th { min-width: 0; padding: 2px; text-align: center; } }
 td.heat1 { background: var(--holiday-soft); }
 td.heat2 { background: var(--line-strong); }
 /* 深色時 --ink 壓在第 3 階上對比不足，--heat3-ink 在深色 tokens 改成深字 */

@@ -243,7 +243,7 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
 export const issueState = (item) => (item.status === 'done' ? '已處理' : item.students.size ? `${item.students.size} 位學生、${item.subjects.size} 科暫停判定` : item.affected?.size ? `影響 ${item.affected.size} 個學生科目，結論不變` : '待核對');
 
 /**
- * 能不能定案（結論卡與步驟列同一套）：以「學生×科目」判斷；全班一起停用只有整班暫停判定。
+ * 能不能出報告（結論卡與步驟列同一套；最終定案另由 app/final.js 判斷，這裡不寫「定案」）：以「學生×科目」判斷；全班一起停用只有整班暫停判定。
  * 資料不足不是待處理：調課單還沒確認匯入完不影響結論（下載時的確認框照舊）；
  * 整個範圍的課表都不完整時寫「暫定」或「無法計算」（2026-12-29 第五批第 3 項）。
  */
@@ -254,13 +254,13 @@ export function finalStatus(result, issues) {
   const students = result.students ?? [];
   const held = students.filter((s) => s.pendingVerify || s.subjects.some((x) => x.hold?.length));
   const ready = students.length - held.length;
-  if (blockedAll || (held.length && !ready)) return { key: 'no', ok: false, label: `還不能定案（${open} 件待處理）`, ready: 0, held: held.length, blockedAll };
-  if (held.length) return { key: 'part', ok: false, label: `部分可定案（${ready} 人可出報告、${held.length} 人待處理）`, ready, held: held.length, blockedAll };
+  if (blockedAll || (held.length && !ready)) return { key: 'no', ok: false, label: `還不能出報告（${open} 件待處理）`, ready: 0, held: held.length, blockedAll };
+  if (held.length) return { key: 'part', ok: false, label: `部分可出報告（${ready} 人可出、${held.length} 人待處理）`, ready, held: held.length, blockedAll };
   const parts = result.classes?.map((x) => x.result) ?? [result];
   if (parts.length && parts.every((r) => r.blocked)) {
     const none = parts.every((r) => r.blocked === '還沒匯入課表');
     const label = none ? '無法計算：還沒匯入課表' : parts.length === 1 ? `暫定：${parts[0].blocked}` : '暫定：課表不完整';
     return { key: none ? 'none' : 'temp', ok: false, label, ready: 0, held: 0, blockedAll };
   }
-  return { key: 'yes', ok: true, label: '可定案', ready, held: 0, blockedAll };
+  return { key: 'yes', ok: true, label: '可出報告', ready, held: 0, blockedAll };
 }

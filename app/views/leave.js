@@ -1,5 +1,6 @@
 // 第 5 步 請假與缺曠（DESIGN.md §5「學生缺曠清單」、mockups/學生缺曠.html）
 // 主畫面＝學生缺曠清單（缺曠檔匯入）；從 Excel 貼上（貼上即預覽）與手動登記的請假放在下面。
+import { WAIVED_TEXT, waivedNote } from '../decisionlist.js';
 import { setListOrder } from '../listorder.js';
 import { html, raw, officialResult, officialOf, fmtDate, icon } from '../ui.js';
 import { seatName } from './overview.js';
@@ -115,12 +116,13 @@ function nearRatio(st, variant) {
   return best;
 }
 
-/** 每位學生的判定（和總覽同一把尺）：level 與已達 1/3 的科目數 */
+/** 每位學生的判定（和總覽同一把尺）：level、已達 1/3 的科目數，以及其中申復改判的科目 */
 function levelsOf(app) {
   const out = new Map();
   const d = dashboardData(app.data, app.rev, { variant: 'noExclusion' });
   for (const c of d.classes ?? []) for (const s of c.students) {
-    out.set(s.student.id, { level: s.level, reached: (s.model?.subjects ?? []).filter((x) => x.level === 'reached').length });
+    const reached = (s.model?.subjects ?? []).filter((x) => x.level === 'reached');
+    out.set(s.student.id, { level: s.level, reached: reached.length, waived: reached.filter((x) => waivedNote(app.data, c.id, s.student.id, x.subject)).map((x) => x.subject) });
   }
   return out;
 }
@@ -131,7 +133,7 @@ function countedCell(r, v) {
   const tone = level === 'reached' ? 'danger' : level === 'near' ? 'warn' : level === 'remind' ? 'info' : '';
   const pill = level === 'reached' ? html`<span class="pill danger">✕ ${v.reached} 科</span>` : level === 'near' ? html`<span class="pill warn">! 預警</span>` : level === 'remind' ? html`<span class="pill info">提醒</span>` : '';
   const w = Math.min(100, Math.round((r.near ?? 0) * 100));
-  return html`<span class="cnt-cell"><b class="cnt-num ${tone ? `t-${tone}` : ''}">${r.counted}</b>${r.st ? '' : html`<span class="small muted">待對應科目</span>`}<span class="cnt-bar ${tone}" aria-hidden="true"><i style="width:${w}%"></i></span>${pill}</span>`;
+  return html`<span class="cnt-cell"><b class="cnt-num ${tone ? `t-${tone}` : ''}">${r.counted}</b>${r.st ? '' : html`<span class="small muted">待對應科目</span>`}<span class="cnt-bar ${tone}" aria-hidden="true"><i style="width:${w}%"></i></span>${pill}</span>${v?.waived?.length ? html`<div class="cnt-waived">${v.waived.map((s) => html`<span class="tag waived">${s} ${WAIVED_TEXT}</span> `)}</div>` : ''}`;
 }
 
 function leaveTable(app, classes, multi) {

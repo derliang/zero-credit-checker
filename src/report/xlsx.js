@@ -42,6 +42,8 @@ export function renderXlsx(model) {
       x.sources,
       x.makeup ? { v: '補課', s: 'warn' } : '',
     ]);
+    // 換週畫粗線；週次每格都寫（COUNTIFS 與排序要用，不能合併儲存格）
+    if (i && x.week !== sessRows[i - 1].week) sess.weekRule(r, sessCols.length);
   });
   const SR1 = SR0 + Math.max(sessRows.length, 1) - 1;
   sess.layout({ caps: { 5: 12, 6: 24, 7: 18, 8: 20, 10: 20 } });
@@ -76,6 +78,7 @@ export function renderXlsx(model) {
       { v: a.cumulative[mode], f: `COUNTIF(G$${AR0}:G${r},"計入")`, s: 'tdn' },
       { v: a.explainText, s: a.crossingIn.length ? 'badL' : a.dispute ? 'warnL' : 'td' },
     ]);
+    if (i && a.week !== model.absences[i - 1].week) abs.weekRule(r, AN);
   });
   const AR1 = AR0 + Math.max(model.absences.length, 1) - 1;
   abs.layout({ caps: { 10: 44 } });

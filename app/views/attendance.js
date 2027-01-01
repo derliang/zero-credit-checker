@@ -8,8 +8,8 @@ import { skipCount, studentNoChoices } from '../rulepicks.js';
 import { rosterWarnings } from '../../src/import/clean.js';
 import { seatCandidates } from '../attendance.js';
 import { pickAll, pickToggle } from '../pickall.js';
-import { html, fmtDate, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
-import { dayGrid, groupByDay, semesterWeek, DAY_GRID_HINT } from './daygrid.js';
+import { html, fmtDate, monthLabel, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
+import { dayGrid, groupByDay, monthFilter, pickedMonth, semesterWeek, DAY_GRID_HINT } from './daygrid.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails, isStatPeriod, statRecords, statTotal } from '../../src/attendance/index.js';
 import { countedPeriodsOf } from '../model.js';
 import { periodsText } from '../../src/wording.js';
@@ -378,6 +378,9 @@ export function attendanceTab(app, cls, st, att) {
       </section>` : '';
 
   const details = sel ? attendanceDetails({ students: [a] }, a.student.key, sel.type, { period: sel.period }).filter((r) => isStatPeriod(r.period)) : [];
+  const days = groupByDay(details);
+  const month = pickedMonth(days, app.ui.attMonth);
+  const inMonth = month ? details.filter((r) => r.date.startsWith(month)) : details;
   // 九種假別固定列出（0 也列）；合計不含第 8、9 節。其他假別只出現在那兩節就不列
   const countedTypes = att.imports[0]?.analysis.rules.countedTypes ?? ['absent', 'personal', 'missing'];
   const own = new Map(a.types.map((t) => [t.key, t]));
@@ -409,12 +412,15 @@ export function attendanceTab(app, cls, st, att) {
     </section>
     ${sel && selType ? html`<section class="card sticky-list">
       <div class="card-head"><h2>明細：${ATTENDANCE_TYPE_LABELS[selType.type] ?? typeName(selType)}${sel.period != null ? `・第 ${sel.period} 節` : ''}</h2>
-        <span class="actions"><span class="small muted">${pend ? `共 ${details.length} 筆` : countNote(details.length, details.filter((r) => r.counted).length)}・依日期排序</span>
+        <span class="actions"><span class="small muted">${pend ? `共 ${inMonth.length} 筆` : countNote(inMonth.length, inMonth.filter((r) => r.counted).length)}・依日期排序</span>
           ${sel.period != null ? html`<button class="btn ghost sm" data-action="att-sel" data-type="${selType.key}" data-period="">看${ATTENDANCE_TYPE_LABELS[selType.type] ?? selType.code}全部 ${selType.total} 筆</button>` : ''}
           <button class="btn ghost sm" data-action="att-sel" data-type="" aria-label="關閉明細">✕</button></span></div>
       <p class="small muted">${DAY_GRID_HINT}</p>
+      ${monthFilter(days, 'attMonth', month)}
+      ${month ? html`<p class="small print-only">只列 ${monthLabel(month)}的紀錄。</p>` : ''}
       ${dayGrid({
-        days: groupByDay(details),
+        days,
+        month,
         cell: (r) => ({ text: r.code, counted: r.counted, title: `第 ${r.period} 節 ${r.code} ${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}` }),
         week: semesterWeek(app.data),
         notes: (day) => [...new Set(day.list.flatMap((r) => [r.date > today ? `第 ${r.period} 節預排（日期未到）` : '', r.counted ? (pend ? '待驗算' : '') : r.reasonText ? `第 ${r.period} 節：${r.reasonText}` : '', r.roll ? `補登|第 ${r.period} 節${r.rollReason ? `：${r.rollReason}` : ''}` : '']))].map((n) => (n.startsWith('補登|') ? html`<span class="tag ed-tag">補登</span> ${n.slice(3)}` : n)),

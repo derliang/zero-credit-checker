@@ -17,7 +17,7 @@ import { moveCalCard } from './movecal.js';
 export { pendingKind };
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
-import { noticeKey, subjectWord } from '../../src/move-notices.js';
+import { noticeKey, subjectWord, moveSubject } from '../../src/move-notices.js';
 import { dates } from '../../src/index.js';
 import { compareClassName } from '../dashboard.js';
 import { homeroomOf } from '../homeroom.js';
@@ -95,14 +95,16 @@ function replacedNote(by, status) {
 /** 這筆調課的問題：撞課時寫出另一筆並可一起看；附「確認無誤」。已確認的不再列 */
 export function problemNotes(app, cls, result, m) {
   const open = new Set((result?.moveNotices ?? []).map((n) => n.key));
+  // 手動新增沒寫單據科目的也要看得出是哪一科
+  const word = (x) => subjectWord(moveSubject(result, (result.moveLog ?? []).find((y) => y.id === x.id) ?? x));
   return (result?.anomalies ?? []).filter((a) => a.severity === 'error' && (a.moveId === m.id || a.moveIds?.includes(m.id) || a.relatedIds?.includes(m.id)))
     .map((a) => ({ a, key: noticeKey({ ...a, classId: cls.id }) })).filter((x) => open.has(x.key))
     .map(({ a, key }) => {
       // 同一個問題牽到幾筆調課（規則 32）：完整說明只寫在一筆，其他筆只指過去
       const anchor = (cls.moves ?? []).find((x) => x.id === (a.moveId ?? a.relatedIds?.[0] ?? a.moveIds?.[0]));
-      if (anchor && anchor.id !== m.id) return html`同一節的提示寫在另一筆（${sheetLabel(anchor) || '另一張單'}，原訂 ${fmtDate(anchor.from.date)} ${periodLabel(anchor.from.period)} ${subjectWord(anchor.subject)}）<span class="move-msg-acts no-print"><a class="btn sm" href="#/moves?move=${anchor.id}">看那一筆</a></span>`;
+      if (anchor && anchor.id !== m.id) return html`同一節的提示寫在另一筆（${sheetLabel(anchor) || '另一張單'}，原訂 ${fmtDate(anchor.from.date)} ${periodLabel(anchor.from.period)} ${word(anchor)}）<span class="move-msg-acts no-print"><a class="btn sm" href="#/moves?move=${anchor.id}">看那一筆</a></span>`;
       const others = (cls.moves ?? []).filter((x) => x.id !== m.id && a.relatedIds?.includes(x.id));
-      return html`${a.message}${others.map((x) => html`<span class="move-other">　另一筆：${sheetLabel(x)}，原訂 ${fmtDate(x.from.date)} ${periodLabel(x.from.period)} ${subjectWord(x.subject)} → 改訂 ${fmtDate(x.to.date)} ${periodLabel(x.to.period)}</span>`)}
+      return html`${a.message}${others.map((x) => html`<span class="move-other">　另一筆：${sheetLabel(x)}，原訂 ${fmtDate(x.from.date)} ${periodLabel(x.from.period)} ${word(x)} → 改訂 ${fmtDate(x.to.date)} ${periodLabel(x.to.period)}</span>`)}
         <span class="move-msg-acts no-print">${others.length ? html`<a class="btn sm" href="#/moves?move=${a.relatedIds.join(',')}">兩筆一起看</a>` : ''}<button type="button" class="btn sm" data-action="movenote-ok" data-key="${key}">確認無誤</button></span>`;
     });
 }
@@ -242,7 +244,8 @@ export function moveRows(app, _cls, scoped = {}, result = null) {
     return raw.map((stored, i) => {
       const a = annotated[i] ?? stored;
       // 舊單只失效一部分扣下的列：沒有存成待確認，畫面照待確認顯示
-      const m = a.held ? { ...stored, pending: true, held: true, pendingReason: a.pendingReason } : stored;
+      // 取消掉的待確認列照「已取消」顯示、不算筆數（存的 pending 不動，恢復後回到待確認）
+      const m = a.held ? { ...stored, pending: true, held: true, pendingReason: a.pendingReason } : stored.cancelled && stored.pending ? { ...stored, pending: false } : stored;
       const by = resolved.get(stored);
       const state = m.pending ? 'pending' : a.autoReplacedBy || by ? 'replaced' : m.cancelled ? 'cancelled' : conflict.has(m.id) ? 'conflict' : 'applied';
       return { k, name: sc.className ?? k, sc, m, a, by, auto: a.autoReplacedBy, wins: a.autoReplaces, state, t: tracked.has(k), log: log?.get(m.id), teacher: teacherAt(sc, m.from) };

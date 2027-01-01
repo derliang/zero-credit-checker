@@ -104,6 +104,7 @@ test('調課單：取消一筆再恢復', async () => {
   const was = !!move().cancelled;
   await dom.click(btn);
   assert.equal(!!move().cancelled, !was);
+  await dom.goto(`#/moves?move=${id}`);   // 取消掉的待確認列離開待處理清單，從調課紀錄恢復
   await dom.click(dom.$(`[data-action="move-cancel"][data-id="${id}"]`));
   assert.equal(!!move().cancelled, was);
 });

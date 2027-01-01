@@ -8,7 +8,7 @@ import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, looksLikeAttendance, readAttendanceWorkbook } from '../src/attendance/import.js';
 import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classFinder, noOf, nameKey, fixedName, rememberName } from './attendance.js';
-import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, fixedBefore, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
+import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, fixedBefore, keepStoredRows, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
 import { verdictView, officialResult } from './ui.js';
 import { compareClassName } from './dashboard.js';
@@ -345,6 +345,8 @@ export function previewMoves(data, input, failed = [], semester = undefined, opt
   // 教師聯和班級通知單分在不同檔：整批合起來去重（只在一個檔裡比會把每一筆報成「只出現在任課教師聯」）
   const previews = importers.dropTeacherDuplicatesAcrossFiles(reads.map((r) => r.preview)).previews;
   const checks = semester ? importers.checkMoveFiles(previews, versionsByClass(data), semester, movesContext(data), { previousVersion: options.previousVersion ?? [], learned: aliasesOf(data) }) : reads.map(() => ({ results: [] }));
+  // 重匯匯過的單不把原本的列改成待確認
+  if (semester) reads.forEach((r, i) => keepStoredRows(data, previews[i], checks[i], r.digest ?? contentDigest(previews[i], r.fileName)));
   // 分不出「重匯舊檔」還是「改回原安排」的單，列待確認讓使用者選
   if (semester) markReverts(data, reads.map((r, i) => ({ fileName: r.fileName, preview: previews[i], check: checks[i], digest: r.digest ?? contentDigest(previews[i], r.fileName) })));
   const files = reads.map(({ fileName }, i) => {

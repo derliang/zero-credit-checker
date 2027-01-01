@@ -57,20 +57,26 @@ function rulesTab(app) {
     <div class="card-head"><h2>不上課的類別 ${isChanged(s, 'modeRules') ? html`<span class="pill info">● 已改過</span>` : ''}</h2><button type="button" class="btn sm" data-action="rules-default">還原預設值</button></div>
     <p class="small">「${modeLabel('broad')}」應出席節數 ＝ ${denominatorFormula(deductedLabels(effective, types, 'broad'))}。</p>
     <p class="small muted">${WEEK_NOTE}休業式上午照常上課，只有下午${pmText(s.amLast)}固定不列入。調到第 8 節等不計節次的課扣掉；${MOVED_IN_NOTE}。</p>
-    <div class="toolbar">${cols.map((m) => pickAll('mode-rules', { what: `${modeLabel(m)}不上課的類別`, unit: '類', only: `[data-mode="${m}"]`, lead: modeLabel(m) }))}</div>
-    <div class="scroll" data-pick="mode-rules"><table class="t stack"><thead><tr><th>不上課的類別</th>${cols.map((m) => html`<th>${modeLabel(m)}</th>`)}${custom ? html`<th>操作</th>` : ''}</tr></thead>
+    <div class="toolbar no-print"><button type="button" class="btn sm" data-action="rule-all" data-value="1">全部算節數</button><button type="button" class="btn sm" data-action="rule-all" data-value="">全部不算節數</button></div>
+    <div class="scroll"><table class="t stack"><thead><tr><th>不上課的類別</th>${cols.map((m) => html`<th>${modeLabel(m)}</th>`)}${custom ? html`<th>操作</th>` : ''}</tr></thead>
       <tbody>${Object.entries(types).map(([k, l]) => html`<tr><td class="td-head td-full l"><div class="strong">${l}</div><div class="small muted">${DESC[k] ?? '自訂類別'}</div>${ruleNote(cal, k)}</td>
-        ${cols.map((m) => html`<td data-label="${modeLabel(m)}"><label class="btn-icon check"><input type="checkbox" aria-label="${l} 在${modeLabel(m)}不上課" data-action="rule" data-mode="${m}" data-type="${k}" ${effective[m].includes(k) ? 'checked' : ''}></label></td>`)}
+        ${cols.map((m) => html`<td data-label="${modeLabel(m)}">${countSeg(m, k, l, effective[m].includes(k))}</td>`)}
         ${custom ? html`<td class="td-end">${k in MARK_TYPES ? html`<span class="small muted">內建</span>` : html`<button class="btn sm row-del ${app.ui.armed === `marktype-del:${k}` ? 'confirm' : ''}" data-action="marktype-del" data-type="${k}">${app.ui.armed === `marktype-del:${k}` ? '確定刪除？' : '刪除'}</button>`}</td>` : ''}</tr>`)}</tbody></table></div>
-    ${pinnedCount(app.data) ? html`<p class="small"><a href="#/calendar">另有 ${pinnedCount(app.data)} 筆單筆指定 ›</a> <span class="muted">單筆指定的項目不跟著上面的勾選（「${modeLabel('broad')}」照指定）。</span></p>` : ''}
+    ${pinnedCount(app.data) ? html`<p class="small"><a href="#/calendar">另有 ${pinnedCount(app.data)} 筆單筆指定 ›</a> <span class="muted">單筆指定的項目不跟著上面的選擇（「${modeLabel('broad')}」照指定）。</span></p>` : ''}
     <div class="actions"><input class="w220" type="text" id="new-marktype" placeholder="新類別名稱，例如：校外教學"><button class="btn" data-action="marktype-add">＋ 新增自訂類別</button></div>
-    <p class="small muted">「${modeLabel('loose')}」固定不扣任何日子，不用勾。新增的類別會出現在課表的標示工具裡，預設照常上課；要扣就在上面勾選。</p>
+    <p class="small muted">「${modeLabel('loose')}」固定不扣任何日子，不用選。新增的類別會出現在課表的標示工具裡，預設算節數；不要算的話在上面選「不算節數」。</p>
   </section>`;
 }
 
-/** 開學典禮、學生活動目前由判讀規則決定「照常上課」：仍可勾，勾了就以勾選為準（使用者 2026-12-29） */
+/** 每一類二選一（使用者 2026-12-30）。off＝不算節數＝在 modeRules 裡（舊存檔的意思不變） */
+const countSeg = (mode, type, label, off) => {
+  const btn = (value, text, on) => html`<button type="button" data-action="rule" data-mode="${mode}" data-type="${type}" data-value="${value}" aria-pressed="${on}">${text}</button>`;
+  return html`<span class="seg sm" role="group" aria-label="${label}：在${modeLabel(mode)}算不算節數">${btn('1', '算節數', !off)}${btn('', '不算節數', off)}</span>`;
+};
+
+/** 開學典禮、學生活動目前由判讀規則決定「照常上課」：仍可改，選了就以選擇為準（使用者 2026-12-29） */
 const ruleNote = (cal, k) => ((k === 'opening' || k === 'activity') && cal.activity
-  ? html`<div class="small rule-note">目前依行事曆判讀規則照常上課；勾選後「學校活動一律照常上課」會關閉，以你的勾選為準。</div>` : '');
+  ? html`<div class="small rule-note">目前依行事曆判讀規則照常上課（算節數）；選「不算節數」後「學校活動一律照常上課」會關閉，以你的選擇為準。</div>` : '');
 
 const WEEK_NOTE = '週數：開學週、休業式週按實際上課日算；週末補課另外加上。';
 /** 行事曆判讀規則（清單第 17 項，使用者 2026-12-28）：逐條開關，預設全開；關掉的回到逐筆待確認 */
@@ -96,7 +102,7 @@ function officialCard(app) {
   const official = officialOf(app.data);
   const types = allMarkTypes(app.data);
   // 一類都沒勾時兩種算法沒有寬嚴之分可講
-  const SPAN = deductedLabels(rules, types, 'broad').length ? ['應出席節數較少、較嚴格', '應出席節數較多、較寬鬆'] : ['目前沒有勾選任何不上課類別', '固定不扣行事曆類別'];
+  const SPAN = deductedLabels(rules, types, 'broad').length ? ['應出席節數較少、較嚴格', '應出席節數較多、較寬鬆'] : ['目前每一類都算節數', '固定不扣行事曆類別'];
   // 設計稿 P09：兩種算法並排卡片，扣除項目用 ✓／— 對照（照目前勾選，改勾選跟著變）
   return html`<section class="card">
       <h2>正式判定用哪一種算法 ${changed(app.data.settings, 'officialMode')}</h2>
@@ -105,7 +111,7 @@ function officialCard(app) {
         <span class="small muted">${SPAN[i]}</span>
         <span class="mode-formula small">應出席節數 ＝ ${denominatorFormula(deductedLabels(rules, types, key))}</span>
       </label>`)}</div>
-      <p class="small muted">${WEEK_NOTE}總覽、各頁、預警單與缺課明細表都依這一項。各類別上不上課，在下面「不上課的類別」逐項勾選。</p>
+      <p class="small muted">${WEEK_NOTE}總覽、各頁、預警單與缺課明細表都依這一項。各類別在下面「不上課的類別」逐項選「算節數／不算節數」。</p>
     </section>`;
 }
 

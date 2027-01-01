@@ -563,7 +563,7 @@ export function formPreview(app, cls, values, ref, student = null) {
     after = computeClass(engineInput(draft, draft.classes.find((c) => c.id === real.id)));
   } catch { return ''; }
   const mode = officialOf(src);
-  const follow = values.type === 'makeup' ? '' : `「依類別設定」目前是${categoryDeducts(src, values.type) ? '不上課' : '照常上課'}（依「${modeLabel(ruleModeOf(src))}」的勾選）。`;
+  const follow = values.type === 'makeup' ? '' : `「依類別設定」目前是${categoryDeducts(src, values.type) ? '不上課' : '照常上課'}（依設定裡「${modeLabel(ruleModeOf(src))}」的選擇）。`;
   const changed = after.subjects.map((s) => [s, before.subjects.find((x) => x.subject === s.subject)])
     .filter(([a, b]) => b && a.totals[mode] !== b.totals[mode])
     .map(([a, b]) => `${a.subject} ${b.totals[mode]}→${a.totals[mode]}`);

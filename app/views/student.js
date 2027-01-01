@@ -67,7 +67,7 @@ function exportCard(app, st, subs, variant, pend, gate) {
  * 設計稿 P08：結論放大在姓名下。缺資料、暫停判定、只是提醒都不能寫成「沒事」（#245）：
  * 綠色只用在「有缺曠資料、每一科都判得出來、也沒有任何一科達提醒門檻」。
  */
-export function verdictBar(st, { mode, variant, pend, noData, near: nearAt, waived = new Set() }) {
+export function verdictBar(st, { mode, variant, pend, noData, near: nearAt, waived = new Set(), credits = new Map() }) {
   if (pend) return '';
   const live = st.subjects.filter((s) => !s.hold?.length);
   const held = st.subjects.length - live.length;
@@ -80,7 +80,9 @@ export function verdictBar(st, { mode, variant, pend, noData, near: nearAt, waiv
   const bar = (tone, title, text, tail = '') => html`<div class="status-bar ${tone}" role="status"><b>${title}</b><span>${text}</span>${tail ? html`<span class="small status-tail">${tail}</span>` : ''}</div>`;
   const heldText = held ? `另 ${held} 科暫停判定` : '';
   const others = [near.length ? `另有 ${near.length} 科預警` : '沒有其他科預警', heldText];
-  if (reached.length) return bar('danger', `✕ ${reached.length} 科已達 1/3（要 0 分）`, nums(reached), [changed.length ? `另 ${changed.length} 科改判：不以零分計（${nums(changed)}）` : '', ...others].filter(Boolean).join('；'));
+  // 要 0 分的科目合計幾學分；有一科看不出學分就不寫，免得少算
+  const total = reached.every((s) => Number.isFinite(credits.get(s.subject))) ? `共 ${reached.reduce((n, s) => n + credits.get(s.subject), 0)} 學分，` : '';
+  if (reached.length) return bar('danger', `✕ ${reached.length} 科已達 1/3（${total}要 0 分）`, nums(reached), [changed.length ? `另 ${changed.length} 科改判：不以零分計（${nums(changed)}）` : '', ...others].filter(Boolean).join('；'));
   if (changed.length) return bar('info', `● ${changed.length} 科已達 1/3，改判：不以零分計`, nums(changed), others.filter(Boolean).join('；'));
   if (near.length) return bar('warn', `! ${near.length} 科要預警（缺課達 ${ratioText(nearAt)}）`, nums(near), heldText);
   if (held && !live.length) return bar('warn', '! 暫停判定', `${held} 科都還不能判定，請先到「待處理」處理資料問題。`);
@@ -172,7 +174,7 @@ export function studentView(app, cls, result, studentId) {
     <div class="tabs no-print" role="tablist" aria-label="學生資料">${TABS.map(([k, l]) => html`<button role="tab" aria-selected="${tab === k}" data-action="ui" data-key="stuTab" data-value="${k}">${l}</button>`)}</div>
     ${tab === 'att' ? attendanceTab(app, cls, st, att) : ''}
     ${tab === 'subjects' ? html`
-    ${verdictBar(st, { mode, variant, pend, noData: !st.absences.length && !hasAbsenceData(app.data, [cls]), near: result.meta.near, waived })}
+    ${verdictBar(st, { mode, variant, pend, noData: !st.absences.length && !hasAbsenceData(app.data, [cls]), near: result.meta.near, waived, credits: new Map(result.subjects.map((s) => [s.subject, s.credits])) })}
     ${blockedNote(st.blocked)}
     ${gate.note}
     ${pend ? html`<div class="note danger">✕ 這位學生的缺曠驗算不一致（${pend}），各科判定先標「待驗算」，不出報告。<button class="btn ghost sm" data-action="ui" data-key="stuTab" data-value="att">看缺曠檢核</button></div>` : ''}

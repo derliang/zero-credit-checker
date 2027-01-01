@@ -30,7 +30,8 @@ test('公假以外都算缺課；剛好到二分之一就提示，少一節不�
   const t = setup();
   const of = () => halfAbsences(t.d, t.cls, t.result).get(t.sid);
   t.give(t.need, 'sick');
-  assert.deepEqual(of(), { missed: t.need, total: t.result.enrolled.total, reached: true });
+  const { missed, total, reached } = of();
+  assert.deepEqual({ missed, total, reached }, { missed: t.need, total: t.result.enrolled.total, reached: true });
   t.give(t.need - 1, 'sick');
   assert.equal(of().reached, false);
   for (const type of ['official', 'late', 'early']) { t.give(t.need, type); assert.equal(of().missed, 0, type); }

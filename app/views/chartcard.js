@@ -9,21 +9,23 @@ import { html, raw } from '../ui.js';
  * @param {object} o.ui    app.ui
  * @param {string} o.title
  * @param {{ key: string, label: string, body: any, table?: any, point: string }[]} o.tabs
- *   table＝圖的表格版（圖本身就是表格的不用給）
+ *   table＝圖的表格版（圖本身就是表格的不用給）；只有一個分頁時不畫分頁籤
+ * @param {string} [o.initial] 使用者還沒選分頁時開哪一個（沒給＝第一個）
  */
-export function chartCard({ id, ui, title, tabs }) {
-  const tab = tabs.find((t) => t.key === ui[`${id}Tab`]) ?? tabs[0];
+export function chartCard({ id, ui, title, tabs, initial }) {
+  const tab = tabs.find((t) => t.key === ui[`${id}Tab`]) ?? tabs.find((t) => t.key === initial) ?? tabs[0];
+  const many = tabs.length > 1;
   const folded = !!ui[`${id}Fold`];
   const asTable = !!tab.table && ui[`${id}Table`] === tab.key;
   const tabId = (key) => `chart-${id}-tab-${key}`;
   const panelId = `chart-${id}-panel`;
   return html`<section class="card chart-card" aria-label="${title}">
     <div class="card-head"><h2>${title}</h2><button type="button" class="btn sm ghost no-print" data-action="ui-toggle" data-key="${id}Fold" aria-expanded="${!folded}">${folded ? '展開 ▾' : '收合 ▴'}</button></div>
-    ${folded ? '' : html`<div class="chart-tabs no-print">
-      <div class="seg" role="tablist" aria-label="${title}的圖">${tabs.map((t) => html`<button type="button" role="tab" id="${tabId(t.key)}" aria-selected="${t === tab}" tabindex="${t === tab ? '0' : '-1'}" aria-controls="${panelId}" data-action="ui" data-key="${id}Tab" data-value="${t.key}">${t.label}</button>`)}</div>
-      ${tab.table ? html`<button type="button" class="btn sm ghost" data-action="ui" data-key="${id}Table" data-value="${asTable ? '' : tab.key}" aria-pressed="${asTable}">${asTable ? '看圖' : '看表格'}</button>` : ''}</div>
+    ${folded ? '' : html`${many || tab.table ? html`<div class="chart-tabs no-print">
+      ${many ? html`<div class="seg" role="tablist" aria-label="${title}的圖">${tabs.map((t) => html`<button type="button" role="tab" id="${tabId(t.key)}" aria-selected="${t === tab}" tabindex="${t === tab ? '0' : '-1'}" aria-controls="${panelId}" data-action="ui" data-key="${id}Tab" data-value="${t.key}">${t.label}</button>`)}</div>` : html`<span></span>`}
+      ${tab.table ? html`<button type="button" class="btn sm ghost" data-action="ui" data-key="${id}Table" data-value="${asTable ? '' : tab.key}" aria-pressed="${asTable}">${asTable ? '看圖' : '看表格'}</button>` : ''}</div>` : ''}
     <h3 class="print-only">${tab.label}</h3>
-    <div id="${panelId}" class="chart-body" role="tabpanel" aria-labelledby="${tabId(tab.key)}">${asTable ? tab.table : tab.body}</div>
+    <div id="${panelId}" class="chart-body" ${many ? raw(`role="tabpanel" aria-labelledby="${tabId(tab.key)}"`) : ''}>${asTable ? tab.table : tab.body}</div>
     <p class="chart-point"><b>重點：</b>${tab.point}</p>`}
   </section>`;
 }

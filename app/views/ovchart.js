@@ -5,6 +5,7 @@ import { riskRows, riskGrid, weeklyLevels, slotDetail } from '../ovchart.js';
 import { homeModel, allLeaves, weekdayPeriod } from '../home.js';
 import { studentWeekTab } from './home.js';
 import { chartCard, heatCell, heatLevel } from './chartcard.js';
+import { coverageTab } from './coverage.js';
 import { seatName, subjHref, stuHref } from './overview.js';
 import { gradeHref, classHref } from './crosspanel.js';
 import { remindFor } from '../../src/constants.js';
@@ -151,5 +152,9 @@ export function overviewChart(app, cls, result, students, { cross, variant, mode
     const week = model.ready && model.week ? [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(app.data, model, model.classes[0], { all: !!app.ui.stuWeekAll, href: (classId, sid) => `#/student/${encodeURIComponent(sid)}?class=${encodeURIComponent(classId)}` }) }] : [];
     tabs = [slot, risk, trend, ...week];
   }
-  return chartCard({ id: 'ovchart', ui: app.ui, title: `${title}・圖表`, tabs });
+  const ids = new Set(scope.map((c) => c.id));
+  const cover = coverageTab(app, app.data.classes.filter((c) => ids.has(c.id)));
+  if (cover) tabs.push(cover);
+  // 缺口多的時候先看資料覆蓋：判定看起來沒事，可能只是資料沒匯入（模擬頁 V5）
+  return chartCard({ id: 'ovchart', ui: app.ui, title: `${title}・圖表`, tabs, initial: cover?.many ? cover.key : undefined });
 }

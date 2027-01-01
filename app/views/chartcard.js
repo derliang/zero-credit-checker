@@ -22,6 +22,7 @@ export function chartCard({ id, ui, title, tabs }) {
     ${folded ? '' : html`<div class="chart-tabs no-print">
       <div class="seg" role="tablist" aria-label="${title}的圖">${tabs.map((t) => html`<button type="button" role="tab" id="${tabId(t.key)}" aria-selected="${t === tab}" tabindex="${t === tab ? '0' : '-1'}" aria-controls="${panelId}" data-action="ui" data-key="${id}Tab" data-value="${t.key}">${t.label}</button>`)}</div>
       ${tab.table ? html`<button type="button" class="btn sm ghost" data-action="ui" data-key="${id}Table" data-value="${asTable ? '' : tab.key}" aria-pressed="${asTable}">${asTable ? '看圖' : '看表格'}</button>` : ''}</div>
+    <h3 class="print-only">${tab.label}</h3>
     <div id="${panelId}" class="chart-body" role="tabpanel" aria-labelledby="${tabId(tab.key)}">${asTable ? tab.table : tab.body}</div>
     <p class="chart-point"><b>重點：</b>${tab.point}</p>`}
   </section>`;

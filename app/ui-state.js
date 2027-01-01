@@ -163,6 +163,11 @@ export const UI_FIELDS = {
   ovMatrix: { init: true },
   ovTab: {},
   ovTable: {},
+  ovchartTab: {},                                      // 檢核結果的圖表卡
+  ovchartTable: {},
+  ovchartFold: {},
+  ovCell: { leave: '' },                               // 圖上點開的那一格（熱度圖、節次）
+  ovSlot: { leave: '' },
   homeTab: {},
   homeTable: {},
   homeFold: {},

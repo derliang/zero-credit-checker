@@ -20,6 +20,7 @@ import { render, cls, ReadOnlyError } from './core.js';
 import { setAnchor, problem } from './feedback.js';
 import { setClicked, modalDialog } from './focus.js';
 import { pickBoxesOf, syncPickAll } from './pickboxes.js';
+import { stampPrintTime } from './printhead.js';
 import { paint } from './render.js';
 import { parseRoute } from './route.js';
 import { host, app, painting, root, input } from './state.js';
@@ -173,6 +174,7 @@ const closeMore = (keep) => document.querySelectorAll('details.head-more[open]')
 document.addEventListener('click', (e) => closeMore(e.target));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMore(null); });
 window.addEventListener('resize', () => fitCrumbs(document));
+window.addEventListener('beforeprint', () => stampPrintTime(document));
 
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;

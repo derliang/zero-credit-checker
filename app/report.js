@@ -7,7 +7,7 @@ import { dataDates, dataDatesText } from './datadates.js';
 import { homeroomOf } from './homeroom.js';
 import { basisFor } from './basis.js';
 import { lockedFinal, finalsOf } from './final.js';
-import { decisionRows, schoolDecision, decisionText } from './decisionlist.js';
+import { decisionRows, schoolDecision, overturnedSubjects, decisionText } from './decisionlist.js';
 import { officialOf } from './ui.js';
 import { gradeOfClass, GRADE_NAMES } from './dashboard.js';
 import { hasAbsenceData } from './flow.js';
@@ -56,7 +56,8 @@ export function decisionExtra(data, cls, result, studentIds, mode = officialOf(d
     }
   }
   const list = decisionRows(data, { classId: cls.id, classKey: cls.classKey, studentIds });
-  return { ...(decisions.length ? { schoolDecisions: decisions } : {}), ...(list.length ? { decisionList: list } : {}) };
+  const overturned = overturnedSubjects(data, cls.id);
+  return { ...(decisions.length ? { schoolDecisions: decisions } : {}), ...(list.length ? { decisionList: list } : {}), ...(overturned.length ? { overturned } : {}) };
 }
 
 /** 單科報告 → { docx, xlsx, model } */
@@ -191,6 +192,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
       tracked: trackedStudents(cls).length,
       result,
       actualCourses: cls.actualCourses,
+      overturned: overturnedSubjects(data, cls.id),
       leaves: { total: leaves.length, hard: leaves.filter((x) => x.hard).length },
       noTimetable,
       hasAbsence: hasAbsenceData(data, [cls]),

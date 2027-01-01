@@ -2,6 +2,7 @@
 // buildSchoolSummary 把各班的計算結果整理成一串版面區塊；Word 與列印（PDF）兩種輸出都吃同一份區塊，文字只寫一份。
 // 不做新的判定，節數與等級直接取自引擎結果。
 
+import { appealNote } from './appeal-note.js';
 import { BASIS_TITLE, basisParts, basisLead } from './basis-section.js';
 import { DEFAULT_NEAR, DEFAULT_OFFICIAL_MODE, MODE_LABELS, deductedLabels, remindFor, ELECTIVE_NOTE, electiveMark, actualCourseOf } from '../constants.js';
 import { gapOf, GAP_HEAD, denominatorFormula, MOVED_IN_NOTE } from '../wording.js';
@@ -57,7 +58,8 @@ function readClass(part, mode, variant) {
       if (LEVELS.includes(r.level)) {
         const elective = r.level === 'reached' ? part.result.subjects?.find((x) => x.subject === sr.subject)?.elective : null;
         const label = elective ? `${sr.subject}（${electiveMark(elective, true, actualCourseOf(part.actualCourses, st.student.id, sr.subject))}）` : sr.subject;
-        subjects.push({ subject: sr.subject, label, level: r.level, numerator: r.numerator, total: r.total, absent, personal: r.personal, gap, crossing: r.crossing?.date ?? '' });
+        const appeal = appealNote(part.overturned, st.student.id, sr.subject);
+        subjects.push({ subject: sr.subject, label: `${label}${appeal}`, appeal, level: r.level, numerator: r.numerator, total: r.total, absent, personal: r.personal, gap, crossing: r.crossing?.date ?? '' });
       }
     }
     subjects.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level));
@@ -320,7 +322,7 @@ export function buildSchoolSummary(parts, opts = {}) {
         })) : [emptyRow(level, 8)],
       }, [null, null, null, null, 'list.ratio', 'list.leave', 'list.gap', 'list.crossing'], 3));
     }
-    const half = (p) => (p ? [cell(p.cls), cell(String(p.seat)), cell(p.name), stack(p.subjects.filter((s) => s.level === 'remind').map((s) => (has('list.ratio') ? `${s.subject} ${s.numerator}／${s.total}` : s.subject)), { align: 'left' })] : [cell(''), cell(''), cell(''), cell('')]);
+    const half = (p) => (p ? [cell(p.cls), cell(String(p.seat)), cell(p.name), stack(p.subjects.filter((s) => s.level === 'remind').map((s) => (has('list.ratio') ? `${s.subject}${s.appeal} ${s.numerator}／${s.total}` : `${s.subject}${s.appeal}`)), { align: 'left' })] : [cell(''), cell(''), cell(''), cell('')]);
     const reminds = byLevel.remind;
     const remindHead = has('list.ratio') ? '科目 缺／應' : '科目';
     if (has('remind')) blocks.push({

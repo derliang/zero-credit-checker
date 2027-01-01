@@ -1,6 +1,7 @@
 // 缺課達 1/3 科目總表（使用者 2026-12-26）：每生一張、全班一張，只列已達 1/3 的科目，依下載時選的那一種算法。
 // 不做新的判定，數字直接取自引擎結果；輸出前核對「合計＝曠＋事＋缺」，不一致就停止。
 
+import { appealNote } from './appeal-note.js';
 import { noticeSummary } from '../move-notices.js';
 import { buildDocx, para, table, docHead, docSection, pageFooter } from './docx-writer.js';
 import { SZ, PAGE, fitWidths } from './theme.js';
@@ -63,7 +64,7 @@ export function buildSummary(result, opts = {}) {
         noticeSummary(sr.notices),
       ].filter(Boolean).join('；');
       details.push({
-        ...who, subject: sr.subject, list: r.reached ? 'reached' : chosenOther ? (r.level === 'remind' ? 'remind' : 'other') : 'near',
+        ...who, subject: sr.subject, appeal: appealNote(opts.overturned, who.studentId, sr.subject), list: r.reached ? 'reached' : chosenOther ? (r.level === 'remind' ? 'remind' : 'other') : 'near',
         numerator: r.numerator, total: r.total,
         dates: dateItems(st.absences.filter((a) => used.has(a.id))).join('、'), marks,
       });
@@ -76,7 +77,7 @@ export function buildSummary(result, opts = {}) {
       const ex = sr.modes[mode].majorExcluded;
       const threshold = Math.ceil(r.total / 3);
       rows.push({
-        ...who, subject: sr.subject, ...(mark ? { mark } : {}),
+        ...who, subject: sr.subject, appeal: appealNote(opts.overturned, who.studentId, sr.subject), ...(mark ? { mark } : {}),
         teachers: (result.subjects.find((s) => s.subject === sr.subject)?.teachers ?? []).join('、'),
         total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator,
         ratio: r.numerator / r.total, ratioText: `${((r.numerator * 100) / r.total).toFixed(1)}%`,
@@ -139,14 +140,14 @@ function columns(m) {
     ...(m.hasDecision ? [{ key: 'decision', label: '學校決定', width: 16 }] : []),
   ].filter((c) => ['seat', 'name', 'subject', 'decision'].includes(c.key) || has(`list.${c.key}`));
 }
-const cellOf = (r, key) => (key === 'subject' && r.mark ? `${r.subject}（${r.mark}）`
+const cellOf = (r, key) => (key === 'subject' ? `${r.mark ? `${r.subject}（${r.mark}）` : r.subject}${r.appeal}`
   : key === 'decision' ? (r.decision ? `${r.decision.text}${r.decision.basis ? `（${r.decision.basis}）` : ''}` : '')
   : key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
 /** 名單下方的缺課明細：先列已達 1/3，再列預警 */
 const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
   ({ reached: '已達 1/3', near: '預警', remind: '提醒', other: '未達預警' })[list],
   m.scope === 'class' ? `${d.seat} ${d.name}` : d.name,
-  d.subject,
+  `${d.subject}${d.appeal}`,
   `${d.numerator}／${d.total}`,
   `${d.dates}${d.marks ? `（${d.marks}）` : ''}`,
 ]));

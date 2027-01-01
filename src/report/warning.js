@@ -1,5 +1,6 @@
 // 學生缺曠預警單（給家長）：一頁 A4 的 Word 與 Excel。
 // 不論缺課比例多少都可下載；數字一律取自引擎結果，和明細對不起來就停止輸出。
+import { appealNote } from './appeal-note.js';
 import { noticeSummary } from '../move-notices.js';
 import { para, table, buildDocx, docHead, docSection, pageFooter } from './docx-writer.js';
 import { SZ, PAGE, fitWidths } from './theme.js';
@@ -132,6 +133,7 @@ export function buildWarningSlip(result, opts) {
       fraction: m.total > 0 ? m.numerator / m.total : null,
       level, status: STATUS_TEXT[level],
       ...electiveField(s.subject, m.reached),
+      appeal: appealNote(opts.overturned, st.student.id, s.subject),
     });
   }
   // 日期明細一天一列：同一天同一科同一假別併一列，依週次→日期→節次（DESIGN.md §53.4）
@@ -166,7 +168,7 @@ export function buildWarningSlip(result, opts) {
   const opening = subjects.filter((s) => result.subjects.some((x) => x.subject === s.subject && x.creditsSource === 'opening'));
   const nearText = fractionText(result.meta?.near);
   const periodText = periodsText(result.meta?.countedPeriods);
-  const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一`
+  const say = (s) => (s.level === 'reached' ? `「${s.subject}」缺課已達全學期三分之一${s.appeal}`
     : `「${s.subject}」還差 ${s.left} 節達 0 學分`);
   // 表格照共用的科目順序；開頭那句只點名 4 科，所以照嚴重程度挑（已達在前），不會漏掉已達的
   const urgent = subjects.filter((s) => s.level === 'reached' || s.level === 'near')
@@ -223,7 +225,7 @@ const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　
 const SUMMARY_HEAD = ['科目', '學分', '應出席節數', '1/3 門檻', '缺課節數', GAP_HEAD, '缺課比例', '狀態'];
 // 預警單上已達的科目「還差幾節達 0 學分」寫「—」（狀態欄已寫已達，不重複）；網頁與缺課明細表照 canMiss
 const slipCanMiss = (s) => (s.level === 'reached' ? '—' : canMiss(s));
-const summaryRow = (s) => [s.mark ? `${s.subject}（${s.mark}）` : s.subject, s.credits ?? '—', s.total, s.threshold ?? '—', s.counted, slipCanMiss(s), s.ratio, s.status];
+const summaryRow = (s) => [`${s.mark ? `${s.subject}（${s.mark}）` : s.subject}${s.appeal ?? ''}`, s.credits ?? '—', s.total, s.threshold ?? '—', s.counted, slipCanMiss(s), s.ratio, s.status];
 /** 狀態格的色（只有狀態格上色，其他格不上底色）：已達紅、預警橘、提醒黃、其他不上色 */
 const STATUS_TONE = { reached: STATUS.reached, near: STATUS.near, remind: STATUS.remind };
 const XLSX_TONE = { reached: 'bad', near: 'warn', remind: 'warn' };

@@ -12,6 +12,7 @@ import { staleReason } from '../originals.js';
 import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary, reportDatesText } from '../report.js';
 import { formatShortDate } from '../../src/report/model.js';
 import { customSections, pickedSections, pickedSubjects } from '../views/reportpick.js';
+import { overturnedSubjects } from '../decisionlist.js';
 import { REPORT_SECTIONS, downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart, createZip, renderTodoXlsx, renderTodoDocx } from '../../src/report/index.js';
 import { itemKeys } from '../../src/report/items.js';
 import { downloadDialog } from '../views/downloaddlg.js';
@@ -72,7 +73,7 @@ function slipFile(cls, studentId, kind, mode) {
     className: cls.name, termLabel: app.data.semester.label ?? '',
     actualCourses: cls.actualCourses,
     homeroom: homeroomOf(app.data, cls),
-    generatedAt: todayIso(), semester: app.data.semester,
+    generatedAt: todayIso(), semester: app.data.semester, overturned: overturnedSubjects(app.data, cls.id),
     dataDates: reportDatesText(app.data, formatShortDate), schoolNote: app.data.settings.warningNote,
     appendix: basisFor(app.data, cls),
   });

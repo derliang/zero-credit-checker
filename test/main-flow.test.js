@@ -175,6 +175,7 @@ test('匯出備份 → 改資料 → 匯入備份還原', async () => {
   const text = await file.blob.text();
   await dom.goto('#/classes');
   const n = app.data.classes.length;
+  await dom.click('view-school');   // 新增班級在全校視角（三視角清單 A）
   dom.$('#new-class').value = '虛構丁班';
   await dom.click('class-add');
   assert.equal(app.data.classes.length, n + 1);

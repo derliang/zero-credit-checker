@@ -11,6 +11,7 @@ import { seatName } from './overview.js';
 import { scopeTag, scopeLabel, classPicker } from './scope.js';
 import { diffCard, diffClassesCard } from './diffcard.js';
 import { weekNo } from '../../src/weeks.js';
+import { sortState, sortRows, sortHead, sortPick } from '../weektable.js';
 import { BRUSHES, PRESENT, overlayOf, baseCodes, effectiveCode, cellKey, diffRows, codeLabel, codeClass, sameCode } from '../roll.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -285,13 +286,16 @@ function periodPanel(app, wk, students, overlay, base, brush, slotSel) {
 
 // ---------------------------------------------------------------- 差異清單
 
-function diffList(app, diff, nEvents) {
+function diffList(app, all, nEvents) {
+  const state = sortState(app.ui, 'diffSort', 'recent');   // 沒選欄就維持「最近的在前」
+  const diff = state.col === 'recent' ? all : sortRows(all, state, { week: (r) => r.date, date: (r) => r.date, period: (r) => r.period, subject: (r) => r.subject, student: (r) => Number(r.seat) || 999 });
+  const head = (col, label, cls) => sortHead(app.ui, 'diffSort', col, label, cls);
   const size = Number(app.data.settings.listSize) || 50;
   const showAll = app.ui.diffAll || diff.length <= size;
   return html`<section class="card" id="roll-diff">
     <div class="card-head"><h2>和學務處底稿的差異</h2><span class="small muted">${diff.length ? `共 ${diff.length} 格，最近的在前` : '目前沒有差異：補登的內容都和底稿一致，或還沒有補登'}</span></div>
-    ${diff.length ? html`<div class="scroll"><table class="t stack">
-      <thead><tr><th class="num">週次</th><th>日期</th><th>節次</th><th>科目</th><th>學生</th><th>學務處底稿</th><th>補登後</th><th>原因</th><th>補登時間</th><th>操作</th></tr></thead>
+    ${diff.length ? html`${sortPick(app.ui, 'diffSort', [['date', '日期'], ['subject', '科目'], ['student', '學生']])}<div class="scroll"><table class="t stack" data-freeze="2">
+      <thead><tr>${head('week', '週次', 'num')}${head('date', '日期')}${head('period', '節次')}${head('subject', '科目')}${head('student', '學生')}<th>學務處底稿</th><th>補登後</th><th>原因</th><th>補登時間</th><th>操作</th></tr></thead>
       <tbody>${diff.map((r, i) => html`<tr class="${!showAll && i >= size ? 'att-more' : ''}">
         <td class="num" data-label="週次">${weekNo(app.data, r.date)}</td><td class="td-head">${fmtDate(r.date)}</td><td>第 ${r.period} 節</td><td>${r.subject}</td><td class="strong">${r.seat} ${r.name}</td>
         <td data-label="底稿">${r.was ? html`<span class="chip c-${codeClass(r.was)}">${codeLabel(r.was)}</span>` : html`<span class="muted">無記錄</span>`}</td>

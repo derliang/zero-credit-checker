@@ -4,6 +4,7 @@
 import { html, raw, fmtDate, monthLabel } from '../ui.js';
 import { ATTENDANCE_CODES } from '../../src/attendance/engine.js';
 import { weekNo } from '../../src/weeks.js';
+import { sortState, sortHead } from '../weektable.js';
 
 const CODE_OF = Object.fromEntries(Object.entries(ATTENDANCE_CODES).map(([code, type]) => [type, code]));
 /** 格子裡的一個字（曠、事、病…）；不認得的假別寫全名 */
@@ -54,7 +55,10 @@ function groupByWeek(days, week) {
  *   cell(record)→{ text, counted, title }；week(day)→週次或空；notes(day)→附註（html 或字串陣列）
  *   head(day)→日期格後面的東西；after(day, cols)→這一天下面要接的列（cols＝週次欄以外的欄數）；沒有就回 ''
  */
-export function dayGrid({ days, cell, week = () => '', month = '', notes = () => [], head = () => '', after = () => '', rowAttrs = () => '' }) {
+export function dayGrid({ days: given, cell, week = () => '', month = '', notes = () => [], head = () => '', after = () => '', rowAttrs = () => '', ui = null, sortKey = '' }) {
+  // 排序只換方向：沒選過照傳入順序，選了就照日期由早到晚或由晚到早（同一週仍相鄰，週次照樣合併）
+  const picked = sortKey && ui?.[sortKey] ? sortState(ui, sortKey).dir : 0;
+  const days = picked ? [...given].sort((a, b) => a.date.localeCompare(b.date) * picked) : given;
   const extra = [...new Set(days.flatMap((d) => d.list.map((r) => String(r.period))))].filter((p) => !BASE.includes(p));
   const periods = [...BASE, ...extra];
   const cols = periods.length + 3;
@@ -74,7 +78,7 @@ export function dayGrid({ days, cell, week = () => '', month = '', notes = () =>
   };
   // 一週一個 tbody：合併格不會跨出去，週與週之間的粗線畫在 tbody 上
   return html`<div class="scroll"><table class="t day-grid" data-freeze="2">
-    <thead><tr><th scope="col" class="num">週次</th><th scope="col">日期</th>${periods.map((p) => html`<th scope="col" class="num">${p}</th>`)}<th scope="col" class="l">附註</th></tr></thead>
+    <thead><tr>${sortKey ? html`${sortHead(ui, sortKey, 'week', '週次', 'num')}${sortHead(ui, sortKey, 'date', '日期')}` : html`<th scope="col" class="num">週次</th><th scope="col">日期</th>`}${periods.map((p) => html`<th scope="col" class="num">${p}</th>`)}<th scope="col" class="l">附註</th></tr></thead>
     ${groupByWeek(shown, week).map((group) => {
       const rows = group.days.map((day) => ({ day, under: after(day, cols - 1) }));
       const span = rows.length + rows.filter((r) => r.under).length;

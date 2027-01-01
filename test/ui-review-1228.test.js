@@ -159,7 +159,7 @@ test('#209 固定行事表的停課日：清單照樣顯示扣幾節，操作欄
 
 test('#208 操作欄固定在右邊；表格右邊還有欄時標出還有幾欄', () => {
   const d = demoData();
-  assert.match(calPage(d, { calView: 'list' }), /<table class="t cal-list stack" data-freeze-right="1">/);
+  assert.match(calPage(d, { calView: 'list' }), /<table class="t cal-list stack" data-freeze="2" data-freeze-right="1">/);
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.more-cols > span \{ position: absolute; right: 0; bottom:/);
   assert.match(css, /table\[data-freeze-right\][^{]*:last-child \{[^}]*translateX\(var\(--sxr/);

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智慧提醒（設計稿，待確認）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFF;--sunk:#F8F9FA;--line:#E2E5E9;--line-strong:#C9CED5;--select:#2E3A4B;--on-select:#FFF;--ok-soft:#E5F1EA;--ok-text:#24583F;--warn:#B07A1F;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;--danger:#A8382F;--danger-soft:#F9E5E2;--danger-text:#7D2A23;--info-soft:#EAEDF1;--info-text:#3A4556}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line-strong:#454D5A;--select:#C9D3E2;--on-select:#13171D;--ok-soft:#173022;--ok-text:#93D3B1;--warn:#D9A543;--warn-soft:#362A12;--warn-text:#EDCB86;--danger:#E57A6E;--danger-soft:#3C1F1C;--danger-text:#F4ABA3;--info-soft:#242B36;--info-text:#C3CDDA}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;padding:16px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:24px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:0}p{margin:0}
+.muted{color:var(--muted)}.small{font-size:13px;line-height:20px}
+.frame{border:1px dashed var(--line-strong);border-radius:12px;padding:12px;display:grid;gap:12px;min-width:0}
+.phone{max-width:390px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:12px;min-width:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.sp{flex:1}
+.btn{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on-select)}
+.pill{display:inline-block;padding:0 10px;border-radius:999px;font-size:13px;line-height:22px;white-space:nowrap;background:var(--info-soft);color:var(--info-text)}
+.pill.danger{background:var(--danger-soft);color:var(--danger-text)}.pill.warn{background:var(--warn-soft);color:var(--warn-text)}.pill.ok{background:var(--ok-soft);color:var(--ok-text)}
+.row{display:grid;grid-template-columns:minmax(200px,1.2fr) minmax(210px,1fr) minmax(120px,.6fr) minmax(220px,1.4fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.phone .row{grid-template-columns:1fr}
+@media (max-width:900px){.row{grid-template-columns:1fr}}
+.who{font-weight:700;text-decoration:underline;color:inherit}
+.note{border-left:4px solid var(--warn);background:var(--warn-soft);color:var(--warn-text);padding:8px 12px;border-radius:6px}
+.banner{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;background:var(--surface);border:1px solid var(--line-strong);border-radius:12px;padding:12px 16px}
+.drawer{margin-left:auto;width:min(420px,100%);box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.stack{display:grid;gap:2px;padding:10px 0;border-top:1px solid var(--line)}
+
+a{color:inherit}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;min-width:0}@media (max-width:760px){.two{grid-template-columns:1fr}}
+.phone .two{grid-template-columns:1fr}
+.tag{display:inline-block;border:1px dashed var(--warn);border-radius:6px;padding:0 8px;font-size:13px;line-height:20px;color:var(--warn-text)}
+details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;font-weight:700;flex-wrap:wrap}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px;line-height:20px}th,td{border-top:1px solid var(--line);padding:8px 10px;text-align:left;white-space:nowrap}
+.info{background:var(--info-soft);color:var(--info-text);border-radius:8px;padding:8px 12px}
+.row a.who,.stack a.who{min-height:24px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>智慧提醒（設計稿，待確認）</h1>
+<p class="muted small">全部是虛構資料。四類提醒都只提醒：不改任何節數與判定，也不算進「待處理」、不擋下載。虛線框內是模擬的畫面位置。門檻都是<b>建議值、待確認</b>。</p>
+<p class="small"><a href="#a">1 差一兩節</a>・<a href="#b">2 匯入前後與缺週</a>・<a href="#c">3 同年級節數互比</a>・<a href="#d">4 缺曠型態</a>・<a href="#alt">另一種擺法 1b</a></p></header>
+
+<section id="a" class="frame">
+<h2>1. 檢核結果：三張名單下方多一張「請複核」（方案 1a）</h2>
+<p class="small muted">沿用判定改變卡的列版型。暫停判定的科目不列；只照目前選定的算法。</p>
+<div class="card"><div class="head"><h3>請複核：差 1～2 節就翻盤 4 筆</h3><span class="pill">不影響判定</span><span class="sp"></span><button class="btn">下載複核清單</button></div><p class="small muted">建議值、待確認：翻盤距離 ≤ 2 節（已達與未達兩邊都列）。點姓名看逐節明細。</p>
+<div class="row"><a class="who" href="#a">高一甲班 5 號 周冠宇・數學</a><span><span class="pill warn">! 預警</span></span><span>30／93</span><span class="small muted"><b>再缺 1 節就達 1/3</b></span></div><div class="row"><a class="who" href="#a">高一乙班 21 號 許芷晴・化學</a><span><span class="pill danger">✕ 已達 1/3</span></span><span>19／55</span><span class="small muted"><b>少算 1 節就未達</b>・事假 6、曠課 13</span></div><div class="row"><a class="who" href="#a">高一甲班 17 號 吳柏翰・英文</a><span><span class="pill danger">✕ 已達 1/3</span></span><span>25／72</span><span class="small muted"><b>少算 2 節就未達</b>・含缺 3 節</span></div><div class="row"><a class="who" href="#a">高一丙班 2 號 鄭雅文・歷史</a><span><span class="pill warn">! 預警</span></span><span>12／40</span><span class="small muted"><b>再缺 2 節就達 1/3</b></span></div>
+</div>
+</section>
+
+<section id="a-m" class="frame phone"><h3>手機 390</h3><div class="card"><h3>請複核 4 筆</h3><p class="small muted">差 1～2 節就翻盤・不影響判定</p>
+<div class="stack"><a class="who" href="#a-m">高一甲班 5 號 周冠宇・數學</a><span><span class="pill warn">! 預警</span> 30／93</span><span class="small muted"><b>再缺 1 節就達 1/3</b></span></div><div class="stack"><a class="who" href="#a-m">高一乙班 21 號 許芷晴・化學</a><span><span class="pill danger">✕ 已達 1/3</span> 19／55</span><span class="small muted"><b>少算 1 節就未達</b>・事假 6、曠課 13</span></div><button class="btn">看全部 4 筆</button></div></section>
+
+<section id="b" class="frame">
+<h2>2a. 匯入缺曠檔：按「套用」前先看會改誰</h2>
+<p class="small muted">現有：套用「後」跳出新變成預警／已達的清單，檢核結果有「判定改變」卡。新增：套用「前」的預覽就列出，含降級。</p>
+<div class="card"><div class="head"><h3>套用後會改變 3 筆判定</h3><span class="pill">尚未套用</span></div>
+<p class="small">升高 2・降低 1</p>
+<p class="note small">! 其中 1 筆本來已達 1/3，套用後變成沒有達。請確認檔案有沒有選對。</p>
+<div class="row"><a class="who" href="#a">高一甲班 3 號 陳小明・數學</a><span><span class="pill warn">! 預警</span> → <span class="pill danger">✕ 已達 1/3</span></span><span>30／93 → 32／93</span><span class="small muted">新增 2 節曠課</span></div>
+<div class="row"><a class="who" href="#a">高一乙班 12 號 林小華・化學</a><span><span class="pill">未達</span> → <span class="pill warn">! 預警</span></span><span>13／55 → 14／55</span><span class="small muted">新增 1 節事假</span></div>
+<div class="row"><a class="who" href="#a">高一甲班 8 號 王大同・歷史</a><span><span class="pill danger">✕ 已達 1/3</span> → <span class="pill warn">! 預警</span></span><span>14／40 → 13／40</span><span class="small muted">新檔少了 1 節曠課</span></div>
+<div class="head"><span class="sp"></span><button class="btn">取消</button><button class="btn primary">套用</button></div></div>
+
+<h2>2b. 各班資料還缺什麼：寫出缺第幾週</h2>
+<p class="small muted">現有卡片與資料覆蓋時間軸照舊，只在卡片裡多寫週次。新增判斷：別班那週有紀錄、這班整週一筆都沒有，也列出。</p>
+<div class="card"><div class="head"><h3>各班資料還缺什麼</h3><span class="pill">不算待處理</span></div>
+<div class="scroll"><table><tr><th>班級</th><th>缺的週</th><th>影響</th><th></th></tr>
+<tr><td>高一甲班</td><td>第 7、12 週沒有任何缺曠紀錄 <span class="tag">整週空白：請確認</span></td><td>各科缺課可能少算</td><td><button class="btn">匯入缺曠檔</button></td></tr>
+<tr><td>高一丙班</td><td>第 15～17 週還沒匯入</td><td>判定只算到第 14 週</td><td><button class="btn">匯入缺曠檔</button></td></tr></table></div></div>
+</section>
+
+<section id="c" class="frame">
+<h2>3. 課表頁「每週節數與學分」下方：同年級節數互比</h2>
+<p class="small muted">比全學期應出席節數：同年級、同科名、同學分，至少 3 班才比。建議值、待確認：和中位數差 4 節以上才列。</p>
+<div class="card"><div class="head"><h3>同年級節數差很多 2 筆</h3><span class="pill warn">! 請確認課表與調課</span></div>
+<div class="scroll"><table><tr><th>年級・科目</th><th>班級</th><th>應出席節數</th><th>同年級中位數</th><th>差</th><th></th></tr>
+<tr><td>高一・數學（4 學分）</td><td>高一丙班</td><td>78</td><td>93</td><td><b>少 15</b></td><td><a href="#c">看這班課表</a></td></tr>
+<tr><td>高一・化學（2 學分）</td><td>高一乙班</td><td>61</td><td>55</td><td><b>多 6</b></td><td><a href="#c">看這班課表</a></td></tr></table></div>
+<p class="small muted">可能原因：課表漏讀一格、調課單重複匯入，或本來就不同（模擬考、活動日剛好落在那天）。確認過可按「這是正常的」收起；節數再變會重新提醒。</p>
+<div><button class="btn">高一丙班數學：這是正常的</button></div></div>
+</section>
+
+<section id="d" class="frame">
+<h2>4. 缺曠型態：學生頁的提示＋檢核結果收合清單</h2>
+<p class="small muted">只陳述事實、不下結論。建議值、待確認：① 本人缺課 8 節以上且同一星期占 50% 以上 ② 某科缺課比例是本人其他科平均的 2 倍以上且至少 6 節 ③ 缺課 8 節以上且同一節次占 60% 以上。公假不列入。</p>
+<div class="two">
+<div class="card"><h3>學生頁：高一甲班 5 號 周冠宇</h3>
+<div class="info small">● 缺課集中在<b>星期五</b>：22 節裡 14 節（64%）。</div>
+<div class="info small">● <b>數學</b>缺課 32%，其他科平均 9%。</div>
+<button class="btn">看星期×節次分布</button></div>
+<div class="card"><details><summary>缺曠型態提醒 3 人<span class="small muted">點開</span></summary><div class="stack"><a class="who" href="#a-m">高一甲班 5 號 周冠宇</a><span> </span><span class="small muted">星期五 14／22 節・數學偏高</span></div><div class="stack"><a class="who" href="#a-m">高一乙班 9 號 黃子軒</a><span> </span><span class="small muted">第 1 節 11／16 節</span></div><div class="stack"><a class="who" href="#a-m">高一丙班 14 號 蔡宜庭</a><span> </span><span class="small muted">體育缺課 40%，其他科平均 8%</span></div></details>
+<p class="small muted">放在檢核結果最下面，預設收合。投影模式下姓名照樣遮住。</p></div></div>
+</section>
+
+<section id="alt" class="frame">
+<h2>另一種擺法 1b：檢核結果頂部一張彙總卡</h2>
+<p class="small muted">四類集中在一處，各頁不另加；點開才看明細。</p>
+<div class="card"><div class="head"><h3>智慧提醒</h3><span class="pill">只提醒，不改判定</span></div>
+<details><summary>差 1～2 節就翻盤 4 筆<span class="small muted">請複核</span></summary><p class="small">展開同方案 1a 的清單。</p></details>
+<details><summary>資料：高一甲班缺第 7、12 週<span class="small muted">2 班</span></summary><p class="small">展開同 2b。</p></details>
+<details><summary>同年級節數差很多 2 筆<span class="small muted">高一</span></summary><p class="small">展開同 3。</p></details>
+<details><summary>缺曠型態 3 人<span class="small muted"></span></summary><p class="small">展開同 4。</p></details>
+</div></section>
+</main>
+</body>
+</html>

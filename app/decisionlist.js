@@ -100,6 +100,13 @@ export function latestAppeal(data, classId, studentId, subject) {
     .sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
 }
 
+/** 這一班申復改判「不以零分計」的 ['學生id|科目']（同科以最新一筆為準），下載的名單加註用 */
+export function overturnedSubjects(data, classId) {
+  const keys = appealsOf(data).filter((a) => a.classId === classId && latestAppeal(data, classId, a.studentId, a.subject)?.result === 'changed')
+    .map((a) => `${a.studentId}|${a.subject}`);
+  return [...new Set(keys)];
+}
+
 /**
  * 某學生某科的「學校決定」：有審議通過的重大變故不計、或有申復結果時才有；沒有回傳 null。
  * result 要用正式結果（model.js 的 formalResult：沒審議的重大變故不算）。

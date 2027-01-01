@@ -1,6 +1,7 @@
 // 缺課達 1/3 科目總表（使用者 2026-12-26）：每生一張、全班一張，只列已達 1/3 的科目，依下載時選的那一種算法。
 // 不做新的判定，數字直接取自引擎結果；輸出前核對「合計＝曠＋事＋缺」，不一致就停止。
 
+import { appealNote } from './appeal-note.js';
 import { noticeSummary } from '../move-notices.js';
 import { buildDocx, para, table, docHead, docSection, pageFooter } from './docx-writer.js';
 import { SZ, PAGE, fitWidths } from './theme.js';
@@ -12,6 +13,8 @@ import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerp
 import { dateItems } from './warning.js';
 import { enrollmentText } from '../enrollment.js';
 import { decisionListDocx, decisionTitle, decisionSheet } from './decision-section.js';
+import { gaugeCell } from './gauge.js';
+import { GAUGE } from './palette.js';
 import { basisDocx, basisSheets } from './basis-section.js';
 
 /**
@@ -61,7 +64,7 @@ export function buildSummary(result, opts = {}) {
         noticeSummary(sr.notices),
       ].filter(Boolean).join('；');
       details.push({
-        ...who, subject: sr.subject, list: r.reached ? 'reached' : chosenOther ? (r.level === 'remind' ? 'remind' : 'other') : 'near',
+        ...who, subject: sr.subject, appeal: appealNote(opts.overturned, who.studentId, sr.subject), list: r.reached ? 'reached' : chosenOther ? (r.level === 'remind' ? 'remind' : 'other') : 'near',
         numerator: r.numerator, total: r.total,
         dates: dateItems(st.absences.filter((a) => used.has(a.id))).join('、'), marks,
       });
@@ -74,7 +77,7 @@ export function buildSummary(result, opts = {}) {
       const ex = sr.modes[mode].majorExcluded;
       const threshold = Math.ceil(r.total / 3);
       rows.push({
-        ...who, subject: sr.subject, ...(mark ? { mark } : {}),
+        ...who, subject: sr.subject, appeal: appealNote(opts.overturned, who.studentId, sr.subject), ...(mark ? { mark } : {}),
         teachers: (result.subjects.find((s) => s.subject === sr.subject)?.teachers ?? []).join('、'),
         total: r.total, absent: r.absent, personal: r.personal, missing: r.missing ?? 0, numerator: r.numerator,
         ratio: r.numerator / r.total, ratioText: `${((r.numerator * 100) / r.total).toFixed(1)}%`,
@@ -130,21 +133,21 @@ function columns(m) {
     { key: 'personal', label: '事假', width: 5, num: true },
     { key: 'missing', label: '缺', width: 4, num: true },
     { key: 'numerator', label: '缺課節數', width: 5, num: true },
-    { key: 'ratio', label: '缺課比例', width: 7, num: true },
+    { key: 'ratio', label: '缺課比例', width: m.scope === 'class' ? 13 : 7, num: true },   // 班級總表這欄多一條短條
     { key: 'over', label: '超過門檻', width: 6, num: true },
     { key: 'reachedOn', label: '達標日期', width: 13 },
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
     ...(m.hasDecision ? [{ key: 'decision', label: '學校決定', width: 16 }] : []),
   ].filter((c) => ['seat', 'name', 'subject', 'decision'].includes(c.key) || has(`list.${c.key}`));
 }
-const cellOf = (r, key) => (key === 'subject' && r.mark ? `${r.subject}（${r.mark}）`
+const cellOf = (r, key) => (key === 'subject' ? `${r.mark ? `${r.subject}（${r.mark}）` : r.subject}${r.appeal}`
   : key === 'decision' ? (r.decision ? `${r.decision.text}${r.decision.basis ? `（${r.decision.basis}）` : ''}` : '')
   : key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
 /** 名單下方的缺課明細：先列已達 1/3，再列預警 */
 const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
   ({ reached: '已達 1/3', near: '預警', remind: '提醒', other: '未達預警' })[list],
   m.scope === 'class' ? `${d.seat} ${d.name}` : d.name,
-  d.subject,
+  `${d.subject}${d.appeal}`,
   `${d.numerator}／${d.total}`,
   `${d.dates}${d.marks ? `（${d.marks}）` : ''}`,
 ]));
@@ -190,7 +193,9 @@ export function renderSummaryDocx(m) {
     docHead({ org: [m.schoolName, m.termLabel].filter(Boolean).join('　'), title: m.title, who: who(m), status: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　') }),
     ...(has('list') ? [table([
       cols.map((c) => th(c.label)),
-      ...(m.rows.length ? m.rows.map((r) => cols.map((c) => td(cellOf(r, c.key), c))) : [[{ content: emptyText(m), span: cols.length, align: 'center' }]]),
+      ...(m.rows.length ? m.rows.map((r) => cols.map((c, i) => (c.key === 'ratio' && m.scope === 'class'
+        ? gaugeCell({ fraction: r.ratio, ratio: r.ratioText, level: 'reached' }, widths[i])
+        : td(cellOf(r, c.key), c)))) : [[{ content: emptyText(m), span: cols.length, align: 'center' }]]),
     ], widths, { headerRows: 1 })] : []),
     ...(m.details.length && has('details') ? [
       docSection(detailTitle(m)),
@@ -232,6 +237,8 @@ export function renderSummaryXlsx(m) {
     r++;
   }
   if (has('list') && !m.rows.length) { sh.merge(r, 1, r, n, { v: emptyText(m), s: 'tdc' }); r++; }
+  // 班級總表：缺課比例加 Excel 內建的資料橫條，排序、篩選後條還是對的
+  if (has('list') && m.scope === 'class' && m.rows.length && shown('ratio')) sh.dataBar(`${L('ratio')}6:${L('ratio')}${r - 1}`, GAUGE.fill);
   r++;
   for (const note of [...notesOf(m), ...(m.skipped.length ? [skippedText(m)] : [])]) { sh.merge(r, 1, r, n, { v: note, s: 'note' }); r++; }
   sh.layout({ caps: {} });

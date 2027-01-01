@@ -9,6 +9,7 @@ import { addAppeal } from '../app/decisions.js';
 import { waivedNote, waivedTag, WAIVED_TEXT } from '../app/decisionlist.js';
 import { overviewView } from '../app/views/overview.js';
 import { homeModel } from '../app/home.js';
+import { leaveView } from '../app/views/leave.js';
 
 function reachedOne(data) {
   const mode = officialModeOf(data.settings.mode);
@@ -51,4 +52,17 @@ test('首頁模型的班級帶 id，列印名單才查得到改判', () => {
   const data = demoData();
   const model = homeModel(data, 1, { classIds: data.classes.map((c) => c.id) });
   assert.deepEqual(model.classes.map((c) => c.id).sort(), data.classes.map((c) => c.id).sort());
+});
+
+test('請假與缺曠名單：科數不變，旁邊寫出改判的科目', () => {
+  const data = demoData();
+  const x = reachedOne(data);
+  const render = () => String(leaveView(appOf(data), classView(data, x.cls), compute(data, x.cls), {}));
+  const pills = (s) => s.match(/<span class="pill danger">✕ \d+ 科<\/span>/g);
+  const before = render();
+  addAppeal(data, { classId: x.cls.id, studentId: x.studentId, subject: x.subject, date: '2027-01-01', result: 'changed', basis: '申評會決議' });
+  data.rev = (data.rev ?? 0) + 1;
+  const after = render();
+  assert.deepEqual(pills(after), pills(before));
+  assert.ok(after.includes(`<span class="tag waived">${x.subject} 改判：不以零分計</span>`));
 });

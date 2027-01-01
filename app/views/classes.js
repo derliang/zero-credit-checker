@@ -79,7 +79,8 @@ export function classesView(app, scoped = {}) {
   return html`<div class="page">
     ${stepHead('classes', html`班級與學生 ${scopeTag(scopeLabel(app, cls, scoped))}`, '匯入學生名冊，確認每班都有人。',
       html`${fileButton('roster', '匯入名冊檔…', ROSTER_FILES, true)}${cls ? html`<button class="btn" data-action="roster-open" data-id="${cls.id}">貼上${cls.name}名單…</button>` : ''}`, [],
-      canWipeRoster(app) ? html`<button class="btn row-del" data-action="roster-wipe-open">${icon('trash', 16)}刪除目前名單</button>` : '')}
+      cls || canWipeRoster(app) ? html`${cls ? classDeleteItem(app, cls) : ''}${canWipeRoster(app) ? html`<button class="btn row-del" data-action="roster-wipe-open">${icon('trash', 16)}刪除目前名單</button>` : ''}` : '',
+      !!cls && app.ui.confirmDelClass === cls.id)}
     ${app.ui.rosterUndo && app.ui.rosterUndo.rev === app.rev ? html`<div class="note info no-print" role="status">● 已刪除${app.ui.rosterUndo.name}的名單。<button type="button" class="btn sm" data-action="roster-wipe-undo">復原</button></div>` : ''}
     ${(app.data.school?.notes ?? []).map((n) => html`<div class="note warn">! ${n}</div>`)}
     ${viewNote(app, cls)}
@@ -88,6 +89,10 @@ export function classesView(app, scoped = {}) {
     ${rosterRows(app).length ? '' : html`<section class="card cls-add">${addClassRow()}</section>`}
   </div>`;
 }
+
+/** 「刪除班級」收在頁首「更多」（使用者 2027-01-01）：按一次變確認字樣、選單保持打開，再按一次才刪 */
+const classDeleteItem = (app, cls) => html`<button class="btn row-del" data-action="class-del">${icon('trash', 16)}${app.ui.confirmDelClass === cls.id ? '再按一次確定刪除（含名單與缺曠紀錄）' : `刪除班級「${cls.name}」`}</button>
+  <span class="small muted">刪掉這一班的名單與缺曠紀錄；刪除前會先備份到資料夾。</span>`;
 
 const canWipeRoster = (app) => {
   const ids = new Set(rosterWipeScope(app).ids);
@@ -155,7 +160,7 @@ function rosterCheck(app) {
     </section>`;
 }
 
-/** 目前班級的名單與設定（名稱、年級、導師、整批貼上、逐一編輯、刪除班級） */
+/** 目前班級的名單與設定（名稱、年級、導師、整批貼上、逐一編輯） */
 function rosterCard(app, cls) {
   const pasteRows = app.ui.pastePreview;
   const pasteOpen = !!app.ui.rosterOpen || !!app.ui.pasteText || !cls.students.length;
@@ -192,7 +197,6 @@ function rosterCard(app, cls) {
     </table></div>` : html`<div class="empty-state">還沒有學生，可以整批貼上或逐一新增。</div>`}
     <div class="manage"><h3 class="small">管理這一班</h3>
       <div class="manage-row"><button class="btn sm" data-action="seat-renumber" ${cls.students.length ? '' : 'disabled'}>${app.ui.armed === `renumber:${cls.id}` ? '再按一次確定重編' : '依目前順序重編座號'}</button><span class="small muted">全班座號照現在的排列順序改成 1、2、3…；姓名、學號、缺曠紀錄不變。</span></div>
-      <div class="manage-row"><button class="btn sm danger" data-action="class-del">${app.ui.confirmDelClass === cls.id ? '再按一次確定刪除（含名單與缺曠紀錄）' : '刪除班級'}</button><span class="small muted">刪掉「${cls.name}」的名單與缺曠紀錄；刪除前會先備份到資料夾。</span></div>
     </div>
   </section>`;
 }

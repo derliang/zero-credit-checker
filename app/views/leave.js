@@ -15,7 +15,7 @@ import { leavePreviewView } from './importview.js';
 import { attendanceEmpty, attFileButton } from './attendance.js';
 import { scopeTag, scopeLabel } from './scope.js';
 import { mixCard } from './mixcard.js';
-import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES } from '../leavecounts.js';
+import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES, noStatPeriodsText } from '../leavecounts.js';
 import { compareClassName, dashboardData } from '../dashboard.js';
 import { coverageCard } from './coverage.js';
 
@@ -175,6 +175,6 @@ function leaveTable(app, classes, multi) {
           <td class="td-end no-print"><div class="actions"><a class="btn sm" href="${go(r, 'leave')}" aria-label="${seatName(r.s)} 缺曠紀錄">缺曠紀錄</a><a class="btn sm" href="${go(r, 'att')}" aria-label="${seatName(r.s)} 缺曠檢核">缺曠檢核</a><a class="btn sm" href="#/roll?class=${encodeURIComponent(r.c.id)}&student=${encodeURIComponent(r.s.id)}" aria-label="${seatName(r.s)} 週課表補登">補登</a></div></td></tr>`)}
         ${showAll ? '' : html`<tr class="no-print"><td colspan="${types.length + (multi ? 6 : 5)}" class="small muted td-all">⋯ 另外 ${rows.length - size} 人　<button class="btn ghost sm" data-action="ui-toggle" data-key="attAll">全部顯示</button></td></tr>`}</tbody>
       </table></div>
-      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　曠課、事假、缺以深色顯示，其他假別淡色（不計入）。計入缺課節數＝曠課、事假、缺之中，落在有學分科目上課節次（${periodsText(countedPeriodsOf(app.data.settings))}）的節數合計；旁邊長條是最接近 1/3 那一科的進度。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含第 8、9 節。</p>
+      <p class="small muted leave-legend"><span class="pill danger">✕ N 科</span> 已有 N 科達 1/3　<span class="pill warn">! 預警</span> 接近 1/3　<span class="pill info">提醒</span> 開始累積　曠課、事假、缺以深色顯示，其他假別淡色（不計入）。計入缺課節數＝曠課、事假、缺之中，落在有學分科目上課節次（${periodsText(countedPeriodsOf(app.data.settings))}）的節數合計；旁邊長條是最接近 1/3 那一科的進度。節數含缺曠檔、貼上、手動登記與週課表補登；各假別節數不含${noStatPeriodsText()}。</p>
     </section>`;
 }

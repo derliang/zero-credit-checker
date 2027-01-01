@@ -16,18 +16,19 @@ import { periodsText } from '../../src/wording.js';
 import { fileButton } from './shell.js';
 import { countNote } from '../records.js';
 import { effectiveAttendance } from '../roll.js';
-import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES } from '../leavecounts.js';
+import { leaveCounts, sortTypes, typeLabel, FIXED_TYPES, noStatPeriodsText } from '../leavecounts.js';
 import { localDate } from '../dashboard.js';
 import { fixedName, nameKey } from '../attendance.js';
+import { levelPreview } from './reminders.js';
 
 const SEV = { error: 'danger', warning: 'warn', info: 'info' };
 const SEV_MARK = { error: '✕', warning: '!', info: '●' };
-// 第 8、9 節不列入缺曠統計（使用者 2026-12-27）
-const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7];
-const NO_STAT_NOTE = '第 8、9 節（輔導課、課後營隊）不列入假別統計。';
+// 第 8 節不列入缺曠統計；第 9 節看設定有沒有勾成計入（isStatPeriod）
+const statPeriods = () => [0, 1, 2, 3, 4, 5, 6, 7, 9].filter(isStatPeriod);
+const noStatNote = () => `${noStatPeriodsText()}不列入假別統計。`;
 /** 「符合缺課條件」的說明：依目前設定的計入節次（#244 #247） */
 const eligibleNote = (periods) => `符合缺課條件＝曠課、事假、缺，且在${periodsText(periods)}；之後還要依課表分到各科（無學分科目、不上課或該節沒課不列入）。`;
-/** 假別分布（不含第 8、9 節）；只出現在第 8、9 節的假別不列 */
+/** 假別分布（不含不統計的節次）；只出現在那幾節的假別不列 */
 const statByType = (att) => att.totals.byType
   .map((t) => ({ ...t, total: att.students.reduce((n, s) => n + statRecords(s).filter((r) => (r.type ?? `?${r.code}`) === t.key).length, 0) }))
   .filter((t) => t.total);
@@ -180,6 +181,7 @@ function attBatch(app, { items, failed, roster }) {
       ${cleanOf(app, items)}
       ${rosterAsk(app, roster)}
       ${staleAsk(app, items)}
+      ${levelPreview(app, items, roster && { groups: roster.groups, keys: app.ui.impAttRoster })}
       <div class="scroll"><table class="t att-batch"><thead><tr><th>順序</th><th>檔案</th><th>日期範圍</th><th class="num">資料列</th><th>和之前的紀錄合併</th><th>檢查</th></tr></thead>
         <tbody>${views.map(({ it, v }, i) => html`<tr class="${it.skip ? 'row-danger' : ''}"><td>${i + 1}</td><td class="strong">${it.imp.fileName}</td><td>${range(it)}</td><td class="num">${rowsOf(it.analysis)}</td>
           <td class="small">${it.skip ? '—' : sum(it, 'replaced') ? `取代 ${sum(it, 'replaced')} 筆（移除 ${sum(it, 'removed')} 筆），新增 ${sum(it, 'added')} 筆` : `新增 ${sum(it, 'added')} 筆`}</td>
@@ -256,7 +258,7 @@ function attOne(app, p, batch = false, roster = null) {
       </section>
       <div><h3>假別分布</h3>
         <div class="chips">${statByType(att).map((t) => html`<span class="cur-default chip ${t.key === 'absent' || t.key === 'missing' ? 'absent' : t.key === 'personal' ? 'personal' : ''} ${t.countedType || !String(t.key).startsWith('?') ? '' : 'other'}">${t.label} ${t.total}${t.countedType ? `（符合缺課條件 ${t.countedTotal}）` : ''}</span>`)}</div>
-        <p class="small muted">${eligibleNote(countedPeriodsOf(app.data.settings))}其他假別與不計入的節次完整記錄。${NO_STAT_NOTE}</p></div>
+        <p class="small muted">${eligibleNote(countedPeriodsOf(app.data.settings))}其他假別與不計入的節次完整記錄。${noStatNote()}</p></div>
       ${!ok && !p.skip ? html`<div class="note danger">✕ 缺曠節數驗算不一致（匯入彙總和原始格子逐格重算的結果不同）。可以匯入，但不一致的學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
       ${!mergedOk ? html`<div class="note danger">✕ 和之前匯入的合併後，缺曠節數驗算不一致。可以匯入，但相關學生不顯示計入數字、不交給各科判定、也不出報告。</div>` : ''}
       ${conflicts.length ? html`<div class="note danger">✕ 同一學生同一天同一節有兩筆不同假別，共 ${conflicts.length} 格。${batch ? '' : '先在學校系統修正後重新匯出較好；要現在匯入，請勾選下面的處理方式。'}</div>
@@ -269,7 +271,8 @@ function attOne(app, p, batch = false, roster = null) {
         ${diffs.length ? nameDiffTable(app, diffs) : ''}
       </div>
       ${batch ? '' : staleAsk(app, [p])}
-      ${mergePlan(summary.plan)}`,
+      ${mergePlan(summary.plan)}
+      ${batch ? '' : levelPreview(app, app.ui.imp?.att?.items ?? [p], roster && { groups: roster.groups, keys: app.ui.impAttRoster })}`,
     note: '按確定前不會改動任何資料。同一節手動登記的請假，以匯入檔為準。',
     apply: html`<button class="btn primary" data-action="att-apply" ${blocked ? 'disabled' : ''}>確定匯入 ${rows} 列、${periodsOf([p])} 節</button>`,
   };
@@ -311,7 +314,7 @@ export function attendanceList(app, cls, att, tracked) {
     <section class="card sticky-list">
       <div class="card-head"><span class="small muted">0 學分檢核對象 ${list.length} 人${att.imports.length > 1 ? `・合併 ${att.imports.length} 份匯入` : ''}${last ? `・最後匯入 ${md(localDate(last.imp.importedAt))} ${last.imp.fileName}（${last.analysis.preview.stats.dataRows} 列）` : ''}</span>
         <span class="actions"><span class="pill ok">✓ ${okN}</span>${bad.length ? html`<span class="pill danger">✕ ${bad.length}</span>` : ''}</span></div>
-      <p class="small muted">各假別節數來自缺曠檔與週課表補登，含第 0 節晨讀，不含第 8、9 節。點姓名看各科判定。</p>
+      <p class="small muted">各假別節數來自缺曠檔與週課表補登，含第 0 節晨讀，不含${noStatPeriodsText()}。點姓名看各科判定。</p>
       <div class="scroll"><table class="t att-students stack" data-freeze="2">
         <thead><tr>${head('seat')}<th class="m-hide">姓名</th>${types.map((t) => head(`t:${t}`, typeLabel(t)))}${head('counted')}<th class="m-hide">驗算</th><th class="m-hide"></th></tr></thead>
         <tbody>${list.map((r, i) => {
@@ -363,7 +366,8 @@ export function attendanceTab(app, cls, st, att) {
   const sel = app.ui.attSel?.sid === st.student.id ? app.ui.attSel : null;   // { sid, type, period } period＝null 為整列
   const cellOn = (t, p) => sel && sel.type === t && (sel.period === p || (p === 'all' && sel.period == null));
   const countedPeriods = new Set(att.imports[0]?.analysis.rules.countedPeriods ?? [1, 2, 3, 4, 5, 6, 7]);
-  const totalByPeriod = Object.fromEntries(PERIODS.map((p) => [p, a.byPeriod[p] ?? 0]));
+  const periods = statPeriods();
+  const totalByPeriod = Object.fromEntries(periods.map((p) => [p, a.byPeriod[p] ?? 0]));
   const cell = (t, p, n) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${cellOn(t.key, p) ? 'on' : ''} ${n ? '' : 'zero'}" data-label="第 ${p} 節">${n ? html`<button class="cellbtn" data-action="att-sel" data-type="${t.key}" data-period="${p}" aria-label="${typeName(t)} 第 ${p} 節 ${n} 筆">${n}</button>` : '·'}</td>`;
 
   const verifyHead = pend
@@ -381,7 +385,7 @@ export function attendanceTab(app, cls, st, att) {
   const days = groupByDay(details);
   const month = pickedMonth(days, app.ui.attMonth);
   const inMonth = month ? details.filter((r) => r.date.startsWith(month)) : details;
-  // 九種假別固定列出（0 也列）；合計不含第 8、9 節。其他假別只出現在那兩節就不列
+  // 九種假別固定列出（0 也列）；合計不含不統計的節次。其他假別只出現在那幾節就不列
   const countedTypes = att.imports[0]?.analysis.rules.countedTypes ?? ['absent', 'personal', 'missing'];
   const own = new Map(a.types.map((t) => [t.key, t]));
   const types = sortTypes([...FIXED_TYPES, ...own.keys()])
@@ -398,16 +402,16 @@ export function attendanceTab(app, cls, st, att) {
       <div class="card-head"><h2>假別與節次檢核${pend ? '（計入欄暫停顯示）' : ''}</h2>
         ${pend || !row ? '' : html`<span class="actions"><span class="pill ok" title="匯入＋彙總與原始格子逐格重算兩條路徑一致">✓ 驗算通過</span><span class="small muted">${eff ? `學務處底稿的兩條路徑都是 ${row.countedB} 節；補登後符合缺課條件 ${a.counted} 節` : `兩條路徑都是 ${row.countedB} 節`}</span></span>`}</div>
       ${eff ? html`<div class="note info">● 這位學生有週課表補登：${eff.rolled} 節補登的缺曠已併入下表${eff.cleared ? `，並取代了學務處底稿的 ${eff.cleared} 節` : ''}；明細裡標「補登」的就是。「符合缺課條件」的節數已含補登。<a href="#/roll">到週課表補登</a></div>` : ''}
-      <p class="small muted">${eligibleNote([...countedPeriods])}其他節次與假別完整列出，灰底標「不計入」。${NO_STAT_NOTE}點假別或任一格看明細。</p>
+      <p class="small muted">${eligibleNote([...countedPeriods])}其他節次與假別完整列出，灰底標「不計入」。${noStatNote()}點假別或任一格看明細。</p>
       ${planned ? html`<div class="note info">● 表內有 ${planned} 節是日期未到的預排請假：還沒缺課，日期到了才算進各科缺課。</div>` : ''}
       <div class="scroll"><table class="t att-stat stack">
-        <thead><tr><th>假別</th>${PERIODS.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${Number(p) === 0 ? '晨讀' : `第 ${p} 節`}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">假別統計合計</th><th class="num cnt">符合缺課條件</th></tr></thead>
+        <thead><tr><th>假別</th>${periods.map((p) => html`<th class="num ${countedPeriods.has(p) ? '' : 'nc'}">${Number(p) === 0 ? '晨讀' : `第 ${p} 節`}${countedPeriods.has(p) ? '' : html`<br><small>不計入</small>`}</th>`)}<th class="num">假別統計合計</th><th class="num cnt">符合缺課條件</th></tr></thead>
         <tbody>${types.map((t) => { const tag = typeTag(t); return html`<tr class="${t.type ? '' : 'row-warn'}">
           <td class="td-full ${cellOn(t.key, 'all') ? 'on' : ''}"><button class="cellbtn ${t.countedType ? 'strong' : 'muted'}" data-action="att-sel" data-type="${t.key}" data-period="">${typeName(t)}</button>${tag ? html` <span class="tag">${tag}</span>` : ''}</td>
-          ${PERIODS.map((p) => cell(t, p, t.periods[p] ?? 0))}
+          ${periods.map((p) => cell(t, p, t.periods[p] ?? 0))}
           <td class="num" data-label="假別統計合計">${t.total}</td>
           <td class="num cnt td-end" data-label="符合缺課條件">${!t.countedType ? '—' : pend ? '✕' : t.countedTotal}</td></tr>`; })}
-          <tr class="sub"><td class="td-full">合計</td>${PERIODS.map((p) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${totalByPeriod[p] ? '' : 'zero'}" data-label="第 ${p} 節">${dot(totalByPeriod[p])}</td>`)}<td class="num" data-label="假別統計合計">${statTotal(a)}</td><td class="num cnt td-end" data-label="符合缺課條件">${pend ? '✕' : a.counted}</td></tr>
+          <tr class="sub"><td class="td-full">合計</td>${periods.map((p) => html`<td class="num ${countedPeriods.has(p) ? '' : 'nc'} ${totalByPeriod[p] ? '' : 'zero'}" data-label="第 ${p} 節">${dot(totalByPeriod[p])}</td>`)}<td class="num" data-label="假別統計合計">${statTotal(a)}</td><td class="num cnt td-end" data-label="符合缺課條件">${pend ? '✕' : a.counted}</td></tr>
         </tbody></table></div>
     </section>
     ${sel && selType ? html`<section class="card sticky-list">

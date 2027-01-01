@@ -230,6 +230,7 @@ export const UI_FIELDS = {
   impTtFroms: {},
   impTtClasses: {},
   impTtReplace: {},
+  impTtMissOk: {},
   impDiffOpen: {},
   impIcsAccept: {},
   impIcsDrop: {},

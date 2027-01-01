@@ -694,6 +694,12 @@ details.more > summary { list-style: none; }
 details.more > summary::-webkit-details-marker { display: none; }
 .more-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; min-width: 220px; padding: var(--sp-sm); gap: var(--sp-xs); align-items: stretch; }
 .more-menu .btn { justify-content: flex-start; }
+/* 手機上「更多」常折到左邊，靠右貼著按鈕展開會跑出畫面：改成對齊整列操作鈕 */
+@media screen and (max-width: 719px) {
+  .page-head .actions { position: relative; }
+  .page-head details.head-more { position: static; }
+  .head-more .more-menu { left: 0; right: 0; }
+}
 .more-danger { display: flex; flex-direction: column; gap: var(--sp-xs); border-top: 1px solid var(--line); padding-top: var(--sp-sm); }
 .brand-page { display: none; }
 @media screen and (max-width: 719px) { .brand-page { display: inline; } .nav { padding: 0 var(--sp-lg); } }
@@ -2436,3 +2442,7 @@ table.t th[aria-sort] > .btn.ghost.sm { padding-left: var(--sp-2xs); padding-rig
   table.t.moves-t td.mv-state .pill { white-space: nowrap; }
   table.t.moves-t td[data-label="科目・老師"] > span.muted { display: block; }
 }
+
+/* 智慧提醒（DESIGN.md §54） */
+.rm-more > summary, .rm-patterns > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.rm-preview .vd-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); }

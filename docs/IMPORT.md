@@ -43,7 +43,7 @@ const result = computeClass({ ...input, students, absences });
   - 第1～7節出現兩列且內容不同 → 保留先讀到的，`timetable_period_twice`（紅）；其他節照舊由後面那一列蓋掉，只記下來。
   - 同一班在一個檔案裡有兩張內容不同的表 → `timetable_duplicate_class`（紅）。
   - 有**刪除線**的文字不讀，列進 `cellNotes`（`interpretation: 'struck'`，黃）。
-- **讀取錯誤跟著課表版本保存**（#269，使用者 2026-12-30 裁示）：上面標紅的項目（含 `timetable_row_unread`、`timetable_period_twice`、`timetable_remark_bad_date`、`timetable_duplicate_class` 等）記在版本的 `readIssues: [{ code, message, period?, weekday? }]`。預覽照樣可以套用；落在**計入節次**（依設定，預設第 1～7 節）或看不出是哪一節的，該班整班暫停正式判定（`timetable_errors`），待處理與課表版本頁列出，直到按「確認無誤」（版本記 `readIssuesOk`，可取回）或重新匯入。第 0、8、9 節沒勾計入的只提醒。重新匯入的內容和已存版本相同時，版本的 `readIssues` 換成這次讀到的（不同時先前的確認失效）；舊存檔沒有這個欄位，照常判定，重新匯入同一份才會補上。整張表沒有匯入的情形（少了整天欄位、找不到班級標題）沒有版本可記，只在預覽顯示。
+- **讀取錯誤跟著課表版本保存**（#269，使用者 2026-12-30 裁示）：上面標紅的項目（含 `timetable_row_unread`、`timetable_period_twice`、`timetable_remark_bad_date`、`timetable_duplicate_class` 等）記在版本的 `readIssues: [{ code, message, period?, weekday? }]`。預覽照樣可以套用；落在**計入節次**（依設定，預設第 1～7 節）或看不出是哪一節的，該班整班暫停正式判定（`timetable_errors`），待處理與課表版本頁列出，直到按「確認無誤」（版本記 `readIssuesOk`，可取回）或重新匯入。第 0、8、9 節沒勾計入的只提醒。重新匯入的內容和已存版本相同時，版本的 `readIssues` 換成這次讀到的（不同時先前的確認失效）；舊存檔沒有這個欄位，照常判定，重新匯入同一份才會補上。整張表沒有匯入的情形（少了整天欄位、找不到班級標題，或多檔匯入時某個檔讀不了）沒有版本可記：匯入預覽列出漏掉的班／天，勾選「仍要匯入其他班」之後才能套用（使用者 2027-01-01 裁示）；教師課表與非高中部班級的表不列。
 - Word 文字方塊（例如標題旁的「導師：○○○」）的文字會併入所在段落；Word 同時寫在 `mc:Choice` 與 `mc:Fallback` 的內容只讀 `mc:Choice`，不會讀兩次（課表、調課單共用）。
 
 輸出：`{ academicYear, term, classes: [{ className, classKey, grade, homeroomTeacher, version: { id, label, startDate, endDate, cells }, periodTimes, remarks, cellNotes, warnings }], skipped, warnings, stats }`。

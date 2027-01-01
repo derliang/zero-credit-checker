@@ -269,6 +269,97 @@ function detailRows(m, head, has = picker(m.omit)) {
 
 const APPENDIX_NOTE = '缺曠日期明細較多，全部列在附頁。';
 const APPENDIX_TITLE = '缺曠日期明細（附頁）';
+const APPENDIX_TITLE_MORE = '缺曠日期明細（附頁，續）';
+// 附頁排兩欄（使用者 2027-01-01）：各欄寬（週次、日期、節次、科目、學分、假別、節數）與一頁每欄放得下幾行
+const APPENDIX_WIDTHS = [450, 1180, 860, 1200, 450, 450, 450];   // Word，twips（9pt，一個全形字 180）
+const APPENDIX_GAP = 120;
+const APPENDIX_PAD = 40;   // 儲存格左右內距：欄窄，省一點才不會讓日期、科目折行
+const APPENDIX_LINES = 30;   // 每列另有內距與框線，抓滿會掉一兩列到下一頁
+const APPENDIX_XLSX_WIDTHS = [4.5, 12.5, 8, 13.5, 4.5, 5.5, 4.5];   // 日期、6 字科目一行放得下
+const APPENDIX_XLSX_GAP = 1.5;
+const APPENDIX_XLSX_PT = 780;   // 直向縮成一頁寬後，一頁資料列高加總的上限（點）
+
+/** 一段文字約幾個全形字寬 */
+const units = (v) => [...String(v)].reduce((n, c) => n + (c.codePointAt(0) > 0x2e7f ? 1 : 0.55), 0);
+/** 這一列明細約佔幾行（看最會換行的那一格）；capacity[k]＝第 k 個印出的欄一行放幾個全形字 */
+const linesOf = (fields, capacity) => (d) => { const cells = detailCells(d); return Math.max(1, ...fields.map((f, k) => Math.ceil(units(cells[f]) / capacity[k]))); };
+
+/**
+ * 明細分頁排兩欄：由上到下排左欄、再排右欄，一頁排滿換下一頁；最後一頁左右均分。
+ * 左右同一列的高度取比較高的那一邊。回傳每頁 [左欄, 右欄]。
+ */
+export function twoColumnPages(items, lines, budget) {
+  const pages = [];
+  for (let at = 0; at < items.length;) {
+    const height = (k) => { let h = 0; for (let i = 0; i < k; i++) h += Math.max(lines(items[at + i]), at + k + i < items.length ? lines(items[at + k + i]) : 0); return h; };
+    let k = Math.ceil((items.length - at) / 2);
+    while (k > 1 && height(k) > budget) k--;
+    pages.push([items.slice(at, at + k), items.slice(at + k, at + 2 * k)]);
+    at += 2 * k;
+  }
+  return pages;
+}
+
+/** Word 附頁：每頁一張「左欄｜空隙｜右欄」的表 */
+function appendixDocx(m, head, width) {
+  const has = picker(m.omit);
+  const fields = pickCols(DETAIL_KEYS.map((_, i) => i), DETAIL_KEYS, 'detail', has);
+  const side = Math.floor((width - APPENDIX_GAP) / 2);
+  const widths = fitWidths(pickCols(APPENDIX_WIDTHS, DETAIL_KEYS, 'detail', has), side);
+  const gap = { content: '', borders: { top: { val: 'nil' }, bottom: { val: 'nil' } } };
+  const blank = widths.map(() => ({ content: '', borders: { left: { val: 'nil' }, right: { val: 'nil' }, bottom: { val: 'nil' } } }));
+  const block = (detail) => detailRows({ ...m, detail }, head, has).map((row) => row.map((c) => ({ ...c, keepNext: false, sz: SZ.note, line: 240 })));
+  const pages = twoColumnPages(m.detail, linesOf(fields, widths.map((w) => (w - APPENDIX_PAD * 2) / (SZ.note * 10))), APPENDIX_LINES);
+  return pages.flatMap(([left, right], n) => {
+    const other = block(right);
+    return [
+      para(n ? APPENDIX_TITLE_MORE : APPENDIX_TITLE, { b: true, sz: SZ.head, after: 40, pageBreakBefore: true }),
+      para(metaLine(m), { sz: SZ.note, after: 120, border: LINE }),
+      table(block(left).map((row, i) => [...row, gap, ...(other[i] ?? blank)]), [...widths, width - side * 2, ...widths], { headerRows: 1, sz: SZ.note, padV: 20, padH: APPENDIX_PAD, borderColor: LINE }),
+    ];
+  });
+}
+
+/** Excel 附頁（獨立工作表）：左右兩欄，照頁插分頁線，每頁重印標題列 */
+function appendixSheet(m) {
+  const has = picker(m.omit);
+  const fields = pickCols(DETAIL_KEYS.map((_, i) => i), DETAIL_KEYS, 'detail', has);
+  const n = fields.length;
+  const widths = fields.map((f) => APPENDIX_XLSX_WIDTHS[f]);
+  const all = [...widths, APPENDIX_XLSX_GAP, ...widths];
+  const sh = new Sheet('日期明細附頁');
+  all.forEach((w, i) => sh.width(i + 1, w));
+  sh.merge(1, 1, 1, all.length, { v: APPENDIX_TITLE, s: 'title' });
+  sh.height(1, 24);
+  sh.merge(2, 1, 2, all.length, { v: metaLine(m), s: 'note' });
+  const starts = [1, n + 2];
+  for (const start of starts) fields.forEach((f, k) => sh.set(3, start + k, { v: DETAIL_HEAD[f], s: 'th' }));
+  const breaks = [];
+  let r = 4;
+  const lines = linesOf(fields, widths.map((w) => (w - 1) / 2));
+  const pt = (d) => (d ? lines(d) * 16 + 6 : 0);   // 列高自己給，分頁才和實際一致
+  twoColumnPages(m.detail, pt, APPENDIX_XLSX_PT).forEach((page, p) => {
+    if (p) breaks.push(r);
+    page[0].forEach((first, i) => {
+      sh.height(r, Math.max(pt(first), pt(page[1][i])));
+      page.forEach((list, side) => {
+        const d = list[i];
+        if (!d) return;
+        const values = detailCells(d);
+        fields.forEach((f, k) => {
+          sh.set(r, starts[side] + k, { v: values[f], s: f === 3 ? 'td' : 'tdc' });
+          if (i && d.week !== list[i - 1].week) sh.get(r, starts[side] + k).weekTop = true;
+        });
+      });
+      r++;
+    });
+  });
+  sh.printTitleRows = [3, 3];
+  sh.layout();
+  sh.landscape = false;   // 兩欄總寬只比直向多一點，直向縮到一頁寬
+  sh.rowBreaks = breaks;   // 分頁跟著左右兩欄走，不用依列高估的那一套
+  return sh;
+}
 
 export function renderWarningDocx(m) {
   const has = picker(m.omit);
@@ -308,13 +399,7 @@ export function renderWarningDocx(m) {
   }
   if (m.other && has('other')) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課${m.planned ? '，以及日期未到的預排請假' : ''}）：${m.other}。`, { sz: SZ.note, before: 60, after: 60, shade: NOTE_BG }));
   if (has('notes')) body.push(section(2, '說明'), ...m.notes.map((n) => para(n, { sz: SZ.note, after: 20, line: 240 })));
-  if (appendix) {
-    body.push(
-      para(APPENDIX_TITLE, { b: true, sz: SZ.head, after: 40, pageBreakBefore: true }),
-      para(metaLine(m), { sz: SZ.note, after: 120, border: LINE }),
-      table(detailRows(m, head), fitWidths(detailWidths(), width), { headerRows: 1, sz: SZ.dense, padV: 20, borderColor: LINE }),
-    );
-  }
+  if (appendix) body.push(...appendixDocx(m, head, width));
   body.push(...basisDocx(m.appendix, width));
   return buildDocx({ body, footer: pageFooter(`${m.className}　${m.student.seat} 號　${m.student.name}`, width), margins: { top: d.margin, bottom: d.margin, left: d.margin, right: d.margin }, title: '學生缺曠預警單' });
 }
@@ -350,7 +435,7 @@ function warningSheets(m, appendix) {
   const full = (text, style = 'note', height) => { sh.merge(r, 1, r, N, { v: text, s: style }); if (height) sh.height(r, height); r++; };
   /** 第 k 個明細欄從哪一欄開始（日期佔 dateSpan 欄） */
   const colOf = (k) => (k < 2 ? k + 1 : k + dateSpan);
-  const detailTable = (sh) => {
+  const detailTable = () => {
     const line = (values, styleOf) => {
       values.forEach((v, k) => {
         if (k === 1 && dateSpan > 1) sh.merge(r, 2, r, 1 + dateSpan, { v, s: styleOf(k) });
@@ -391,7 +476,7 @@ function warningSheets(m, appendix) {
   if (m.subjects.length && has('detail')) {
     section(1, '缺曠日期明細');
     if (appendix) full(APPENDIX_NOTE);
-    else detailTable(sh);
+    else detailTable();
   }
   r++;
   if (m.other && has('other')) {
@@ -403,15 +488,5 @@ function warningSheets(m, appendix) {
     for (const n of m.notes) full(n);
   }
   sh.layout();
-  if (!appendix) return [sh];
-  const extra = new Sheet('日期明細附頁');
-  WIDTHS.forEach((w, i) => extra.width(i + 1, w));
-  extra.merge(1, 1, 1, N, { v: APPENDIX_TITLE, s: 'title' });
-  extra.height(1, 24);
-  extra.merge(2, 1, 2, N, { v: metaLine(m), s: 'note' });
-  r = 3;
-  detailTable(extra);
-  extra.printTitleRows = [3, 3];
-  extra.layout();
-  return [sh, extra];
+  return appendix ? [sh, appendixSheet(m)] : [sh];
 }

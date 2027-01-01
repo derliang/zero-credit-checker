@@ -4,11 +4,12 @@
 //   B 以節為主：點某一節，彈出全班座號大按鈕，點座號切換，或輸入「3 12 25」Enter。
 import { daySlots } from '../../src/index.js';
 import { html, fmtDate, wdName, icon, todayIso, officialResult } from '../ui.js';
-import { trackedStudents, attendanceOf, addDays, mondayOf, weekdayOf } from '../model.js';
+import { trackedStudents, attendanceOf, compute, addDays, mondayOf, weekdayOf } from '../model.js';
 import { dayMarksOn, periodMarksOn } from './timetable.js';
 import { stepHead } from './shell.js';
 import { seatName } from './overview.js';
 import { scopeTag, scopeLabel, classPicker } from './scope.js';
+import { diffCard, diffClassesCard } from './diffcard.js';
 import { BRUSHES, PRESENT, overlayOf, baseCodes, effectiveCode, cellKey, diffRows, codeLabel, codeClass, sameCode } from '../roll.js';
 
 const PERIODS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -77,7 +78,8 @@ export function rollView(app, cls, result, scoped = {}) {
   // 第 1 項：全校時先選班（補登是在一班的週課表上點）
   if (scoped.cross) {
     const list = (scoped.members ?? []).filter((c) => trackedStudents(c).length);
-    return html`<div class="page">${head()}${classPicker(list, { title: '要補登哪一班？', hint: '週課表補登一次看一班的課表；也可以從「請假與缺曠」名單上每位學生的「補登」直接進來。' }) || html`<div class="card empty-state">還沒有 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步匯入名冊</a></div></div>`}</div>`;
+    const groups = list.filter((c) => c.rollEdits?.length).map((c) => { const r = compute(app.data, c, app.rev); return { cls: c, diff: fullDiff(app, c, r && !r.error ? r : null) }; });
+    return html`<div class="page">${head()}${diffClassesCard(app, scopeLabel(app, cls, scoped), groups)}${classPicker(list, { title: '要補登哪一班？', hint: '週課表補登一次看一班的課表；也可以從「請假與缺曠」名單上每位學生的「補登」直接進來。' }) || html`<div class="card empty-state">還沒有 0 學分檢核對象。<div class="actions"><a class="btn" href="#/classes">到第 1 步匯入名冊</a></div></div>`}</div>`;
   }
   if (!cls) return html`<div class="page">${head()}<div class="card empty-state">請先到第 1 步匯入學生名冊。<div class="actions"><a class="btn" href="#/classes">到第 1 步匯入名冊</a></div></div></div>`;
   if (!result || result.error || !result.schedule) {
@@ -178,7 +180,8 @@ export function rollView(app, cls, result, scoped = {}) {
         ${mode === 'period' ? html`<div class="roll-side">${side}</div>` : ''}
       </div>
     </section>
-    ${diffCard(diff, events.length)}
+    ${diffCard(app, cls, diff)}
+    ${diffList(app, diff, events.length)}
   </div>`;
 }
 
@@ -281,19 +284,20 @@ function periodPanel(app, wk, students, overlay, base, brush, slotSel) {
 
 // ---------------------------------------------------------------- 差異清單
 
-function diffCard(diff, nEvents) {
-  const shown = diff.slice(0, 40);
+function diffList(app, diff, nEvents) {
+  const size = Number(app.data.settings.listSize) || 50;
+  const showAll = app.ui.diffAll || diff.length <= size;
   return html`<section class="card" id="roll-diff">
     <div class="card-head"><h2>和學務處底稿的差異</h2><span class="small muted">${diff.length ? `共 ${diff.length} 格，最近的在前` : '目前沒有差異：補登的內容都和底稿一致，或還沒有補登'}</span></div>
     ${diff.length ? html`<div class="scroll"><table class="t stack">
       <thead><tr><th>日期</th><th>節次</th><th>科目</th><th>學生</th><th>學務處底稿</th><th>補登後</th><th>原因</th><th>補登時間</th><th></th></tr></thead>
-      <tbody>${shown.map((r) => html`<tr>
+      <tbody>${diff.map((r, i) => html`<tr class="${!showAll && i >= size ? 'att-more' : ''}">
         <td class="td-head">${fmtDate(r.date)}</td><td>第 ${r.period} 節</td><td>${r.subject}</td><td class="strong">${r.seat} ${r.name}</td>
         <td data-label="底稿">${r.was ? html`<span class="chip c-${codeClass(r.was)}">${codeLabel(r.was)}</span>` : html`<span class="muted">無記錄</span>`}</td>
         <td data-label="補登後"><span class="chip c-${codeClass(r.now)}">${codeLabel(r.now)}</span></td>
         <td data-label="原因">${r.reason ?? ''}</td><td class="small muted">${stamp(r.at)}</td>
         <td class="td-end"><button class="btn sm" data-action="roll-revert" data-sid="${r.studentId}" data-date="${r.date}" data-period="${r.period}">還原</button></td></tr>`)}</tbody></table></div>
-      ${diff.length > shown.length ? html`<p class="small muted">只列最近 ${shown.length} 格，完整內容請按上方「匯出差異清單」。</p>` : ''}` : ''}
+      ${showAll ? '' : html`<p class="small muted no-print">⋯ 另外 ${diff.length - size} 格　<button type="button" class="btn ghost sm" data-action="ui-toggle" data-key="diffAll">全部顯示</button></p>`}` : ''}
     <p class="small muted">補登已計入各科判定與缺曠儀表板；學生頁「缺曠檢核」也已併入補登（明細標「補登」）。資料只存在這台電腦的資料夾或存檔，不會上傳。共 ${nEvents} 筆補登紀錄（含已還原者），可用「復原」一次退一批。</p>
   </section>`;
 }

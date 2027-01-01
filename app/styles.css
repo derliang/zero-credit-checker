@@ -1326,7 +1326,8 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
 }
 
 /* 缺曠學生清單超過 40 人時畫面只先顯示 30 人，列印一律全部 */
-@media screen { table.att-students > tbody > tr.att-more { display: none; } }
+/* 超過「名單一次顯示」的列：畫面藏起來、列印照印 */
+@media screen { table.t > tbody > tr.att-more { display: none; } }
 
 /* 行事曆對話框：目前選的快捷鈕（整天／上午／下午） */
 .period-quick .btn[aria-pressed="true"] { background: var(--select); border-color: var(--select); color: var(--on-select); }
@@ -2334,3 +2335,19 @@ details.home-center > summary { cursor: pointer; min-height: 44px; display: flex
   table.stu-cal th, table.stu-cal td { padding-left: var(--sp-2xs); padding-right: var(--sp-2xs); }
   table.stu-margin > tbody > tr > td.gap-col { flex: 1 0 100%; min-width: 0; }
 }
+
+/* 假別組成與 1/2 門檻（DESIGN §53.3）、補登差異（V9） */
+.mix-track { position: relative; display: block; min-width: 100px; }
+.mix-half { position: absolute; top: -3px; bottom: -3px; border-left: 2px solid var(--warn); }
+.mix-rows { display: grid; gap: var(--sp-xs); list-style: none; margin: 0; padding: 0; }
+.mix-rows summary, .mix-rows .mix-line { display: grid; grid-template-columns: minmax(6em, 10em) minmax(0, 1fr) minmax(7em, auto); gap: var(--sp-sm); align-items: center; min-height: 44px; }
+.mix-rows summary { cursor: pointer; }
+.mix-rows details p { margin: 0 0 var(--sp-sm); }
+.mix-own { display: grid; gap: var(--sp-xs); margin-top: var(--sp-sm); }
+.mix-own p { margin: 0; }
+table.diff-grid td { min-width: 2.5em; }
+table.diff-grid summary { cursor: pointer; min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius-sm); font-weight: 700; list-style: none; }
+table.diff-grid summary.add { background: var(--select); color: var(--on-select); }
+table.diff-grid summary.del { border: 2px solid var(--control-border); }
+table.diff-grid summary.chg { border: 2px dashed var(--control-border); }
+table.diff-grid details p { margin: var(--sp-xs) 0; text-align: left; white-space: nowrap; }

@@ -134,6 +134,13 @@ export const UI_FIELDS = {
   absDayOpen: {},
   attSel: {},
   attMonth: {},                                        // 缺曠檢核明細的月份篩選
+  mixTab: {},                                          // 缺曠組成卡：分頁、收合、看表格
+  mixFold: {},
+  mixTable: {},
+  diffTab: {},                                         // 補登差異卡
+  diffFold: {},
+  diffTable: {},
+  diffAll: {},                                         // 差異清單「全部顯示」
   attAll: {},
   attWipe: { leave: false },
   attUndo: {},

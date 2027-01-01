@@ -58,7 +58,7 @@ export function mixCard(app, classes, cross, title) {
 
   const top = items[0];
   const point = reached.length ? `${reached.length} 位學生缺課已達二分之一，要適性輔導。`
-    : top?.h.missed ? `沒有人達 1/2；${top.name}${cross ? '平均' : ''}缺課最多（${count(top.h)}），其中曠課・事假・缺 ${one(top.h.hard)} 節。`
+    : top?.h.missed ? `沒有人達 1/2；${top.name}${cross ? '平均' : ''}缺課最多（${one(top.h.missed)} 節，${pct(top.h.missed, top.h.total)}%），其中曠課・事假・缺 ${one(top.h.hard)} 節。`
       : '目前沒有缺課。';
   return chartCard({ id: 'mix', ui: app.ui, title: `${title}・缺曠組成`, tabs: [{ key: 'mix', label: '假別組成', body, table, point }] });
 }

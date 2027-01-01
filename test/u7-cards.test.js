@@ -48,6 +48,19 @@ test('缺曠組成卡：全校一班一條（全班平均），點班級進入',
   assert.match(out, /平均 [\d.]+ 節/);
 });
 
+test('有人缺課達二分之一：圖上方列名提醒，重點句寫要適性輔導', () => {
+  const s = setup();
+  const student = s.cls.students.find((x) => halfAbsences(s.data, s.cls, s.result).has(x.id));
+  const slots = [...s.result.enrolled.slots].filter((at) => at.slice(0, 10) <= '2026-12-23');   // 今天以後的是預排，不算缺課
+  const need = Math.ceil(s.result.enrolled.total / 2);
+  assert.ok(slots.length >= need, '實際節次數足夠測到二分之一');
+  s.cls.absences = slots.slice(0, need).map((at, i) => { const [date, period] = at.split('#'); return { id: `half-${i}`, studentId: student.id, date, period: Number(period), type: 'sick' }; });
+  const result = compute(s.data, s.cls, 'u7-half');
+  const out = String(leaveView({ data: s.data, rev: 'u7-half', ui: freshUi() }, classView(s.data, s.cls), result, {}));
+  assert.match(out, /1 位學生缺課（公假除外）已達應出席節數二分之一：<a href="#\/student\//);
+  assert.match(out, /1 位學生缺課已達二分之一，要適性輔導。/);
+});
+
 const rows = [
   { studentId: 's1', seat: 1, name: '林一帆', date: '2026-11-30', period: 3, was: '', now: '曠' },
   { studentId: 's1', seat: 1, name: '林一帆', date: '2026-12-02', period: 1, was: '曠', now: '到' },

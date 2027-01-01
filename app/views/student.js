@@ -181,7 +181,7 @@ export function studentView(app, cls, result, studentId) {
     <section class="card stu-judge sticky-list">
       <div class="card-head"><h2>各科判定</h2>${modeTag(app)}</div>
       <div class="scroll"><table class="t stack stu-subj" data-freeze="1">
-        <thead><tr><th>科目</th><th>${trial ? html`判定（參考試算：${modeLabel(mode)}）` : '正式判定'}</th><th class="gap-col">缺課／應出席節數<span class="small muted">（虛線＝1/3）</span></th><th class="num">${GAP_HEAD}（${trial ? '參考' : '正式'}）</th><th></th></tr></thead>
+        <thead><tr><th>科目</th><th>${trial ? html`判定（參考試算：${modeLabel(mode)}）` : '正式判定'}</th><th class="gap-col">缺課／應出席節數<span class="small muted">（虛線＝1/3）</span></th><th class="num">${GAP_HEAD}（${trial ? '參考' : '正式'}）</th><th>操作</th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant, mode); const m = (k) => sr.modes[k][variant];
           if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td><td class="muted" data-label="缺課">—</td><td class="num muted td-rest" data-label="${GAP_HEAD}">—</td><td></td></tr>`;
           if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="muted" data-label="缺課">—</td><td class="num muted td-rest" data-label="${GAP_HEAD}">—</td>
@@ -200,7 +200,7 @@ export function studentView(app, cls, result, studentId) {
     <section class="card stu-summary" aria-label="摘要">
       <dl>
         <div><dt>學號</dt><dd>${st.student.studentNo || '—'}</dd></div>
-        <div><dt>事假・曠課</dt><dd>事假 ${st.leaveAbsentTotal - st.absentTotal} 節・曠課 ${st.absentTotal} 節・合計 ${st.leaveAbsentTotal} 節${st.absentAlert ? html` <span class="pill danger">曠課已達 ${result.meta.absentAlert} 節</span>` : ''}</dd></div>
+        <div><dt>事曠累計</dt><dd>曠課 ${st.absentTotal} 節・事假 ${st.leaveAbsentTotal - st.absentTotal} 節・共 ${st.leaveAbsentTotal} 節${st.absentAlert ? html` <span class="pill danger">曠課已達 ${result.meta.absentAlert} 節</span>` : ''}</dd></div>
         ${arow ? html`<div class="wide"><dt>各假別節數</dt><dd>${countsText(leaveCounts({ row: att.students.find((r) => r.student.id === studentId), student: st.student, cls }))}</dd></div>
         <div class="wide"><dt>符合缺課條件<span class="small muted">（${periodsText(countedPeriodsOf(app.data.settings))}的曠課、事假、缺）</span></dt><dd>${pend ? html`<b class="st-danger">✕ 無法確定</b>` : html`${arow.counted} 節${arow.counted ? html`<span class="small">（${splitText(countTypes((arow.records ?? []).filter((x) => x.counted)), true)}）</span>` : ''}${row ? html` <span class="pill ok">✓ 驗算通過</span>` : ''}`}</dd></div>
         ${pend ? '' : html`<div class="sub-row"><dt>計入缺課節數</dt><dd>${listed} 節</dd></div>
@@ -293,7 +293,7 @@ function leaveGrid(app, studentId, days, month) {
     },
     head: (day) => (print ? '' : html` <button type="button" class="btn ghost sm no-print" data-action="abs-day" data-key="${dayKey(day)}" aria-expanded="${expanded(day)}">明細 ${expanded(day) ? '▾' : '▸'}</button>${isFocus(app, day.date, day.list) ? html` <span class="pill info no-print">● 你剛才點選要看的紀錄</span>` : ''}`),
     rowAttrs: (day) => (!print && isFocus(app, day.date, day.list) ? raw('class="row-focus" tabindex="-1"') : ''),
-    after: (day, cols) => (print || expanded(day) ? html`<tr class="day-detail"><td colspan="${cols}" class="l"><table class="t stack day-sub"><thead><tr><th>節次</th><th>科目</th><th>假別</th><th>計入 1/3</th><th class="no-print"></th></tr></thead><tbody>${day.list.map((a) => leaveRow(app, studentId, a))}</tbody></table></td></tr>` : ''),
+    after: (day, cols) => (print || expanded(day) ? html`<tr class="day-detail"><td colspan="${cols}" class="l"><table class="t stack day-sub"><thead><tr><th>節次</th><th>科目</th><th>假別</th><th>計入 1/3</th><th class="no-print">操作</th></tr></thead><tbody>${day.list.map((a) => leaveRow(app, studentId, a))}</tbody></table></td></tr>` : ''),
   });
   return html`<p class="small muted">${DAY_GRID_HINT} 按「明細」看科目、改重大變故或刪除。</p><div class="no-print">${grid(false)}</div><div class="print-only">${grid(true)}</div>`;
 }

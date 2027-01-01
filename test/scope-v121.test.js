@@ -17,8 +17,8 @@ test('行事曆：頁首選全校時列出全部項目、共扣欄依年級，�
   const members = trackedClasses(d);
   const page = String(calendarView({ data: d, rev: 9101, ui: ui() }, classView(d, cur), { cross: true, members }));
   assert.doesNotMatch(page, /只列適用/);
-  assert.doesNotMatch(page, new RegExp(`${cur.name}(扣掉幾節|的節數)`));
-  assert.match(page, /各班扣掉幾節（有學分的課）/);
+  assert.doesNotMatch(page, new RegExp(`${cur.name}(扣掉節數|的節數)`));
+  assert.match(page, /各班扣掉節數（有學分的課）/);
   assert.match(page, /高[一二三] \d+(～\d+)? 節/);
   // 1.21.2：照常上課的行事移到下方收合區塊；表上的加收合區塊的＝全部項目
   const [, shown, total] = page.match(/顯示 (\d+)／(\d+) 筆/);
@@ -31,7 +31,7 @@ test('行事曆：頁首選一班時才篩那一班，並寫出班名', () => {
   const d = demoData();
   const cur = d.classes.find((c) => c.id === d.currentClassId);
   const page = String(calendarView({ data: d, rev: 9102, ui: ui() }, classView(d, cur), { cross: false }));
-  assert.match(page, new RegExp(`${cur.name}扣掉幾節`));
+  assert.match(page, new RegExp(`${cur.name}扣掉節數`));
 });
 
 test('全校範圍可用的頁面都收到頁首範圍（scoped），不靠目前班級', () => {

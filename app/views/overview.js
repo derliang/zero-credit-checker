@@ -381,7 +381,7 @@ function studentCard(st, subjects, { variant, mode, cross, noData }) {
     if (!r.numerator) return '';
     return line(v.cls === 'all' ? 'danger' : v.cls === 'near' ? 'warn' : '', `${v.cls === 'all' ? '✕ ' : v.cls === 'near' ? '! ' : ''}缺 ${r.numerator}／應出席節數 ${r.total}`);
   }).filter(Boolean);
-  return html`<div class="ov-person"><div class="row"><a href="${stuHref(st)}" class="ov-name">${cross ? `${st.className} ` : ''}${seatName(st.student)}</a><span class="small muted">事假 ${st.leaveAbsentTotal - st.absentTotal}・曠課 ${st.absentTotal}・合計 ${st.leaveAbsentTotal} 節</span></div>
+  return html`<div class="ov-person"><div class="row"><a href="${stuHref(st)}" class="ov-name">${cross ? `${st.className} ` : ''}${seatName(st.student)}</a><span class="small muted">曠課 ${st.absentTotal}・事假 ${st.leaveAbsentTotal - st.absentTotal}・事曠累計 ${st.leaveAbsentTotal} 節</span></div>
     ${st.pendingVerify ? html`<p class="small st-warn">! 待驗算</p>` : lines.length ? lines : html`<p class="small muted">${noData ? '— 還沒有缺曠資料' : '— 沒有缺課紀錄'}</p>`}</div>`;
 }
 
@@ -453,11 +453,11 @@ function classTable(app, cls, result, students, { variant, mode, filter }) {
   };
   return html`<div class="mx-list ${app.ui.ovTable ? 'off' : ''}">${rows.map((st) => studentCard(st, subjects, { variant, mode, cross: false, noData }))}</div>
     <div class="mx-wrap ${app.ui.ovTable ? '' : 'off'}"><div class="scroll"><table class="mx compact" data-freeze="5">
-      <thead><tr><th scope="col">座號</th><th scope="col" class="ta-left name-col">姓名</th><th class="nowrap" scope="col">事假<div class="h2">節</div></th><th class="nowrap" scope="col">曠課<div class="h2">紅底＝達 ${absentAlertOf(app.data.settings.absentAlert)}</div></th><th class="nowrap" scope="col">合計<div class="h2">事＋曠</div></th>${subjects.map(head)}</tr></thead>
+      <thead><tr><th scope="col">座號</th><th scope="col" class="ta-left name-col">姓名</th><th class="nowrap" scope="col">曠課<div class="h2">含缺・紅底＝達 ${absentAlertOf(app.data.settings.absentAlert)}</div></th><th class="nowrap" scope="col">事假<div class="h2">節</div></th><th class="nowrap" scope="col">事曠累計<div class="h2">節</div></th>${subjects.map(head)}</tr></thead>
       <tbody>${rows.map((st) => html`<tr>
         <td class="seat">${st.student.seat ?? ''}</td>
         <th scope="row" class="name"><a href="${stuHref(st)}">${st.student.name}</a></th>
-        <td class="nowrap tally">${st.leaveAbsentTotal - st.absentTotal}</td><td class="nowrap tally ${st.absentAlert ? 'absent-alert' : ''}">${st.absentTotal}</td><td class="nowrap tally">${st.leaveAbsentTotal}</td>
+        <td class="nowrap tally ${st.absentAlert ? 'absent-alert' : ''}">${st.absentTotal}</td><td class="nowrap tally">${st.leaveAbsentTotal - st.absentTotal}</td><td class="nowrap tally">${st.leaveAbsentTotal}</td>
         ${subjects.map((s) => cell(st, s))}
       </tr>`)}</tbody></table></div></div>`;
 }

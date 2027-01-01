@@ -81,10 +81,9 @@ export function calendarGaps(data, list) {
   return out;
 }
 
-/** 有曠課（含缺）、那一節實際課表卻沒課：待處理按過「確認」的不算；整段沒有課表的日子由暫停判定那一項列 */
+/** 有曠課（含缺）、那一節實際課表卻沒課（整段沒有課表的日子也算，課表缺漏不暫停判定）：待處理按過「確認」的不算 */
 function noClassRows(data, cls, result) {
-  const gapDays = new Set((result?.anomalies ?? []).filter((a) => a.code === 'no_timetable_version').map((a) => a.date));
-  return (result?.students ?? []).flatMap((st) => (st.anomalies ?? []).filter((a) => a.code === 'absence_no_class' && !gapDays.has(a.date))
+  return (result?.students ?? []).flatMap((st) => (st.anomalies ?? []).filter((a) => a.code === 'absence_no_class')
     .filter((a) => ['absent', 'missing'].includes(st.absences?.find((x) => x.id === a.absenceId && x.date === a.date && x.period === a.period)?.type))
     .filter((a) => !isAcked(data, { ...a, studentId: st.student.id, classId: cls.id }))
     .map((a) => `${cls.name} ${st.student.seat ?? ''} 號 ${st.student.name ?? ''}：${Number(a.date.slice(5, 7))}/${Number(a.date.slice(8))} 第 ${a.period} 節`));

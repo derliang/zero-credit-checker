@@ -44,6 +44,14 @@ test('有曠課但課表沒課：缺也算、事假不算；待處理按過確�
   assert.ok(!codes(data).includes('noclass'));
 });
 
+test('整段沒有課表的日子有曠課：也擋定案', () => {
+  const data = ready();
+  const cls = data.classes[0];
+  cls.absences.push({ id: 'n3', studentId: cls.students[0].id, date: '2026-09-16', period: 1, type: 'absent' });
+  for (const v of data.school.classes[cls.classKey].timetableVersions) if (v.startDate < '2026-09-21') v.startDate = '2026-09-21';
+  assert.match(failed(data).find((x) => x.code === 'noclass').detail[0], /9\/16 第 1 節/);
+});
+
 test('行事曆不齊：待確認項目、看不出日期的固定行事、沒有不上課標記的國定假日', () => {
   const data = ready();
   data.school.calendar.pending = [{ date: '2026-11-02', label: '全校活動', source: 'ics:範例-x' }];

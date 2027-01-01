@@ -547,6 +547,17 @@ export function previouslyDeleted(data, ck, mv, issuedDate, fileName) {
 }
 
 /**
+ * 這一列先前是不是按過「修正後套用」：回傳改過的那一筆。重新匯入原本的單要維持改過的內容，不能變回待確認。
+ * orig＝修正前的單據內容；舊存檔沒有 orig，用同一份檔（指紋）的同一個單號認。
+ */
+export function fixedBefore(data, ck, mv, issuedDate, print) {
+  if (!mv.from || !mv.to) return null;
+  const row = (x) => `${x.from.date}#${x.from.period}>${x.to.date}#${x.to.period}`;
+  return data.school?.classes?.[ck]?.moves.find((x) => x.fixed && !x.restated && (x.issuedDate ?? '') === (issuedDate ?? '')
+    && (x.orig ? x.orig.subject === mv.subject && row(x.orig) === row(mv) : x.id === mv.id && !!x.fp?.includes(print))) ?? null;
+}
+
+/**
  * 套用調課單：每班（含沒在檢核的班）都存進全校資料。
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
@@ -592,6 +603,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
         if (!restore.has(mv.id)) { n.skippedDeleted = (n.skippedDeleted ?? 0) + 1; continue; }
         restored.add(deletedKey({ ...mv, issuedDate: sheet.issuedDate, source: fileName }));
       }
+      const edited = fixedBefore(data, sheet.classKey, mv, sheet.issuedDate, print);
+      if (edited) { sc.moves = sc.moves.map((x) => (x === edited ? { ...x, fp: [...new Set([...(x.fp ?? []), print])].slice(-20) } : x)); continue; }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName,
         fp: [print], ...(parser ? { parser } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
       // 備註寫取消的列預設只記成取消；使用者勾了「仍要套用」才當一般調課
@@ -711,7 +724,7 @@ export function missingMoves(data, files) {
   const slips = new Set(files.flatMap((f) => f.preview.sheets.filter((s) => s.issuedDate).map((s) => `${f.fileName}|${s.issuedDate}`)));
   const inFile = new Set(files.flatMap((f) => [...f.preview.sheets, ...(f.preview.skipped ?? [])].flatMap((s) => (s.moves ?? []).filter((m) => m.from && m.to).map(sig))));
   return Object.entries(data.school?.classes ?? {}).flatMap(([ck, sc]) => (sc.moves ?? [])
-    .filter((m) => m.issuedDate && !m.cancelled && m.from && m.to && slips.has(`${m.source}|${m.issuedDate}`) && !inFile.has(sig(m)))
+    .filter((m) => m.issuedDate && !m.cancelled && m.from && m.to && slips.has(`${m.source}|${m.issuedDate}`) && !inFile.has(sig(m.orig ? { ...m, ...m.orig } : m)) && !(m.fixed && !m.orig))
     .map((m) => ({ classKey: ck, className: sc.className, id: m.id, subject: m.subject, from: m.from, to: m.to, fileName: m.source })));
 }
 
@@ -898,7 +911,7 @@ export function fixPendingMove(data, ck, moveId, { subject, from, to }) {
     if (m.id !== moveId) return m;
     hit = true;
     const { pending, pendingReason, seen, ...rest } = m;
-    return { ...rest, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}), log: logMove(m, 'fix') };
+    return { ...rest, orig: m.orig ?? { subject: m.subject, from: m.from, to: m.to }, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}), log: logMove(m, 'fix') };
   });
   return hit;
 }

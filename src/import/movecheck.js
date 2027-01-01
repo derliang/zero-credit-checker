@@ -156,9 +156,11 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     if (!versions || !rows.length) continue;
 
     // 已存的調課：重新匯入的同一筆（同單號或同內容）不重複算
-    const inFile = new Set(rows.map(content));
+    // 「同內容」要連發單日一起比：換回原時段的新單，原訂→改訂和原本那張互換完全一樣，只比節次會把原本那張整個拿掉
+    const record = (m) => `${content(m)}|${m.issuedDate ?? ''}`;
+    const inFile = new Set(rows.map(record));
     const reissued = new Set(rows.map((m) => `${bare(m.id)}|${at(m.from)}`));
-    const stored = (ctx.moves ?? []).filter((m) => m.from && m.to && !m.pending && !m.cancelled && !inFile.has(content(m)) && !reissued.has(`${m.id}|${at(m.from)}`));
+    const stored = (ctx.moves ?? []).filter((m) => m.from && m.to && !m.pending && !m.cancelled && !inFile.has(record(m)) && !reissued.has(`${m.id}|${at(m.from)}`));
     const confirmedBefore = new Set((ctx.moves ?? []).filter((m) => m.confirmed && m.from && m.to).map((m) => `${m.subject ?? ''}|${content(m)}`));
 
     // 依匯入先後排：內容和發單日都沒變的（重新匯入舊的那批）沿用已存那筆的位置與號碼

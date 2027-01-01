@@ -148,7 +148,7 @@ test('缺課明細表：取消基本資料與表格欄位後不印', () => {
   assert.ok(!doc.includes('任課教師：') && !doc.includes('學號／座號') && !doc.includes('比例') && !doc.includes('原定'));
   assert.ok(doc.includes('週次') && doc.includes('上課節數') && doc.includes('1/3 門檻') && doc.includes('正式判定'));
   const texts = Object.values(book(renderXlsx(m))).flatMap((cells) => [...cells.values()].map((c) => String(c.v)));
-  assert.ok(!texts.includes('比例') && !texts.includes('原定\n節數') && !texts.includes('週別') && !texts.some((t) => t.includes('任課教師：')));
+  assert.ok(!texts.includes('比例') && !texts.includes('原定\n節數') && !texts.includes('週型') && !texts.some((t) => t.includes('任課教師：')));
   // 產生時間與資料指紋固定印出（使用者 2026-12-31），舊設定裡的取消代碼忽略
   assert.ok(words(renderDocx(evidence(['info.generated'])), 'word/footer1.xml').includes('資料指紋'));
   assert.ok(doc.slice(0, doc.indexOf('報告內容')).includes('資料指紋') && texts.some((t) => t.includes('資料指紋：')));

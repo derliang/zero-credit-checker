@@ -558,6 +558,35 @@ export function fixedBefore(data, ck, mv, issuedDate, print) {
 }
 
 /**
+ * 重新匯入匯過的單：先前存下、不是待確認的列維持原本的狀態（套用或取消），不因這次核對不上改列待確認（直接改寫 check.results）。
+ * 匯入核對是「原始課表＋發單日較早的單」逐張比的，沒有算自動取代與扣下的列；之後才匯入、發單日較早的單也會讓結果和第一次不同。
+ * 只認同一份檔（指紋），或整張單每一列都匯過（舊存檔沒有指紋、換了檔名）：改過內容的單仍整張照目前的課表核對。
+ * 原始檔才看得出的原因（刪除線、可能已取消等，fileHold）照樣列待確認。要排在 markReverts 之前。
+ */
+export function keepStoredRows(data, preview, check, print) {
+  const byId = new Map(check.results.map((r) => [r.moveId, r]));
+  for (const sheet of preview.sheets) {
+    const stored = data.school?.classes?.[sheet.classKey]?.moves ?? [];
+    if (!stored.length) continue;
+    const rows = sheet.moves.filter((m) => m.from && m.to && !m.cancelled && !byId.get(m.id)?.superseded).map((m) => ({
+      r: byId.get(m.id),
+      old: repeatsOf(stored, m, sheet.issuedDate, sheet.sheetNo).filter((x) => x.subject === m.subject && !x.pending && !x.restated),
+      changed: !!fixedBefore(data, sheet.classKey, m, sheet.issuedDate, print) || previouslyDeleted(data, sheet.classKey, m, sheet.issuedDate, ''),
+    }));
+    const whole = rows.every((x) => x.old.length || x.changed);
+    for (const { r, old } of rows) {
+      if (!r || r.fileHold || (r.status !== 'mismatch' && r.status !== 'from_empty')) continue;
+      if (!old.length || !(whole || old.some((x) => x.fp?.includes(print)))) continue;
+      delete r.cause;
+      delete r.suggested;
+      delete r.hold;
+      delete r.sheetHeld;
+      Object.assign(r, { status: 'ok', accepted: true, severity: null, message: '先前匯入過，維持原本的狀態' });
+    }
+  }
+}
+
+/**
  * 套用調課單：每班（含沒在檢核的班）都存進全校資料。
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。

@@ -143,6 +143,14 @@ export const UI_FIELDS = {
   diffFold: {},
   diffTable: {},
   diffAll: {},                                         // 差異清單「全部顯示」
+  dedMonth: {},                                        // 日期類表的月份篩選與排序（§53.4）
+  dedSort: {},
+  mvMonth: {},
+  mvSort: {},
+  diffSort: {},
+  absSort: {},                                         // 學生頁缺曠紀錄、缺曠檢核明細的日期方向
+  attDaySort: {},
+  drSort: {},
   attAll: {},
   attWipe: { leave: false },
   attUndo: {},

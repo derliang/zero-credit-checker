@@ -1,5 +1,7 @@
 // 第 4 步 調課單：匯入調課單（預覽對話框）、調課紀錄、待確認的調課、手動新增、「本學期沒有調課」
 import { html, raw, fmtDate, periodLabel, icon, todayIso, readableDates, withMonthRows } from '../ui.js';
+import { sortState, sortRows, sortHead, sortPick, mergesWeeks, weekBodies } from '../weektable.js';
+import { monthFilter, pickedMonth } from './daygrid.js';
 import { wipeButton, wipeUndoNote } from './wipe.js';
 import { moveNote } from './movenote.js';
 import { movesStatus, movesConfirmedText } from './movesconfirm.js';
@@ -15,7 +17,7 @@ import { moveCalCard } from './movecal.js';
 export { pendingKind };
 import { scopeTag, scopeLabel, onlyNote } from './scope.js';
 import { resolveMoves, issuedDateOf, sheetLabel, buildActualSchedule, daySlots } from '../../src/schedule.js';
-import { noticeKey, subjectWord } from '../../src/move-notices.js';
+import { noticeKey, subjectWord, moveSubject } from '../../src/move-notices.js';
 import { dates } from '../../src/index.js';
 import { compareClassName } from '../dashboard.js';
 import { homeroomOf } from '../homeroom.js';
@@ -93,14 +95,16 @@ function replacedNote(by, status) {
 /** 這筆調課的問題：撞課時寫出另一筆並可一起看；附「確認無誤」。已確認的不再列 */
 export function problemNotes(app, cls, result, m) {
   const open = new Set((result?.moveNotices ?? []).map((n) => n.key));
+  // 手動新增沒寫單據科目的也要看得出是哪一科
+  const word = (x) => subjectWord(moveSubject(result, (result.moveLog ?? []).find((y) => y.id === x.id) ?? x));
   return (result?.anomalies ?? []).filter((a) => a.severity === 'error' && (a.moveId === m.id || a.moveIds?.includes(m.id) || a.relatedIds?.includes(m.id)))
     .map((a) => ({ a, key: noticeKey({ ...a, classId: cls.id }) })).filter((x) => open.has(x.key))
     .map(({ a, key }) => {
       // 同一個問題牽到幾筆調課（規則 32）：完整說明只寫在一筆，其他筆只指過去
       const anchor = (cls.moves ?? []).find((x) => x.id === (a.moveId ?? a.relatedIds?.[0] ?? a.moveIds?.[0]));
-      if (anchor && anchor.id !== m.id) return html`同一節的提示寫在另一筆（${sheetLabel(anchor) || '另一張單'}，原訂 ${fmtDate(anchor.from.date)} ${periodLabel(anchor.from.period)} ${subjectWord(anchor.subject)}）<span class="move-msg-acts no-print"><a class="btn sm" href="#/moves?move=${anchor.id}">看那一筆</a></span>`;
+      if (anchor && anchor.id !== m.id) return html`同一節的提示寫在另一筆（${sheetLabel(anchor) || '另一張單'}，原訂 ${fmtDate(anchor.from.date)} ${periodLabel(anchor.from.period)} ${word(anchor)}）<span class="move-msg-acts no-print"><a class="btn sm" href="#/moves?move=${anchor.id}">看那一筆</a></span>`;
       const others = (cls.moves ?? []).filter((x) => x.id !== m.id && a.relatedIds?.includes(x.id));
-      return html`${a.message}${others.map((x) => html`<span class="move-other">　另一筆：${sheetLabel(x)}，原訂 ${fmtDate(x.from.date)} ${periodLabel(x.from.period)} ${subjectWord(x.subject)} → 改訂 ${fmtDate(x.to.date)} ${periodLabel(x.to.period)}</span>`)}
+      return html`${a.message}${others.map((x) => html`<span class="move-other">　另一筆：${sheetLabel(x)}，原訂 ${fmtDate(x.from.date)} ${periodLabel(x.from.period)} ${word(x)} → 改訂 ${fmtDate(x.to.date)} ${periodLabel(x.to.period)}</span>`)}
         <span class="move-msg-acts no-print">${others.length ? html`<a class="btn sm" href="#/moves?move=${a.relatedIds.join(',')}">兩筆一起看</a>` : ''}<button type="button" class="btn sm" data-action="movenote-ok" data-key="${key}">確認無誤</button></span>`;
     });
 }
@@ -240,7 +244,8 @@ export function moveRows(app, _cls, scoped = {}, result = null) {
     return raw.map((stored, i) => {
       const a = annotated[i] ?? stored;
       // 舊單只失效一部分扣下的列：沒有存成待確認，畫面照待確認顯示
-      const m = a.held ? { ...stored, pending: true, held: true, pendingReason: a.pendingReason } : stored;
+      // 取消掉的待確認列照「已取消」顯示、不算筆數（存的 pending 不動，恢復後回到待確認）
+      const m = a.held ? { ...stored, pending: true, held: true, pendingReason: a.pendingReason } : stored.cancelled && stored.pending ? { ...stored, pending: false } : stored;
       const by = resolved.get(stored);
       const state = m.pending ? 'pending' : a.autoReplacedBy || by ? 'replaced' : m.cancelled ? 'cancelled' : conflict.has(m.id) ? 'conflict' : 'applied';
       return { k, name: sc.className ?? k, sc, m, a, by, auto: a.autoReplacedBy, wins: a.autoReplaces, state, t: tracked.has(k), log: log?.get(m.id), teacher: teacherAt(sc, m.from) };
@@ -297,9 +302,17 @@ function rowActions(app, r, i) {
 }
 
 /** 明細表（逐筆、某一張單、某一天共用）：有班級、老師欄 */
-function moveTable(app, list, { multi, cls, result, flagged = new Map() }) {
+function moveTable(app, all, { multi, cls, result, flagged = new Map(), byMonth = false }) {
+  // 週次｜原訂日期｜原訂節次｜改訂日期｜改訂節次（§53.4，取代「序」與「原訂 → 改訂」）
+  const days = all.map((r) => ({ date: r.m.from?.date ?? '' })).filter((d) => d.date).sort((a, b) => a.date.localeCompare(b.date));
+  const month = byMonth ? pickedMonth(days, app.ui.mvMonth) : '';
+  const state = sortState(app.ui, 'mvSort');
+  const list = sortRows(month ? all.filter((r) => r.m.from?.date?.startsWith(month)) : all, state, {
+    week: (r) => r.m.from?.date ?? '', date: (r) => r.m.from?.date ?? '', period: (r) => r.m.from?.period,
+    toDate: (r) => r.m.to?.date ?? '', toPeriod: (r) => Number(r.m.to?.period), subject: (r) => rowSubject(r) ?? '',
+  });
   if (!list.length) return html`<div class="empty-state">沒有符合條件的調課。</div>`;
-  const cols = multi ? 7 : 6;
+  const cols = multi ? 9 : 8;   // 週次欄以外的欄數
   // 清單上「要核對」的那幾筆：在紀錄表也寫原因、可直接按「確認無誤」
   const checkRow = (r) => {
     const f = r.m.pending ? null : flagged.get(r.m.id);
@@ -315,13 +328,21 @@ function moveTable(app, list, { multi, cls, result, flagged = new Map() }) {
     { action: 'mv-batch-restore', label: (n) => `恢復 ${n} 筆`, keys: keysIf((r) => r.m.cancelled) },
     { action: 'mv-batch-del', del: true, label: (n) => `刪除 ${n} 筆` },
   ]);
-  return html`${bar}<div class="scroll"><table class="t stack moves-t">
-    <thead><tr><th>序</th>${multi ? html`<th>班級</th>` : ''}<th>單號</th><th>科目・老師</th><th>原訂 → 改訂</th><th>狀態</th><th>操作</th></tr></thead>
-    <tbody>${list.map((r, i) => {
+  const head = (col, label, cls) => sortHead(app.ui, 'mvSort', col, label, cls);
+  const when = (x) => (x?.date ? fmtDate(x.date) : '');
+  const slotNo = (x) => (x?.date ? periodLabel(x.period).replace(/^第 (.+) 節$/, '$1') : '');   // 欄名已寫節次，格內寫數字
+  return html`${byMonth ? monthFilter(days, 'mvMonth', month) : ''}${sortPick(app.ui, 'mvSort', [['date', '原訂日期'], ['toDate', '改訂日期'], ['subject', '科目']])}${bar}<div class="scroll"><table class="t stack moves-t" data-freeze="2">
+    <thead><tr>${head('week', '週次', 'num')}${head('date', '原訂日期')}${head('period', '原訂節次')}${head('toDate', '改訂日期')}${head('toPeriod', '改訂節次')}${multi ? html`<th>班級</th>` : ''}<th>單號</th>${head('subject', '科目・老師')}<th>狀態</th><th>操作</th></tr></thead>
+    ${weekBodies(app.data, list, { date: (r) => r.m.from?.date, merge: mergesWeeks(state), row: (r, i) => {
       const messages = cls && !r.m.pending && r.k === cls.classKey && !flagged.has(r.m.id) ? problemNotes(app, cls, result, r.m) : [];
-      return html`<tr class="${[isAt(app, r.m) && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}><td class="muted nw" data-label="序">${r.a.autoReplacedBy || pickable.length < 2 ? '' : pickRowBox(app, 'mv', keyOf(r), `第 ${i + 1} 筆`)}${i + 1}</td>${multi ? html`<td class="td-head nw">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td><td class="td-full" data-label="原訂 → 改訂">${moveSpan(r.m, rowSubject(r))}</td>
-        <td class="td-full mv-state">${stateCell(app, r)}</td><td class="td-full"><div class="actions">${rowActions(app, r, i)}</div></td></tr>${msgRow('danger', cols, messages)}${checkRow(r)}`;
-    })}</tbody></table></div>`;
+      const focus = isAt(app, r.m);
+      return {
+        attrs: html`class="${[focus && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${focus ? raw('tabindex="-1"') : ''}`,
+        cells: html`<td class="td-head nw" data-label="原訂日期">${r.a.autoReplacedBy || pickable.length < 2 ? '' : pickRowBox(app, 'mv', keyOf(r), `第 ${i + 1} 筆`)}${when(r.m.from)}</td><td class="num" data-label="原訂節次">${slotNo(r.m.from)}</td><td class="nw" data-label="改訂日期">${when(r.m.to)}</td><td class="num" data-label="改訂節次">${slotNo(r.m.to)}</td>${multi ? html`<td class="nw" data-label="班級">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td>
+        <td class="td-full mv-state">${stateCell(app, r)}</td><td class="td-full"><div class="actions">${rowActions(app, r, i)}</div></td>`,
+        after: [msgRow('danger', cols, messages), checkRow(r)],
+      };
+    } })}</table></div>`;
 }
 
 /** 清單上「要核對」的件 → 每筆調課的原因（給調課紀錄表用） */
@@ -472,7 +493,7 @@ function movesBody(app, cls, result, rows, scoped, flagged) {
   const seg = html`<div class="seg" role="group" aria-label="檢視方式">${VIEWS.map(([k, l]) => html`<button aria-pressed="${view === k}" data-action="ui" data-key="mvView" data-value="${k}">${l}</button>`)}</div>`;
   const opts = { multi, cls: scoped.cross ? null : cls, result, flagged };
   let body;
-  if (view === 'list') body = moveTable(app, shown, opts);
+  if (view === 'list') body = moveTable(app, shown, { ...opts, byMonth: true });
   else if (view === 'date') {
     const day = app.ui.mvDay || todayIso();
     const list = shown.filter((r) => r.m.from?.date === day || r.m.to?.date === day);

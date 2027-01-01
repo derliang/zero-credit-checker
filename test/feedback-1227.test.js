@@ -68,6 +68,6 @@ test('問題訊息放在該筆下面一整列', () => {
 
 test('調課紀錄的操作欄固定在右邊，刪除鈕不被擠出畫面', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  assert.equal(read('../app/views/moves.js').split('<table class="t stack moves-t">').length - 1, 1, '第 6 項：明細表共用一個');
+  assert.equal(read('../app/views/moves.js').split('<table class="t stack moves-t" data-freeze="2">').length - 1, 1, '第 6 項：明細表共用一個');
   assert.match(read('../app/styles.css'), /table\.t\.moves-t :is\(thead th, tr:not\(\.row-msg\) > td\):last-child \{ position: relative; z-index: 1; transform: translateX\(var\(--sxr, 0px\)\);/);
 });

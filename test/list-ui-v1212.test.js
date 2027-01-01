@@ -26,7 +26,7 @@ test('月份分隔列：月份一換才插一列，寫「9 月」；同一份清
   assert.equal(monthLabel('2026-12'), '12 月');
 });
 
-test('行事曆：全校清單是長清單（標題、欄名會黏住），逐筆清單、年級並排、照常上課的行事都有月份分隔列', () => {
+test('行事曆：全校清單是長清單（標題、欄名會黏住），逐筆清單、年級並排、照常上課的行事都是週次首欄、用月份篩選', () => {
   for (const calView of ['list', 'grade']) {
     const data = demoData();
     const app = { data, rev: 1, ui: { variant: 'noExclusion', calView, calNormal: true } };
@@ -35,11 +35,14 @@ test('行事曆：全校清單是長清單（標題、欄名會黏住），逐�
     assert.match(sec, /^[\s\S]*?<section class="card sticky-list" id="ded-school">/, calView);
     assert.match(sec, /不上課的節次（不算進應出席節數）・全校/);
     const main = sec.slice(0, sec.indexOf('class="cal-normal'));
-    const months = [...main.matchAll(/class="month-row"><th colspan="\d" scope="colgroup">(\d+) 月/g)].map((m) => Number(m[1]));
-    assert.ok(months.length >= 2, `${calView} 有月份分隔列`);
-    assert.equal(new Set(months).size, months.length, `${calView} 同一個月只分隔一次`);
+    assert.match(main, /<th[^>]*>(<button[^>]*>)?週次/, calView);
+    assert.match(main, /<fieldset class="pick-radios day-months no-print">/, calView);
+    assert.doesNotMatch(main, /month-row/, calView);
+    const bodies = main.split('<tbody class="week-group">').slice(1).map((x) => x.split('</tbody>')[0]);
+    assert.ok(bodies.length >= 2, calView);
+    for (const x of bodies) assert.equal((x.match(/class="num week-cell"/g) ?? []).length, 1, `${calView} 一週只寫一次週次`);
     const normal = sec.slice(sec.indexOf('class="cal-normal'));
-    if (normal.includes('<tbody>')) assert.match(normal, /照常上課的行事（\d+ 筆）[\s\S]*class="month-row"/);
+    if (normal.includes('<tbody')) assert.match(normal, /class="num week-cell"/);
   }
 });
 

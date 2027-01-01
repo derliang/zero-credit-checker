@@ -96,9 +96,10 @@ const pillOf = (level) => html`<span class="${LEVEL[level][0]}">${LEVEL[level][1
 /** 缺曠檔「套用前」：套用後誰的判定會升、會降。roster＝{ groups, keys }（勾了用缺曠檔建名單時） */
 export function levelPreview(app, items, roster = null) {
   if (!items.some((x) => !x.skip)) return '';
+  const variant = app.ui.variant ?? 'noExclusion';
   let diff = memo.get(items);
-  if (!diff || diff.rev !== app.rev || diff.variant !== app.ui.variant) {
-    diff = { rev: app.rev, variant: app.ui.variant, ...previewLevels(app.data, app.rev, app.ui.variant, (after) => {
+  if (!diff || diff.rev !== app.rev || diff.variant !== variant) {
+    diff = { rev: app.rev, variant, ...previewLevels(app.data, app.rev, variant, (after) => {
       if (roster?.keys?.length) addRoster(after, roster.groups, roster.keys);
       for (const it of items) if (!it.skip) applyAttendanceImport(after, it.imp, it.analysis);
     }) };

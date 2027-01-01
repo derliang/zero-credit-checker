@@ -6,6 +6,8 @@ import { flipDistance, reviewRows, studentPatterns, peerOutliers, levelDiff, wee
 import { readAttendanceFile, applyAttendanceImport } from '../app/attendance.js';
 import { prepareAttendance, levelSnapshot } from '../app/importbatch.js';
 import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builder.js';
+import { peerCard } from '../app/views/reminders.js';
+import { classView, compute } from '../app/model.js';
 
 const opt = { variant: 'noExclusion', mode: 'broad' };
 const sr = (subject, numerator, total, extra = {}) => ({ subject, modes: { broad: { noExclusion: { numerator, total, level: 'near' } } }, ...extra });
@@ -59,8 +61,13 @@ test('套用前的判定升降：不改原本的資料', () => {
   const diff = previewLevels(d, 1, 'noExclusion', (after) => { for (const it of items) applyAttendanceImport(after, it.imp, it.analysis); });
   assert.equal(JSON.stringify(d.attendance ?? null), before);
   assert.ok(diff.up.length > 0);
-  assert.equal(diff.down.length, 0);
-  assert.equal(levelSnapshot(d, 1, 'noExclusion').size > 0, true);
+  // 預覽要和真的套用一樣（含降級）
+  const was = levelSnapshot(d, 2, 'noExclusion');
+  const applied = structuredClone(d);
+  for (const it of items) applyAttendanceImport(applied, it.imp, it.analysis);
+  const real = levelDiff(was, levelSnapshot(applied, 3, 'noExclusion'));
+  const keys = (x) => x.map((r) => `${r.studentId}|${r.subject}|${r.now.level}`).sort();
+  assert.deepEqual([keys(diff.up), keys(diff.down)], [keys(real.up), keys(real.down)]);
 });
 
 test('缺週：沒匯入到的週，和匯入範圍內整週空白的週', () => {
@@ -78,4 +85,18 @@ test('缺週：沒匯入到的週，和匯入範圍內整週空白的週', () =>
 test('複核清單可以產生 Excel', () => {
   const bytes = renderReviewXlsx({ title: '複核清單', sub: '虛構', rows: [{ className: '甲班', name: '1 號 林一帆', subject: '數學', reached: false, numerator: 30, total: 93, periods: 1 }] });
   assert.equal(String.fromCharCode(...bytes.slice(0, 2)), 'PK');
+});
+
+test('課表頁的互比卡：同年級三班、一班少幾節才出現', () => {
+  const d = demoData();
+  const first = d.classes[0];
+  d.classes.push({ ...structuredClone(first), id: 'c3', name: '高一丙班', classKey: '高一丙' });
+  const source = d.school.classes[first.classKey];
+  d.school.classes['高一丙'] = structuredClone(source);
+  d.school.classes[d.classes[1].classKey] = structuredClone(source);
+  assert.equal(String(peerCard({ data: d, rev: 11 }, classView(d, first))), '', '三班節數一樣不列');
+  for (const v of d.school.classes['高一丙'].timetableVersions) for (const day of Object.values(v.cells)) for (const [p, cell] of Object.entries(day)) if (cell?.subject === '國文') delete day[p];
+  for (const v of d.school.classes['高一丙'].timetableVersions) v.cells[1] = { ...v.cells[1], 1: { subject: '國文' } };
+  d.classes[2].subjectSettings = { ...d.classes[2].subjectSettings, 國文: { credits: compute(d, classView(d, first), 12).subjects.find((s) => s.subject === '國文').credits } };
+  assert.match(String(peerCard({ data: d, rev: 13 }, classView(d, first))), /同年級節數差很多/);
 });

@@ -376,7 +376,7 @@ function downloadTodoList() {
 
 function downloadReviewList() {
   const list = reviewForExport();
-  if (!list?.rows.length) { problem('目前沒有需要複核的學生'); return; }
+  if (!list?.rows.length) { toast('目前沒有需要複核的學生'); return; }
   const title = '複核清單（差幾節就翻盤）';
   downloadFile({ bytes: renderReviewXlsx({ title, sub: `${list.scopeName}　｜　製表 ${todayIso()}　｜　共 ${list.rows.length} 筆`, rows: list.rows }), mime: MIME.xlsx, fileName: `複核清單_${fileNamePart(list.scopeName)}_${todayIso().replace(/-/g, '')}.xlsx` });
   toast(`已產生複核清單（${list.rows.length} 筆）`);

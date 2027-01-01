@@ -102,7 +102,7 @@ export function renderXlsx(model) {
       : '每週上課節數＝「每節明細」中該週計入的節數。計入缺課由「缺席明細」COUNTIFS 而來（不排除重大變故）。',
     s: 'note',
   });
-  const wkHead = { week: '週次', range: '日期', type: '週別', allotted: '原定\n節數', moved: '調課增減', deducted: '不上課節數', sessions: '上課節數', counted: '計入缺課', cumulative: '累計缺課', detail: '本週缺席與不上課' };
+  const wkHead = { week: '週次', range: '日期', type: '週型', allotted: '原定\n節數', moved: '調課增減', deducted: '不上課節數', sessions: '上課節數', counted: '計入缺課', cumulative: '累計缺課', detail: '本週缺席與不上課' };
   wkCols.forEach((key, i) => wk.merge(4, i + 1, 5, i + 1, { v: wkHead[key], s: 'th' }));
   wk.freeze = { row: 6, col: 2 };
   wk.printTitleRows = [4, 5];

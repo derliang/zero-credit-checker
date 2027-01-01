@@ -4,6 +4,7 @@ import { wipeButton, wipeUndoNote } from './wipe.js';
 import { semesterWeeks } from '../../src/weeks.js';
 import { listEntries } from '../calendar-list.js';
 import { schoolDeductions, deductionDialogs } from './deductions.js';
+import { weekCalendarCard, calendarTab, calendarTabs } from './weekcal.js';
 import { stepHead, choiceCards, fileButton } from './shell.js';
 import { calendarLinks } from '../gcal.js';
 import { canStartInDownloads } from '../pickfile.js';
@@ -66,6 +67,7 @@ export function calendarView(app, cls, scoped = {}) {
   const weeks = semesterWeeks(sem.startDate, sem.endDate);
   const cal = app.data.school?.calendar;
   const has = !!(cal?.dayMarks?.length || cal?.periodMarks?.length);
+  const tab = ok ? calendarTab(app) : 'list';
   // 主要按鈕依狀態：沒資料→匯入；有資料→檢查扣除清單
   return html`<div class="page">
     ${stepHead('calendar', '學期與行事曆', '設定學期日期，確認哪些節次不算進應出席節數。',
@@ -81,8 +83,10 @@ export function calendarView(app, cls, scoped = {}) {
       </div>
       ${ok ? semesterNote(app, weeks) : html`<div class="note danger">✕ 開學日與休業式還沒填好，或開學日晚於休業式。</div>`}
     </section>
+    ${ok ? calendarTabs(tab) : ''}
+    ${ok ? html`<div class="${tab === 'week' ? '' : 'screen-hidden'}">${weekCalendarCard(app, cls, scoped)}</div>` : ''}
     ${fixedTable(app)}
-    ${schoolDeductions(app, cls, scoped)}
+    ${schoolDeductions(app, cls, scoped, { hidden: tab === 'week' })}
     ${deductionDialogs(app, cls)}${fixedDateDialog(app)}${fixedNewDialog(app)}
   </div>`;
 }

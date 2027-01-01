@@ -67,7 +67,7 @@ test('匯入選錯的檔：預覽裡說明原因，不改資料', async () => {
 test('設定頁的勾選真的改到資料，再勾回來就還原', async () => {
   await demo();
   await dom.goto('#/settings');
-  for (const action of ['cal-rule', 'counted-period', 'rule']) {
+  for (const action of ['cal-rule', 'counted-period']) {
     const tab = dom.all('[data-action="ui"][data-key="setTab"]').map((x) => x.dataset.value);
     for (const value of [null, ...tab]) {
       if (value !== null) await dom.click('ui', { key: 'setTab', value });

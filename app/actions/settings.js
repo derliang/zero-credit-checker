@@ -1,7 +1,7 @@
 // 設定頁與整批刪除的動作（#324）：判定規則、類別、修正規則、還原預設、提示條「知道了」
 import { DEFAULT_COUNTED_PERIODS, DELIVERY_MARKERS } from '../../src/constants.js';
 import { DEFAULT_MODE_RULES } from '../../src/index.js';
-import { emptyData, countedPeriodsOf, syncCalendar, modeRulesOf, numberSetting } from '../model.js';
+import { emptyData, countedPeriodsOf, syncCalendar, modeRulesOf, numberSetting, allMarkTypes } from '../model.js';
 import { calRulesOf } from '../../src/calendar-rules.js';
 import { exportRules, importRules, removeRule, ruleConflict, rulesOf, saveRule } from '../rules.js';
 import { waitOf } from '../final.js';
@@ -97,7 +97,7 @@ export const settingsClick = {
     if (!name) return;
     const key = `custom_${Date.now().toString(36)}`;
     change((data) => { data.settings.markTypes = { ...data.settings.markTypes, [key]: name }; });
-    toast(`已新增「${name}」，預設照常上課；要扣請在上面的表勾選`);
+    toast(`已新增「${name}」，預設算節數；不要算的話在上面的表選「不算節數」`);
   },
   'marktype-del': ({ d }) => {
     if (!armed(`marktype-del:${d.type}`)) return; change((data) => {
@@ -105,6 +105,9 @@ export const settingsClick = {
       for (const m of ['broad', 'loose']) data.settings.modeRules[m] = data.settings.modeRules[m].filter((k) => k !== d.type);
     });
   },
+  // 一類二選一：data-value '1'＝算節數、''＝不算節數（列在 modeRules 裡）
+  'rule': ({ d }) => { setRules(d.mode, [d.type], !d.value); },
+  'rule-all': ({ d }) => { setRules('broad', Object.keys(allMarkTypes(app.data)), !d.value); },
   'rules-default': () => {
     change((data) => {
       data.settings.modeRules = structuredClone(emptyData().settings.modeRules);
@@ -114,18 +117,21 @@ export const settingsClick = {
   },
 };
 
+/** 「開學典禮」「學生活動」設為不算節數和判讀規則衝突：以選擇為準，關掉「學校活動一律照常上課」 */
+function setRules(mode, keys, off) {
+  const now = modeRulesOf(app.data)[mode];
+  if (keys.every((k) => now.includes(k) === off)) return;   // 本來就是這樣：不留紀錄
+  const overrides = off && keys.some((k) => ['opening', 'activity'].includes(k)) && calRulesOf(app.data.settings).activity;
+  change((data) => {
+    const list = new Set(overrides ? modeRulesOf(data)[mode] : data.settings.modeRules[mode]);
+    for (const k of keys) if (off) list.add(k); else list.delete(k);
+    data.settings.modeRules = { ...data.settings.modeRules, [mode]: [...list] };
+    if (overrides) { data.settings.calRules = { ...(data.settings.calRules ?? {}), activity: false }; syncCalendar(data); }
+  });
+  if (overrides) toast('以你的選擇為準：已關閉判讀規則「學校活動一律照常上課」');
+}
+
 export const settingsChange = {
-  // 勾「開學典禮」「學生活動」和判讀規則衝突：以勾選為準，關掉「學校活動一律照常上課」
-  'rule': ({ t, d }) => {
-    const overrides = t.checked && ['opening', 'activity'].includes(d.type) && calRulesOf(app.data.settings).activity;
-    change((data) => {
-      const list = new Set(overrides ? modeRulesOf(data)[d.mode] : data.settings.modeRules[d.mode]);
-      if (t.checked) list.add(d.type); else list.delete(d.type);
-      data.settings.modeRules = { ...data.settings.modeRules, [d.mode]: [...list] };
-      if (overrides) { data.settings.calRules = { ...(data.settings.calRules ?? {}), activity: false }; syncCalendar(data); }
-    });
-    if (overrides) toast('以你的勾選為準：已關閉判讀規則「學校活動一律照常上課」');
-  },
   'set': ({ t, d }) => { change((data) => { data.settings[d.key] = t.value; }); },
   'set-check': ({ t, d }) => { change((data) => { data.settings[d.key] = t.checked; }); },
   'counted-period': ({ t, d, a }) => {

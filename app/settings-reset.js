@@ -42,7 +42,7 @@ const SORT = { seat: '座號', counted: '計入缺課節數多的在前', near: 
 const FIELDS = {
   officialMode: ['正式判定算法', (s) => modeLabel(officialModeOf(s.officialMode))],
   calRules: ['行事曆判讀規則', (s) => { const on = calRulesOf(s); const off = CAL_RULES.filter((r) => !on[r.key]).map((r) => r.label); return off.length ? `關掉：${off.join('、')}` : '全部開著'; }],
-  modeRules: ['不上課的類別', (s, data) => { const types = allMarkTypes(data); return Object.keys(types).filter((k) => s.modeRules.broad.includes(k)).map((k) => types[k]).join('、') || '都不勾'; }],
+  modeRules: ['不上課的類別', (s, data) => { const types = allMarkTypes(data); return Object.keys(types).filter((k) => s.modeRules.broad.includes(k)).map((k) => types[k]).join('、') || '每一類都算節數'; }],
   weekRule: ['零星週與週數', (s) => (s.weekRule === 'count' ? '使用正式週數' : '按實際上課日算')],
   weekCount: ['指定週數', (s) => (s.weekCount ? `${s.weekCount} 週` : '沒有指定')],
   amLast: ['上午到第幾節', (s) => `第 ${s.amLast ?? DEFAULTS.amLast} 節`],

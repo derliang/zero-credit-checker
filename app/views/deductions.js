@@ -194,6 +194,14 @@ function trashBlock(app) {
   </details>`;
 }
 
+/** 學期週曆點一天後列出的項目：上不上課、修改、刪除和逐筆清單是同一套按鈕 */
+export function dayEntryList(data, items) {
+  const types = allMarkTypes(data);
+  return html`<ul class="plain-list wk-items">${items.map((e) => html`<li>
+    <span class="wk-what"><b>${e.label || typeName(types, e.type)}</b> <span class="small muted">${typeName(types, e.type)}・${periodText(e.periods)}・${scopeText(e)}</span>${e.pending ? html` <span class="small t-warn">! 待確認：${e.reason}</span>` : ''}</span>
+    ${switchButton(data, e)} ${actions(e)}</li>`)}</ul>`;
+}
+
 // ---------- 單科明細 ----------
 
 /** 算式＋扣除清單兩張卡 */
@@ -365,7 +373,7 @@ function breakdownRow(app, classes, e) {
   </div></td></tr>`;
 }
 
-export function schoolDeductions(app, cls, scoped = {}) {
+export function schoolDeductions(app, cls, scoped = {}, { hidden = false } = {}) {
   if (scoped.cross) cls = null;   // 第 8 項：全校／年級時顯示全部項目，不篩班
   const data = app.data;
   const types = allMarkTypes(data);
@@ -443,7 +451,7 @@ export function schoolDeductions(app, cls, scoped = {}) {
       ${pickedN ? html`<button class="btn sm row-del" data-action="cal-batch-del">${icon('trash', 16)}刪除勾選的 ${pickedN} 筆</button>` : ''}
     </div>` : '';
   const pickBox = (e) => (e.ref?.store !== 'fixed' ? html`<label class="check no-print"><input type="checkbox" data-action="cal-pick" data-key="${pickKey(e)}" aria-label="勾選 ${e.label}" ${picked.has(pickKey(e)) ? 'checked' : ''}></label> ` : '');
-  return html`${ruleBanner(app)}<section class="card sticky-list" id="ded-school">
+  return html`${ruleBanner(app)}<section class="card sticky-list${hidden ? ' screen-hidden' : ''}" id="ded-school">
     <div class="card-head"><h2>不上課的節次（不算進應出席節數）・${g ? GRADE[g] : '全校'}</h2><button class="btn" data-action="cal-new">＋ 新增行事曆項目</button></div>
     <p class="small muted">全校共用一份，依「適用」欄套到各班；改一筆會影響所有適用的班級（在課表頁對單一班級調整過的除外）。${ok ? `「扣掉幾節」欄是${real.name}那天扣掉的有學分課節數；要看別班，在頁首「目前查看」換班。` : crossCells ? '「各班扣掉幾節」依年級列出各班那天扣掉幾節有學分的課（第 8、9 節與沒有學分的課不算）；同年級各班不同時寫出範圍。整天的項目＝那班當天全部有學分的課。' : ''}</p>
     ${noGradeClass ? html`<div class="note info">這個年級沒有檢核班級，所以「各班扣掉幾節」欄沒有數字。</div>` : ''}

@@ -116,6 +116,28 @@ export function attendanceCoverage(data) {
   return out;
 }
 
+/**
+ * 匯入過缺曠檔的班，資料的缺口。findGaps 與資料覆蓋時間軸（app/coverage.js）共用。
+ * head＝開學後沒匯到；inner＝中間中斷；stale＝超過約一週沒更新；behind＝比其他班少匯。
+ * @returns {{ kind: string, from: string, to: string, days: number }[]} from、to 是缺的第一個與最後一個上課日
+ */
+export function attendanceGapRuns(data, cls, ranges, { today, latest }) {
+  const days = schoolDays(data, cls);
+  const first = ranges[0].from;
+  const last = ranges.at(-1).to;
+  const out = [];
+  const head = days.filter((d) => d < first);
+  if (head.length >= ATT_EDGE_DAYS) out.push({ kind: 'head', from: head[0], to: head.at(-1), days: head.length });
+  for (const r of uncoveredRuns(days.filter((d) => d > first && d < last), (d) => ranges.some((x) => x.from <= d && d <= x.to))) {
+    if (r.days >= ATT_BREAK_DAYS) out.push({ kind: 'inner', ...r });
+  }
+  const stale = staleDays(data, cls, last, today);
+  const after = days.filter((d) => d > last && d < (stale ? today : addDays(latest || last, 1)));
+  if (stale) out.push({ kind: 'stale', from: after[0], to: after.at(-1), days: stale });
+  else if (after.length >= ATT_EDGE_DAYS) out.push({ kind: 'behind', from: after[0], to: after.at(-1), days: after.length });
+  return out;
+}
+
 const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4, none: 5 };
 
 /** 暫停判定的原因代碼 → 到哪一頁處理 */
@@ -246,7 +268,7 @@ export function calendarBasis(data) {
   };
 }
 
-function unappliedMoveIds(data) {
+export function unappliedMoveIds(data) {
   const out = new Set();
   for (const sc of Object.values(data.school?.classes ?? {})) {
     if (!sc.moves?.length) continue;
@@ -323,15 +345,12 @@ export function findGaps(data, classes, today = todayLocal()) {
     else if (c.ranges.length) {
       const first = c.ranges[0].from;
       const last = c.ranges.at(-1).to;
-      const head = days.filter((d) => d < first);
-      if (head.length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠匯入從 ${md(first)} 起，${mdRange(head[0], head.at(-1))} 沒有匯入紀錄`, 'att', '補匯這段', c);
-      const inner = days.filter((d) => d > first && d < last);
-      for (const r of uncoveredRuns(inner, (d) => c.ranges.some((x) => x.from <= d && d <= x.to))) {
-        if (r.days >= ATT_BREAK_DAYS) add('danger', `${c.name}：缺曠 ${mdRange(r.from, r.to)} 中斷（${r.days} 個上課日）`, 'att', '補匯這段', c);
+      for (const r of attendanceGapRuns(data, c.cls, c.ranges, { today, latest })) {
+        if (r.kind === 'head') add('warn', `${c.name}：缺曠匯入從 ${md(first)} 起，${mdRange(r.from, r.to)} 沒有匯入紀錄`, 'att', '補匯這段', c);
+        else if (r.kind === 'inner') add('danger', `${c.name}：缺曠 ${mdRange(r.from, r.to)} 中斷（${r.days} 個上課日）`, 'att', '補匯這段', c);
+        else if (r.kind === 'stale') add('warn', `${c.name}：缺曠只到 ${md(last)}，之後 ${r.days} 個上課日沒有匯入紀錄`, 'att', '匯入缺曠檔…', c);
+        else add('warn', `${c.name}：缺曠只到 ${md(last)}，其他班到 ${md(latest)}`, 'att', '匯入缺曠檔…', c);
       }
-      const stale = staleDays(data, c.cls, last, today);
-      if (stale) add('warn', `${c.name}：缺曠只到 ${md(last)}，之後 ${stale} 個上課日沒有匯入紀錄`, 'att', '匯入缺曠檔…', c);
-      else if (days.filter((d) => d > last && d <= latest).length >= ATT_EDGE_DAYS) add('warn', `${c.name}：缺曠只到 ${md(last)}，其他班到 ${md(latest)}`, 'att', '匯入缺曠檔…', c);
     }
     const bad = c.students.filter((s) => s.pending).length;
     if (bad) add('danger', `${c.name}：${bad} 位學生缺曠驗算不一致`, 'leave', '到缺曠清單', c);

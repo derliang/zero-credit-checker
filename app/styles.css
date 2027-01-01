@@ -2334,3 +2334,58 @@ details.home-center > summary { cursor: pointer; min-height: 44px; display: flex
   table.stu-cal th, table.stu-cal td { padding-left: var(--sp-2xs); padding-right: var(--sp-2xs); }
   table.stu-margin > tbody > tr > td.gap-col { flex: 1 0 100%; min-width: 0; }
 }
+
+/* ---------- 資料覆蓋時間軸（§53.3；缺口黃色＋「!」） ---------- */
+.cov { display: flex; flex-direction: column; gap: var(--sp-sm); }
+.cov-row { display: grid; grid-template-columns: minmax(6.5em, 9em) minmax(0, 1fr); gap: var(--sp-sm); align-items: center; }
+.cov-name { display: flex; flex-direction: column; min-width: 0; font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.cov-name > span:empty { display: none; }
+.cov-track { position: relative; height: 28px; border-radius: var(--radius-xs); background: var(--surface-sunk); }
+.cov-axis .cov-track { height: calc(2 * var(--lh-sm)); background: none; }
+.cov-tick, .cov-now { position: absolute; font-size: var(--fs-xs); line-height: var(--lh-sm); white-space: nowrap; }
+.cov-tick { top: 0; color: var(--muted); }
+.cov-now { bottom: 0; font-weight: 700; transform: translateX(-50%); }
+.cov-now.start { transform: none; }
+.cov-now.end { transform: translateX(-100%); }
+.cov-seg { position: absolute; top: var(--sp-xs); bottom: var(--sp-xs); box-sizing: border-box; overflow: hidden; border-radius: var(--radius-xs); font-size: var(--fs-xs); font-style: normal; line-height: var(--lh-sm); white-space: nowrap; text-overflow: ellipsis; text-indent: var(--sp-xs); }
+.cov-data { background: var(--select); color: var(--on-select); }
+.cov-gap { border: 1px solid var(--warn); background: var(--warn-soft); color: var(--warn-text); font-weight: 700; line-height: var(--lh-xs); text-decoration: none; }
+.cov-off { min-width: 2px; background: var(--holiday); }
+.cov-exam { min-width: 2px; background: var(--exam); }
+.cov-away { border: 1px dashed var(--control-border); background: var(--surface); color: var(--muted); line-height: var(--lh-xs); }
+.cov-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--ink); pointer-events: none; }
+.cov-change { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--ink); font-style: normal; pointer-events: none; }
+.cov-change b { position: absolute; top: calc(-1 * var(--sp-xs)); left: 2px; padding: 0 2px; border-radius: var(--radius-xs); background: var(--surface); font-size: var(--fs-xs); line-height: var(--lh-xs); }
+.cov-move { position: absolute; top: 10px; width: 8px; height: 8px; margin-left: -4px; border: 1px solid var(--surface); border-radius: 50%; background: var(--ok); }
+.cov-move.pending { background: var(--warn); }
+.cov-legend, .wk-legend { display: flex; flex-wrap: wrap; gap: var(--sp-xs) var(--sp-md); }
+.cov-sw { display: inline-block; width: var(--sp-md); height: var(--sp-md); margin-right: var(--sp-xs); vertical-align: -2px; box-sizing: border-box; border-radius: var(--radius-xs); }
+.cov-sw.cov-move { position: static; margin-left: 0; border-radius: 50%; }
+
+/* ---------- 學期週曆（§53.3） ---------- */
+.cal-main { align-self: flex-start; }
+.wk-block { display: flex; flex-direction: column; gap: var(--sp-xs); margin-bottom: var(--sp-md); min-width: 0; }
+table.weekcal { width: 100%; border-collapse: collapse; table-layout: fixed; }
+table.weekcal th, table.weekcal td { height: 32px; padding: 0; border: 1px solid var(--line); text-align: center; font-size: var(--fs-sm); line-height: var(--lh-sm); }
+table.weekcal:not(.tall) { min-width: 640px; }
+table.weekcal th:first-child { width: 3.5em; }
+table.weekcal.tall th:first-child { width: 5.5em; white-space: nowrap; }
+table.weekcal td > button { display: block; width: 100%; height: 100%; min-height: 32px; padding: 0; border: 0; border-radius: 0; background: none; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+table.weekcal td > button[aria-pressed="true"] { outline: 2px solid var(--focus); outline-offset: -2px; }
+.wk-off { background: var(--holiday-soft); color: var(--holiday); }
+.wk-exam { background: var(--exam-soft); color: var(--exam-text); }
+.wk-part { background: var(--surface-sunk); color: var(--holiday); }
+table.weekcal td.wk-part { border-style: dashed; border-color: var(--control-border); }
+.wk-pending { background: var(--warn-soft); color: var(--warn-text); }
+.wk-mock { color: var(--muted); }
+table.weekcal tr.wk-detail-row > td { height: auto; padding: var(--sp-sm); text-align: left; }
+table.weekcal td.wk-out { background: var(--ground); }
+table.weekcal td.wk-today { box-shadow: inset 0 0 0 2px var(--ink); }
+.wk-key { display: inline-block; min-width: 1.8em; border: 1px solid var(--line); border-radius: var(--radius-xs); text-align: center; }
+.wk-items li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); padding: var(--sp-xs) 0; }
+.wk-items .wk-what { flex: 1 1 220px; }
+@media screen and (max-width: 719px) {
+  .cov-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2xs); }
+  .cov-name { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: var(--sp-sm); }
+  .cov-axis .cov-name { display: none; }
+}

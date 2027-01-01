@@ -177,6 +177,14 @@ export const movesClick = {
   },
   'move-keep': ({ d }) => { let now = null; change((data) => { now = toggleKeepMove(data, d.ck, d.id); }); toast(now ? '已恢復：這筆不再由較新的單自動取代（同一節若有兩筆會列為同節多課）' : '已改回由較新的單自動取代'); },
   'mv-sheet-toggle': ({ d }) => { const s0 = new Set(app.ui.mvSheets ?? []); if (s0.has(d.key)) s0.delete(d.key); else s0.add(d.key); app.ui.mvSheets = [...s0]; render(); },
+  // 調課週曆點一天：清單只列那天；再點一次取消
+  'mv-cal-day': ({ d }) => {
+    const on = app.ui.mvf?.from === d.date && app.ui.mvf?.to === d.date;
+    app.ui.mvf = { ...app.ui.mvf, from: on ? '' : d.date, to: on ? '' : d.date };
+    app.ui.moveAt = null;
+    if (!on) app.ui.mvView = 'list';
+    render();
+  },
   'move-unmark': () => { app.ui.moveAt = null; render(); },
   'no-moves': ({ d }) => { change((data) => { data.settings.noMoves = d.value === '1'; }); toast(d.value === '1' ? '已標記本學期沒有調課' : '已取消標記'); },
 };

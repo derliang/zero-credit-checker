@@ -2334,3 +2334,12 @@ details.home-center > summary { cursor: pointer; min-height: 44px; display: flex
   table.stu-cal th, table.stu-cal td { padding-left: var(--sp-2xs); padding-right: var(--sp-2xs); }
   table.stu-margin > tbody > tr > td.gap-col { flex: 1 0 100%; min-width: 0; }
 }
+
+/* 調課週曆（DESIGN.md §53.3）：格子整格可點，色階沿用 heat1～heat5 */
+table.t.move-cal th, table.t.move-cal td { text-align: center; padding: var(--sp-xs) 2px; }
+table.t.move-cal { table-layout: fixed; }
+table.t.move-cal thead th:first-child { width: 5.5em; }
+table.t.move-cal tbody th { white-space: nowrap; }
+.move-cal .cal-day { width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.move-cal .cal-day:hover, .move-cal .cal-day:focus-visible { text-decoration: underline; }
+.move-cal .cal-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--ink); font-weight: 700; }

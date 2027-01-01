@@ -87,6 +87,8 @@ export const UI_FIELDS = {
   // ---------- 第 3 步：學期與行事曆 ----------
   calForm: { leave: null },
   calNext: {},                                         // 別頁按「修改」：換頁後打開編輯
+  calMain: {},                                         // 週曆／逐筆清單
+  calDay: { leave: '' },                              // 週曆上點開的那一天
   calView: {},
   calType: {},
   calGrade: {},
@@ -172,6 +174,10 @@ export const UI_FIELDS = {
   ovMatrix: { init: true },
   ovTab: {},
   ovTable: {},
+  wkcFold: {},                                         // 學期週曆
+  covcTab: {},                                         // 請假與缺曠頁的資料覆蓋
+  covcFold: {},
+  covcTable: {},
   ovchartTab: {},                                      // 檢核結果的圖表卡
   ovchartTable: {},
   ovchartFold: {},

@@ -154,7 +154,7 @@ export const calendarClick = {
     changeUndoable((data) => { out = batchSetGrades(data, keys, grades); },
       () => `已把 ${out.done} 筆改成${grades.length ? grades.map((n) => ['高一', '高二', '高三'][n - 1]).join('、') : '全校'}${out.failed ? `；${out.failed} 筆要先個別修改` : ''}${out.done + out.failed < keys.length ? '；待確認、固定行事表與自動列沒有改' : ''}`);
   },
-  'cal-new': ({ d, c }) => { app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues(d.scope === 'class' ? { classes: [c.name] } : undefined) }; render(); },
+  'cal-new': ({ d, c }) => { app.ui.dedDel = ''; app.ui.calForm = { ref: null, error: '', values: calValues({ ...(d.date ? { date: d.date } : {}), ...(d.scope === 'class' ? { classes: [c.name] } : {}) }) }; render(); },
   'cal-edit': ({ d }) => {
     if (d.store === 'fixed') { openFxDate(d.which); return; }
     const ref = calRef(d);

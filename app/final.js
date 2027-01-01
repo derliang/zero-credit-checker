@@ -1,7 +1,10 @@
 // 學期最終定案（#328）：比「可定案」更嚴的一關。任何一項看不出來就當沒過（寧可不定案）。
 // 不含校務系統統計對帳與依據核定定版（使用者 2026-12-31 裁示）。
+// 調課套不上、行事曆不齊、有曠課但課表沒課、學分差超過一成：平時照算，只有定案擋（使用者 2027-01-01）。
 import { compute, marksOf, movesConfirmed, trackedClasses, trackedStudents, gradeEndDateOf } from './model.js';
-import { calendarBasis } from './dashboard.js';
+import { calendarBasis, gradeOfClass } from './dashboard.js';
+import { fixedRows } from './fixed.js';
+import { isAcked } from './pending.js';
 import { currentVerdicts, verdictChanges } from './verdicts.js';
 import { addDays } from '../src/date.js';
 import { RULEBOOK_VERSION } from '../src/rulebook.js';
@@ -52,7 +55,43 @@ export function waitDeadline(lastDay, wait, dayMarks = []) {
 }
 
 /**
- * @param {{ classes: {name, lastDay, deadline, coveredTo, exportedOn, blocked, held}[], movesOk, calendarTo, unseen }} f
+ * 行事曆上該扣、卻看不到的固定行事（固定行事表，app/fixed.js）：國定假日沒有任何不上課標記、
+ * 考試看不出日期。補行事曆、在固定行事表填日期或刪掉那一項就清掉。
+ * @param {{ cls, marks }[]} list 檢核的班與它的不上課標記
+ */
+export function calendarGaps(data, list) {
+  const out = [];
+  const pending = calendarBasis(data).pending;
+  if (pending) out.push(`行事曆還有 ${pending} 筆待確認`);
+  const { startDate, endDate } = data.semester;
+  if (!startDate || !endDate || !list.length) return out;
+  const grades = new Set(list.map((x) => gradeOfClass(data, x.cls)));
+  const marked = (d) => list.every((x) => x.marks.some((m) => (m.type ?? m.kind) !== 'makeup' && m.date <= d && d <= (m.endDate ?? m.date)));
+  const md = (d) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+  for (const r of fixedRows(data)) {
+    const it = r.item;
+    if (it.user || !['day', 'periods', 'end'].includes(it.deduct) || ['start', 'end'].includes(it.id)) continue;
+    if (it.grades && !grades.has(0) && !it.grades.some((g) => grades.has(g))) continue;
+    if (r.source === 'miss') out.push(`${it.name}：行事曆看不出日期（到固定行事表填日期，沒有這一項就刪掉）`);
+    else if (r.source === 'rule' && it.holiday) {
+      const lost = r.dates.filter((d) => d >= startDate && d <= endDate && !marked(d));
+      if (lost.length) out.push(`${it.name} ${lost.map(md).join('、')}：行事曆上沒有，目前算照常上課`);
+    }
+  }
+  return out;
+}
+
+/** 有曠課（含缺）、那一節實際課表卻沒課：待處理按過「確認」的不算；整段沒有課表的日子由暫停判定那一項列 */
+function noClassRows(data, cls, result) {
+  const gapDays = new Set((result?.anomalies ?? []).filter((a) => a.code === 'no_timetable_version').map((a) => a.date));
+  return (result?.students ?? []).flatMap((st) => (st.anomalies ?? []).filter((a) => a.code === 'absence_no_class' && !gapDays.has(a.date))
+    .filter((a) => ['absent', 'missing'].includes(st.absences?.find((x) => x.id === a.absenceId && x.date === a.date && x.period === a.period)?.type))
+    .filter((a) => !isAcked(data, { ...a, studentId: st.student.id, classId: cls.id }))
+    .map((a) => `${cls.name} ${st.student.seat ?? ''} 號 ${st.student.name ?? ''}：${Number(a.date.slice(5, 7))}/${Number(a.date.slice(8))} 第 ${a.period} 節`));
+}
+
+/**
+ * @param {{ classes: {name, lastDay, deadline, coveredTo, exportedOn, blocked, held, slips?, noClass?, credits?}[], movesOk, calendarTo, calendarGaps?, unseen, operator }} f
  * @returns {{ code, label, ok, detail: string[] }[]} detail＝缺什麼（哪幾班、差到哪天）
  */
 export function finalChecks(f) {
@@ -64,10 +103,15 @@ export function finalChecks(f) {
   item('coverage', '缺曠涵蓋到最後上課日', [...none, ...each((c) => !c.coveredTo || c.coveredTo < c.lastDay, (c) => `${c.name}：${c.coveredTo ? `缺曠資料到 ${md(c.coveredTo)}` : '還沒有缺曠資料'}，最後上課日是 ${md(c.lastDay)}`)]);
   item('fresh', '缺曠是在補請假期限之後匯出的', [...none, ...each((c) => !c.exportedOn || c.exportedOn <= c.deadline, (c) => `${c.name}：${c.exportedOn ? `缺曠檔匯出於 ${md(c.exportedOn)}，要晚於 ${md(c.deadline)}` : `還沒有缺曠檔，要在 ${md(c.deadline)} 之後匯出`}`)]);
   item('moves', '調課單確認已全部匯入', f.movesOk ? [] : ['還沒確認調課單都已匯入']);
+  const all = (key) => f.classes.flatMap((c) => c[key] ?? []);
+  item('slips', '調課單都套得上', all('slips'));
   const end = f.classes.reduce((m, c) => (c.lastDay > m ? c.lastDay : m), '');
-  item('calendar', '行事曆涵蓋到學期末', f.calendarTo && f.calendarTo >= end ? [] : [f.calendarTo ? `行事曆檔案只到 ${md(f.calendarTo)}` : '看不出行事曆涵蓋到哪天，請匯入學期行事曆']);
+  item('calendar', '行事曆齊全、涵蓋到學期末', [...(f.calendarTo && f.calendarTo >= end ? [] : [f.calendarTo ? `行事曆檔案只到 ${md(f.calendarTo)}` : '看不出行事曆涵蓋到哪天，請匯入學期行事曆']), ...(f.calendarGaps ?? [])]);
+  item('noclass', '有曠課的節次，課表上都有課', all('noClass'));
+  item('credits', '學分和課表節數差不超過一成', all('credits'));
   item('held', '沒有暫停判定的學生', [...each((c) => c.blocked, (c) => `${c.name}：${c.blocked}`), ...each((c) => c.held > 0, (c) => `${c.name}：${c.held} 位學生暫停判定`)]);
   item('seen', '判定改變都看過了', f.unseen ? ['檢核結果還有沒按「知道了」的判定改變'] : []);
+  item('operator', '已填定案人姓名', String(f.operator ?? '').trim() ? [] : ['定案人（操作者姓名）還沒填']);
   return out;
 }
 
@@ -82,6 +126,10 @@ export function finalFacts(data, rev = 0) {
     const lastDay = lastClassDay(data.semester.startDate, gradeEndDateOf(data, cls) || data.semester.endDate, marks);
     const blocked = result ? (result.readiness ?? []).find((x) => !x.ok && x.blocking && !x.subjects?.length)?.label ?? result.blocked ?? '' : '學期起訖日還沒設定';
     return {
+      cls, marks,
+      slips: (result?.moveNotices ?? []).map((n) => `${cls.name}：${n.title.replace(/^請再確認 | 的調課$/g, '')}`),
+      noClass: noClassRows(data, cls, result),
+      credits: (result?.subjects ?? []).filter((s) => s.totalDoubt).map((s) => `${cls.name} ${s.subject}：${s.totalDoubt}`),   // 改學分或改課表才清得掉
       name: cls.name, lastDay, deadline: waitDeadline(lastDay, wait, marks),
       coveredTo: result?.attendance?.coveredTo ?? '', exportedOn: result?.attendance?.exportedOn ?? '',
       blocked,
@@ -90,6 +138,8 @@ export function finalFacts(data, rev = 0) {
   });
   return {
     classes,
+    calendarGaps: calendarGaps(data, classes),
+    operator: data.operator ?? '',
     movesOk: movesConfirmed(data, results[0]?.result?.attendance?.stamps),
     calendarTo: calendarBasis(data).covers?.to ?? '',
     unseen: !!verdictChanges(data, currentVerdicts(data, rev)),
@@ -101,21 +151,23 @@ export function finalFacts(data, rev = 0) {
 export const finalsOf = (data) => data.finals ?? [];
 export const lockedFinal = (data) => { const last = finalsOf(data).at(-1); return last && !last.unlocked ? last : null; };
 
-/** 定案。條件沒全過丟中文訊息 */
-export function finalize(data, checks, at = new Date().toISOString()) {
+/** 定案。條件沒全過、沒有定案人丟中文訊息。extra：定案快照的檢查碼等（app/finalsnap.js） */
+export function finalize(data, checks, at = new Date().toISOString(), extra = {}) {
   if (lockedFinal(data)) throw new Error('這學期已經定案了。');
+  const by = String(data.operator ?? '').trim();
+  if (!by) throw new Error('定案前要先填定案人（操作者姓名）。');
   const bad = checks.filter((c) => !c.ok);
   if (!checks.length || bad.length) throw new Error(`還不能最終定案：${bad.map((c) => c.label).join('、')}。`);
-  const rec = { id: `f${finalsOf(data).length + 1}`, at, rulebook: RULEBOOK_VERSION };   // #327
+  const rec = { id: `f${finalsOf(data).length + 1}`, at, by, rulebook: RULEBOOK_VERSION, ...extra };   // #327
   data.finals = [...finalsOf(data), rec];
   return rec;
 }
 
-/** 解除定案，一定要寫原因 */
-export function unfinalize(data, reason, at = new Date().toISOString()) {
+/** 解除定案，一定要寫原因。by：解除的人 */
+export function unfinalize(data, reason, at = new Date().toISOString(), by = String(data.operator ?? '').trim()) {
   const last = lockedFinal(data);
   if (!last) return false;
   if (!String(reason ?? '').trim()) throw new Error('解除定案要寫原因。');
-  data.finals = finalsOf(data).map((x) => (x === last ? { ...x, unlocked: { at, reason: String(reason).trim() } } : x));
+  data.finals = finalsOf(data).map((x) => (x === last ? { ...x, unlocked: { at, reason: String(reason).trim(), ...(by ? { by } : {}) } } : x));
   return true;
 }

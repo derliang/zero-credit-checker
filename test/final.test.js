@@ -11,7 +11,7 @@ import { buildXls, ATTENDANCE_HEADER, attendanceRow } from './helpers/xls-builde
 import { canFinalize, finalChecks, finalFacts, finalize, isClassDay, lastClassDay, lockedFinal, unfinalize, waitDeadline, waitOf } from '../app/final.js';
 
 const cls = { name: '甲班', lastDay: '2027-01-20', deadline: '2027-01-29', coveredTo: '2027-01-20', exportedOn: '2027-02-01', blocked: '', held: 0 };
-const facts = (over = {}, c = {}) => ({ classes: [{ ...cls, ...c }], movesOk: true, calendarTo: '2027-01-20', unseen: false, ...over });
+const facts = (over = {}, c = {}) => ({ classes: [{ ...cls, ...c }], movesOk: true, calendarTo: '2027-01-20', unseen: false, operator: '承辦甲', ...over });
 const failed = (f) => finalChecks(f).filter((x) => !x.ok).map((x) => x.code);
 
 test('條件全過才能定案', () => {
@@ -49,6 +49,8 @@ test('上課日與等待期：週末、假日不算，補課日算；日曆天�
 
 test('定案要全過；解除要寫原因，紀錄保留', () => {
   const d = emptyData();
+  assert.throws(() => finalize(d, finalChecks(facts())), /定案人/);
+  d.operator = '承辦甲';
   assert.throws(() => finalize(d, finalChecks(facts({ movesOk: false }))));
   assert.throws(() => finalize(d, []));
   finalize(d, finalChecks(facts()));

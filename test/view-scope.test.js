@@ -107,6 +107,7 @@ test('F：定案卡只在全校視角；其他視角一行狀態', () => {
   const one = page(CLASS);
   assert.doesNotMatch(one, /final-card|data-action="final-do"/);
   assert.match(one, /學期最終定案：尚未定案[\s\S]*到全校查看/);
+  d.operator = '承辦甲';
   finalize(d, [{ code: 'x', label: 'x', ok: true, detail: [] }]);
   assert.match(String(finalLine(appOf(d, CLASS), '115-1')), /115-1 學期最終定案：已定案/);
   assert.doesNotMatch(page(CLASS), /data-action="final-unlock"/);

@@ -3,6 +3,9 @@ import { compute, computeAll, classView, trackedClasses, toggleImportedMajor, se
 import { setMajorReview, isReviewed, addWarning, addAppeal, removeRecord } from '../decisions.js';
 import { decisionRows, decisionCsv } from '../decisionlist.js';
 import { finalChecks, finalFacts, finalize, unfinalize, canFinalize } from '../final.js';
+import { finalSnapshot } from '../finalsnap.js';
+import { saveFinalSnapshot } from './evidence.js';
+import { ENGINE_VERSION } from '../../src/index.js';
 import { todayIso } from '../ui.js';
 import { issuesFor } from '../issues.js';
 import { pendKey, pendSource, ackPending, deletePending, restorePending, dismissMoveNotice, confirmReadIssues } from '../pending.js';
@@ -93,16 +96,29 @@ export const resultsClick = {
     if (parseRoute().name === 'todo') { render(); document.getElementById('anomalies')?.scrollIntoView({ block: 'start' }); } else location.hash = '#/todo';
   },
   'toggle-major': ({ d, c }) => { change(() => { c.absences = c.absences.map((x) => (x.id === d.id ? { ...x, majorEvent: !x.majorEvent } : x)); }); },
-  'final-do': () => {
+  'final-do': async () => {
+    if (app.ui.finalizing) return;
     const checks = finalChecks(finalFacts(app.data, app.rev));
     if (!canFinalize(checks)) { problem('還不能最終定案：看卡片上還差哪幾項。'); render(); return; }
     if (app.ui.armed !== 'final') { app.ui.armed = 'final'; render(); document.querySelector('[data-action="final-do"]')?.focus(); return; }
-    app.ui.armed = ''; change((data) => { finalize(data, checks); }); toast('已最終定案，資料已鎖定');
+    app.ui.armed = '';
+    // 先存全校快照，存成了才定案（使用者 2027-01-01）
+    const rev = app.rev;
+    const shot = finalSnapshot(app.data, { version: ENGINE_VERSION, rev });
+    app.ui.finalizing = true;
+    try { await saveFinalSnapshot(shot); } catch (err) { console.error(err); problem(`定案快照沒有存成功，還沒有定案：${err.message}`); render(); return; } finally { app.ui.finalizing = false; }
+    if (app.rev !== rev) { problem('存快照的時候資料有改動，還沒有定案。請再按一次「最終定案」。'); render(); return; }
+    const { at, check, dataHash } = shot.record;
+    change((data) => { finalize(data, checks, at, { check, dataHash }); });
+    toast(app.mode === 'demo' ? '已最終定案，資料已鎖定（範例資料不存快照）' : '已最終定案，資料已鎖定，全校快照已存');
   },
   'final-unlock': () => {
     const reason = (app.ui.finalReason ?? '').trim();
+    const by = (app.ui.finalBy ?? app.data.operator ?? '').trim();
+    if (!by) { problem('解除定案要填解除人姓名。'); render(); return; }
     if (!reason) { problem('解除定案要寫原因。'); render(); return; }
-    app.ui.finalReason = ''; change((data) => { unfinalize(data, reason); }, { unlocking: true }); toast('已解除定案');
+    app.ui.finalReason = ''; app.ui.finalBy = undefined;
+    change((data) => { data.operator = by; unfinalize(data, reason, undefined, by); }, { unlocking: true }); toast('已解除定案');
   },
   'major-review': ({ t, d, c }) => {
     const box = t.closest('[data-review-box]');

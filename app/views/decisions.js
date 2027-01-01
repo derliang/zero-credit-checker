@@ -82,7 +82,7 @@ export function decisionLogCard(app) {
   return html`<section class="card" id="decisions" tabindex="-1">
     <h2>人工決定紀錄</h2>
     <p class="small muted">程式自動記下，只能看、不能改刪。缺課明細表與總表會附「人工決定清單」（和該報表學生有關的，加上全校性的設定與行事曆）。</p>
-    <label class="field w220">操作者姓名（選填）<input type="text" value="${app.data.operator ?? ''}" data-action="operator" maxlength="20"></label>
+    <label class="field w220">操作者姓名（定案時必填）<input type="text" value="${app.data.operator ?? ''}" data-action="operator" maxlength="20"></label>
     <div class="actions"><button type="button" class="btn" data-action="decision-csv" ${rows.length ? '' : 'disabled'}>下載清單</button></div>
     ${rows.length ? html`<div class="scroll"><table class="t stack decision-log"><thead><tr><th scope="col">時間</th><th scope="col">操作者</th><th scope="col">決定</th><th scope="col">依據</th></tr></thead>
       <tbody>${rows.slice(0, SHOWN).map((r) => html`<tr><td class="td-head nw">${r.time}</td><td data-label="操作者">${r.by || '—'}</td><td class="l" data-label="決定">${r.what}</td><td class="l small muted" data-label="依據">${r.basis || '未填'}</td></tr>`)}</tbody></table></div>

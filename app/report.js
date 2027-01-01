@@ -12,6 +12,7 @@ import { officialOf } from './ui.js';
 import { gradeOfClass, GRADE_NAMES } from './dashboard.js';
 import { hasAbsenceData } from './flow.js';
 import { coverageThrough, dataAsOf } from './views/movenote.js';
+import { leaveSlots } from './home.js';
 
 /** 學期最終定案前的報表標「暫定」，定案後標「正式」，解除重定案標版次（#328） */
 export function reportStatus(data) {
@@ -177,8 +178,11 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
   const s = data.settings ?? {};
   const classes = trackedClasses(data);
   const results = classes.map((cls) => formalResult(data, cls, compute(data, cls, rev)));
+  const today = taiwanDate(now.toISOString());
   const parts = classes.map((cls, i) => {
     const result = results[i];
+    // 本學期請假節數（圖表頁）：和首頁的「請假節數」同一種算法
+    const leaves = result && !result.error ? leaveSlots(data, cls, result, { roster: new Set(trackedStudents(cls).map((x) => x.id)), today }) : [];
     const noTimetable = !timetableOf(data, cls).length;
     return {
       name: cls.name,
@@ -187,6 +191,7 @@ export function schoolSummaryModel(data, { rev, variant = 'noExclusion', now = n
       tracked: trackedStudents(cls).length,
       result,
       actualCourses: cls.actualCourses,
+      leaves: { total: leaves.length, hard: leaves.filter((x) => x.hard).length },
       noTimetable,
       hasAbsence: hasAbsenceData(data, [cls]),
       gaps: noTimetable || !result || result.error ? '' : timetableGaps(result).join('、'),

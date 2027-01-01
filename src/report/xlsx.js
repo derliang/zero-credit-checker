@@ -57,12 +57,9 @@ export function renderXlsx(model) {
       + '「排除後」一欄是排除「重大變故」事假後的結果，須經學生事務相關會議通過才採用。',
     s: 'note',
   });
-  ['序', '週次', '日期', '節次', '假別', '重大\n變故'].forEach((t, i) => abs.merge(4, i + 1, 5, i + 1, { v: t, s: 'th' }));
-  abs.merge(4, 7, 5, 7, { v: '是否計入 1/3\n（不排除重大變故）', s: 'th' });
-  abs.merge(4, 8, 5, 8, { v: '是否計入 1/3\n（排除後）', s: 'th' });
-  abs.merge(4, 9, 5, 9, { v: '累計計入', s: 'th' });
-  abs.merge(4, 10, 5, 10, { v: '說明（不計原因、調課、達標點、異議、備註）', s: 'th' });
-  abs.freeze = { row: 6, col: 4 };
+  ['週次', '日期', '節次', '假別', '重大\n變故', '是否計入 1/3\n（不排除重大變故）', '是否計入 1/3\n（排除後）', '累計計入', '說明（不計原因、調課、達標點、異議、備註）', '序']
+    .forEach((t, i) => abs.merge(4, i + 1, 5, i + 1, { v: t, s: 'th' }));
+  abs.freeze = { row: 6, col: 3 };
   abs.printTitleRows = [4, 5];
   const AR0 = 6;
   const IN = (b) => (b ? { v: '計入', s: 'mark' } : { v: '不計', s: 'dim' });
@@ -71,18 +68,19 @@ export function renderXlsx(model) {
     const r = AR0 + i;
     const counted = a.status === 'counted';
     abs.row(r, [
-      { v: a.seq, s: 'tdn' }, { v: a.week ?? '', s: 'tdn' }, { v: a.dateText, s: 'tdc' }, { v: Number(a.period) || a.period, s: 'tdn' },
+      { v: a.week ?? '', s: 'tdn' }, { v: a.dateText, s: 'tdc' }, { v: Number(a.period) || a.period, s: 'tdn' },
       { v: a.typeLabel, s: counted ? 'tdc' : 'dim' }, { v: a.majorEvent ? '是' : '', s: a.majorEvent ? 'warn' : 'tdc' },
       IN(a.countsIn[mode]),
       IN(a.countsInExcluded[mode]),
-      { v: a.cumulative[mode], f: `COUNTIF(G$${AR0}:G${r},"計入")`, s: 'tdn' },
+      { v: a.cumulative[mode], f: `COUNTIF(F$${AR0}:F${r},"計入")`, s: 'tdn' },
       { v: a.explainText, s: a.crossingIn.length ? 'badL' : a.dispute ? 'warnL' : 'td' },
+      { v: a.seq, s: 'tdn' },
     ]);
     if (i && a.week !== model.absences[i - 1].week) abs.weekRule(r, AN);
   });
   const AR1 = AR0 + Math.max(model.absences.length, 1) - 1;
-  abs.layout({ caps: { 10: 44 } });
-  const absCol = { week: 'B', type: 'E', noExclusion: 'G', majorExcluded: 'H' };
+  abs.layout({ caps: { 9: 44 } });
+  const absCol = { week: 'A', type: 'D', noExclusion: 'F', majorExcluded: 'G' };
   const absRange = (col) => `${q(S.abs)}!$${col}$${AR0}:$${col}$${AR1}`;
   const sessCol = { week: 'B', mode: 'I', makeup: 'K' };
   const added = model.totalsDetail[0]?.added ?? 0;

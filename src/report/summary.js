@@ -12,6 +12,8 @@ import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerp
 import { dateItems } from './warning.js';
 import { enrollmentText } from '../enrollment.js';
 import { decisionListDocx, decisionTitle, decisionSheet } from './decision-section.js';
+import { gaugeCell } from './gauge.js';
+import { GAUGE } from './palette.js';
 import { basisDocx, basisSheets } from './basis-section.js';
 
 /**
@@ -130,7 +132,7 @@ function columns(m) {
     { key: 'personal', label: '事假', width: 5, num: true },
     { key: 'missing', label: '缺', width: 4, num: true },
     { key: 'numerator', label: '缺課節數', width: 5, num: true },
-    { key: 'ratio', label: '缺課比例', width: 7, num: true },
+    { key: 'ratio', label: '缺課比例', width: m.scope === 'class' ? 13 : 7, num: true },   // 班級總表這欄多一條短條
     { key: 'over', label: '超過門檻', width: 6, num: true },
     { key: 'reachedOn', label: '達標日期', width: 13 },
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
@@ -190,7 +192,9 @@ export function renderSummaryDocx(m) {
     docHead({ org: [m.schoolName, m.termLabel].filter(Boolean).join('　'), title: m.title, who: who(m), status: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　') }),
     ...(has('list') ? [table([
       cols.map((c) => th(c.label)),
-      ...(m.rows.length ? m.rows.map((r) => cols.map((c) => td(cellOf(r, c.key), c))) : [[{ content: emptyText(m), span: cols.length, align: 'center' }]]),
+      ...(m.rows.length ? m.rows.map((r) => cols.map((c, i) => (c.key === 'ratio' && m.scope === 'class'
+        ? gaugeCell({ fraction: r.ratio, ratio: r.ratioText, level: 'reached' }, widths[i])
+        : td(cellOf(r, c.key), c)))) : [[{ content: emptyText(m), span: cols.length, align: 'center' }]]),
     ], widths, { headerRows: 1 })] : []),
     ...(m.details.length && has('details') ? [
       docSection(detailTitle(m)),
@@ -232,6 +236,8 @@ export function renderSummaryXlsx(m) {
     r++;
   }
   if (has('list') && !m.rows.length) { sh.merge(r, 1, r, n, { v: emptyText(m), s: 'tdc' }); r++; }
+  // 班級總表：缺課比例加 Excel 內建的資料橫條，排序、篩選後條還是對的
+  if (has('list') && m.scope === 'class' && m.rows.length && shown('ratio')) sh.dataBar(`${L('ratio')}6:${L('ratio')}${r - 1}`, GAUGE.fill);
   r++;
   for (const note of [...notesOf(m), ...(m.skipped.length ? [skippedText(m)] : [])]) { sh.merge(r, 1, r, n, { v: note, s: 'note' }); r++; }
   sh.layout({ caps: {} });

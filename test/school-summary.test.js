@@ -144,3 +144,20 @@ test('Word：表頭的級別記號和字之間有空格；名單第一列多行�
   assert.match(cellXml, /<w:spacing w:before="0" w:after="0" w:line="320" w:lineRule="exact"\/>(?:(?!<\/w:p>).)*<w:pict>/s);
 });
 
+
+test('第 2 頁圖表：年級×科目熱度格與請假最多的班（#427，模擬稿 E2）', () => {
+  const parts = PARTS.map((p, i) => ({ ...p, leaves: { total: [12, 30, 99][i], hard: [6, 21, 99][i] } }));
+  const m = buildSchoolSummary(parts, OPTS);
+  const heat = table(m, 'heat');
+  assert.deepEqual(heat.head, ['年級', '數學', '體育']);
+  assert.deepEqual(heat.rows.map(rowText), [['高一', '✕1 !1', '!1'], ['高二', '·', '✕1']]);
+  assert.ok(heat.rows[0].cells[1].heat >= heat.rows[1].cells[2].heat);
+  // 沒有缺曠紀錄的班不在圖裡
+  assert.deepEqual(table(m, 'leave').rows.map((r) => textOf(r.cells[0].lines[0])), ['高二甲班', '高一甲班＊']);
+  const texts = m.blocks.filter((b) => b.k === 'p' && b.style === 'defn').map((b) => textOf(b.parts));
+  assert.ok(texts.some((t) => t === '重點：高一數學已達 1 人、預警 1 人，最集中。'), texts.join('｜'));
+  assert.ok(texts.some((t) => t.includes('高二甲班請假最多，其中曠課、事假、缺占 70%')));
+  assert.match(schoolHtmlDocument(m), /全校總表・圖表/);
+  assert.ok(renderSchoolDocx(m).length > 1000);
+  assert.ok(!table(buildSchoolSummary(parts, { ...OPTS, omit: ['charts'] }), 'heat'));
+});

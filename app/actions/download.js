@@ -72,7 +72,7 @@ function slipFile(cls, studentId, kind, mode) {
     className: cls.name, termLabel: app.data.semester.label ?? '',
     actualCourses: cls.actualCourses,
     homeroom: homeroomOf(app.data, cls),
-    generatedAt: todayIso(),
+    generatedAt: todayIso(), semester: app.data.semester,
     dataDates: reportDatesText(app.data, formatShortDate), schoolNote: app.data.settings.warningNote,
     appendix: basisFor(app.data, cls),
   });

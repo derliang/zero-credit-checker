@@ -93,7 +93,7 @@ export function renderDocx(model) {
       body.push(sub(block.label));
       const keys = [null, 'total', 'absent', 'personal', 'missing', 'numerator', 'percent', 'threshold', 'verdict', 'gap'];
       const keep = (cells) => cells.filter((_, i) => keys[i] == null || has(`result.${keys[i]}`));
-      const rows = [keep([th('算法'), th('應出席\n節數'), th('曠課'), th('事假'), th('缺'), th('合計'), th('比例'), th('1/3 門檻'), th('判定'), th(GAP_HEAD.replace('達', '\n達'))])];
+      const rows = [keep([th('算法'), th('應出席\n節數'), th('曠課'), th('事假'), th('缺'), th('缺課\n節數'), th('缺課\n比例'), th('1/3 門檻'), th('判定'), th(GAP_HEAD.replace('達', '\n達'))])];
       for (const r of block.rows) {
         const tone = r.reached ? [C.red, C.redBg] : r.level === 'near' ? [C.amber, C.amberBg] : [C.green, C.greenBg];
         rows.push(keep([
@@ -143,7 +143,7 @@ export function renderDocx(model) {
     // 日期欄吃剩下的寬度；沒印日期時分給其他欄
     if (hasRange) widths[1] = W - widths.reduce((a, b) => a + b, 0);
     else widths.splice(0, widths.length, ...fitWidths(widths, W));
-    const head = keep([th('週次'), th('日期'), ...(byCredits ? [th('原定')] : []), th('上課節數'), th('計入缺課'), th('累計缺課')]);
+    const head = keep([th('週次'), th('日期'), ...(byCredits ? [th('原定')] : []), th('上課節數'), th('缺課節數'), th('累計缺課節數')]);
     const wrows = [head];
     model.weeks.forEach((w, i) => {
       const fill = i % 2 ? C.zebra : undefined;
@@ -263,7 +263,7 @@ export function renderDocx(model) {
       body.push(heading('家長異議與處理結果', num()));
       for (const d of model.disputes) {
         body.push(table([
-          [td('缺席節次', { fill: C.head, b: true }), td(`${d.absence.dateText} 第${d.absence.period}節　${d.absence.typeLabel}`), td('提出日期', { fill: C.head, b: true }), td(d.raisedOnText)],
+          [td('缺課節次', { fill: C.head, b: true }), td(`${d.absence.dateText} 第${d.absence.period}節　${d.absence.typeLabel}`), td('提出日期', { fill: C.head, b: true }), td(d.raisedOnText)],
           [td('異議內容', { fill: C.head, b: true }), td(d.claim, { span: 3 })],
           [td('查核與處理', { fill: C.head, b: true }), td(d.handling, { span: 3 })],
           [td('結果', { fill: C.head, b: true }), td(d.result, { b: true, color: d.result === '更正' ? C.amber : C.ink }), td('決定日期', { fill: C.head, b: true }), td(d.decidedOnText)],
@@ -302,7 +302,7 @@ export function renderDocx(model) {
       [td('產生時間', { fill: C.head, b: true }), td(h.generatedAtText)],
       [td('版本', { fill: C.head, b: true }), td(`計算引擎 ${h.engineVersion}　報表 ${model.reportVersion}`)],
       [td('資料指紋', { fill: C.head, b: true }), td(h.fingerprint ? `SHA-256　${h.fingerprint}` : '（未提供原始資料）', { sz: SZ.note })],
-      [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝應出席節數、週次表與缺席明細的計入數＝曠課＋事假＋缺）`, { color: model.checksOk ? C.green : C.red, b: true })],
+      [td('報表自我核對', { fill: C.head, b: true }), td(`${okCount}／${model.checks.length} 項一致（週次表合計＝應出席節數、週次表與缺課明細的計入數＝曠課＋事假＋缺）`, { color: model.checksOk ? C.green : C.red, b: true })],
     ], fitWidths([1700, 8166])));
     body.push(note('資料指紋由本報告使用的全部輸入資料（課表、調課、行事曆、請假記錄與設定）計算而得；資料有任何更動，指紋就會不同。', { before: 60 }));
   }

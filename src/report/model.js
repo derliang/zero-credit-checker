@@ -231,7 +231,7 @@ export function buildSubjectReport(result, opts) {
     return { variant, label: VARIANT_LABELS[variant], rows, verdict };
   });
   const majorCount = absences.filter((a) => a.majorEvent && a.type === 'personal' && a.status === 'counted').length;
-  // 每筆缺席的白話說明（Excel 缺席明細「說明」欄）：為何不計、調課來源、達標點、異議、備註
+  // 每筆缺席的白話說明（Excel 缺課明細「說明」欄）：為何不計、調課來源、達標點、異議、備註
   for (const a of absences) {
     const parts = [];
     if (a.status === 'not_counted_type') parts.push(`${a.typeLabel}不列入 1/3`);
@@ -426,7 +426,7 @@ export function buildSubjectReport(result, opts) {
     const r = sr.modes[m].noExclusion;
     checks.push({ name: `${MODE_LABELS[m]}：週次表上課節數合計＝應出席節數`, expected: r.total, actual: weekTotals.sessions[m] });
     checks.push({ name: `${MODE_LABELS[m]}：週次表計入缺課合計＝曠課＋事假＋缺`, expected: r.numerator, actual: weekTotals.counted[m] });
-    checks.push({ name: `${MODE_LABELS[m]}：缺席明細計入筆數＝曠課＋事假＋缺`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
+    checks.push({ name: `${MODE_LABELS[m]}：缺課明細計入筆數＝曠課＋事假＋缺`, expected: r.numerator, actual: absences.filter((a) => a.countsIn[m]).length });
   }
   for (const c of checks) c.ok = c.expected === c.actual;
 

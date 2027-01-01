@@ -125,7 +125,7 @@ test('Excel：工作表齊全、每個公式都有計算結果', () => {
   const { model } = demo();
   const files = readZip(renderXlsx(model));
   const wb = dec.decode(files.get('xl/workbook.xml'));
-  for (const name of ['結論', '週次對照', '缺席明細', '每節明細', '調課與課表', '行事曆依據', '家長異議', '依據與版本']) assert.match(wb, new RegExp(`name="${name}"`));
+  for (const name of ['結論', '週次對照', '缺課明細', '每節明細', '調課與課表', '行事曆依據', '家長異議', '依據與版本']) assert.match(wb, new RegExp(`name="${name}"`));
   let formulas = 0;
   for (const [name, data] of files) {
     if (!name.startsWith('xl/worksheets/')) continue;
@@ -227,10 +227,10 @@ test('選擇版：只輸出勾選的區塊，基本資料一律保留', async ()
   assert.ok(doc.includes('王小明（虛構）'));
   assert.ok(doc.includes('結論與算式') && doc.includes('週次對照表'));
   for (const gone of ['達標時間點', '調課紀錄與課表版本', '規定依據與資料版本', '家長簽收', '家長異議與處理結果']) assert.ok(!doc.includes(gone), gone);
-  assert.ok(doc.includes('選擇版：正式判定與結論算式、週次對照表（含每週缺席明細）'));
+  assert.ok(doc.includes('選擇版：正式判定與結論算式、週次對照表（含每週缺課明細）'));
   const files = readZip(out.xlsx.bytes);
   const wb = dec.decode(files.get('xl/workbook.xml'));
-  assert.deepEqual([...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]), ['結論', '週次對照', '缺席明細']);
+  assert.deepEqual([...wb.matchAll(/<sheet name="([^"]+)"/g)].map((m) => m[1]), ['結論', '週次對照', '缺課明細']);
   // 留下的公式不得引用未輸出的工作表
   for (const [name, data] of files) if (name.startsWith('xl/worksheets/')) assert.ok(!dec.decode(data).includes("'每節明細'!"), name);
   // 完整版＝全選
@@ -239,7 +239,7 @@ test('選擇版：只輸出勾選的區塊，基本資料一律保留', async ()
   assert.throws(() => buildSubjectReport(result, { studentId: 'st01', subject: '數學', sections: ['xxx'] }), /未知的報表區塊/);
 });
 
-test('Excel 列印：每頁一頁寬、固定內容欄寬足夠、缺席明細用「計入／不計」', async () => {
+test('Excel 列印：每頁一頁寬、固定內容欄寬足夠、缺課明細用「計入／不計」', async () => {
   const { textWidth } = await import('../src/report/xlsx-writer.js');
   assert.equal(textWidth('115/12/10（四）'), 15);
   const { model } = demo();
@@ -256,12 +256,12 @@ test('Excel 列印：每頁一頁寬、固定內容欄寬足夠、缺席明細�
       if (widths[col] != null) assert.ok(widths[col] >= textWidth(m[2]), `${name} ${m[1]} 欄太窄`);
     }
   });
-  const absIdx = names.indexOf('缺席明細') + 1;
+  const absIdx = names.indexOf('缺課明細') + 1;
   const abs = dec.decode(files.get(`xl/worksheets/sheet${absIdx}.xml`));
   assert.ok(!/<t xml:space="preserve">否<\/t>/.test(abs));
   assert.ok(abs.includes('>計入<') && abs.includes('>不計<'));
   assert.ok(abs.includes('病假不列入 1/3'));
-  assert.match(wb, /_xlnm.Print_Titles" localSheetId="\d+">'缺席明細'!\$4:\$5</);
+  assert.match(wb, /_xlnm.Print_Titles" localSheetId="\d+">'缺課明細'!\$4:\$5</);
 });
 
 test('節數算法名稱與始業式／休業式：報表用新名稱，休業式扣除列入行事曆依據', () => {
@@ -493,4 +493,12 @@ test('#132：缺課明細表簽核欄和前面的內容綁在同一頁', () => {
   const sign = tables.at(-1);
   assert.match(sign.split('</w:tr>')[0], /<w:keepNext\/>/);
   assert.match(tables.at(-2).split('</w:tbl>').at(-1), /^(<w:p><w:pPr><w:keepNext\/>.*?<\/w:p>)+$/);
+});
+
+test('預警單累計表的欄名照詞表（DESIGN.md §53.4）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../src/report/warning.js', import.meta.url), 'utf8');
+  assert.match(src, /'應出席節數', '1\/3 門檻', '缺課節數'/);
+  const reports = ['docx', 'xlsx', 'summary', 'items', 'warning'].map((f) => readFileSync(new URL(`../src/report/${f}.js`, import.meta.url), 'utf8')).join('');
+  for (const old of ['缺席明細', '缺席比例', "'學期應出席節數'", '已累計', '曠課＋事\\n假＋缺']) assert.ok(!reports.includes(old), old);
 });

@@ -14,7 +14,7 @@ const atText = (at) => {
 const pill = (level) => html`<span class="${PILL[level][0]}">${PILL[level][1]}</span>`;
 
 /** @param {ReturnType<typeof import('../verdicts.js').verdictChanges>} m @param {{ all?: boolean, readOnly?: boolean }} view */
-export function verdictCard(m, { all = false, readOnly = false } = {}) {
+export function verdictCard(m, { all = false, readOnly = false, school = true } = {}) {
   if (!m) return '';
   const total = m.up.length + m.down.length;
   let shown = 0;
@@ -29,8 +29,9 @@ export function verdictCard(m, { all = false, readOnly = false } = {}) {
     <div class="card-head vd-head">
       <h2 id="vd-h">判定改變 ${total} 筆</h2>
       <span class="small muted">和上次按「知道了」（${atText(m.since)}）比</span>
-      <span class="actions"><button type="button" class="btn sm" data-action="verdict-log">變動紀錄</button><button type="button" class="btn primary" data-action="verdict-ack" ${readOnly ? 'disabled' : ''}>知道了</button></span>
+      <span class="actions"><button type="button" class="btn sm" data-action="verdict-log">變動紀錄</button>${school ? html`<button type="button" class="btn primary" data-action="verdict-ack" ${readOnly ? 'disabled' : ''}>知道了</button>` : ''}</span>
     </div>
+    ${school ? '' : html`<p class="small muted">只列目前範圍的改變（全校共 ${m.schoolTotal ?? total} 筆）。「知道了」是全校一起確認，要<button type="button" class="link" data-action="view-school">改看全校</button>再按。</p>`}
     ${m.sources.length ? html`<p class="small">這次的變動：${m.sources.join('・')}</p>` : ''}
     ${group('升高', m.up)}
     ${group('降低', m.down, m.lost ? html`<p class="note warn small">! 其中 ${m.lost} 筆本來已達 1/3、現在沒有達。請確認是不是資料改錯。</p>` : '')}

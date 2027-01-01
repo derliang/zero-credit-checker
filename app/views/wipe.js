@@ -3,11 +3,12 @@ import { html, raw, icon } from '../ui.js';
 import { WIPE_KINDS, wipeCounts, wipeSummary, rosterWipeCounts, attendanceWipeCounts } from '../wipe.js';
 import { rangeClasses, rangeName } from './rangecard.js';
 import { studentRecordCount } from '../decisions.js';
+import { isSchoolView } from './scope.js';
 
-/** 課表、調課單、行事曆頁首的「刪除全部○○」（使用者 2026-12-29）：和設定裡的整批刪除同一個確認窗，清全校 */
+/** 課表、調課單、行事曆頁首的「刪除全部○○」（使用者 2026-12-29）：和設定裡的整批刪除同一個確認窗，清全校。只在全校視角出現 */
 export function wipeButton(app, kind) {
   const n = wipeCounts(app.data, kind);
-  if (!n.imported && !n.manual) return '';
+  if (!isSchoolView(app) || (!n.imported && !n.manual)) return '';
   return html`<button type="button" class="btn row-del" data-action="wipe-open" data-kind="${kind}">${icon('trash', 16)}刪除全校${WIPE_KINDS[kind].name}…</button>`;
 }
 

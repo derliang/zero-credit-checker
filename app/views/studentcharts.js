@@ -1,6 +1,7 @@
 // 學生頁的圖表卡（缺曠日曆、各科離 1/3 多遠、學分占比）與單科明細的圖表卡（累計曲線、應出席節數怎麼算）。
 // DESIGN.md §53.3；模擬頁 V3、V4、V8、V11。資料在 app/studentcharts.js。
 import { html, raw, fmtDate, periodLabel, modeLabel, officialOf } from '../ui.js';
+import { coverageTab } from './coverage.js';
 import { chartCard } from './chartcard.js';
 import { seatName } from './overview.js';
 import { typeLabel } from '../leavecounts.js';
@@ -131,12 +132,15 @@ function creditTab(result, st, { mode, variant }) {
 /** 學生頁「各科判定」的圖表卡。主圖＝缺曠日曆（§53.3） */
 export function studentCharts(app, cls, result, st, { mode, variant, through, today = localDay() }) {
   const week = dataWeek(app.data, st, through);
+  // 本班一列，加上這位學生的轉入、休學（模擬頁 V5）
+  const cover = coverageTab(app, app.data.classes.filter((c) => c.id === cls.id), { student: st.student, today });
   return chartCard({
     id: 'stuc', ui: app.ui, title: `${seatName(st.student)}・圖表`,
     tabs: [
       { key: 'calendar', label: '缺曠日曆', ...calendarTab(app, cls, result, st, week, today, through) },
       { key: 'margin', label: '各科離 1/3 多遠', ...marginTab(app, result, st, week, { mode, variant, today }) },
       { key: 'credit', label: '學分與缺課比例', ...creditTab(result, st, { mode, variant }) },
+      ...(cover ? [cover] : []),
     ],
   });
 }

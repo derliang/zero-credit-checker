@@ -115,8 +115,8 @@ export const resultsClick = {
   'final-unlock': () => {
     const reason = (app.ui.finalReason ?? '').trim();
     const by = (app.ui.finalBy ?? app.data.operator ?? '').trim();
-    if (!by) { problem('解除定案要填解除人姓名。'); render(); return; }
     if (!reason) { problem('解除定案要寫原因。'); render(); return; }
+    if (!by) { problem('解除定案要填解除人姓名。'); render(); return; }
     app.ui.finalReason = ''; app.ui.finalBy = undefined;
     change((data) => { data.operator = by; unfinalize(data, reason, undefined, by); }, { unlocking: true }); toast('已解除定案');
   },

@@ -5,6 +5,7 @@ import { projectionOn } from './projection.js';
 import { html, icon, fmtDate, todayIso } from './ui.js';
 import { seatName } from './views/overview.js';
 import { rosterIssues } from './views/classes.js';
+import { viewFilter } from './views/scope.js';
 import { STUDENT_TABS } from './crumbs.js';
 import { flowNav, flowMobile, todoButton, scopeText, classSelect, themeSwitch } from './views/shell.js';
 import { rangeName } from './views/rangecard.js';
@@ -103,7 +104,7 @@ function focusedClass(route, id = 'class-switch') {
 function pageWarn(key) {
   if (!app.data) return '';
   if (key === 'classes') {
-    const bad = rosterIssues(app.data);
+    const bad = rosterIssues(app.data, viewFilter(app));
     if (!bad.length) return '';
     const [f] = bad;
     const text = bad.slice(0, 4).map((r) => `${r.name}${r.issue}`).join('、') + (bad.length > 4 ? '⋯' : '');

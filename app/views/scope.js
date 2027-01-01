@@ -3,6 +3,22 @@
 import { html } from '../ui.js';
 import { trackedStudents } from '../model.js';
 import { homeroomTag } from '../homeroom.js';
+import { gradeOfClass } from '../dashboard.js';
+
+/**
+ * 目前是不是全校視角（三視角清單 D、E、F）：全校才放整批動作與定案。
+ * 年級、自選幾班、單一班都不是；還沒選得到任何班時當全校。
+ */
+export const isSchoolView = (app) => (app.ui.cross ? !app.ui.range : !app.data.classes.some((c) => c.id === app.data.currentClassId));
+
+/** 這個視角看得到哪些班：回傳判斷函式，全校回傳 null（不過濾）。年級含名單是空的班 */
+export function viewFilter(app) {
+  if (isSchoolView(app)) return null;
+  const { range, cross } = app.ui;
+  if (!cross) return (c) => c.id === app.data.currentClassId;
+  if (range.grade != null) return (c) => gradeOfClass(app.data, c) === range.grade;
+  return (c) => !!range.ids?.includes(c.id);
+}
 
 /** 標題旁的範圍標籤 */
 export const scopeTag = (label) => (label ? html`<span class="scope-tag">範圍：${label}<span class="scope-how">（頁首可改）</span></span>` : '');

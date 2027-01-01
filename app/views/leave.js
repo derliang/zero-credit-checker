@@ -10,6 +10,7 @@ import { stepHead } from './shell.js';
 import { classLacks } from '../lack.js';
 import { hasAttendanceToWipe } from '../wipe.js';
 import { wipeUndoNote } from './wipe.js';
+import { isSchoolView } from './scope.js';
 import { leavePreviewView } from './importview.js';
 import { attendanceEmpty, attFileButton } from './attendance.js';
 import { scopeTag, scopeLabel } from './scope.js';
@@ -28,7 +29,7 @@ export function leaveView(app, cls, result, scoped = {}) {
   // 第 12、13 項：匯入缺曠、週課表補登、從 Excel 貼上都是看得到的按鈕，不收在下拉裡
   const rollHref = scoped.cross ? '#/roll' : `#/roll?class=${encodeURIComponent(cls?.id ?? '')}`;
   const acts = html`${attFileButton(!emptyShown)}<a class="btn" href="${rollHref}">週課表補登</a><button type="button" class="btn ghost" data-action="ui-toggle" data-key="leavePaste" aria-expanded="${pasteOpen}">從 Excel 貼上…</button>`;
-  const wipeAll = hasAttendanceToWipe(app.data) ? html`<button type="button" class="btn row-del" data-action="att-wipe-open">${icon('trash', 16)}刪除全校缺曠紀錄…</button>` : '';
+  const wipeAll = isSchoolView(app) && hasAttendanceToWipe(app.data) ? html`<button type="button" class="btn row-del" data-action="att-wipe-open">${icon('trash', 16)}刪除全校缺曠紀錄…</button>` : '';
   const undo = app.ui.attUndo;
   const head = stepHead('leave', html`請假與缺曠 ${scopeTag(scopeLabel(app, cls, scoped))}`, '匯入學校系統的缺曠檔，看每位學生的缺曠節數。', classes.length ? acts : '', [], classes.length ? wipeAll : '');
   if (!classes.length) return html`<div class="page">${head}<div class="card empty-state">請先到第 1 步匯入名冊。<div class="actions"><a class="btn" href="#/classes">到第 1 步</a></div></div></div>`;

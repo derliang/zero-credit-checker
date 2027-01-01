@@ -122,6 +122,19 @@ export function acknowledgeVerdicts(data, current, sig, at = new Date().toISOStr
 }
 
 /**
+ * 判定改變卡只看目前範圍（三視角清單 E）：只過濾顯示，基準仍是全校一份。範圍內沒有改變回傳 null。
+ * @param {ReturnType<typeof verdictChanges>} m @param {string[]|null} classIds null＝全校
+ */
+export function scopeChanges(m, classIds) {
+  if (!m || !classIds) return m;
+  const ids = new Set(classIds);
+  const up = m.up.filter((r) => ids.has(r.classId));
+  const down = m.down.filter((r) => ids.has(r.classId));
+  if (!up.length && !down.length) return null;
+  return { ...m, up, down, lost: down.filter((r) => r.was[0] === 'all').length, schoolTotal: m.up.length + m.down.length };
+}
+
+/**
  * 檢核結果最上面那張卡；沒有判定改變回傳 null。
  * @returns {{ since, sources: string[], up: object[], down: object[], lost: number } | null}
  */

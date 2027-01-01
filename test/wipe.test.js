@@ -58,7 +58,7 @@ test('缺曠記錄：登記的請假與補登預設保留', () => {
 });
 
 test('整批刪除集中在設定的資料與備份；各步驟頁的入口收在頁首「更多 ▾」最底；按下去先出現確認視窗（#303）', () => {
-  const app = { data: demoData(), rev: 1, ui: {} };
+  const app = { data: demoData(), rev: 1, ui: { cross: true } };
   for (const kind of ['calendar', 'moves', 'timetable']) {
     const head = String(stepHead(kind, '標題', '', '', [], wipeButton(app, kind)));
     assert.match(head, /更多 ▾<\/summary>[\s\S]*class="more-danger"><a class="link" href="#\/settings\?tab=data#bulk">[\s\S]*data-action="wipe-open"[\s\S]*<\/details>/);
@@ -156,11 +156,15 @@ test('請假與缺曠頁有「刪除所有缺曠」；確認窗分開寫筆數�
   const data = attData();
   data.currentClassId = 'a';
   const app = { data, rev: 1, ui: { cross: false, attWipe: true } };
+  app.ui.cross = true;
   assert.match(String(leaveView(app, data.classes[0], null, {})), /class="btn row-del" data-action="att-wipe-open">[\s\S]*?刪除全校缺曠紀錄…/);
+  app.ui.cross = false;
   const one = String(attendanceWipeDialog(app));
   assert.match(one, /role="alertdialog"[\s\S]*刪除全校缺曠紀錄？[\s\S]*全校所有班級/);
   assert.match(one, /缺曠檔匯入 <b>3 筆[\s\S]*從 Excel 貼上 <b>1 筆[\s\S]*手動登記 <b>2 筆[\s\S]*週課表補登 <b>1 筆/);
   assert.match(one, /data-action="export-backup"[\s\S]*data-action="att-wipe-cancel"[\s\S]*data-action="att-wipe-confirm"/);
+  assert.doesNotMatch(String(leaveView(app, data.classes[0], null, {})), /data-action="att-wipe-open"/, '班級視角不放刪除全校');
+  app.ui.cross = true;
   app.ui.attUndo = { rev: 1 };
   assert.match(String(leaveView(app, data.classes[0], null, {})), /已刪除全校缺曠紀錄。[\s\S]*data-action="att-wipe-undo"/);
   const main = appSource();
@@ -171,7 +175,7 @@ test('課表、調課單、行事曆頁首有「刪除全部」鈕（和設定�
   const data = demoData();
   const cls = data.classes[0];
   data.currentClassId = cls.id;
-  const app = { data, rev: 1, ui: { ttTab: 'actual' } };
+  const app = { data, rev: 1, ui: { ttTab: 'actual', cross: true } };
   const views = { timetable: ['課表', () => timetableView(app, classView(data, cls), null, {})], moves: ['調課單', () => movesView(app, classView(data, cls), null, {})], calendar: ['行事曆', () => calendarView(app, classView(data, cls))] };
   for (const [kind, [name, view]] of Object.entries(views)) {
     assert.match(String(view()), new RegExp(`class="btn row-del" data-action="wipe-open" data-kind="${kind}">[\\s\\S]*?刪除全校${name}`), name);

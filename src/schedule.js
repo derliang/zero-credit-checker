@@ -454,7 +454,8 @@ export function resolveMoves(moves) {
       const same = gone.findLast((x) => x.subject === m.subject)
         // 簡稱寫法不同（靈／靈智）：調進來的有完全相同的科目時，優先當成在調那一科
         ?? (before.some((x) => x.subject === m.subject) ? undefined : gone.findLast((x) => alike(x.subject, m.subject)));
-      if (same) epoch.set(m, epoch.get(same));
+      // 那一科在那張單或之後又有課調回這一節（換回原時段、同科兩班輪調），之後再調走的是調回來的課，不是重發最早那張
+      if (same && !before.some((x) => x.subject === same.subject && issuedDateOf(x) >= issuedDateOf(same))) epoch.set(m, epoch.get(same));
     }
     return epoch;
   };

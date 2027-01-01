@@ -218,7 +218,8 @@ export function recompute(input) {
       const left = (departed.get(slot) ?? []).filter((x) => x.day && x.day < d && x.subject).reverse();
       let origin = left.find((x) => x.subject === m.subject);
       if (!origin && !came.some((x) => x.subject === m.subject)) origin = left.find((x) => looksLike(x.subject, m.subject) || looksLike(m.subject, x.subject));
-      if (origin) era = origin.era;
+      // 那一科中間又調回這一節的，之後調的是調回來的課，另算一輪
+      if (origin && !came.some((x) => x.day >= origin.day && x.subject === origin.subject)) era = origin.era;
     }
     departed.set(slot, [...(departed.get(slot) ?? []), { day: d, subject: m.subject, era }]);
     const k = `${slot}|${era}`;

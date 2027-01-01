@@ -481,7 +481,13 @@ table.day-grid td.day-date { white-space: nowrap; }
 @media screen and (max-width: 719px) { table.day-grid td.day-date { white-space: normal; } }
 table.day-grid td.nc, .dr-slot.nc { background: var(--surface-sunk); color: var(--muted); }
 table.day-grid tr.day-detail > td { background: var(--surface-sunk); }
-@media screen { table.day-grid tr.collapsed-row, table.day-grid tr.day-closed { display: none; } }
+/* 同一週的週次直向合併（DESIGN §53.4）：一週一個 tbody，週界畫粗線 */
+table.day-grid tbody.week-group > tr:first-child > td { border-top: 2px solid var(--control-border); }
+table.day-grid td.week-cell { background: var(--surface-sunk); border-right: 1px solid var(--line); }
+table.day-grid td.week-cell small { display: block; max-width: 4.5em; margin: 0 auto; color: var(--muted); font-size: var(--fs-xs); white-space: normal; line-height: var(--lh-base); }
+fieldset.pick-radios.day-months { margin-bottom: var(--sp-sm); }
+.print-only { display: none; }
+@media print { .print-only { display: block; } }
 .dr-slot { display: inline-block; margin: 0 var(--sp-2xs) var(--sp-2xs) 0; padding: 0 var(--sp-xs); border: 1px solid var(--line); border-radius: var(--radius-sm); white-space: nowrap; }
 .pick-dim { position: absolute; inset: 0; background: transparent; pointer-events: auto; }
 section.pick { position: relative; pointer-events: auto; width: min(520px, 100%); max-height: calc(100vh - 100px); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); box-shadow: var(--shadow-pop); padding: var(--sp-lg); display: flex; flex-direction: column; gap: var(--sp-md); }
@@ -1034,7 +1040,6 @@ a.dash-stu:hover { border-color: var(--select); color: var(--ink); }
 .fix-link { font-weight: 700; color: inherit; white-space: nowrap; }
 
 /* 請假紀錄按月分段（收合只藏畫面，列印全部印出） */
-.month-toggle { font: inherit; font-weight: 700; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-md); padding: 0 var(--sp-md); min-height: 36px; width: 100%; text-align: left; cursor: pointer; }
 table.abs-list > tbody.abs-month td { background: var(--surface-sunk); }
 @media screen { table.abs-list > tbody.collapsed { display: none; } }
 
@@ -1214,7 +1219,6 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   input[type=text], input[type=search], input[type=date], input[type=number], select { min-height: 44px; }
   .check, .cls-add summary { min-height: 44px; }
   .mx td.name a, table.t td > a, .crumbs a, .actions > a.small { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; }
-  .month-toggle { min-height: 44px; }
   .fix-link { display: inline-flex; align-items: center; min-height: 44px; }
   table.abs-list > tbody.abs-month > tr { padding: 0 var(--sp-sm); background: var(--surface-sunk); }
   table.abs-list > tbody.abs-month > tr > td { background: none; }
@@ -1769,7 +1773,7 @@ table :is(th, td).frz { position: relative; z-index: 1; background: var(--surfac
 .scroll > table tr.month-row > :is(th, td) { transform: translateX(var(--sx, 0px)); }
 .scroll.can-left table .frz-last { box-shadow: 4px 0 6px -4px var(--scrim-strong); }
 table td.frz.absent-alert { background: var(--danger-soft); }
-@media print { .scroll.can-right { -webkit-mask-image: none; mask-image: none; } .scroll > table { transform: none !important; } table .frz, .scroll > table tr.month-row > * { position: static; box-shadow: none; transform: none; } }
+@media print { .scroll.can-right { -webkit-mask-image: none; mask-image: none; } .scroll > table { transform: none !important; } table .frz, .scroll > table > thead > tr > th.frz, .scroll > table tr.month-row > * { position: static; box-shadow: none; transform: none; } }
 /* 手機上 stack 表格變成卡片，固定欄失效 */
 @media screen and (min-width: 720px) { table.leave-t :is(th, td) { white-space: nowrap; } }
 @media screen and (max-width: 719px) { table.stack .frz { position: static; box-shadow: none; transform: none; } }

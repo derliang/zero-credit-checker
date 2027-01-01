@@ -127,11 +127,12 @@ export const UI_FIELDS = {
   absDate: { init: '' },
   selAbs: { init: '', leave: '' },
   confirmDelAbs: {},
-  absMonths: {},
+  absMonth: {},                                        // 請假紀錄的月份篩選（'YYYY-MM'；沒有＝全部）
   absSubject: {},
   absKind: {},
   absDayOpen: {},
   attSel: {},
+  attMonth: {},                                        // 缺曠檢核明細的月份篩選
   attAll: {},
   attWipe: { leave: false },
   attUndo: {},

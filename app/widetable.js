@@ -39,18 +39,36 @@ export function revealX(x, { cellLeft, cellRight, clientWidth, frozen = 0 }) {
   return x;
 }
 
+/**
+ * 凍結前 n 欄要標哪些格子。要算欄位位置，不能用 row.cells 的順序：直向合併（rowspan）蓋住的列，
+ * 第一格已經是第二欄以後。回傳 [[格子, 是不是最右邊那一欄]]。
+ */
+export function frozenCells(rows, n) {
+  const busy = [];   // 每一欄還被上面的合併格蓋住幾列
+  const out = [];
+  for (const row of rows) {
+    let col = 0;
+    for (const cell of row.cells) {
+      while (busy[col] > 0) col++;
+      const width = cell.colSpan || 1;
+      if (col < n) out.push([cell, col + width === n]);
+      for (let i = 0; i < width; i++) busy[col + i] = cell.rowSpan || 1;
+      col += width;
+    }
+    for (let i = 0; i < busy.length; i++) if (busy[i] > 0) busy[i]--;
+  }
+  return out;
+}
+
 function freeze(table) {
   const n = Number(table.dataset.freeze) || 0;
   if (!n) return 0;
   const head = table.tHead?.rows[0] ?? table.rows[0];
   if (!head) return 0;
   const widths = [...head.cells].slice(0, n).map((c) => c.offsetWidth);
-  for (const row of table.rows) {
-    if (row.classList.contains('month-row')) continue;
-    [...row.cells].slice(0, n).forEach((c, i) => {
-      c.classList.add('frz');
-      c.classList.toggle('frz-last', i === n - 1);
-    });
+  for (const [c, last] of frozenCells([...table.rows].filter((r) => !r.classList.contains('month-row')), n)) {
+    c.classList.add('frz');
+    c.classList.toggle('frz-last', last);
   }
   return widths.reduce((a, b) => a + b, 0);
 }

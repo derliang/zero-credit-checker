@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>週次直向合併（1b＋跨月甲）</title>
+<!-- 模擬頁：全部虛構資料 -->
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFFFFF;--sunk:#F8F9FA;--line:#E2E5E9;--strong:#878E99;--select:#2E3A4B;--on-select:#FFFFFF;--soft:#E6E9EE;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--strong:#737B88;--select:#C9D3E2;--on-select:#13171D;--soft:#2A3340;color-scheme:dark;}}
+:root[data-theme=dark]{--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--strong:#737B88;--select:#C9D3E2;--on-select:#13171D;--soft:#2A3340;color-scheme:dark;}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:980px;margin:0 auto;padding:24px 16px 64px;display:flex;flex-direction:column;gap:32px}
+h1{font-size:28px;line-height:36px;margin:0}h2{font-size:20px;line-height:28px;margin:0}h3{font-size:16px;margin:8px 0 0}h4{font-size:13px;margin:0 0 4px}
+p{margin:0}ul{margin:0;padding-left:20px}
+.muted{color:var(--muted)}.small,.cap{font-size:13px;line-height:20px}.cap{color:var(--muted);padding:4px 0}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+a.btn,button.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1px solid var(--strong);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit;text-decoration:none;cursor:pointer}
+.opt{display:flex;flex-direction:column;gap:12px;border-top:2px solid var(--strong);padding-top:24px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+@media (max-width:760px){.two{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.sc{overflow-x:auto;max-width:100%}
+.t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px;line-height:20px;background:var(--surface)}
+.t th{background:var(--sunk);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+.t td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.t .n{text-align:center;min-width:28px}.t td.nc{background:var(--sunk)}
+.t .note{color:var(--muted);font-size:12px}
+.t tr.wk td{background:var(--sunk);border-top:2px solid var(--strong);padding:4px 8px}
+.wkt{position:sticky;left:8px;display:inline-block}
+.t.b tbody tr.start td,.t.c tbody tr.start td{border-top:2px solid var(--strong)}
+.t td.wkm{text-align:center;vertical-align:middle;background:var(--sunk);border-right:1px solid var(--line);position:sticky;left:0;z-index:1}
+.t td.wkm small{display:block;font-size:12px;color:var(--muted);white-space:normal;max-width:56px;line-height:16px}
+.t td.wkm b{font-size:16px}
+.t td.wkc{position:sticky;left:0;background:var(--surface);z-index:1}
+.t.a td.d,.t.a th.d{position:sticky;left:0;background:var(--surface);z-index:1}.t.a th.d{background:var(--sunk)}
+.t.b td.d,.t.b th.d,.t.c td.d,.t.c th.d{position:sticky;left:44px;background:var(--surface);z-index:1}.t.b th.d,.t.c th.d{background:var(--sunk)}
+.t.b th:first-child,.t.c th:first-child{position:sticky;left:0;z-index:2;width:44px;min-width:44px}
+.t td.wkm,.t td.wkc{width:44px;min-width:44px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.pill{display:inline-block;font-size:12px;line-height:16px;padding:1px 8px;border-radius:999px;background:var(--soft)}
+.phones{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.phone{width:375px;max-width:100%;background:var(--surface);border:1px solid var(--strong);border-radius:16px;padding:8px}
+.chips{display:flex;gap:8px;margin-bottom:8px}.chip{min-height:32px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--strong);border-radius:999px;font-size:13px}.chip.on{background:var(--select);color:var(--on-select);border-color:var(--select)}
+.month{background:var(--sunk);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-weight:700;font-size:13px;margin:4px 0}
+.paper{background:#fff;color:#1E2430;border:1px solid #C9CED5;padding:12px;overflow-x:auto}
+.paper table{border-collapse:collapse;width:100%;font-size:12px;line-height:16px}
+.doc th,.doc td{border:1px solid #9AA0AA;padding:3px 6px;text-align:center}.doc th{background:#EAEDF1}
+.doc tr.wk td{background:#F1F2F4;text-align:left}.doc tr.start td{border-top:2px solid #1E2430}
+.fx{font-size:12px;border-bottom:1px solid #C9CED5;padding-bottom:4px;margin-bottom:4px;color:#5A6372}
+.xls th,.xls td{border:1px solid #D5D9DF;padding:3px 6px;text-align:center}.xls th{background:#F1F2F4;font-weight:400;color:#5A6372}
+.xls td.h{font-weight:700;background:#EAEDF1}.xls tr.start td{border-top:2px solid #1E2430}.xls td.ghost{color:transparent}
+.sum{width:100%;border-collapse:collapse;background:var(--surface);font-size:13px;line-height:20px}
+.sum th,.sum td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+</style>
+</head>
+<body>
+<main>
+<header style="display:flex;flex-direction:column;gap:12px">
+  <h1>同一週的週次直向合併</h1>
+  <p class="muted">定案 2027-01-01：1b＋跨月甲（月份改用篩選）。全部虛構資料。跨月一節的「乙」與「一節一列」是當時的對照與示意，不在這次實作範圍。</p>
+</header>
+
+<section id="1b" class="opt">
+  <h2>1b　週次欄直向合併</h2>
+  <p>週次欄保留在最左，同一週的各列合併成一大格，只寫一個數字。</p>
+  <h3>桌機：一天一列（學生頁請假紀錄）</h3>
+  <div class="card"><div class="sc"><table class="t b"><thead><tr><th class="n">週次</th><th class="d">日期</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="note">附註</th></tr></thead><tbody><tr class="start"><td class="wkm" rowspan="3"><b>6</b></td><td class="d">10/8（四）</td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/7（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/5（一）</td><td class="n nc"><span class="muted">病</span></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note">第 1 節不計入</td></tr><tr class="start"><td class="wkm" rowspan="4"><b>5</b></td><td class="d">10/2（五）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/1（四）</td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">9/30（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">9/29（二）</td><td class="n "></td><td class="n nc"><span class="muted">病</span></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note">第 2 節不計入</td></tr><tr class="start"><td class="wkm" rowspan="1"><b>4</b></td><td class="d">9/23（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="note"></td></tr></tbody></table></div></div>
+  <h3>桌機：一節一列（補登差異、不上課節次、缺席明細）</h3>
+  <div class="card"><div class="sc"><table class="t b"><thead><tr><th class="n">週次</th><th class="d">日期</th><th class="n">節次</th><th>科目</th><th>假別</th><th class="n">計入 1/3</th></tr></thead><tbody><tr class="start"><td class="wkm" rowspan="5"><b>6</b></td><td class="d">10/8（四）</td><td class="n">2</td><td>英文</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">10/8（四）</td><td class="n">3</td><td>物理</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">10/7（三）</td><td class="n">5</td><td>地理</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">10/5（一）</td><td class="n">1</td><td>物理</td><td><span class="muted">病假</span></td><td class="n">—</td></tr><tr class=""><td class="d">10/5（一）</td><td class="n">3</td><td>歷史</td><td>曠課</td><td class="n">✓</td></tr><tr class="start"><td class="wkm" rowspan="6"><b>5</b></td><td class="d">10/2（五）</td><td class="n">4</td><td>國文</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">10/1（四）</td><td class="n">1</td><td>歷史</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">10/1（四）</td><td class="n">2</td><td>地理</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">10/1（四）</td><td class="n">3</td><td>國文</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">9/30（三）</td><td class="n">6</td><td>化學</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">9/29（二）</td><td class="n">2</td><td>數學</td><td><span class="muted">病假</span></td><td class="n">—</td></tr><tr class="start"><td class="wkm" rowspan="1"><b>4</b></td><td class="d">9/23（三）</td><td class="n">7</td><td>國文</td><td>曠課</td><td class="n">✓</td></tr></tbody></table></div></div>
+  <h3>手機 375px</h3>
+  <div class="phones">
+    <div class="phone"><div class="cap">一天一列（左右可捲，左邊欄固定）</div><div class="sc"><table class="t b"><thead><tr><th class="n">週次</th><th class="d">日期</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="note">附註</th></tr></thead><tbody><tr class="start"><td class="wkm" rowspan="3"><b>6</b></td><td class="d">10/8（四）</td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/7（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/5（一）</td><td class="n nc"><span class="muted">病</span></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note">第 1 節不計入</td></tr><tr class="start"><td class="wkm" rowspan="4"><b>5</b></td><td class="d">10/2（五）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/1（四）</td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">9/30（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">9/29（二）</td><td class="n "></td><td class="n nc"><span class="muted">病</span></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note">第 2 節不計入</td></tr><tr class="start"><td class="wkm" rowspan="1"><b>4</b></td><td class="d">9/23（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="note"></td></tr></tbody></table></div></div>
+    <div class="phone"><div class="cap">一節一列</div><div class="sc"><table class="t b"><thead><tr><th class="n">週次</th><th class="d">日期</th><th class="n">節次</th><th>科目</th><th>假別</th><th class="n">計入 1/3</th></tr></thead><tbody><tr class="start"><td class="wkm" rowspan="5"><b>6</b></td><td class="d">10/8（四）</td><td class="n">2</td><td>英文</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">10/8（四）</td><td class="n">3</td><td>物理</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">10/7（三）</td><td class="n">5</td><td>地理</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">10/5（一）</td><td class="n">1</td><td>物理</td><td><span class="muted">病假</span></td><td class="n">—</td></tr><tr class=""><td class="d">10/5（一）</td><td class="n">3</td><td>歷史</td><td>曠課</td><td class="n">✓</td></tr><tr class="start"><td class="wkm" rowspan="6"><b>5</b></td><td class="d">10/2（五）</td><td class="n">4</td><td>國文</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">10/1（四）</td><td class="n">1</td><td>歷史</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">10/1（四）</td><td class="n">2</td><td>地理</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">10/1（四）</td><td class="n">3</td><td>國文</td><td>事假</td><td class="n">✓</td></tr><tr class=""><td class="d">9/30（三）</td><td class="n">6</td><td>化學</td><td>曠課</td><td class="n">✓</td></tr><tr class=""><td class="d">9/29（二）</td><td class="n">2</td><td>數學</td><td><span class="muted">病假</span></td><td class="n">—</td></tr><tr class="start"><td class="wkm" rowspan="1"><b>4</b></td><td class="d">9/23（三）</td><td class="n">7</td><td>國文</td><td>曠課</td><td class="n">✓</td></tr></tbody></table></div></div>
+  </div>
+  <h3>跨月的週（第 5 週：9/28～10/2）</h3>
+  
+  <div class="two">
+    <div><h4>甲　月份改成篩選（第二輪定案的做法）</h4>
+      <div class="chips"><span class="chip">全部</span><span class="chip">9 月</span><span class="chip on">10 月</span></div>
+      <div class="sc"><table class="t b"><thead><tr><th class="n">週次</th><th class="d">日期</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="note">附註</th></tr></thead><tbody><tr class="start"><td class="wkm" rowspan="3"><b>6</b></td><td class="d">10/8（四）</td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/7（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/5（一）</td><td class="n nc"><span class="muted">病</span></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note">第 1 節不計入</td></tr><tr class="start"><td class="wkm" rowspan="2"><b>5</b><small>另 2 天在 9 月</small></td><td class="d">10/2（五）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/1（四）</td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr></tbody></table></div>
+    </div>
+    <div><h4>乙　保留現在的「按月收合」</h4>
+      <div class="month">▾ 10 月・7 筆（計入 7）</div>
+      <div class="sc"><table class="t b"><thead><tr><th class="n">週次</th><th class="d">日期</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th><th class="n">5</th><th class="n">6</th><th class="n">7</th><th class="note">附註</th></tr></thead><tbody><tr class="start"><td class="wkm" rowspan="3"><b>6</b></td><td class="d">10/8（四）</td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/7（三）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/5（一）</td><td class="n nc"><span class="muted">病</span></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note">第 1 節不計入</td></tr><tr class="start"><td class="wkm" rowspan="2"><b>5</b><small>接 9 月</small></td><td class="d">10/2（五）</td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "><b>曠</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr><tr class=""><td class="d">10/1（四）</td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "><b>事</b></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="n "></td><td class="note"></td></tr></tbody></table></div>
+      <div class="month">▸ 9 月・3 筆（計入 2）</div>
+      <p class="muted small">展開 9 月時，第 5 週再寫一次（標「接 10 月」）；一週最多寫兩次。</p>
+    </div>
+  </div>
+  <h3>下載檔</h3>
+  <div class="two">
+    <div><p class="small">Word：週次欄直向合併；跨頁時第二頁的合併格沒有數字。</p><div class="paper"><table class="doc"><thead><tr><th>週次</th><th>日期</th><th>節次</th><th>科目</th><th>假別</th></tr></thead><tbody><tr class="start"><td rowspan="5"><b>6</b></td><td>10/8（四）</td><td>2</td><td>英文</td><td>曠課</td></tr><tr class=""><td>10/8（四）</td><td>3</td><td>物理</td><td>曠課</td></tr><tr class=""><td>10/7（三）</td><td>5</td><td>地理</td><td>事假</td></tr><tr class=""><td>10/5（一）</td><td>1</td><td>物理</td><td>病假</td></tr><tr class=""><td>10/5（一）</td><td>3</td><td>歷史</td><td>曠課</td></tr><tr class="start"><td rowspan="6"><b>5</b></td><td>10/2（五）</td><td>4</td><td>國文</td><td>曠課</td></tr><tr class=""><td>10/1（四）</td><td>1</td><td>歷史</td><td>事假</td></tr><tr class=""><td>10/1（四）</td><td>2</td><td>地理</td><td>事假</td></tr><tr class=""><td>10/1（四）</td><td>3</td><td>國文</td><td>事假</td></tr><tr class=""><td>9/30（三）</td><td>6</td><td>化學</td><td>曠課</td></tr><tr class=""><td>9/29（二）</td><td>2</td><td>數學</td><td>病假</td></tr></tbody></table></div></div>
+    <div><p class="small">Excel：資料表不能合併（COUNTIFS 只認得第一格、也不能排序），只能用 1a 的 Excel 做法。</p><div class="paper"><div class="fx">A3　fx　<b>6</b></div><table class="xls"><thead><tr><th></th><th>A</th><th>B</th><th>C</th><th>D</th><th>E</th></tr></thead><tbody><tr><th>1</th><td class="h">週次</td><td class="h">日期</td><td class="h">節次</td><td class="h">科目</td><td class="h">假別</td></tr><tr class="start"><th>2</th><td class="">6</td><td>10/8（四）</td><td>2</td><td>英文</td><td>曠課</td></tr><tr class=""><th>3</th><td class="">6</td><td>10/8（四）</td><td>3</td><td>物理</td><td>曠課</td></tr><tr class=""><th>4</th><td class="">6</td><td>10/7（三）</td><td>5</td><td>地理</td><td>事假</td></tr><tr class=""><th>5</th><td class="">6</td><td>10/5（一）</td><td>1</td><td>物理</td><td>病假</td></tr><tr class=""><th>6</th><td class="">6</td><td>10/5（一）</td><td>3</td><td>歷史</td><td>曠課</td></tr><tr class="start"><th>7</th><td class="">5</td><td>10/2（五）</td><td>4</td><td>國文</td><td>曠課</td></tr><tr class=""><th>8</th><td class="">5</td><td>10/1（四）</td><td>1</td><td>歷史</td><td>事假</td></tr><tr class=""><th>9</th><td class="">5</td><td>10/1（四）</td><td>2</td><td>地理</td><td>事假</td></tr><tr class=""><th>10</th><td class="">5</td><td>10/1（四）</td><td>3</td><td>國文</td><td>事假</td></tr></tbody></table></div></div>
+  </div>
+</section>
+</main>
+</body>
+</html>

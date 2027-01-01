@@ -46,7 +46,7 @@ test('缺曠紀錄分頁列出全部假別，寫共幾筆、計入幾筆；不�
   const out = page(s, { stuTab: 'leave' });
   assert.match(out, /<h2>缺曠紀錄<\/h2>[\s\S]*共 5 筆，其中計入 2 筆。/);
   assert.match(out, /顯示 5／5 筆，其中計入 2 筆/);
-  assert.match(out, /9 月・5 筆（計入 2）/);
+  assert.doesNotMatch(out, /name="absMonth"/, '只有一個月就不放月份篩選');
   for (const t of ['曠課', '病假', '公假', '遲到', '事假']) assert.match(out, new RegExp(`<option value="${t}"`), `假別篩選要有${t}`);
   assert.match(out, /<span class="strong" title="第 1 節[^"]*曠課">曠<\/span>/);
   assert.match(out, /<span class="muted" title="第 2 節[^"]*病假">病<\/span>/);

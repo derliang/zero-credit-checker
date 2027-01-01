@@ -1,6 +1,6 @@
 // 人工決定紀錄的白話版（#330）：清單、下載、報表附件共用。只把 data.decisions 翻成看得懂的句子，不改任何資料。
 import { decisionsOf, majorReviewOf, appealsOf, APPEAL_RESULTS } from './decisions.js';
-import { fmtDate } from './ui.js';
+import { html, fmtDate } from './ui.js';
 import { settingLabel } from './settings-reset.js';
 import { csvCell, taiwanStamp } from './roll.js';
 import { LEAVE_TYPES } from '../src/index.js';
@@ -99,6 +99,15 @@ export function latestAppeal(data, classId, studentId, subject) {
   return appealsOf(data).filter((a) => a.classId === classId && a.studentId === studentId && a.subject === subject)
     .sort((a, b) => a.date.localeCompare(b.date)).at(-1) ?? null;
 }
+
+export const WAIVED_TEXT = '改判：不以零分計';
+
+/** 申復改判的科目照算在已達 1/3、人數不變，名單上在該科旁加註（使用者 2027-01-01「照算但加註」）。沒改判回傳空字串 */
+export const waivedNote = (data, classId, studentId, subject) => (latestAppeal(data, classId, studentId, subject)?.result === 'changed' ? WAIVED_TEXT : '');
+export const waivedTag = (data, classId, studentId, subject) => {
+  const note = waivedNote(data, classId, studentId, subject);
+  return note ? html` <span class="tag waived">${note}</span>` : '';
+};
 
 /**
  * 某學生某科的「學校決定」：有審議通過的重大變故不計、或有申復結果時才有；沒有回傳 null。

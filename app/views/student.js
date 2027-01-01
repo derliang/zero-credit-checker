@@ -4,8 +4,7 @@ import { pickAll } from '../pickall.js';
 import { totalDoubts } from '../credits.js';
 import { doubtMark } from './doubt.js';
 import { leaveCounts, countsText } from '../leavecounts.js';
-import { dayGrid, groupByDay, shortType, DAY_GRID_HINT } from './daygrid.js';
-import { weekIndex } from '../../src/date.js';
+import { dayGrid, groupByDay, semesterWeek, shortType, DAY_GRID_HINT } from './daygrid.js';
 import { compareSubjects } from '../../src/subject-order.js';
 import { daySlots, ELECTIVE_NOTE, electiveTag, LEAVE_TYPES } from '../../src/index.js';
 import { enrollmentError, enrollmentText, hasEnrollment } from '../../src/enrollment.js';
@@ -261,7 +260,7 @@ function leaveList(app, studentId, absences, result) {
       ${select('absSubject', '科目', subjects, subject)}${select('absKind', '假別', types, type)}
       <span class="small muted">顯示 ${rows.length}／${absences.length} 筆，其中計入 ${rows.filter((a) => isCounted(app, a)).length} 筆</span>
     </div>
-    ${rows.length ? leaveGrid(app, studentId, rows, { months, isOpen, result }) : html`<div class="empty-state">沒有符合篩選的紀錄。</div>`}`;
+    ${rows.length ? leaveGrid(app, studentId, rows, { months, isOpen }) : html`<div class="empty-state">沒有符合篩選的紀錄。</div>`}`;
 }
 
 /** 「前往這一筆」指到的紀錄：日期（＋節次）相同 */
@@ -270,8 +269,7 @@ const isFocus = (app, date, list) => {
   return date === d && (period === undefined || list.some((a) => String(a.period) === period));
 };
 
-function leaveGrid(app, studentId, rows, { months, isOpen, result }) {
-  const sch = result?.schedule;
+function leaveGrid(app, studentId, rows, { months, isOpen }) {
   const open = new Set(months.filter((m, i) => isOpen(m, i) || String(app.ui.stuAt ?? '').startsWith(m)));   // 指到的那一筆所在月份一定打開
   const dayKey = (day) => `${studentId}|${day.date}`;
   const expanded = (day) => app.ui.absDayOpen === dayKey(day);
@@ -280,7 +278,7 @@ function leaveGrid(app, studentId, rows, { months, isOpen, result }) {
   return html`<p class="small muted">${DAY_GRID_HINT} 按「明細」看科目、改重大變故或刪除。</p>${dayGrid({
     days,
     cell: (a) => ({ text: shortType(a.type, typeOf(a)), counted: counted(a), title: `第 ${a.period} 節 ${a.subject ?? ''} ${typeOf(a)}`.trim() }),
-    week: (day) => (sch ? sch.info.get(day.date)?.week ?? weekIndex(day.date, sch.weekOneMonday) : ''),
+    week: semesterWeek(app.data),
     // 不計入的節次併成一句：整天病假不必一節寫一行
     notes: (day) => {
       const off = (moved) => day.list.filter((a) => !counted(a) && !a.planned && (a.status === 'moved_non_counted') === moved).map((a) => Number(a.period)).sort((x, y) => x - y);

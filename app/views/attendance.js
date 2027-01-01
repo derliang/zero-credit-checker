@@ -9,7 +9,7 @@ import { rosterWarnings } from '../../src/import/clean.js';
 import { seatCandidates } from '../attendance.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { html, fmtDate, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
-import { dayGrid, groupByDay, DAY_GRID_HINT } from './daygrid.js';
+import { dayGrid, groupByDay, semesterWeek, DAY_GRID_HINT } from './daygrid.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails, isStatPeriod, statRecords, statTotal } from '../../src/attendance/index.js';
 import { countedPeriodsOf } from '../model.js';
 import { periodsText } from '../../src/wording.js';
@@ -416,7 +416,7 @@ export function attendanceTab(app, cls, st, att) {
       ${dayGrid({
         days: groupByDay(details),
         cell: (r) => ({ text: r.code, counted: r.counted, title: `第 ${r.period} 節 ${r.code} ${pend && r.counted ? '待驗算' : r.counted ? '計入' : '不計入'}` }),
-        week: (day) => day.list[0].week ?? '',
+        week: semesterWeek(app.data),
         notes: (day) => [...new Set(day.list.flatMap((r) => [r.date > today ? `第 ${r.period} 節預排（日期未到）` : '', r.counted ? (pend ? '待驗算' : '') : r.reasonText ? `第 ${r.period} 節：${r.reasonText}` : '', r.roll ? `補登|第 ${r.period} 節${r.rollReason ? `：${r.rollReason}` : ''}` : '']))].map((n) => (n.startsWith('補登|') ? html`<span class="tag ed-tag">補登</span> ${n.slice(3)}` : n)),
       })}
     </section>` : ''}

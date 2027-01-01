@@ -128,7 +128,7 @@ export const READ_ONLY_SAFE = new Set([
   'att-sort', 'att-sort-near', 'att-sort-pick', 'cal-backdrop', 'cal-cancel', 'todo-step-go', 'todo-step-close', 'cal-filter', 'cal-view', 'changes-overview',
   'class-pick', 'class-switch', 'close-menu', 'cls-open', 'cls-search', 'dash-search', 'drawer', 'drawer-close',
   'exc-class', 'exc-reason', 'export-backup', 'export-jump', 'folder-pop', 'folder-backdrop', 'folder-cancel', 'folder-change', 'folder-choose', 'folder-apply', 'folder-all', 'folder-start',
-  'fx-filter', 'gcal-close', 'goto-reasons', 'goto-setup', 'help-close', 'help-open', 'home-tab', 'projection',
+  'fx-filter', 'gcal-close', 'goto-reasons', 'goto-setup', 'help-close', 'help-open', 'home-tab', 'projection', 'mv-cal-day',
   'manual-download', 'mv-backdrop', 'mv-close', 'mv-filter', 'mv-filter-clear', 'mv-group', 'mv-kind', 'mv-day', 'mv-open', 'mv-prev', 'mv-ver',
   'open-ask-list', 'page-top', 'peek', 'peek-close', 'print', 'regrant', 'report', 'report-bundle', 'report-summary',
   'pick-all', 'pick-group', 'pick-class', 'pick-close', 'pick-download', 'pick-format', 'pick-mode', 'pick-open', 'pick-sec',

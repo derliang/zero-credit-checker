@@ -9,7 +9,7 @@ import { GAP_HEAD } from '../wording.js';
 export const REPORT_SECTIONS = Object.freeze([
   { key: 'conclusion', label: '正式判定與結論算式' },
   { key: 'crossing', label: '達標時間點' },
-  { key: 'weekly', label: '週次對照表（含每週缺席明細）' },
+  { key: 'weekly', label: '週次對照表（含每週缺課明細）' },
   { key: 'totals', label: '全學期應出席節數明細（含行事曆依據）' },
   { key: 'moves', label: '調課紀錄與課表版本' },
   { key: 'disputes', label: '家長異議與處理結果' },
@@ -22,10 +22,10 @@ const list = (pairs) => pairs.map(([key, label]) => ({ key, label }));
 const cols = (key, label, pairs) => ({ key, label, items: list(pairs) });
 
 const SUMMARY_ITEMS = {
-  sections: list([['list', '已達名單'], ['details', '缺席明細'], ['notes', '說明']]),
+  sections: list([['list', '已達名單'], ['details', '缺課明細'], ['notes', '說明']]),
   tables: [
-    cols('list', '名單', [['teachers', '任課教師'], ['total', '應出席節數'], ['absent', '曠課'], ['personal', '事假'], ['missing', '缺'], ['numerator', '合計'], ['ratio', '缺席比例'], ['over', '超過門檻'], ['reachedOn', '達標日期'], ['still', '排除重大變故後']]),
-    cols('details', '缺席明細', [['level', '名單級別'], ['count', '缺課／應出席節數'], ['dates', '缺席日期（節次）']]),
+    cols('list', '名單', [['teachers', '任課教師'], ['total', '應出席節數'], ['absent', '曠課'], ['personal', '事假'], ['missing', '缺'], ['numerator', '缺課節數'], ['ratio', '缺課比例'], ['over', '超過門檻'], ['reachedOn', '達標日期'], ['still', '排除重大變故後']]),
+    cols('details', '缺課明細', [['level', '名單級別'], ['count', '缺課／應出席節數'], ['dates', '缺課日期（節次）']]),
   ],
 };
 
@@ -34,7 +34,7 @@ export const ITEMS = Object.freeze({
   slip: {
     sections: list([['headline', '提醒句'], ['summary', '各科累計'], ['detail', '缺曠日期明細'], ['other', '未列入的紀錄'], ['notes', '說明']]),
     tables: [
-      cols('summary', '各科累計', [['credits', '學分'], ['total', '學期應出席節數'], ['threshold', '1/3 門檻'], ['counted', '已累計'], ['left', GAP_HEAD], ['ratio', '缺課比例'], ['status', '狀態']]),
+      cols('summary', '各科累計', [['credits', '學分'], ['total', '應出席節數'], ['threshold', '1/3 門檻'], ['counted', '缺課節數'], ['left', GAP_HEAD], ['ratio', '缺課比例'], ['status', '狀態']]),
       cols('detail', '日期明細', [['credits', '學分'], ['type', '假別'], ['count', '節數']]),
     ],
   },
@@ -42,8 +42,8 @@ export const ITEMS = Object.freeze({
     sections: REPORT_SECTIONS.map(({ key, label }) => ({ key, label })),
     tables: [
       cols('info', '基本資料', [['studentNo', '學號'], ['teachers', '任課教師'], ['semester', '學期期間'], ['dataDates', '資料更新']]),
-      cols('result', '結論表', [['total', '應出席節數'], ['absent', '曠課'], ['personal', '事假'], ['missing', '缺'], ['numerator', '合計'], ['percent', '比例'], ['threshold', '1/3 門檻'], ['verdict', '判定'], ['gap', '還差幾節']]),
-      cols('week', '週次表', [['range', '日期'], ['allotted', '原定'], ['sessions', '上課節數'], ['counted', '計入缺課'], ['cumulative', '累計缺課']]),
+      cols('result', '結論表', [['total', '應出席節數'], ['absent', '曠課'], ['personal', '事假'], ['missing', '缺'], ['numerator', '缺課節數'], ['percent', '缺課比例'], ['threshold', '1/3 門檻'], ['verdict', '判定'], ['gap', '還差幾節']]),
+      cols('week', '週次表', [['range', '日期'], ['allotted', '原定'], ['sessions', '上課節數'], ['counted', '缺課節數'], ['cumulative', '累計缺課節數']]),
     ],
   },
   summary: SUMMARY_ITEMS,

@@ -214,7 +214,7 @@ export const canMiss = (s) => (s.left == null ? '—' : s.left === 0 ? '已達' 
 
 const dateText = (iso) => (iso ? formatShortDate(iso) : '—');
 const metaLine = (m) => [m.termLabel, `${m.className}　${m.student.seat} 號　${m.student.name}`, m.homeroom ? `導師 ${m.homeroom}` : '', `缺曠紀錄到 ${dateText(m.through)}`, `製表 ${dateText(m.generatedAt)}`].filter(Boolean).join('　｜　');
-const SUMMARY_HEAD = ['科目', '學分', '學期應出席節數', '1/3 門檻', '已累計', GAP_HEAD, '缺課比例', '狀態'];
+const SUMMARY_HEAD = ['科目', '學分', '應出席節數', '1/3 門檻', '缺課節數', GAP_HEAD, '缺課比例', '狀態'];
 // 預警單上已達的科目「還差幾節達 0 學分」寫「—」（狀態欄已寫已達，不重複）；網頁與缺課明細表照 canMiss
 const slipCanMiss = (s) => (s.level === 'reached' ? '—' : canMiss(s));
 const summaryRow = (s) => [s.mark ? `${s.subject}（${s.mark}）` : s.subject, s.credits ?? '—', s.total, s.threshold ?? '—', s.counted, slipCanMiss(s), s.ratio, s.status];

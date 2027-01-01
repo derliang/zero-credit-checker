@@ -36,7 +36,7 @@ export function buildSummary(result, opts = {}) {
     .sort((a, b) => (a.student.seat ?? 999) - (b.student.seat ?? 999));
   if (opts.studentId && !students.length) throw new Error(`找不到學生：${opts.studentId}`);
   const order = result.subjects.map((s) => s.subject);
-  // 自訂下載可只挑幾科（opts.subjects）：只列這幾科；勾了但未達預警、有缺課的科目也照實列在缺席明細
+  // 自訂下載可只挑幾科（opts.subjects）：只列這幾科；勾了但未達預警、有缺課的科目也照實列在缺課明細
   const pick = Array.isArray(opts.subjects) ? new Set(opts.subjects) : null;
 
   const rows = [];
@@ -107,7 +107,7 @@ export function buildSummary(result, opts = {}) {
     fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
     notes: [
       `算法：「${MODE_LABELS[mode]}」（${ruleText}）${trial ? `。${TRIAL_TEXT}；本校正式判定依「${MODE_LABELS[officialMode]}」` : ''}。`,
-      `上表只列缺課已達該科應出席節數三分之一的科目；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。缺席明細另含預警（達預警門檻、未達 1/3）。`,
+      `上表只列缺課已達該科應出席節數三分之一的科目；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。缺課明細另含預警（達預警門檻、未達 1/3）。`,
       ...(hasMajor ? ['本表含勾選「重大變故」的事假；是否排除須經學生事務相關會議通過（評量辦法第25條第1項但書）。'] : []),
       ...(rows.some((r) => r.mark) || details.some((d) => d.marks.includes('實際課名')) ? [`多元選修、分組課程：${ELECTIVE_NOTE}。`] : []),
       ...(scope === 'class' ? [CLASS_WARNING] : []),
@@ -129,8 +129,8 @@ function columns(m) {
     { key: 'absent', label: '曠課', width: 5, num: true },
     { key: 'personal', label: '事假', width: 5, num: true },
     { key: 'missing', label: '缺', width: 4, num: true },
-    { key: 'numerator', label: '合計', width: 5, num: true },
-    { key: 'ratio', label: '缺席比例', width: 7, num: true },
+    { key: 'numerator', label: '缺課節數', width: 5, num: true },
+    { key: 'ratio', label: '缺課比例', width: 7, num: true },
     { key: 'over', label: '超過門檻', width: 6, num: true },
     { key: 'reachedOn', label: '達標日期', width: 13 },
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
@@ -140,7 +140,7 @@ function columns(m) {
 const cellOf = (r, key) => (key === 'subject' && r.mark ? `${r.subject}（${r.mark}）`
   : key === 'decision' ? (r.decision ? `${r.decision.text}${r.decision.basis ? `（${r.decision.basis}）` : ''}` : '')
   : key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
-/** 名單下方的缺席明細：先列已達 1/3，再列預警 */
+/** 名單下方的缺課明細：先列已達 1/3，再列預警 */
 const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
   ({ reached: '已達 1/3', near: '預警', remind: '提醒', other: '未達預警' })[list],
   m.scope === 'class' ? `${d.seat} ${d.name}` : d.name,
@@ -148,11 +148,11 @@ const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list)
   `${d.numerator}／${d.total}`,
   `${d.dates}${d.marks ? `（${d.marks}）` : ''}`,
 ]));
-const DETAIL_HEAD = ['名單', '學生', '科目', '缺課／應出席節數', '缺席日期（節次）'];
+const DETAIL_HEAD = ['名單', '學生', '科目', '缺課／應出席節數', '缺課日期（節次）'];
 const DETAIL_KEYS = ['level', null, null, 'count', 'dates'];
-/** 缺席明細只留勾選的欄 */
+/** 缺課明細只留勾選的欄 */
 const pickDetail = (m, cells) => cells.filter((_, i) => DETAIL_KEYS[i] == null || picker(m.omit)(`details.${DETAIL_KEYS[i]}`));
-const detailTitle = (m) => `缺席明細（已達 1/3、預警${m.details.some((d) => d.list === 'other' || d.list === 'remind') ? '與勾選的其他科目' : ''}，括號為節次）`;
+const detailTitle = (m) => `缺課明細（已達 1/3、預警${m.details.some((d) => d.list === 'other' || d.list === 'remind') ? '與勾選的其他科目' : ''}，括號為節次）`;
 const emptyText = (m) => (m.scope === 'class' ? '目前沒有學生有科目缺課達 1/3' : '目前沒有缺課達 1/3 的科目');
 const skippedText = (m) => (m.skipped.length
   ? `下列未列入（尚未能判定）：${m.skipped.map((s) => `${m.scope === 'class' ? `${s.seat} ${s.name} ` : ''}${s.subject}（${s.reason}）`).join('；')}`
@@ -180,7 +180,7 @@ export function renderSummaryDocx(m) {
   const sum = cols.reduce((a, c) => a + c.width, 0);
   const widths = cols.map((c) => Math.floor((W * c.width) / sum));
   widths[widths.length - 1] += W - widths.reduce((a, b) => a + b, 0);
-  const BREAK = { 應出席節數: '應出席\n節數', 缺席比例: '缺席\n比例', 超過門檻: '超過\n門檻', 排除重大變故後: '排除重大\n變故後', '缺課／應出席節數': '缺課／\n應出席節數' };
+  const BREAK = { 應出席節數: '應出席\n節數', 缺課比例: '缺課\n比例', 超過門檻: '超過\n門檻', 排除重大變故後: '排除重大\n變故後', '缺課／應出席節數': '缺課／\n應出席節數' };
   const th = (content) => ({ content: BREAK[content] ?? content, fill: HEAD, color: INK, b: true, align: 'center', sz: SZ.dense });
   const td = (content, c) => ({ content: (c.key === 'reachedOn' ? String(content).replace(' ', '\n') : content) ?? '', sz: SZ.dense, align: c.num ? 'center' : undefined });
   const has = picker(m.omit);
@@ -237,7 +237,7 @@ export function renderSummaryXlsx(m) {
   sh.layout({ caps: {} });
   const extra = [...(m.decisionList.length ? [decisionSheet(m.decisionList)] : []), ...basisSheets(m.appendix)];
   if (!m.details.length || !has('details')) return buildXlsx([sh, ...extra], { title: m.title, created: m.generatedAt });
-  const d = new Sheet('缺席明細');
+  const d = new Sheet('缺課明細');
   const detailW = pickDetail(m, [10, 16, 16, 14, 80]);
   detailW.forEach((w, i) => d.width(i + 1, w));
   d.merge(1, 1, 1, detailW.length, { v: detailTitle(m), s: 'title' });

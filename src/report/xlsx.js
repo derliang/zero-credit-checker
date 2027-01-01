@@ -1,7 +1,7 @@
 // 單科缺課明細表 → Excel（.xlsx）。教務留存用：每個數字都能在工作表之間用公式核對。
 //
 // 公式鏈：每節明細（逐節列出計入／扣除）→ 週次對照（COUNTIFS 加總）→ 結論（引用週次對照總計）
-//        缺席明細（逐筆列出是否計入）→ 週次對照、結論（COUNTIFS）
+//        缺課明細（逐筆列出是否計入）→ 週次對照、結論（COUNTIFS）
 // 每個公式儲存格同時寫入引擎算出的值；Excel 開啟時會重算，結果應完全相同。
 
 import { Sheet, buildXlsx, colName, quoteSheet } from './xlsx-writer.js';
@@ -21,7 +21,7 @@ export function renderXlsx(model) {
   const name = MODE_LABELS[mode];
   const SEC = model.sections;
   const has = picker(model.omit);
-  const S = { sum: '結論', week: '週次對照', abs: '缺席明細', sess: '每節明細', move: '調課與課表', cal: '行事曆依據', disp: '家長異議', basis: '依據與版本' };
+  const S = { sum: '結論', week: '週次對照', abs: '缺課明細', sess: '每節明細', move: '調課與課表', cal: '行事曆依據', disp: '家長異議', basis: '依據與版本' };
 
   // ---------------- 每節明細 ----------------
   const sess = new Sheet(S.sess);
@@ -46,12 +46,12 @@ export function renderXlsx(model) {
   const SR1 = SR0 + Math.max(sessRows.length, 1) - 1;
   sess.layout({ caps: { 5: 12, 6: 24, 7: 18, 8: 20, 10: 20 } });
 
-  // ---------------- 缺席明細 ----------------
+  // ---------------- 缺課明細 ----------------
   const abs = new Sheet(S.abs);
   const AN = 10;
-  abs.merge(1, 1, 1, AN, { v: `缺席明細：${h.student.name}／${h.subject}`, s: 'title' });
+  abs.merge(1, 1, 1, AN, { v: `缺課明細：${h.student.name}／${h.subject}`, s: 'title' });
   abs.merge(2, 1, 2, AN, {
-    v: `本表依「${name}」。` + '列出本科全部缺席（含病假、公假等不計入 1/3 者）。「計入」＝這節缺課算進 1/3（只有曠課、事假、缺，且該節在應出席節數內）；「不計」的原因寫在說明欄。'
+    v: `本表依「${name}」。` + '列出本科全部缺課（含病假、公假等不計入 1/3 者）。「計入」＝這節缺課算進 1/3（只有曠課、事假、缺，且該節在應出席節數內）；「不計」的原因寫在說明欄。'
       + '「排除後」一欄是排除「重大變故」事假後的結果，須經學生事務相關會議通過才採用。',
     s: 'note',
   });
@@ -64,7 +64,7 @@ export function renderXlsx(model) {
   abs.printTitleRows = [4, 5];
   const AR0 = 6;
   const IN = (b) => (b ? { v: '計入', s: 'mark' } : { v: '不計', s: 'dim' });
-  if (!model.absences.length) abs.merge(AR0, 1, AR0, AN, { v: '本科沒有缺席紀錄', s: 'tdc' });
+  if (!model.absences.length) abs.merge(AR0, 1, AR0, AN, { v: '本科沒有缺課紀錄', s: 'tdc' });
   model.absences.forEach((a, i) => {
     const r = AR0 + i;
     const counted = a.status === 'counted';
@@ -98,11 +98,11 @@ export function renderXlsx(model) {
   wk.merge(1, 1, 1, WN, { v: `週次對照表：${h.student.name}／${h.subject}`, s: 'title' });
   wk.merge(2, 1, 2, WN, {
     v: byCredits
-      ? `每週上課節數＝該週表定節數（學分 ${h.credits} 節；${model.weekRule === 'partialActual' ? '零星週、換課表週依原始課表' : '零星週也算整週'}）${hasMoves ? '＋該週調課增減（調到不計節次記負）' : ''}－該週不上課節數${ticked.length ? `（${ticked.join('、')}）` : '（沒有勾選不上課的類別）'}＋該週週末補課節數（只加在有扣除項目的算法）。最右欄「缺」＝缺席、「扣」＝被扣除的節次。扣除數由「每節明細」COUNTIFS 而來，計入缺課由「缺席明細」COUNTIFS 而來（不排除重大變故）。`
-      : '每週上課節數＝「每節明細」中該週計入的節數。計入缺課由「缺席明細」COUNTIFS 而來（不排除重大變故）。',
+      ? `每週上課節數＝該週表定節數（學分 ${h.credits} 節；${model.weekRule === 'partialActual' ? '零星週、換課表週依原始課表' : '零星週也算整週'}）${hasMoves ? '＋該週調課增減（調到不計節次記負）' : ''}－該週不上課節數${ticked.length ? `（${ticked.join('、')}）` : '（沒有勾選不上課的類別）'}＋該週週末補課節數（只加在有扣除項目的算法）。最右欄「缺」＝缺席、「扣」＝被扣除的節次。扣除數由「每節明細」COUNTIFS 而來，計入缺課由「缺課明細」COUNTIFS 而來（不排除重大變故）。`
+      : '每週上課節數＝「每節明細」中該週計入的節數。計入缺課由「缺課明細」COUNTIFS 而來（不排除重大變故）。',
     s: 'note',
   });
-  const wkHead = { week: '週次', range: '日期', type: '週型', allotted: '原定\n節數', moved: '調課增減', deducted: '不上課節數', sessions: '上課節數', counted: '計入缺課', cumulative: '累計缺課', detail: '本週缺席與不上課' };
+  const wkHead = { week: '週次', range: '日期', type: '週型', allotted: '原定\n節數', moved: '調課增減', deducted: '不上課節數', sessions: '上課節數', counted: '缺課節數', cumulative: '累計缺課節數', detail: '本週缺席與不上課' };
   wkCols.forEach((key, i) => wk.merge(4, i + 1, 5, i + 1, { v: wkHead[key], s: 'th' }));
   wk.freeze = { row: 6, col: 2 };
   wk.printTitleRows = [4, 5];
@@ -196,7 +196,7 @@ export function renderXlsx(model) {
       r++;
       const hr = r;
       const th = (v) => ({ v, s: 'th' });
-      resRow(r, { mode: th('算法'), total: th('總修習\n節數'), absent: th('曠課'), personal: th('事假'), missing: th('缺'), numerator: th('曠課＋事\n假＋缺'), percent: th('比例'), threshold: th('1/3 門檻\n（節）'), verdict: th('判定'), gap: th('還差幾節\n達 0 學分'), crossing: th('達標時間點') });
+      resRow(r, { mode: th('算法'), total: th('應出席\n節數'), absent: th('曠課'), personal: th('事假'), missing: th('缺'), numerator: th('缺課\n節數'), percent: th('缺課\n比例'), threshold: th('1/3 門檻\n（節）'), verdict: th('判定'), gap: th('還差幾節\n達 0 學分'), crossing: th('達標時間點') });
       r++;
       const first = r;
       for (const row of block.rows) {
@@ -247,7 +247,7 @@ export function renderXlsx(model) {
     sum.merge(r, 1, r, NC, { v: '全學期應出席節數算式', s: 'section' });
     r++;
     sum.row(r, ['算法', '基準\n節數', '不上課\n節數', undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined], 'th');
-    sum.merge(r, 4, r, 5, { v: '總修習\n節數', s: 'th' });
+    sum.merge(r, 4, r, 5, { v: '應出席\n節數', s: 'th' });
     sum.merge(r, 6, r, 8, { v: '不上課明細', s: 'th' });
     sum.merge(r, 9, r, NC, { v: '不上課的類別', s: 'th' });
     r++;
@@ -330,7 +330,7 @@ export function renderXlsx(model) {
   if (model.disputes.length) {
     disp = new Sheet(S.disp);
     disp.merge(1, 1, 1, 7, { v: '家長異議與處理結果', s: 'title' });
-    disp.row(3, ['缺席節次', '假別', '提出日期', '異議內容', '查核與處理', '結果', '決定日期'], 'th');
+    disp.row(3, ['缺課節次', '假別', '提出日期', '異議內容', '查核與處理', '結果', '決定日期'], 'th');
     model.disputes.forEach((d, i) => {
       disp.row(4 + i, [
         { v: `${d.absence.dateText} 第${d.absence.period}節`, s: 'tdc' }, { v: d.absence.typeLabel, s: 'tdc' }, { v: d.raisedOnText, s: 'tdc' },

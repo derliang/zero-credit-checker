@@ -74,7 +74,7 @@ const summary = (omit, extra = {}) => {
 test('班級總表：取消的欄位不印，公式用到的欄不在就改寫數值', () => {
   const m = summary(['list.teachers', 'list.total', 'details.level']);
   const doc = words(renderSummaryDocx(m));
-  assert.ok(!doc.includes('任課教師') && !doc.includes('名單學生') && doc.includes('座號') && doc.includes('缺席日期（節次）'));
+  assert.ok(!doc.includes('任課教師') && !doc.includes('名單學生') && doc.includes('座號') && doc.includes('缺課日期（節次）'));
   const bytes = renderSummaryXlsx(m);
   assert.ok(!sheet(bytes).includes('應出席節數'));
   const formulas = [...xml(bytes, 'xl/worksheets/sheet1.xml').matchAll(/<f>([^<]*)<\/f>/g)].map((x) => x[1]);
@@ -87,7 +87,7 @@ test('班級總表：整段說明取消，不得提供家長的警語照印', ()
   assert.ok(doc.includes('本表含全班資料，不可提供給家長') && !doc.includes('算法：') && !doc.includes('任課教師'));
   const cells = sheet(renderSummaryXlsx(m));
   assert.ok(cells.includes('本表含全班資料，不可提供給家長。') && !cells.includes('科目'));
-  assert.ok(!xml(renderSummaryXlsx(m), 'xl/workbook.xml').includes('缺席明細'));
+  assert.ok(!xml(renderSummaryXlsx(m), 'xl/workbook.xml').includes('缺課明細'));
 });
 
 // ---------- 缺課明細表 ----------
@@ -277,7 +277,7 @@ test('列印版面：頁首頁尾的內容收不掉 style 區塊', () => {
 
 test('下載格式 pdf：不產生檔案，交出版面規格；取消的條項帶進去', () => {
   const roster = dialogRoster([{ cls, result }], result.meta.officialMode, 'noExclusion');
-  const prefs = { reports: ['slip', 'summary'], formats: ['pdf', 'docx'], subjectMode: 'over', subjects: [], split: 'student', byClass: true, omit: { slip: ['summary.ratio'], summary: ['list.teachers'] } };
+  const prefs = { reports: ['slip', 'summary'], formats: ['pdf', 'docx'], subjectMode: 'over', subjects: [], split: 'student', byClass: true, omit: { slip: ['summary.ratio'], summary: ['list.teachers', 'list.ratio'] } };
   const plan = planDownload(roster, overKeys(roster), prefs, { mode: result.meta.officialMode, scopeName: cls.name, day: '20261228' });
   const out = buildDownload(data, plan, { mode: result.meta.officialMode, variant: 'noExclusion', today: '2026-12-28', zipName: 'x.zip' });
   assert.deepEqual(out.failed, []);

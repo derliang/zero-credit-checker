@@ -323,7 +323,7 @@ export function homeView(app, { flow, issues, model, members, scope, studentId }
   const leaves = view.kind === 'student' ? view.cls.leaves.filter((x) => x.sid === view.row.student.id) : allLeaves(model);
   const teacher = view.kind === 'class' ? homeroomOf(app.data, view.cls.cls) : '';
   const sub = model.through
-    ? `${view.kind === 'student' ? `${view.cls.name}・` : teacher ? `導師：${teacher}・` : ''}缺曠資料到 ${day(model.through)}・第 ${model.week} 週`
+    ? `${view.kind === 'student' ? `${view.cls.name}・` : teacher ? `導師：${teacher}・` : ''}缺曠資料到第 ${model.week} 週　${day(model.through)}`
     : '還沒有缺曠資料';
   const stale = model.stale ? html`<div class="note warn home-stale">! 缺曠資料只到 ${day(model.through)}，少了 ${model.stale.weeks.length || 1} 週。下面的數字都只算到那天。<a class="btn sm primary no-print" href="#/leave">匯入缺曠檔</a></div>`
     : !model.through ? html`<div class="note warn home-stale">! 還沒有缺曠資料。<a class="btn sm primary no-print" href="#/leave">匯入缺曠檔</a></div>` : '';

@@ -189,7 +189,7 @@ function frame(wk, bodyOf, clickableHead) {
   const today = todayIso();
   const heads = wk.days.map((d) => {
     const info = wk.info(d);
-    const inner = html`<span class="small">${wdName(info?.weekday ?? weekdayOf(d))}</span><span class="dn">${fmtDate(d, false)}</span><span class="small">${d === today ? '今天' : !info?.schoolDay ? '非上課日' : ''}</span>`;
+    const inner = html`<span class="dn">${fmtDate(d, false)}</span><span class="small">${wdName(info?.weekday ?? weekdayOf(d))}</span><span class="small">${d === today ? '今天' : !info?.schoolDay ? '非上課日' : ''}</span>`;
     return clickableHead
       ? html`<button class="dh ${d === today ? 'today' : ''}" data-action="roll-day" data-date="${d}" title="用目前筆刷刷整天（第 1～7 節）" ${info?.schoolDay === false ? 'disabled' : ''}>${inner}</button>`
       : html`<div class="dh static ${d === today ? 'today' : ''}">${inner}</div>`;

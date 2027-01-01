@@ -130,7 +130,7 @@ function actual(app, cls, result) {
     const dm = dayMarksOn(cls, d);
     const cls2 = [d === date && !app.ui.ttTool ? 'sel' : '', dm[0] ? MARK_CLASS(dm[0].type) : '', d === today ? 'today' : ''].join(' ');
     const note = dm.length ? dm.map((m) => m.label).join('、') : !info?.schoolDay ? '非上課日' : d === today ? '今天' : '';
-    return html`<button class="dh ${cls2}" data-action="tt-day" data-date="${d}"><span class="small">${wdName(info?.weekday ?? 0)}</span><span class="dn">${fmtDate(d, false)}</span><span class="small">${note}</span></button>`;
+    return html`<button class="dh ${cls2}" data-action="tt-day" data-date="${d}"><span class="dn">${fmtDate(d, false)}</span><span class="small">${wdName(info?.weekday ?? 0)}</span><span class="small">${note}</span></button>`;
   });
 
   const cells = (p) => days.map((d) => {

@@ -5,6 +5,7 @@ import { attachOtherRecords, attendanceFor, attendanceSignature, importStamps, r
 import { inRange } from '../src/attendance/merge.js';
 import { normalizeLeaveType, DEFAULT_COUNTED_PERIODS, countablePeriods, ABSENT_ALERT_THRESHOLD, absentAlertOf } from '../src/constants.js';
 import { issuedDateOf, autoSupersede } from '../src/schedule.js';
+import { classCopyWins } from '../src/slips.js';
 import { monthDay, localDay } from '../src/date.js';
 import { compareSubjects, compareSubjectRows, subjectRank } from '../src/subject-order.js';
 import { withResumes } from '../src/import/common.js';
@@ -443,18 +444,22 @@ const autoMemo = new WeakMap();   // 全校課表的一班 → { sig, value }
 export function autoSupersededOf(data, sc) {
   const list = sc?.moves ?? [];
   if (!list.length || !data.semester?.startDate || !data.semester?.endDate) return { moves: list, replaced: [] };
-  const live = list.filter((m) => !m.pending);
   const dayMarks = (data.school?.calendar?.dayMarks ?? []).filter((m) => m.type === 'makeup');
   const semester = { startDate: data.semester.startDate, endDate: data.semester.endDate };
   const sig = JSON.stringify([semester, sc.timetableVersions, list, dayMarks]);
   const hit = autoMemo.get(sc);
   if (hit?.sig === sig) return hit.value;
-  let value = { moves: list, replaced: [] };
+  // 班級通知單還待確認時引擎看不到它，先在這裡標好：同一天發的教師聯不可代替它調課（classWins）
+  const wins = [...classCopyWins(list)].filter(([, r]) => r.by.pending);
+  const marked = new Map(wins.map(([m, { by }]) => [m, { ...m, classWins: { id: by.id, sheetId: by.sheetId, issuedDate: issuedDateOf(by), to: by.to } }]));
+  const all = list.map((m) => marked.get(m) ?? m);
+  const live = all.filter((m) => !m.pending);
+  let value = { moves: all, replaced: [] };
   try {
     const r = autoSupersede({ semester, timetableVersions: sc.timetableVersions ?? [], moves: live, dayMarks });
     if (r.replaced.length) {
       const swap = new Map(live.map((m, i) => [m, r.moves[i]]));
-      value = { moves: list.map((m) => swap.get(m) ?? m), replaced: r.replaced };
+      value = { moves: all.map((m) => swap.get(m) ?? m), replaced: r.replaced };
     }
   } catch { /* 算不出來就照原樣，引擎會另外列出錯誤 */ }
   autoMemo.set(sc, { sig, value });

@@ -134,7 +134,27 @@ export function recompute(input) {
   for (let n = s0; n <= s1; n++) actual.set(isoOf(n), plain(n));
 
   // 調課：待確認不套用；手動取消不套用。這一段刻意不引用 slips.js／schedule.js，獨立照同一套規則做一次。
-  const live = (input.moves ?? []).filter((m) => !m.pending);
+  const given = (input.moves ?? []).filter((m) => !m.pending);
+  // 一律以班級通知單為準：同一天發的教師聯，和班級通知單碰到同一節的列（連同接在一起的教師聯列）當作沒有
+  const aside = new Set(given.filter((m) => m.classWins));
+  const onPaper = given.filter((m) => !aside.has(m) && /#/.test(m.sheetId ?? '') && issuedOf(m) && m.from?.date && m.to?.date);
+  const ends = (m) => [m.from, m.to].map((x) => `${issuedOf(m)}|${x.date}|${pk(x.period)}`);
+  const official = onPaper.filter((m) => !/#師/.test(m.sheetId) && m.slip !== 'cancel');
+  const starts = new Set(official.map((m) => ends(m)[0]));
+  const touched = new Set(official.flatMap(ends));
+  let left = onPaper.filter((m) => /#師/.test(m.sheetId));
+  for (let before = -1; before !== left.length;) {
+    before = left.length;
+    left = left.filter((m) => {
+      const isVoid = m.slip === 'cancel';
+      if (isVoid ? !starts.has(ends(m)[0]) : !ends(m).some((x) => touched.has(x))) return true;
+      aside.add(m);
+      // 內容和班級通知單完全相同的列，兩端本來就在裡面
+      if (!isVoid) for (const x of ends(m)) touched.add(x);
+      return false;
+    });
+  }
+  const live = given.filter((m) => !aside.has(m));
   // 撞節被取代、「整張不套用」的列本身不套用，但比先後時要算在內（它取代過的舊列不能復活，#289、#490）
   const unapplied = (m) => !!(m.autoReplacedBy || m.voided);
   const dropped = new Set();

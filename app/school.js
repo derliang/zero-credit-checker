@@ -8,7 +8,7 @@ import { importers } from '../src/index.js';
 import { DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
 import { classKey, termYearFor, nearestYearDate, ymd, toHalfWidth, addDaysIso, isTemporaryVersion, withResumes } from '../src/import/common.js';
 import { leftoverMoves, buildActualSchedule, issuedDateOf, resolveMoves } from '../src/schedule.js';
-import { isCancelSlip } from '../src/slips.js';
+import { isCancelSlip, classCopyWins } from '../src/slips.js';
 import { newClass, ensureSchoolClass, trackedStudents, marksOf, normalizeData, uid as makeId, autoSupersededOf } from './model.js';
 import { semesterSrcAfterImport, syncFixed } from './fixed.js';
 
@@ -795,6 +795,15 @@ export function recheckPendingMoves(data, classKeys = null) {
   const sheets = [];
   for (const [ck, sc] of Object.entries(data.school?.classes ?? {})) {
     if (classKeys && !classKeys.has(ck)) continue;
+    // 教師聯待確認，同一天發的班級通知單已經匯入：以班級通知單為準，不必再問（不算「核對相符」的筆數）
+    const copies = classCopyWins(sc.moves);
+    if ([...copies.keys()].some((m) => m.pending && !m.cancelled)) {
+      sc.moves = sc.moves.map((m) => {
+        if (!copies.has(m) || !m.pending || m.cancelled) return m;
+        const { pending, pendingReason, seen, fileHold, ...rest } = m;
+        return rest;
+      });
+    }
     const moves = sc.moves ?? [];
     // 「改回舊安排」的待確認（restated）不是課表對不上，載入時不可自動放行
     const held = moves.filter((m) => m.pending && !m.restated && !m.confirmed && !m.cancelled && m.from && m.to);

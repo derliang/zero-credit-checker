@@ -62,18 +62,62 @@ function chainOf(rows, hit) {
   return out;
 }
 
+/** 單據是哪一聯：班級通知單（對學生公告的那一聯）｜任課教師聯（單號帶「師」）｜null＝手動登記、沒有單號 */
+const copyOf = (m) => (!m.sheetId || !String(m.sheetId).includes('#') ? null : String(m.sheetId).includes('#師') ? 'teacher' : 'class');
+
+/**
+ * 一律以班級通知單為準（使用者 2027-01-02：「調課單以班級聯為準，班級聯才是對學生公告的」）。
+ * 同一班、同一天發的單，只要有班級通知單，教師聯裡和它相接的列（共用任一原訂或改訂節次，再沿教師聯的列延伸）都不算，
+ * 等於沒有匯入過，和匯入先後無關；紀錄留著。沒寫發單日比不出是不是同一張，不在此列。
+ * 班級通知單待確認、或使用者取消了那一筆，仍以它為準：不可改照教師聯調課。
+ * @param moves 同一班的調課（要含待確認的，才看得到還沒確認的班級通知單）
+ * @returns {Map<object, { status: 'duplicate'|'copy', by: object }>} 教師聯的列 → 為準的班級通知單列
+ */
+export function classCopyWins(moves) {
+  const out = new Map();
+  const days = new Map();   // 發單日 → { notice: 班級通知單的列, copies: 教師聯的列 }
+  for (const m of moves ?? []) {
+    if (m.classWins) { out.set(m, { status: 'copy', by: m.classWins }); continue; }   // app/model.js 先比過的（為準的那張還待確認，不在這份清單裡）
+    const which = copyOf(m), day = issuedDateOf(m);
+    if (!which || !day || !m.from?.date || !m.to?.date || (which === 'class' && isCancelSlip(m))) continue;
+    const g = days.get(day) ?? days.set(day, { notice: [], copies: [] }).get(day);
+    (which === 'class' ? g.notice : g.copies).push(m);
+  }
+  for (const { notice, copies } of days.values()) {
+    if (!notice.length || !copies.length) continue;
+    const reach = new Map();   // 節次 → 為準的班級通知單列
+    for (const m of notice) for (const x of [at(m.to), at(m.from)]) if (!reach.has(x)) reach.set(x, m);
+    for (let more = true; more;) {
+      more = false;
+      for (const m of copies) {
+        if (out.has(m)) continue;
+        const sameFrom = notice.find((x) => at(x.from) === at(m.from));
+        const twin = notice.find((x) => at(x.from) === at(m.from) && at(x.to) === at(m.to));
+        if (twin && !isCancelSlip(m)) { out.set(m, { status: 'duplicate', by: twin }); more = true; continue; }
+        // 教師聯的取消單：班級通知單寫著同一節要調，才以班級通知單為準
+        const by = sameFrom ?? (isCancelSlip(m) ? null : reach.get(at(m.from)) ?? reach.get(at(m.to)));
+        if (!by) continue;
+        out.set(m, { status: 'copy', by });
+        if (!isCancelSlip(m)) for (const x of [at(m.from), at(m.to)]) if (!reach.has(x)) reach.set(x, by);
+        more = true;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * 更改／取消單找原單，回傳哪些列停用。
  * 候選：同班、較早、與新單有任何一列「原訂節次相同」或「改訂節次相同」；重疊列數最多者為原單，同分取最近。
  * 原單中重疊列所在的整條換課鏈停用（只停其中幾列會留下接不起來的半條鏈），原單其他鏈照常。
  * @returns {{ replaced: Map<object, {status, by}>, pairs: object[], orphans: object[] }}
  *   status：'corrected'（被更改單取代）｜'withdrawn'（被取消單取消）｜'duplicate'（同一張單重複匯入）｜'notice'（取消單裡只用來指認的列）
- *   ｜'waiting'（取消單還沒有原單：不調課，原單匯入後自動取消；和匯入先後無關）｜'restored'（使用者恢復過的取消單，照原單調）
+ *   ｜'copy'（教師聯，以班級通知單為準）｜'waiting'（取消單還沒有原單：不調課，原單匯入後自動取消；和匯入先後無關）｜'restored'（使用者恢復過的取消單，照原單調）
  *   pairs：{ sheet, original, stopped, applied }　orphans：找不到原單的更改／取消單
  */
 export function pairSheets(moves) {
-  const sheets = groupSheets((moves ?? []).filter(usable));
-  const replaced = new Map();
+  const replaced = classCopyWins(moves);
+  const sheets = groupSheets((moves ?? []).filter((m) => usable(m) && !replaced.has(m)));
   const pairs = [];
   const orphans = [];
   const seen = new Map();   // 同日、同內容的單（兩份彙整檔重疊）只留一份

@@ -81,7 +81,7 @@ export function withResumes(versions, semester) {
     const base = list.slice(0, i).reverse().find((x) => !isTemporaryVersion(x, semester));
     if (!base || from > to) return;
     // 讀取問題、發布日、來源檔留在原版上就好
-    const { published, source, readIssues, readIssuesOk, endsAtSemesterEnd, ...rest } = base;
+    const { published, source, archive, readIssues, readIssuesOk, endsAtSemesterEnd, ...rest } = base;
     const md = base.startDate ? `${Number(base.startDate.slice(5, 7))}/${Number(base.startDate.slice(8, 10))} ` : '';
     out.push({ ...rest, id: `${v.id}~back`, label: `接回 ${md}版`, startDate: from, endDate: to, resumes: base.id });
   });

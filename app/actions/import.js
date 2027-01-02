@@ -58,6 +58,7 @@ export async function parseImport(kind, file, reading = readOptions(app.data)) {
   if (kind === 'tt') {
     const tt = await readTimetable(file, { semester: semesterOrNull(), fileName: file.name });
     tt.fileName = file.name;
+    if (file.archive) tt.archive = file.archive;
     tt.parser = await stampOf('timetable', file);
     return tt;
   }
@@ -137,11 +138,23 @@ function continueImport(next) {
   render();
 }
 
+/** 讓畫面先更新，大檔要讀好幾秒 */
+const paint = () => new Promise((ok) => setTimeout(ok));
+
+/** 在匯入對話框顯示處理中（#480）；期間使用者關掉了回傳 false */
+async function showBusy(mine, busy) {
+  if (app.ui.imp !== mine) return false;
+  mine.busy = busy;
+  render();
+  await paint();
+  return app.ui.imp === mine;
+}
+
 /** 讀整個資料夾：逐檔分辨種類，列出來讓使用者勾 */
 export async function readImportFolder(list) {
   if (!list.length) return;
   if (!app.data) { problem('請先建立或開啟資料，再匯入資料夾'); return; }
-  const mine = { busy: `正在分辨 ${list.length} 個檔案是哪一種…` };
+  const mine = { busy: { text: `正在分辨 ${list.length} 個檔案是哪一種…`, total: list.length } };
   app.ui.imp = mine;
   render();
   const folder = await scanFolder(list, {
@@ -149,9 +162,9 @@ export async function readImportFolder(list) {
     reading: readOptions(app.data),
     onProgress: async (done, total, path) => {
       if (app.ui.imp !== mine) return;
-      mine.busy = `正在分辨第 ${done}／${total} 個檔案：${path}`;
+      mine.busy = { text: `正在分辨第 ${done}／${total} 個檔案：${path}`, done: done - 1, total };
       render();
-      await new Promise((ok) => setTimeout(ok));   // 讓畫面先更新，大檔要讀好幾秒
+      await paint();
     },
   });
   if (app.ui.imp !== mine) return;   // 期間關掉了，或又選了別的
@@ -175,10 +188,13 @@ export async function readImport(kind, files, next = null, zipNote = null, readP
   const mine = { error: null, next, kind, files, readPicks };   // 同時只開一個預覽對話框
   let need = null;   // 第一個欄名認不出來的檔（#319）
   app.ui.imp = mine;
+  if (kind === 'ics') app.ui.gcal = null;   // 兩步驟視窗做完了（#486）
+  const progress = !keepUi;   // 改讀法的重讀很快，不閃進度
   const read = [];
   const failed = [];
   // 調課單、課表可以直接選 .zip：解開取 Word／PDF，略過的檔與重複的檔在預覽裡說明
   if (ZIP_KINDS.has(kind) && files.some((f) => isArchiveName(f.name))) {
+    if (progress && !(await showBusy(mine, { text: '正在解開壓縮檔…' }))) return;
     const ex = await expandArchives(files.map((file) => ({ file, path: file.name })));
     files = ex.list.map((x) => x.file);
     zipNote = mergeZipNote(zipNote, ex);
@@ -187,7 +203,8 @@ export async function readImport(kind, files, next = null, zipNote = null, readP
   if (zipNote) mine.zip = zipNote;
   mine.files = files;
   if (files.length > 1 && !MULTI_KINDS.has(kind)) mine.error = `${KIND_NAME[kind]}一次只能匯入一個檔案，這次選了 ${files.length} 個。`;
-  else for (const file of files) {
+  else for (const [i, file] of files.entries()) {
+    if (progress && !(await showBusy(mine, { text: `正在讀取第 ${i + 1}／${files.length} 個檔案：${file.name}`, done: i, total: files.length }))) return;
     try {
       const bad = await importers.checkFile(kind, file);   // 選錯檔、空檔、太大：給白話訊息，不往下解析
       if (bad) failed.push({ fileName: file.name, message: bad });
@@ -199,7 +216,9 @@ export async function readImport(kind, files, next = null, zipNote = null, readP
       failed.push({ fileName: file.name, message: `無法讀取「${file.name}」：${why.message}`, detail: why.detail });
     }
   }
+  if (progress && read.length && !(await showBusy(mine, { text: '讀完了，正在整理預覽…', done: files.length, total: files.length }))) return;
   if (app.ui.imp !== mine) return;   // 讀檔期間又選了別的檔，或已經換成別份資料
+  delete mine.busy;
   if (need) {
     app.ui.imp = { columns: columnsState(kind, need.fileName, need), kind, files, next, zip: zipNote, readPicks };
     render();
@@ -246,8 +265,12 @@ export function changeReading(change) {
 /** 把檔案拖進視窗：分辨種類後走同一個預覽對話框 */
 export async function dropImport(files) {
   if (!app.data) { problem('請先建立或開啟資料，再把檔案拖進來匯入'); return; }
-  if (modalDialog()) { problem('請先關閉目前的視窗，再把檔案拖進來'); return; }
+  if (modalDialog() && !app.ui.gcal) { problem('請先關閉目前的視窗，再把檔案拖進來'); return; }
+  app.ui.gcal = null;
   let zipNote = null;
+  const mine = {};
+  app.ui.imp = mine;
+  if (!(await showBusy(mine, { text: `正在分辨 ${files.length} 個檔案是哪一種…` }))) return;
   if (files.some((f) => isArchiveName(f.name))) {
     const ex = await expandArchives(files.map((file) => ({ file, path: file.name })));
     zipNote = mergeZipNote(null, ex);
@@ -255,6 +278,7 @@ export async function dropImport(files) {
     if (!files.length) { app.ui.imp = { error: ex.skipped[0]?.reason ?? '壓縮檔裡沒有 Word 或 PDF', zip: zipNote }; render(); return; }
   }
   const list = await kindsForDrop(files, readOptions(app.data));
+  if (app.ui.imp !== mine) return;   // 分辨期間關掉了
   const plan = planDrop(list);
   if (plan.kind) {
     app.ui.weekBefore = null;

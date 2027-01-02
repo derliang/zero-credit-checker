@@ -37,7 +37,7 @@ test('行事曆頁有「新增線上行事曆」按鈕；轉換後出現下載�
   assert.match(page(), /data-action="gcal-open"/);
   app.ui.gcal = { url: ID, ...calendarLinks(ID) };
   const open = page();
-  assert.match(open, /id="gcal-url"/);
+  assert.match(open, /匯入學校行事曆（兩步驟）/);
   assert.match(open, /下載 \.ics/);
   assert.match(open, /data-kind="ics"/);
 });

@@ -1,4 +1,4 @@
-// 整張課表漏匯要擋下（使用者 2027-01-01）：少了整天欄位、找不到班級標題、整個檔讀不了 → 列出來，勾選確認才能套用。資料全部虛構。
+// 整張課表漏匯要擋下（使用者 2027-01-01）：少了整天欄位、整個檔讀不了 → 列出來，勾選確認才能套用。資料全部虛構。
 import { reset, run, app, dom } from './helpers/action-ctx.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,12 +24,13 @@ const applyButton = (action = 'tt-apply') => dialog().match(new RegExp(`data-act
 const tick = (checked) => run(importPreviewChange, 'tt-miss-ok', { t: { checked, dataset: {} } });
 const classes = () => Object.keys(app.data.school?.classes ?? {});
 
-test('少了整天欄位、找不到班級標題：列出漏掉的班／天，沒勾選不能套用', async () => {
+test('少了整天欄位要確認才能套用；沒有班級名稱的表不提示（#481）', async () => {
   reset(data());
   await readImport('tt', [file('虛構課表.docx', GOOD + NO_WED + NO_TITLE)]);
-  assert.deepEqual(timetableMissList([app.ui.imp.tt]), ['高一乙班：課表沒有星期三的欄位', '第 3 張表：找不到班級標題']);
+  assert.deepEqual(timetableMissList([app.ui.imp.tt]), ['高一乙班：課表沒有星期三的欄位']);
   const html = dialog();
-  assert.match(html, /有 2 項課表沒有匯入/);
+  assert.match(html, /有 1 項課表沒有匯入/);
+  assert.doesNotMatch(html, /班級標題|2 張表無法讀取|第 3 張表/);
   assert.match(html, /高一乙班：課表沒有星期三的欄位/);
   assert.match(html, /data-action="tt-miss-ok"/);
   assert.match(applyButton(), /disabled/);

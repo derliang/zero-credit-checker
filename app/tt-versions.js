@@ -10,6 +10,31 @@ const classesOfSchool = (data) => Object.entries(data.school?.classes ?? {})
   .map(([key, sc]) => ({ key, name: sc.className ?? key, sc, list: real(sc.timetableVersions) }))
   .sort((a, b) => compareClassName(a.name, b.name));
 const startOf = (v) => v.startDate || '';
+const fileLabel = (v) => (v.source && v.archive ? `${v.source}（壓縮檔 ${v.archive}）` : v.source || '');
+
+/**
+ * 版本清單的「來源」寫法（#485）：檔名＋壓縮檔名。同一班有兩版寫法相同時（舊資料沒記壓縮檔，
+ * 或分兩次選了同名的檔），再加上各版的發布日（沒記就用起用日）。
+ * @returns {(v: object) => string} 手動建立的版本回空字串
+ */
+export function sourceLabels(data) {
+  const twice = new Set();
+  for (const sc of Object.values(data.school?.classes ?? {})) {
+    const seen = new Set();
+    for (const v of real(sc.timetableVersions)) {
+      const name = fileLabel(v);
+      if (name && seen.has(name)) twice.add(name);
+      seen.add(name);
+    }
+  }
+  const md = (iso) => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
+  return (v) => {
+    const name = fileLabel(v);
+    if (!twice.has(name)) return name;
+    if (v.published) return `${name}（${md(v.published)} 發布版）`;
+    return v.startDate ? `${name}（${md(v.startDate)} 起用版）` : name;
+  };
+}
 
 /**
  * partial：只涵蓋部分班、而且那些班本來就有課表（補充）；resumes：到期後會接回原課表。
@@ -17,22 +42,24 @@ const startOf = (v) => v.startDate || '';
  */
 export function schoolVersions(data) {
   const groups = new Map();
+  const label = sourceLabels(data);
   const classes = classesOfSchool(data);
   const total = classes.filter((c) => c.list.length).length;
   for (const c of classes) {
     for (const v of c.list) {
       const start = startOf(v);
-      if (!groups.has(start)) groups.set(start, { startDate: start, items: [], ends: new Set(), sources: new Set() });
+      if (!groups.has(start)) groups.set(start, { startDate: start, items: [], ends: new Set(), sources: new Set(), files: new Set() });
       const g = groups.get(start);
       g.items.push({ key: c.key, id: v.id });
       if (v.endDate) g.ends.add(v.endDate);
-      g.sources.add(v.source || '');
+      g.sources.add(label(v));
+      g.files.add(v.source || '');
     }
   }
   const imported = (data.school?.sources ?? []).filter((s) => s.kind === 'timetable');
   return [...groups.values()].sort((a, b) => a.startDate.localeCompare(b.startDate)).map((g, i) => {
     const sources = [...g.sources].filter(Boolean);
-    const at = imported.filter((s) => sources.includes(s.fileName)).map((s) => s.importedAt).filter(Boolean).sort().at(-1) ?? null;
+    const at = imported.filter((s) => g.files.has(s.fileName)).map((s) => s.importedAt).filter(Boolean).sort().at(-1) ?? null;
     const classKeys = [...new Set(g.items.map((x) => x.key))];
     const partial = classKeys.length < total && classKeys.every((k) => classes.find((c) => c.key === k).list.some((v) => startOf(v) < g.startDate));
     const resumes = g.items.some(({ key, id }) => data.school.classes[key].timetableVersions.some((v) => v.id === `${id}~back`));

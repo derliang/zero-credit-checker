@@ -23,14 +23,16 @@ export const KIND_NAME = { tt: '課表', mv: '調課單', att: '缺曠檔', ics:
 /**
  * 缺曠檔的匯入順序：最後日期早的先匯入，後匯入的取代同一段日期（和一週一週匯入相同）。
  * 最後日期相同時，檔案修改時間早的先；再相同依檔名，結果不受選檔順序影響。
- * 日期範圍重疊的兩個檔，修改時間晚的一定排在後面：更正檔若把最後一天銷掉，最後日期反而比舊檔早，
+ * 同一班的日期範圍重疊的兩個檔，修改時間晚的一定排在後面：更正檔若把最後一天銷掉，最後日期反而比舊檔早，
  * 只看最後日期會讓舊檔蓋回更正。因此改了順序的檔標 byModified（預覽會說明）。
+ * 取代是逐班算的（src/attendance/merge.js），班級不同的檔誰先誰後結果都一樣，不算重疊（#494）。
+ * @param {(read) => Map<string, { from: string, to: string, name: string }>} spansOf 這個檔每一班的日期範圍
  */
-export function orderAttendance(reads) {
+export function orderAttendance(reads, spansOf = classSpans) {
   const to = (r) => r.analysis.preview.dateRange?.to ?? '';
   const base = [...reads].sort((a, b) => to(a).localeCompare(to(b)) || (a.modified ?? 0) - (b.modified ?? 0) || String(a.imp.fileName).localeCompare(String(b.imp.fileName)));
-  const span = new Map(base.map((r) => { const d = r.analysis.preview.rowDates.map((x) => x.date).sort(); return [r, [d[0] ?? '', d.at(-1) ?? '']]; }));
-  const before = (a, b) => !!a.modified && !!b.modified && a.modified < b.modified && span.get(a)[0] <= span.get(b)[1] && span.get(b)[0] <= span.get(a)[1];
+  const spans = new Map(base.map((r) => [r, spansOf(r)]));
+  const before = (a, b) => !!a.modified && !!b.modified && a.modified < b.modified && sharedSpans(spans.get(a), spans.get(b)).length > 0;
   const out = [];
   const left = [...base];
   while (left.length) out.push(...left.splice(left.findIndex((r) => !left.some((x) => before(x, r))), 1));
@@ -38,6 +40,45 @@ export function orderAttendance(reads) {
     const { byModified, ...rest } = r;
     return base.slice(base.indexOf(r) + 1).some((x) => out.indexOf(x) < i) ? { ...rest, byModified: true } : rest;
   });
+}
+
+/**
+ * 這個缺曠檔每一班的日期範圍。名單上對得到的學生用名單的班（和實際取代的算法相同）；
+ * 對不到的照檔案寫的班名（之後才加名單的班，先後仍然要排對）。
+ * @param {{ data?: object, analysis }} 有 data 才對名單
+ */
+function classSpans({ analysis }, data = null) {
+  const who = data ? matchStudents(data, analysis) : new Map();
+  const labels = new Map(analysis.attendance.students.map(({ student: s }) => [s.key, s.className || s.classCode || '']));
+  const out = new Map();
+  for (const { studentKey, date } of analysis.preview.rowDates) {
+    const cls = who.get(studentKey)?.cls;
+    const key = cls ? cls.id : `檔:${plain(labels.get(studentKey))}`;
+    const r = out.get(key);
+    if (!r) out.set(key, { from: date, to: date, name: cls?.name ?? labels.get(studentKey) ?? '' });
+    else {
+      if (date < r.from) r.from = date;
+      if (date > r.to) r.to = date;
+    }
+  }
+  return out;
+}
+
+const sharedSpans = (a, b) => [...a].flatMap(([key, x]) => {
+  const y = b.get(key);
+  return y && x.from <= y.to && y.from <= x.to ? [{ name: x.name, from: x.from > y.from ? x.from : y.from, to: x.to < y.to ? x.to : y.to }] : [];
+});
+
+/**
+ * 排好順序的預覽項目裡，同一班日期重疊的地方：哪一班、哪一段、哪兩個檔（after 在後面，以它為準）。
+ * @returns {Array<{ className: string, from: string, to: string, before: string, after: string, byModified: boolean }>}
+ */
+export function attendanceOverlaps(data, items) {
+  const live = items.filter((x) => !x.skip);
+  const spans = live.map((x) => classSpans(x, data));
+  return live.flatMap((x, i) => live.slice(i + 1).flatMap((y, j) => sharedSpans(spans[i], spans[i + 1 + j])
+    .map((s) => ({ className: s.name, from: s.from, to: s.to, before: x.imp.fileName, after: y.imp.fileName, byModified: !!y.byModified }))))
+    .sort((a, b) => compareClassName(a.className, b.className) || a.from.localeCompare(b.from));
 }
 
 // ---------------------------------------------------------------- 缺曠檔建名單
@@ -206,7 +247,7 @@ export function prepareAttendance(input, reads, { clearStale = false, roster = n
     addRoster(data, roster.groups, roster.keys);
   }
   const sim = { ...data };   // applyAttendanceImport 只會換掉 sim.attendance，不影響原本的資料
-  const ordered = orderAttendance(reads).map((r) => { const { clears, ...imp } = r.imp; return { ...r, imp }; });
+  const ordered = orderAttendance(reads, (r) => classSpans(r, data)).map((r) => { const { clears, ...imp } = r.imp; return { ...r, imp }; });
   const usable = ordered.map((r) => matchStudents(data, r.analysis).size > 0);
   const ranges = ordered.map((r, i) => (usable[i] ? fileRanges(data, r.analysis, r.imp) : new Map()));
   const claimed = new Set();   // 班|日期：兩個檔都和同一份舊匯入重疊時，只算一次

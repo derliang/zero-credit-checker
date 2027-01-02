@@ -23,11 +23,24 @@ test('缺曠多檔：更正檔把最後一天銷掉（最後日期變早），�
     const d = demoData();
     const items = batch.prepareAttendance(d, files);
     assert.deepEqual(items.map((x) => [x.imp.fileName, !!x.byModified]), [['舊.xls', false], ['更正.xls', true]]);
-    assert.match(String(importDialog({ data: d, ui: { imp: { att: { items, failed: [] } } } })), /「更正\.xls」的檔案修改時間比較晚/);
+    assert.match(String(importDialog({ data: d, ui: { imp: { att: { items, failed: [] } } } })), /甲班 9\/1～9\/4：以「更正\.xls」為準（檔案修改時間比較晚，當成更正版），蓋過「舊\.xls」/);
     batch.applyAttendanceBatch(d, items);
     assert.ok(sent(d).includes('s1|2026-09-01|1|personal'));
     assert.ok(!sent(d).includes('s1|2026-09-04|2|absent'));
   }
+});
+
+test('缺曠多檔：班級不同、日期重疊不提示，也不因修改時間改順序（#494）', () => {
+  const 王 = { cls: '102', clsName: '高一乙班', seat: 1, no: '915101', name: '王三明' };
+  const d = demoData();
+  const items = batch.prepareAttendance(d, [
+    read('甲班.xls', [[林, '2026-09-01', { 1: '曠' }], [林, '2026-09-10', { 1: '曠' }]], 1000),
+    read('乙班.xls', [[王, '2026-09-02', { 1: '曠' }], [王, '2026-09-08', { 1: '曠' }]], 2000),
+  ]);
+  assert.deepEqual(items.map((x) => [x.imp.fileName, !!x.byModified]), [['乙班.xls', false], ['甲班.xls', false]]);
+  assert.deepEqual(batch.attendanceOverlaps(d, items), []);
+  const html = String(importDialog({ data: d, ui: { imp: { att: { items, failed: [] } } } }));
+  assert.doesNotMatch(html, /日期重疊：|當成更正版/);
 });
 
 test('缺曠多檔：日期不重疊的檔不看修改時間（重新下載過也照日期排）', () => {

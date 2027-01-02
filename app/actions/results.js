@@ -55,9 +55,6 @@ export const resultsClick = {
   // #528：名單按班收合、「待辦與定案」的收合區塊
   'ov-group': ({ d }) => { app.ui.ovGroups = toggled(app.ui.ovGroups, d.id); render(); },
   'ov-fold': ({ d }) => { app.ui.ovFolds = toggled(app.ui.ovFolds, d.id); render(); },
-  'ov-class': ({ d, e }) => {
-    e.preventDefault(); app.ui.ovClosed = (app.ui.ovClosed ?? []).includes(d.id) ? app.ui.ovClosed.filter((x) => x !== d.id) : [...(app.ui.ovClosed ?? []), d.id]; render();
-  },
   'verdict-ack': () => {
     const current = currentVerdicts(app.data, app.rev);
     change((data) => acknowledgeVerdicts(data, current, sourceSignature(data, todayIso())));

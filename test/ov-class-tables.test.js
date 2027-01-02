@@ -1,4 +1,4 @@
-// 班級總表（使用者 2026-12-29）：只列該班有上的科目；看全校時一班一張、可收合。範例資料。
+// 班級總表（使用者 2026-12-29）：只列該班有上的科目；全校視角不放矩陣（#505，見 home-merge.test.js）。範例資料。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
@@ -16,22 +16,6 @@ const data = () => {
   return d;
 };
 const heads = (html) => [...html.matchAll(/<div class="s">(?:<span[^>]*>! <\/span>)?([^<]+)<\/div>/g)].map((m) => m[1]);
-
-test('看全校：一班一張表，各列各班有上的科目，可收合並記住', () => {
-  const d = data();
-  const members = trackedClasses(d);
-  const pseudo = { id: '__all__', name: '全校', members, timetableVersions: members.flatMap((x) => classView(d, x).timetableVersions) };
-  const app = { data: d, rev: 1, ui: { ...freshUi(), cross: true, ovMatrix: true } };
-  const out = String(overviewView(app, pseudo, computeAll(d, 1, members), { cross: true }));
-  const blocks = out.split('<details class="ov-class"').slice(1);
-  assert.equal(blocks.length, members.length);
-  assert.ok(blocks.every((x) => x.startsWith(' open')), '預設展開');
-  assert.ok(heads(blocks[0]).includes('數學'));
-  assert.ok(!heads(blocks[1]).includes('數學'), '沒上的科目不列欄');
-  assert.doesNotMatch(blocks[0], /<th scope="col">班級<\/th>/);
-  app.ui.ovClosed = [members[0].id];
-  assert.match(String(overviewView(app, pseudo, computeAll(d, 1, members), { cross: true })), /<details class="ov-class" >\s*<summary data-action="ov-class"/);
-});
 
 test('看單一班：一張表，只列這班有上的科目', () => {
   const d = data();

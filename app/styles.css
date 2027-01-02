@@ -2103,10 +2103,6 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .tt-diff td.chg { background: var(--warn-soft); font-weight: 700; }
 
 /* 班級總表：看年級或全校時一班一張、可收合 */
-.ov-class { border-top: 1px solid var(--line); padding-top: var(--sp-sm); margin-top: var(--sp-sm); }
-.ov-class > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--sp-sm); flex-wrap: wrap; }
-.ov-class > summary::before { content: "▸"; color: var(--muted); }
-.ov-class[open] > summary::before { content: "▾"; }
 
 /* 設定每一頁的還原列與確認視窗（DESIGN.md §28） */
 .reset-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm) var(--sp-lg); padding: var(--sp-sm) var(--sp-sm) var(--sp-sm) var(--sp-lg); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); }

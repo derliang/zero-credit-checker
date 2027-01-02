@@ -1,6 +1,6 @@
 // 重現報表（#329，定案稿「重現報表」）：設定 → 資料與備份的清單，和比對結果的對話框。
 import { html, icon } from '../ui.js';
-import { findByPrint } from '../proof.js';
+import { findByPrint, hasEvidence } from '../proof.js';
 
 const SHOWN = 20;
 const atText = (at) => {
@@ -22,7 +22,7 @@ function listBody(app, term) {
       <span><b>${r.label}</b><br><span class="small muted">指紋 <code>${printText(r)}</code></span></span>
       <span class="small muted">${atText(r.at)} 產生${r.term && r.term !== term ? `・${r.term} 學期` : ''}</span>
       <span class="small muted">版本 ${r.version}</span>
-      <span><button type="button" class="btn" data-action="proof-run" data-file="${r.file}">重現</button></span></li>`)}</ul>
+      <span><button type="button" class="btn" data-action="proof-run" data-file="${r.file}">重現</button>${hasEvidence(r) ? html` <button type="button" class="btn fmt-word" data-action="proof-detail" data-file="${r.file}">下載詳細版（Word）</button>` : ''}</span></li>`)}</ul>
     ${rows.length > shown.length ? html`<button type="button" class="btn sm" data-action="ui-toggle" data-key="proofAll">顯示全部 ${rows.length} 筆</button>` : ''}
     <div class="actions"><span class="small muted">找不到清單上的那份？照紙本上的指紋找（至少 8 碼）：</span>
       <label class="field">資料指紋 <input id="proof-print" value="${app.ui.proofQuery ?? ''}" autocomplete="off"></label>

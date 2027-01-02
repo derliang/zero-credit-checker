@@ -49,3 +49,18 @@ test('PDF 依報表種類分開', () => {
   const out = buildDownload(data, plan, ctx);
   assert.deepEqual(splitPrints(out.prints, ctx.zipName).map((j) => j.name), ['預警單_x', '缺課明細表_x']);
 });
+
+test('從存證印出當時的詳細版（#517）', async () => {
+  const { buildProof, detailReports, hasEvidence } = await import('../app/proof.js');
+  const { data, plan } = setup({ formats: ['docx'] });
+  const u = plan.units[0];
+  const { cls, entry, subjects } = u.entries[0];
+  const scopes = [{ classId: cls.id, pairs: subjects.map((s) => [entry.st.student.id, s]) }];
+  const { record, dataText } = buildProof(data, { kind: 'custom', label: '缺課明細表・高一甲班', mode: plan.units.mode ?? 'broad', variant: 'noExclusion', scopes, today: '2027-01-02' }, { now: new Date('2027-01-02T00:00:00Z') });
+  assert.ok(hasEvidence(record));
+  const { files, failed } = detailReports(record, JSON.parse(dataText));
+  assert.deepEqual(failed, []);
+  assert.equal(files.length, subjects.length);
+  const t = text(files[0].data);
+  assert.ok(t.includes(record.prints[0].sha256.slice(0, 16)), '指紋和當時一樣');
+});

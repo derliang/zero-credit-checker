@@ -79,3 +79,12 @@ test('匯入視窗開著時，上一次的浮動提示收進視窗內文，不�
     assert.doesNotMatch(withToastNote(ui, draw), /imp-said/);
   } finally { delete globalThis.document; }
 });
+
+test('「全班每科細節」點進班級才有；全校、年級只放一行怎麼看（#505）', () => {
+  const cross = panel(school({ ovPage: 'cls', ovMatrix: true }), 'cls');
+  assert.doesNotMatch(cross, /class="card ov-matrix/);
+  assert.match(cross, /要看每科細節/);
+  const single = panel(one({ ovPage: 'cls', ovMatrix: true }), 'cls');
+  assert.match(single, /class="card ov-matrix/);
+  assert.doesNotMatch(single, /要看每科細節/);
+});

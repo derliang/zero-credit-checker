@@ -179,9 +179,5 @@ test('檢核結果矩陣：科目標頭連到單科的扣除清單', () => {
     const st = s.result.students.find((x) => x.student.id === decodeURIComponent(id));
     assert.ok(st.subjects.some((x) => x.subject === decodeURIComponent(subject)));
   }
-  // 跨班：帶班級參數，單科頁才會切到該班
-  const cross = { ...s.result, students: s.result.students.map((x) => ({ ...x, classId: s.cls.id, className: s.cls.name })), classes: [{ cls: s.cls, result: s.result }] };
-  const pseudo = { id: '__all__', name: '全校', members: [s.app.data.classes.find((c) => c.id === s.cls.id)], timetableVersions: s.cls.timetableVersions };
-  assert.match(String(overviewView(s.app, pseudo, cross, { cross: true })), new RegExp(`class="mx-head" href="#/subject/[^"]+\\?class=${encodeURIComponent(s.cls.id)}&amp;at=ded"`));
   assert.match(subjectPage(s), /<section class="card ded-formula" id="ded">/);
 });

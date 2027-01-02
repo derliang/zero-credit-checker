@@ -94,7 +94,7 @@ function describe(data, rec, x) {
     case 'calendarDeleted': return { what: rec.act === 'remove' ? '復原刪掉的行事曆標記' : '刪除行事曆標記', basis: '' };
     case 'rule': return { what: verb('修正規則'), basis: '' };
     case 'setting': return { what: `修改設定：${settingLabel(x.a)}`, basis: '' };
-    case 'semester': return { what: `${verb('學期資料')}：${{ startDate: '開學日', endDate: '休業式日', label: '學期名稱' }[x.a] ?? x.a}${v ? ` ${v}` : ''}`, basis: '' };
+    case 'semester': return { what: `${verb('學期資料')}：${{ startDate: '開學日', endDate: '休業式日', label: '學期名稱', year: '學年度', term: '學期' }[x.a] ?? '其他'}${v ? ` ${v}` : ''}`, basis: '' };
     case 'warning': return { what: `${verb('預警通知')}：${who()} ${md(v?.date)} ${v?.method ?? ''}（${v?.subject || '不分科'}）`, basis: '—' };
     case 'appeal': return { what: `${verb('申復結果')}：${who()} ${md(v?.date)} ${v?.subject ?? ''} ${APPEAL_RESULTS[v?.result] ?? ''}`, basis: v?.basis ?? '' };
     case 'final': return { what: v?.unlocked ? '解除學期最終定案' : '學期最終定案', basis: v?.unlocked?.reason ?? '' };
@@ -113,6 +113,7 @@ export function decisionRows(data, scope) {
   list.forEach((rec, i) => {
     const x = subjectsOf(data, list, i);
     if (x.kind === 'setting' && NOT_DECISIONS.has(x.a)) return;
+    if (x.kind === 'semester' && x.a === 'src') return;   // 舊版記進去的日期來源（#504），清單不列
     if (scope && !SCHOOL_KINDS.has(x.kind)) {
       if (scope.classId && x.classId !== null && x.classId !== scope.classId) return;
       if (['move', 'ttver', 'ttcell'].includes(x.kind) && scope.classKey && x.a !== scope.classKey) return;

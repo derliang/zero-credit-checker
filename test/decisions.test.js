@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { emptyData, newClass, normalizeData, DATA_VERSION } from '../app/model.js';
 import { addAppeal, addWarning, isReviewed, majorReviewOf, setMajorReview, trackDecisions, removeRecord } from '../app/decisions.js';
 import { saveRule } from '../app/rules.js';
+import { setFixedDates } from '../app/fixed.js';
+import { decisionRows } from '../app/decisionlist.js';
 
 function sample() {
   const d = emptyData();
@@ -82,4 +84,13 @@ test('舊版（第 15 版）存檔升級：補上空清單，原資料不變', (
   assert.deepEqual([d.decisions, d.warnings, d.appeals], [[], [], []]);
   assert.equal(d.classes[0].students[0].name, '王小明');
   assert.throws(() => normalizeData({ ...old, decisions: {} }));
+});
+
+// #504：日期來源（semester.src）不是人工決定，舊版記進去的也不列
+test('改休業式只記日期，不把日期來源記成決定；清單沒有英文代號', () => {
+  const d = sample();
+  run(d, () => setFixedDates(d, 'end', [{ date: '2027-01-20' }]));
+  assert.deepEqual(d.decisions.map((x) => x.key), ['semester|endDate']);
+  d.decisions.push({ at: d.decisions[0].at, act: 'add', kind: 'semester', key: 'semester|src', value: { endDate: 'manual' } });
+  assert.deepEqual(decisionRows(d).map((r) => r.what), ['修改學期資料：休業式日 2027-01-20']);
 });

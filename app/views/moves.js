@@ -224,9 +224,12 @@ function teacherAt(sc, slot) {
   return cell?.teacher ?? cell?.odd?.teacher ?? cell?.even?.teacher ?? '';
 }
 
+/** 被較新的單或更改單取代（不含重複、被取消單取消） */
+const isReplaced = (by) => by?.status === 'superseded' || by?.status === 'corrected';
+
 /**
  * 範圍內每一筆調課（含註記）：k 班級代碼、m 原始資料、a 自動取代後（含 autoReplacedBy／autoReplaces）、
- * by 手動的取代或重複、state 篩選用狀態、log 計算結果裡這一筆（有算的班才有）。
+ * by 手動的取代或重複、beats 被這一筆取代掉的舊列（兩種取代都算）、state 篩選用狀態、log 計算結果裡這一筆（有算的班才有）。
  * scoped.cross＝全校或年級；只看一班時由呼叫端再過濾。
  */
 export function moveRows(app, _cls, scoped = {}, result = null) {
@@ -241,6 +244,8 @@ export function moveRows(app, _cls, scoped = {}, result = null) {
     if (!raw.length) return [];
     const annotated = autoSupersededOf(data, sc).moves;
     const resolved = resolveMoves(raw);
+    const beats = new Map();   // 新單的列 → 被它取代的舊列（#490 逐列取代、更改單）
+    for (const [old, r] of resolved) if (isReplaced(r)) beats.set(r.by, [...(beats.get(r.by) ?? []), old]);
     const conflict = new Set(leftoverMovesOf(data, k).flatMap((g) => g.moves.map((m) => m.id)));
     const log = logs.get(k);
     return raw.map((stored, i) => {
@@ -249,7 +254,7 @@ export function moveRows(app, _cls, scoped = {}, result = null) {
       const m = stored.cancelled && stored.pending ? { ...stored, pending: false } : stored;
       const by = resolved.get(stored);
       const state = m.pending ? 'pending' : a.autoReplacedBy || by ? 'replaced' : m.cancelled ? 'cancelled' : conflict.has(m.id) ? 'conflict' : 'applied';
-      return { k, name: sc.className ?? k, sc, m, a, by, auto: a.autoReplacedBy, wins: a.autoReplaces, state, t: tracked.has(k), log: log?.get(m.id), teacher: teacherAt(sc, m.from) };
+      return { k, name: sc.className ?? k, sc, m, a, by, auto: a.autoReplacedBy, beats: [...(a.autoReplaces ?? []), ...(beats.get(stored) ?? [])], state, t: tracked.has(k), log: log?.get(m.id), teacher: teacherAt(sc, m.from) };
     });
   });
 }
@@ -292,7 +297,7 @@ function stateCell(app, r) {
   if (r.state === 'conflict') return html`${at}<span class="pill warn">! 同節多課</span>`;
   const odd = log?.mismatch;
   const [c, t] = odd ? ['danger', '✕ 科目與課表不符'] : ST[log?.status] ?? ['ok', '✓ 已套用'];
-  return html`${at}<span class="pill ${c}">${t}</span>${a.autoReplaces?.length ? html`<span class="small mv-why">取代 ${a.autoReplaces.map((x) => x.label || sheetLabel(x)).join('、')}</span>` : ''}`;
+  return html`${at}<span class="pill ${c}">${t}</span>${r.beats.length ? html`<span class="small mv-why">取代 ${[...new Set(r.beats.map((x) => x.label || sheetLabel(x)))].join('、')}</span>` : ''}`;
 }
 
 function rowActions(app, r, i) {
@@ -533,9 +538,10 @@ function sheetGroups(app, rows, opts) {
     <tbody>${withMonthRows(list, ([, g]) => issuedDateOf(g[0].m), opts.multi ? 5 : 4, ([key, g]) => {
       const on = open.has(key) || g.some((r) => isAt(app, r.m));
       const pend = g.filter((r) => r.m.pending).length;
-      const rep = g.filter((r) => r.auto).length;
-      const late = g.filter((r) => r.by?.byImport).length;   // 收合時也看得到有被蓋掉的
-      const wins = g.filter((r) => r.wins?.length).length;
+      // 收合時也看得到有被蓋掉的：撞節自動取代、發單日較新的單、更改單都算；同一天而後匯入的另外寫
+      const late = g.filter((r) => r.by?.byImport).length;
+      const rep = g.filter((r) => r.auto || (isReplaced(r.by) && !r.by.byImport)).length;
+      const wins = new Set(g.flatMap((r) => r.beats.map((m) => `${r.k}|${m.id}`))).size;
       const classes = [...new Set(g.map((r) => r.name))];
       return html`<tr class="${pend ? 'row-warn' : ''}"><td class="td-head nw">${sheetLabel(g[0].m) || '（沒有單號）'}</td><td class="num" data-label="筆數">${g.length}</td>${opts.multi ? html`<td class="small" data-label="牽涉班級">${classes.slice(0, 6).join('、')}${classes.length > 6 ? ` 等 ${classes.length} 班` : ''}</td>` : ''}
         <td class="td-full">${pend ? html`<span class="pill warn">! ${pend} 筆待確認</span> ` : html`<span class="pill ok">✓ 已核對</span> `}${rep ? html`<span class="small">${rep} 筆已由較新的單取代</span> ` : ''}${late ? html`<span class="small">${late} 筆被後匯入的單取代</span> ` : ''}${wins ? html`<span class="small">取代先前 ${wins} 筆</span>` : ''}</td>

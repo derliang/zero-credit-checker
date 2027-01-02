@@ -202,6 +202,7 @@ function applyOriginals() {
   if (!o?.reads) return;
   let n = 0;
   const undo = applyUndoable((data) => { n = applyChoices(data, o.diffs, o.choices, o.reads); });
+  undo.undoText = '復原這次改用原始檔';
   undo.label = `已套用原始檔核對：改用原始檔 ${n} 處`;
   app.ui.orig = null;
   render();

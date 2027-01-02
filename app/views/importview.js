@@ -536,7 +536,7 @@ function mvPreview(app, mv) {
     sub: `${mv.fileName ?? ''}・下面的筆數是這次匯入的檔案（全校各班），步驟列的待處理只算檢核班級・${moveN} 筆調課${subN ? `、${subN} 筆代課` : ''}${mv.duplicates ? `（同一筆的教師聯另有 ${mv.duplicates} 份，已合併，不重複算）` : ''}${filter !== 'all' ? `（篩選中，列出 ${rows.length} 筆）` : ''}`,
     pills: html`${pill('all', 'info', '全部調課', moveN)}${pill('ok', 'ok', '✓ 可套用', okN)}${voidN ? pill('void', 'info', '● 取消，照原課表', voidN) : ''}${misN ? pill('mismatch', 'warn', `! ${live.some((r) => r.struck || r.hold) ? '要確認' : '簡稱不符'}`, misN) : ''}${cancelN ? pill('cancel', 'warn', '! 可能已取消', cancelN) : ''}${subN ? pill('sub', 'info', '● 代課', subN) : ''}${badN ? pill('bad', 'danger', '✕ 無法套用', badN) : ''}${deletedN ? pill('deleted', 'info', '● 先前刪除過', deletedN) : ''}${haveN ? pill('have', 'info', '● 已匯入過', haveN) : ''}`,
     body: html`
-      <p class="small muted">依日期＋節次對照全校課表。簡稱不符、原始檔有刪除線、單據寫取消或換課對不上的，在下面逐張選「照單調課」或「之後再決定」（存成待確認，之後在「調課單」處理）。單上寫明取消的預設「照單取消」。</p>
+      <p class="small muted">依日期＋節次對照全校課表。簡稱不符、原始檔有刪除線、單據寫取消或換課對不上的，在下面逐張選：「照單調課」、「照單取消」（單上寫了取消才有）或「之後再決定」（先存成待確認，之後在「調課單」處理）。單上寫明取消的預設「照單取消」，其他的預設「之後再決定」。</p>
       ${deletedN ? html`<p class="small muted">標「先前刪除過」的列是你之前按「刪除」的，預設不加回；要加回請勾「仍要加回」。</p>` : ''}
       ${failedFiles(mv.failed)}
       ${mv.unmatched.length ? html`<div class="note warn">✕ ${mv.unmatched.length} 張調課單對不到課表，裡面的調課不會套用：<ul>${mv.unmatched.map((u) => html`<li>${mv.many ? `${u.fileName}：` : ''}第 ${u.tableIndex} 張表：${u.reason ?? `班級欄「${u.text ?? '讀不到'}」・${u.count} 筆`}</li>`)}</ul>請確認課表已匯入、班名開頭和課表一致。</div>` : ''}

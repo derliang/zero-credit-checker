@@ -632,6 +632,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
     };
     const restored = new Set();
     const overruled = new Set();   // 單上寫了取消、使用者這次明確選「照單調課」：蓋過先前的取消
+    // 有列因原訂節次沒課而不存：存檔裡已不是整張單，之後不可自動放行剩下的列（會變成只調半張）
+    const partial = sheet.moves.some((mv) => byId.get(mv.id)?.status === 'from_empty');
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
       if (byId.get(mv.id)?.superseded) { n.superseded = (n.superseded ?? 0) + 1; continue; }   // 教師聯和班級通知單不同：以班級通知單為準
@@ -659,7 +661,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
         const r = byId.get(mv.id);
         // 照單取消：和存成待確認之後按「不調課」同一種紀錄，可在調課紀錄按「恢復這筆」
         if (declined.has(mv.id)) { add.push(unique({ ...base, cancelled: true, log: logMove({ pendingReason: r.message }, 'reject') })); n.cancelled++; continue; }
-        add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
+        add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold || partial ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
       } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
     }
     if (!add.length) continue;
@@ -681,7 +683,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
       // 「不套用改回」的那一筆（restated）不能牽連原本那一筆跟著取消
       const off = !overruled.has(m) && sc.moves.find((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m));
       if (off) return { ...m, cancelled: true, ...(off.voided ? { voided: true } : {}) };
-      if (!sc.moves.some((x) => x.confirmed && same(x, m))) return m;
+      // 別天發的單上確認過同樣的一列，不代表這張也確認了：這張還有列待確認時，不可只放行這一列（結果會隨匯入先後不同）
+      if (!sc.moves.some((x) => x.confirmed && same(x, m) && (!m.pending || (x.issuedDate ?? '') === (m.issuedDate ?? '')))) return m;
       const { pending, pendingReason, seen, ...rest } = m;
       if (pending) { n.pending--; n.applied++; }
       return { ...rest, confirmed: true };
@@ -773,7 +776,8 @@ export function missingMoves(data, files) {
 const needsFile = (m) => m.fileHold || /可能已取消|有刪除線|換課對不上|認不出是哪一班|取消單找不到/.test(m.pendingReason ?? '');
 
 /**
- * 「待確認」不是匯入當下的定論（規則 30）：載入資料時依目前的核對規則，把存成待確認的調課重新核對一次。
+ * 「待確認」不是匯入當下的定論（規則 30）：載入資料、匯入課表或調課單之後，依目前的核對規則把存成待確認的調課重新核對一次。
+ * 發單日較早的單後匯入時，接在它後面的單就是靠這一步解除待確認，結果和匯入先後無關。
  * 一張單整張一起核對（同來源、同單號的其他列也帶進去），其他已存的調課當背景。
  * 現在核對相符的就解除待確認；仍不符的維持待確認並換成目前的原因。
  * 使用者做過的決定（確認、取消）不在待確認裡，一律不動。
@@ -807,7 +811,9 @@ export function recheckPendingMoves(data, classKeys = null) {
       if (!m.pending || m.confirmed || m.cancelled || (m.sheetId ?? m.id) !== s.id || !s.moves.some((x) => x.id === m.id)) return m;
       const r = byKey.get(`${s.id}|${m.id}`);
       if (r?.accepted) { const { pending, pendingReason, seen, ...rest } = m; freed++; return rest; }
-      return r?.status === 'mismatch' && r.message && r.message !== m.pendingReason ? { ...m, pendingReason: r.message } : m;
+      // 存檔裡沒有「原始檔第幾列」，重新核對只會寫「第 ? 列」：原因沒變就留著原本的列號
+      const same = r?.message === String(m.pendingReason ?? '').replace(/第 \d+ 列/, '第 ? 列');
+      return r?.status === 'mismatch' && r.message && !same && r.message !== m.pendingReason ? { ...m, pendingReason: r.message } : m;
     });
   }
   return freed;

@@ -1,7 +1,7 @@
 // 人工決定紀錄的白話版（#330）：清單、下載、報表附件共用。只把 data.decisions 翻成看得懂的句子，不改任何資料。
 import { decisionsOf, majorReviewOf, appealsOf, APPEAL_RESULTS } from './decisions.js';
 import { html, fmtDate } from './ui.js';
-import { settingLabel } from './settings-reset.js';
+import { settingLabel, NOT_DECISIONS } from './settings-reset.js';
 import { csvCell, taiwanStamp } from './roll.js';
 import { LEAVE_TYPES } from '../src/index.js';
 
@@ -112,6 +112,7 @@ export function decisionRows(data, scope) {
   const rows = [];
   list.forEach((rec, i) => {
     const x = subjectsOf(data, list, i);
+    if (x.kind === 'setting' && NOT_DECISIONS.has(x.a)) return;
     if (scope && !SCHOOL_KINDS.has(x.kind)) {
       if (scope.classId && x.classId !== null && x.classId !== scope.classId) return;
       if (['move', 'ttver', 'ttcell'].includes(x.kind) && scope.classKey && x.a !== scope.classKey) return;

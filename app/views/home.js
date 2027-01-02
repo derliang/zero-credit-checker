@@ -1,5 +1,6 @@
 // 首頁 #/home（DESIGN.md §52；模擬頁 H1～H4）：上半請假儀表板（跟著「目前查看」換全校、年級、班級、個人），下半控制中心。
 // 首頁只放數字和連結；判定表與名單在第 6 步檢核結果。
+import { fileIcon } from '../filebtn.js';
 import { html, raw, fmtDate } from '../ui.js';
 import { officialModeOf } from '../../src/constants.js';
 import { movesOf } from '../model.js';
@@ -229,7 +230,7 @@ function studentSide(view) {
   const sid = view.row.student.id;
   return html`<section class="card no-print"><h2>這位學生</h2><div class="actions">
     <a class="btn" href="#/student/${enc(sid)}?class=${enc(view.cls.id)}">各科判定（第 6 步）</a>
-    <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${view.cls.id}" data-student="${sid}" data-report="slip">下載預警單</button></div></section>`;
+    <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${view.cls.id}" data-student="${sid}" data-report="slip">${fileIcon('files')}下載預警單</button></div></section>`;
 }
 
 /** 只在列印時出現的「已達 1/3 的學生」（§53.6、模擬頁 E4）：畫面上的名單在第 6 步 */
@@ -291,7 +292,7 @@ function todoRows(app, model, members, issues, view) {
 
 function downloads(view) {
   const attrs = view.kind === 'class' ? raw(`data-scope="class" data-cls="${view.cls.id.replace(/"/g, '&quot;')}"`) : raw('data-scope="school"');
-  const btn = (report, label) => html`<button type="button" class="btn sm" data-action="dl-open-dialog" data-report="${report}" ${attrs}>${label}</button>`;
+  const btn = (report, label) => html`<button type="button" class="btn sm" data-action="dl-open-dialog" data-report="${report}" ${attrs}>${fileIcon('files')}${label}</button>`;
   return html`<div class="home-downloads"><h3>常用下載</h3>${btn('slip', '預警單')}${view.kind === 'school' ? btn('school', '全校總表') : ''}${btn('evidence', '缺課明細表')}</div>`;
 }
 

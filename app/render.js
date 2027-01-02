@@ -281,15 +281,17 @@ function renderPage() {
   root.classList.toggle('read-only', app.termInfo.readOnly);
   if (app.termInfo.readOnly) lockForReadOnly();
   // 位置列每頁一條、在最上面，統一在這裡畫（學生頁和上一位／下一位同一列）；待辦改由頁首「待處理 N」按鈕（第 10 項）
-  // 復原列放在位置列下面、只畫一次（設計稿第二份第 20 項）
+  // 套用後的提醒放在位置列右邊、只畫一次（Issue 478 方案 C）
   const pageEl = root.querySelector('.page');
   const undo = String(undoBar(app));
   if (pageEl) {
-    const host = pageEl.querySelector('.stu-nav') ?? pageEl;
-    host.insertAdjacentHTML('afterbegin', String(pageLoc(r)));
-    const loc = host === pageEl ? pageEl.querySelector('.crumbs.loc') : host;
-    loc?.insertAdjacentHTML('afterend', (undo ? joinArrows(undo) : '') + scopeNote(r.name));
-  } else if (undo) root.querySelector('.nav')?.insertAdjacentHTML('afterend', joinArrows(undo));
+    const stuNav = pageEl.querySelector('.stu-nav');
+    const loc = String(pageLoc(r));
+    // 學生頁的位置列本來就和上一位／下一位同一列（.stu-nav），提醒接在後面即可
+    if (stuNav) stuNav.insertAdjacentHTML('afterbegin', loc + (undo ? joinArrows(undo) : ''));
+    else pageEl.insertAdjacentHTML('afterbegin', undo ? `<div class="loc-row">${loc}${joinArrows(undo)}</div>` : loc);
+    (stuNav ?? pageEl.querySelector(undo ? '.loc-row' : '.crumbs.loc'))?.insertAdjacentHTML('afterend', scopeNote(r.name));
+  } else if (undo) root.querySelector('.nav')?.insertAdjacentHTML('afterend', `<div class="loc-row">${joinArrows(undo)}</div>`);
   app.ui.here = { hash: location.hash, label: hereLabel(r) };
   app.lastIssues = issues;
   window.scrollTo(0, y);

@@ -1,4 +1,4 @@
-// 缺課達 1/3 科目總表（使用者 2026-12-26）：每生一張、全班一張，只列已達 1/3 的科目，依下載時選的那一種算法。
+// 缺課達 1/3、預警與提醒科目總表（使用者 2026-12-26；Issue 503 改成三段）：每生一張、全班一張，依下載時選的那一種算法。
 // 不做新的判定，數字直接取自引擎結果；輸出前核對「合計＝曠＋事＋缺」，不一致就停止。
 
 import { appealNote } from './appeal-note.js';
@@ -52,8 +52,9 @@ export function buildSummary(result, opts = {}) {
     for (const sr of [...st.subjects].filter((x) => !pick || pick.has(x.subject)).sort((a, b) => order.indexOf(a.subject) - order.indexOf(b.subject))) {
       if (sr.hold?.length) { skipped.push({ ...who, subject: sr.subject, reason: `暫停判定（${sr.hold[0].message}）` }); continue; }
       const r = sr.modes[mode].noExclusion;
-      const chosenOther = pick && !r.reached && r.level !== 'near' && r.numerator > 0;
-      if (!r.reached && r.level !== 'near' && !chosenOther) continue;
+      const early = r.level === 'near' || r.level === 'remind';   // 預警、提醒（還沒達 1/3）
+      const chosenOther = pick && !r.reached && !early && r.numerator > 0;
+      if (!r.reached && !early && !chosenOther) continue;
       const used = new Set(r.absenceIds);
       const elective = result.subjects.find((s) => s.subject === sr.subject)?.elective;
       const mark = elective ? electiveMark(elective, r.reached, actualCourseOf(opts.actualCourses, st.student.id, sr.subject)) : '';
@@ -64,12 +65,12 @@ export function buildSummary(result, opts = {}) {
         noticeSummary(sr.notices),
       ].filter(Boolean).join('；');
       details.push({
-        ...who, subject: sr.subject, appeal: appealNote(opts.overturned, who.studentId, sr.subject), list: r.reached ? 'reached' : chosenOther ? (r.level === 'remind' ? 'remind' : 'other') : 'near',
-        numerator: r.numerator, total: r.total,
+        ...who, subject: sr.subject, appeal: appealNote(opts.overturned, who.studentId, sr.subject), list: r.reached ? 'reached' : early ? r.level : 'other',
+        numerator: r.numerator, total: r.total, short: Math.max(0, Math.ceil(r.total / 3) - r.numerator),
         dates: dateItems(st.absences.filter((a) => used.has(a.id))).join('、'), marks,
       });
       if (chosenOther) continue;
-      if (!r.reached) { warned.push({ ...who, subject: sr.subject, numerator: r.numerator, total: r.total }); continue; }
+      if (!r.reached) { warned.push({ ...who, subject: sr.subject, level: r.level, numerator: r.numerator, total: r.total }); continue; }
       const counted = r.absent + r.personal + (r.missing ?? 0);
       if (counted !== r.numerator || r.absenceIds.length !== r.numerator) {
         throw new Error(`總表自我核對不一致，已停止輸出：${who.name} ${sr.subject}`);
@@ -100,7 +101,7 @@ export function buildSummary(result, opts = {}) {
   return {
     ...(omit.length ? { omit } : {}),
     scope, mode, modeLabel: MODE_LABELS[mode], officialMode, trial, ruleText,
-    title: `缺課達 1/3 科目總表${trial ? `（${TRIAL_TEXT}）` : ''}`,
+    title: `缺課達 1/3、預警與提醒科目總表${trial ? `（${TRIAL_TEXT}）` : ''}`,
     schoolName: opts.schoolName ?? '', termLabel: opts.termLabel ?? '', className: opts.className ?? '',
     dataDates: opts.dataDates ?? '',
     student, rows, warned, details, skipped, hasMajor,
@@ -110,7 +111,7 @@ export function buildSummary(result, opts = {}) {
     fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
     notes: [
       `算法：「${MODE_LABELS[mode]}」（${ruleText}）${trial ? `。${TRIAL_TEXT}；本校正式判定依「${MODE_LABELS[officialMode]}」` : ''}。`,
-      `上表只列缺課已達該科應出席節數三分之一的科目；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。缺課明細另含預警（達預警門檻、未達 1/3）。`,
+      `「已達 1/3」列缺課已達該科應出席節數三分之一的科目；缺課只計${COUNTED_LEAVE_TEXT}。「超過門檻」0 表示剛好達到。「預警」「提醒」兩段還沒達 1/3，另列出達 1/3 還差幾節。`,
       ...(hasMajor ? ['本表含勾選「重大變故」的事假；是否排除須經學生事務相關會議通過（評量辦法第25條第1項但書）。'] : []),
       ...(rows.some((r) => r.mark) || details.some((d) => d.marks.includes('實際課名')) ? [`多元選修、分組課程：${ELECTIVE_NOTE}。`] : []),
       ...(scope === 'class' ? [CLASS_WARNING] : []),
@@ -143,26 +144,39 @@ function columns(m) {
 const cellOf = (r, key) => (key === 'subject' ? `${r.mark ? `${r.subject}（${r.mark}）` : r.subject}${r.appeal}`
   : key === 'decision' ? (r.decision ? `${r.decision.text}${r.decision.basis ? `（${r.decision.basis}）` : ''}` : '')
   : key === 'ratio' ? r.ratioText : key === 'still' ? (r.stillReached ? '仍達標' : '未達') : r[key]);
-/** 名單下方的缺課明細：先列已達 1/3，再列預警 */
-const detailLines = (m) => ['reached', 'near', 'remind', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
-  ({ reached: '已達 1/3', near: '預警', remind: '提醒', other: '未達預警' })[list],
+/** 已達 1/3 名單下方的缺課明細（含勾選但沒達任何門檻的其他科目） */
+const detailLines = (m) => ['reached', 'other'].flatMap((list) => m.details.filter((d) => d.list === list).map((d) => [
+  ({ reached: '已達 1/3', other: '未達提醒' })[list],
   m.scope === 'class' ? `${d.seat} ${d.name}` : d.name,
   `${d.subject}${d.appeal}`,
   `${d.numerator}／${d.total}`,
   `${d.dates}${d.marks ? `（${d.marks}）` : ''}`,
 ]));
+/** 預警、提醒兩段（Issue 503）：各有標題，寫明達 1/3 還差幾節 */
+const EARLY = [['near', '預警'], ['remind', '提醒']];
+const earlyTitle = (label) => `${label}（尚未達 1/3）`;
+const earlyEmpty = (label) => `目前沒有${label}的科目`;
+const earlyHead = (m) => ['學生', '科目', '缺課／應出席節數', '達 1/3 還差幾節', '缺課日期（節次）'].slice(m.scope === 'class' ? 0 : 1);
+const earlyLines = (m, list) => m.details.filter((d) => d.list === list).map((d) => [
+  `${d.seat} ${d.name}`,
+  `${d.subject}${d.appeal}`,
+  `${d.numerator}／${d.total}`,
+  `還差 ${d.short} 節`,
+  `${d.dates}${d.marks ? `（${d.marks}）` : ''}`,
+].slice(m.scope === 'class' ? 0 : 1));
+const EARLY_WIDTH = [0.12, 0.13, 0.12, 0.11, 0.52];
 const DETAIL_HEAD = ['名單', '學生', '科目', '缺課／應出席節數', '缺課日期（節次）'];
 const DETAIL_KEYS = ['level', null, null, 'count', 'dates'];
 /** 缺課明細只留勾選的欄 */
 const pickDetail = (m, cells) => cells.filter((_, i) => DETAIL_KEYS[i] == null || picker(m.omit)(`details.${DETAIL_KEYS[i]}`));
-const detailTitle = (m) => `缺課明細（已達 1/3、預警${m.details.some((d) => d.list === 'other' || d.list === 'remind') ? '與勾選的其他科目' : ''}，括號為節次）`;
+const detailTitle = (m) => `缺課明細（已達 1/3${m.details.some((d) => d.list === 'other') ? '與勾選的其他科目' : ''}，括號為節次）`;
 const emptyText = (m) => (m.scope === 'class' ? '目前沒有學生有科目缺課達 1/3' : '目前沒有缺課達 1/3 的科目');
 const skippedText = (m) => (m.skipped.length
   ? `下列未列入（尚未能判定）：${m.skipped.map((s) => `${m.scope === 'class' ? `${s.seat} ${s.name} ` : ''}${s.subject}（${s.reason}）`).join('；')}`
   : '');
 const who = (m) => (m.scope === 'student'
   ? `${m.className}　${m.student.seat ?? ''} 號　${m.student.name ?? ''}（學號 ${m.student.studentNo ?? '—'}）`
-  : `${m.className}　${m.studentCount} 人、${m.rows.length} 科次`);
+  : `${m.className}　已達 1/3：${m.studentCount} 人、${m.rows.length} 科次　預警 ${m.warned.filter((w) => w.level === 'near').length} 科次　提醒 ${m.warned.filter((w) => w.level === 'remind').length} 科次`);
 
 /** 最後一張表的末兩列、後面的空行與說明（最後一段除外）加 keepNext */
 function keepTail(body, notes) {
@@ -191,17 +205,27 @@ export function renderSummaryDocx(m) {
   const detailW = [0.11, 0.12, 0.11, 0.12].map((k) => Math.floor(W * k)).concat(W - [0.11, 0.12, 0.11, 0.12].reduce((a, k) => a + Math.floor(W * k), 0));
   const body = [
     docHead({ org: [m.schoolName, m.termLabel].filter(Boolean).join('　'), title: m.title, who: who(m), status: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　') }),
-    ...(has('list') ? [table([
+    ...(has('list') ? [docSection('已達 1/3'), table([
       cols.map((c) => th(c.label)),
       ...(m.rows.length ? m.rows.map((r) => cols.map((c, i) => (c.key === 'ratio' && m.scope === 'class'
         ? gaugeCell({ fraction: r.ratio, ratio: r.ratioText, level: 'reached' }, widths[i])
         : td(cellOf(r, c.key), c)))) : [[{ content: emptyText(m), span: cols.length, align: 'center' }]]),
     ], widths, { headerRows: 1 })] : []),
-    ...(m.details.length && has('details') ? [
+    ...(detailLines(m).length && has('details') ? [
       docSection(detailTitle(m)),
       table([DETAIL_HEAD.map(th), ...detailLines(m).map((d) => d.map((v, i) => ({ content: v, sz: SZ.dense, align: i === 3 ? 'center' : undefined })))].map((row) => pickDetail(m, row)),
         fitWidths(pickDetail(m, detailW), W), { headerRows: 1 }),
     ] : []),
+    ...(has('list') ? EARLY.flatMap(([list, label]) => {
+      const head = earlyHead(m);
+      const lines = earlyLines(m, list);
+      const widths = fitWidths(EARLY_WIDTH.slice(m.scope === 'class' ? 0 : 1).map((k) => Math.floor(W * k)), W);
+      return [docSection(earlyTitle(label)), table([
+        head.map(th),
+        ...(lines.length ? lines.map((line) => line.map((v, i) => ({ content: v, sz: SZ.dense, align: i < line.length - 1 && i > 0 ? 'center' : undefined })))
+          : [[{ content: earlyEmpty(label), span: head.length, align: 'center' }]]),
+      ], widths, { headerRows: 1 })];
+    }) : []),
     para('', { after: 0 }),
     ...(m.decisionList.length ? [decisionTitle(), ...decisionListDocx(m.decisionList, W), para('', { after: 0 })] : []),
     ...notes.map((n) => para({ text: n, color: MUTE, sz: SZ.note }, { after: 20 })),
@@ -222,6 +246,7 @@ export function renderSummaryXlsx(m) {
   const shown = (...keys) => keys.every((k) => cols.some((c) => c.key === k));   // 公式用到的欄都有印才寫公式
   let r = 5;
   if (has('list')) {
+    sh.merge(4, 1, 4, n, { v: '已達 1/3', s: 'sub' });
     sh.row(5, cols.map((c) => c.label), 'th');
     sh.freeze = { row: 6, col: 1 };
     sh.printTitleRows = [5, 5];
@@ -242,8 +267,22 @@ export function renderSummaryXlsx(m) {
   r++;
   for (const note of [...notesOf(m), ...(m.skipped.length ? [skippedText(m)] : [])]) { sh.merge(r, 1, r, n, { v: note, s: 'note' }); r++; }
   sh.layout({ caps: {} });
-  const extra = [...(m.decisionList.length ? [decisionSheet(m.decisionList)] : []), ...basisSheets(m.appendix)];
-  if (!m.details.length || !has('details')) return buildXlsx([sh, ...extra], { title: m.title, created: m.generatedAt });
+  const early = has('list') ? EARLY.map(([list, label]) => {
+    const e = new Sheet(label);
+    const head = earlyHead(m);
+    const lines = earlyLines(m, list);
+    (m.scope === 'class' ? [12, 16, 16, 16, 70] : [16, 16, 16, 70]).forEach((w, i) => e.width(i + 1, w));
+    e.merge(1, 1, 1, head.length, { v: earlyTitle(label), s: 'title' });
+    e.row(3, head, 'th');
+    e.freeze = { row: 4, col: 1 };
+    e.printTitleRows = [3, 3];
+    lines.forEach((line, i) => e.row(4 + i, line, 'td'));
+    if (!lines.length) e.merge(4, 1, 4, head.length, { v: earlyEmpty(label), s: 'tdc' });
+    e.layout();
+    return e;
+  }) : [];
+  const extra = [...early, ...(m.decisionList.length ? [decisionSheet(m.decisionList)] : []), ...basisSheets(m.appendix)];
+  if (!detailLines(m).length || !has('details')) return buildXlsx([sh, ...extra], { title: m.title, created: m.generatedAt });
   const d = new Sheet('缺課明細');
   const detailW = pickDetail(m, [10, 16, 16, 14, 80]);
   detailW.forEach((w, i) => d.width(i + 1, w));

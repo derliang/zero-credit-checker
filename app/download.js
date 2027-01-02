@@ -14,6 +14,7 @@ import { basisFor } from './basis.js';
 import { overturnedSubjects } from './decisionlist.js';
 import { reportOptions, decisionExtra, reportDatesText } from './report.js';
 import { homeroomOf } from './homeroom.js';
+import { drain } from './busy.js';
 
 export const REPORT_KINDS = [['slip', '預警單'], ['evidence', '缺課明細表'], ['summary', '各科總表'], ['class', '班級總表'], ['school', '全校總表'], ['todo', '待處理清單']];
 export const FORMATS = [['docx', 'Word'], ['xlsx', 'Excel'], ['pdf', 'PDF']];
@@ -34,7 +35,7 @@ export const byClassOf = (prefs) => prefs.byClass ?? prefs.split !== 'one';
 /** 取消勾選的條項，只留認得的（#260） */
 const omitOf = (omit) => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, cleanOmit(k, omit?.[k])]).filter(([, v]) => v.length));
 
-/** 上次的選擇：同一學期才沿用（報表、格式、科目、分法）；學生每次都回到「已超標」 */
+/** 上次的選擇：同一學期才沿用（報表、格式、科目、分法）；學生每次都不預選（#502） */
 export function downloadPrefs(data) {
   const p = data.settings?.downloadPrefs;
   if (!p || p.term !== (data.semester?.label ?? '')) return { ...DEFAULT_PREFS, reports: [...DEFAULT_PREFS.reports], formats: [...DEFAULT_PREFS.formats], subjects: [], byClass: true, omit: {} };
@@ -71,8 +72,18 @@ export function dialogRoster(parts, mode, variant) {
   }));
 }
 
-/** 預設勾「已超標」的學生（缺曠待驗算的不勾） */
+/** 有超標科目的學生（缺曠待驗算的不算） */
 export const overKeys = (roster) => roster.flatMap((g) => g.students.filter((s) => s.over.length).map((s) => s.key));
+
+/**
+ * 快速複選（#502）：範圍（all、1、2、3 年級）和狀態（reached、near、remind）都符合的才勾；
+ * 只按一排就只照那一排，兩排都沒按就不勾任何人。
+ */
+export function quickKeys(roster, range = [], status = []) {
+  if (!range.length && !status.length) return [];
+  const inRange = (g) => !range.length || range.includes('all') || range.includes(String(g.grade));
+  return roster.filter(inRange).flatMap((g) => g.students.filter((s) => !status.length || status.includes(s.level)).map((s) => s.key));
+}
 
 /** 只留一位學生的名單（key 空字串＝全部照舊），給「每科幾位超標」計數用 */
 export const onlyStudent = (roster, key) => (key ? roster.map((g) => ({ ...g, students: g.students.filter((s) => s.key === key) })) : roster);
@@ -241,7 +252,10 @@ export function planSummary(plan, prefs) {
  *   school?: (format: 'docx'|'html') => Uint8Array|string, todo?: (format: 'xlsx'|'docx') => Uint8Array|object }} ctx
  *   school、todo 由呼叫端提供（它們要整個畫面的狀態）
  */
-export function buildDownload(data, plan, ctx) {
+export const buildDownload = (data, plan, ctx) => drain(buildDownloadSteps(data, plan, ctx));
+
+/** 同 buildDownload，但每做一份（合併檔每做一位學生）先 yield 進度（#506） */
+export function* buildDownloadSteps(data, plan, ctx) {
   const now = ctx.now ?? new Date();
   const failed = [];
   const perClass = new Map();
@@ -310,15 +324,19 @@ export function buildDownload(data, plan, ctx) {
     const path = f.folder ? `${f.folder}/${f.name}` : f.name;
     out.push({ name: path, data: f.format === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model), format: f.format, plain: f.name });
   };
-  for (const f of plan.files) {
+  const total = plan.files.length;
+  for (const [i, f] of plan.files.entries()) {
     const u = f.unit;
+    const step = (more = '') => ({ text: `正在產生第 ${i + 1}／${total} 份${more}：${f.name}`, done: i, total });
+    yield step();
     if (!PER_STUDENT.includes(u.kind)) {
       try { whole(f); } catch (err) { failed.push({ name: f.name, message: err.message }); }
       continue;
     }
     const many = u.entries.length > 1;
     const list = [];
-    for (const e of u.entries) {
+    for (const [j, e] of u.entries.entries()) {
+      if (many && j) yield step(`（第 ${j + 1}／${u.entries.length} 位學生）`);
       if (e.entry.st.pendingVerify) { failed.push({ name: e.entry.st.student.name ?? '', message: `缺曠待驗算（${e.entry.st.pendingVerify}）` }); continue; }
       try { list.push(...pieces(u.kind, { ...e, entries: u.entries.length }, !!u.merged && !u.cls)); } catch (err) { failed.push({ name: e.entry.st.student.name ?? '', message: err.message }); }
     }

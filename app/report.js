@@ -1,4 +1,5 @@
 // 缺課明細表下載：單科 Word／Excel，或多科打包成 zip。產生前報表模組會自我核對，不一致就停止輸出。
+import { drain } from './busy.js';
 import { exportSubjectReport, exportSummary, formatDate, createZip, taiwanDate, fileNamePart, uniqueFileNames, dataFingerprint, MIME, buildSchoolSummary, renderSchoolDocx, schoolHtmlDocument } from '../src/report/index.js';
 import { formatShortDate } from '../src/report/model.js';
 import { officialModeOf } from '../src/constants.js';
@@ -101,13 +102,14 @@ export function reportItems(result, { mode, variant = 'noExclusion', scope = 'fl
  * 回傳 { file: {bytes, fileName, mime}, count, summaryCount, failed: [{studentId, subject, message}] }
  */
 /** 一班要打包的檔案：各科缺課明細表＋每位學生總表 */
-function collectFiles(data, cls, result, items, kinds, sections, now, { mode, summaries }) {
+function* collectFiles(data, cls, result, items, kinds, sections, now, { mode, summaries, done = 0, total = items.length }) {
   const files = [];
   const failed = [];
   // 同一批共用：輸入資料與資料指紋只算一次（每份都重算 SHA-256 在整班打包時很慢）、同一個產生時間
   const input = engineInput(data, cls);
   const shared = { input, fingerprint: dataFingerprint(input), generatedAt: now.toISOString(), ...(mode ? { mode } : {}) };
-  for (const it of items) {
+  for (const [i, it] of items.entries()) {
+    yield { text: `正在產生 ${cls.name} 第 ${done + i + 1}／${total} 份缺課明細表`, done: done + i, total };
     try {
       const out = subjectReport(data, cls, result, it.studentId, it.subject, sections, shared);
       for (const k of kinds) files.push({ name: out[k].fileName, data: out[k].bytes });
@@ -116,7 +118,9 @@ function collectFiles(data, cls, result, items, kinds, sections, now, { mode, su
     }
   }
   let summaryCount = 0;
-  for (const studentId of summaries ? [...new Set(items.map((x) => x.studentId))] : []) {
+  const students = summaries ? [...new Set(items.map((x) => x.studentId))] : [];
+  for (const [i, studentId] of students.entries()) {
+    yield { text: `正在產生 ${cls.name} 第 ${i + 1}／${students.length} 位學生的總表`, done: done + items.length, total };
     try {
       const out = summaryReport(data, cls, result, studentId, shared);
       if (!out.model.rows.length) continue;
@@ -131,8 +135,10 @@ function collectFiles(data, cls, result, items, kinds, sections, now, { mode, su
   return { files, failed, summaryCount, count: items.length - failed.filter((f) => f.subject !== '總表').length };
 }
 
-export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '缺課明細表', sections, now = new Date(), { mode, summaries = false } = {}) {
-  const got = collectFiles(data, cls, result, items, kinds, sections, now, { mode, summaries });
+export const bundleReports = (...args) => drain(bundleReportsSteps(...args));
+
+export function* bundleReportsSteps(data, cls, result, items, kinds = ['docx', 'xlsx'], label = '缺課明細表', sections, now = new Date(), { mode, summaries = false } = {}) {
+  const got = yield* collectFiles(data, cls, result, items, kinds, sections, now, { mode, summaries });
   const day = taiwanDate(now).replace(/-/g, ''); // 台灣日期（UTC+8），與報告內文一致
   return {
     file: { bytes: createZip(got.files, now), fileName: `${fileNamePart(label)}_${fileNamePart(cls.name)}_${day}.zip`, mime: 'application/zip' },
@@ -143,22 +149,27 @@ export function bundleReports(data, cls, result, items, kinds = ['docx', 'xlsx']
 }
 
 /** 第 1 項：全校（或一個年級）一次打包，每班一個資料夾 */
-export function bundleSchool(data, parts, kinds = ['docx', 'xlsx'], label = '缺課明細表', scopeName = '全校', sections, now = new Date(), { mode, summaries = false } = {}) {
+export const bundleSchool = (...args) => drain(bundleSchoolSteps(...args));
+
+export function* bundleSchoolSteps(data, parts, kinds = ['docx', 'xlsx'], label = '缺課明細表', scopeName = '全校', sections, now = new Date(), { mode, summaries = false } = {}) {
   const files = [];
   const failed = [];
   let count = 0;
   let summaryCount = 0;
   let classCount = 0;
   const folders = uniqueFileNames(parts.map((p) => fileNamePart(p.cls.name)));
-  parts.forEach((p, i) => {
-    if (!p.items.length) return;
-    const got = collectFiles(data, p.cls, p.result, p.items, kinds, sections, now, { mode, summaries });
+  const total = parts.reduce((n, p) => n + p.items.length, 0);
+  let done = 0;
+  for (const [i, p] of parts.entries()) {
+    if (!p.items.length) continue;
+    const got = yield* collectFiles(data, p.cls, p.result, p.items, kinds, sections, now, { mode, summaries, done, total });
+    done += p.items.length;
     for (const f of got.files) files.push({ name: `${folders[i]}/${f.name}`, data: f.data });
     failed.push(...got.failed);
     count += got.count;
     summaryCount += got.summaryCount;
     if (got.files.length) classCount++;
-  });
+  }
   const day = taiwanDate(now).replace(/-/g, '');
   return {
     file: { bytes: createZip(files, now), fileName: `${fileNamePart(label)}_${fileNamePart(scopeName)}_${day}.zip`, mime: 'application/zip' },

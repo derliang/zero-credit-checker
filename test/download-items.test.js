@@ -338,6 +338,6 @@ test('下載視窗：條項逐份收合、少了幾項看得到；簽核欄沒�
   assert.ok(out.includes('少了 1 項') && /全部 \d+ 項/.test(out));
   assert.match(out, /data-kind="slip" data-key="summary\.ratio" *>/);
   assert.match(out, /data-kind="school" data-key="sign" disabled/);
-  for (const t of ['4 條項', '5 檔案怎麼分', '依班分開（每班一個資料夾）', '不分班', '一人一檔（多科合併）', '合併成一檔', 'PDF', '產生時間與資料指紋']) assert.ok(t === '產生時間與資料指紋' ? !out.includes(t) : out.includes(t), t);
+  for (const t of ['5 條項', '6 檔案怎麼分', '依班分開（每班一個資料夾）', '不分班', '一人一檔（多科合併）', '合併成一檔', 'PDF', '產生時間與資料指紋']) assert.ok(t === '產生時間與資料指紋' ? !out.includes(t) : out.includes(t), t);
   assert.match(draw({ scope: 'class', selected: [], prefs, q: '', openItems: ['school'] }, { signOff: true }), /data-kind="school" data-key="sign" checked/);
 });

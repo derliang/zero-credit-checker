@@ -132,12 +132,12 @@ test('沒勾學生、報表、格式或科目時，摘要直接說缺什麼，�
   assert.equal(planSummary(plan, noSubj).line, '還沒有勾科目');
 });
 
-test('視窗：五區、每個清單都有全選（全部勾了變全不選），學生依班分組、沒超標的收起來', () => {
+test('視窗：六區、每個清單都有全選（全部勾了變全不選），學生依班分組、沒超標的收起來', () => {
   const { mode, roster } = setup();
   const dl = { scope: 'school', selected: overKeys(roster), prefs: prefs(), q: '', open: [] };
   const plan = planDownload(roster, dl.selected, dl.prefs, { mode });
   const out = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: planSummary(plan, dl.prefs), title: '下載報表・全校', trial: false }));
-  for (const s of ['1 報表', '2 學生', '3 科目', '4 條項', '5 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '全部清除', '達 0 分', '預警', '提醒', '勾班名＝本班全選',
+  for (const s of ['1 報表', '2 版本', '3 學生', '4 科目', '5 條項', '6 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '全部清除', '達 0 分', '預警', '提醒', '勾班名＝本班全選',
     '（已選 3／12）', '＋ 顯示其他 9 位未達提醒的學生', '達提醒門檻的所有科目', '一人一檔（多科合併）', '取消', '下載ZIP檔']) assert.ok(out.includes(s), s);
   // #502：學生區用快速鈕和「全部清除」，不再有「只選達提醒門檻的」
   assert.ok(!out.includes('data-action="dl-over"') && !out.includes('data-action="dl-all"'));

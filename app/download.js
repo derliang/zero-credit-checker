@@ -6,6 +6,8 @@ import {
   buildSummary, renderSummaryDocx, renderSummaryXlsx, captureDocx, buildDocxSections, captureXlsx, mergeXlsx,
   createZip, fileNamePart, uniqueFileNames, dataFingerprint, printDocument, MIME,
 } from '../src/report/index.js';
+import { buildBrief, renderBriefDocx, renderBriefXlsx } from '../src/report/brief.js';
+import { dataAsOf } from './views/movenote.js';
 import { formatShortDate } from '../src/report/model.js';
 import { ITEMS, cleanOmit } from '../src/report/items.js';
 import { engineInput, formalResult } from './model.js';
@@ -29,6 +31,18 @@ const FORMAT_NAME = Object.fromEntries(FORMATS);
 export const OVER = new Set(['reached', 'near', 'remind']);
 const RANK = { reached: 0, near: 1, remind: 2, safe: 3, no_sessions: 4, held: 5 };
 export const DEFAULT_PREFS = Object.freeze({ reports: ['slip'], formats: ['docx'], subjectMode: 'all', subjects: [], split: 'student' });
+/** 缺課明細表的版本（#517）與範圍（#524，預設只出已達 1/3）、PDF 分檔（#514）、簡要版簽收欄（預設不印）、其他清單 */
+export const LEVELS = [['reached', '已達 1/3'], ['near', '預警'], ['remind', '提醒']];
+export const VERSIONS = [['brief', '簡要（一頁通知）'], ['full', '詳細（申訴、要證據時用）']];
+export const EXTRAS = [['review', '複核清單', 'xlsx'], ['decisions', '人工決定清單', 'csv'], ['rolldiff', '缺曠補登差異清單', 'csv']];
+const moreDefaults = () => ({ version: 'brief', levels: ['reached'], pdfSplit: true, sign: false, extra: [] });
+const moreOf = (p) => ({
+  version: p.version === 'full' ? 'full' : 'brief',
+  levels: Array.isArray(p.levels) ? LEVELS.map(([k]) => k).filter((k) => p.levels.includes(k)) : ['reached'],
+  pdfSplit: p.pdfSplit !== false,
+  sign: p.sign === true,
+  extra: Array.isArray(p.extra) ? EXTRAS.map(([k]) => k).filter((k) => p.extra.includes(k)) : [],
+});
 /** 有沒有依班分開。沒記過的：原本的「全部合成一份」是不分班，其他分法本來就依班放資料夾 */
 export const byClassOf = (prefs) => prefs.byClass ?? prefs.split !== 'one';
 /** 取消勾選的條項，只留認得的（#260） */
@@ -37,7 +51,7 @@ const omitOf = (omit) => Object.fromEntries(Object.keys(ITEMS).map((k) => [k, cl
 /** 上次的選擇：同一學期才沿用（報表、格式、科目、分法）；學生每次都不預選（#502） */
 export function downloadPrefs(data) {
   const p = data.settings?.downloadPrefs;
-  if (!p || p.term !== (data.semester?.label ?? '')) return { ...DEFAULT_PREFS, reports: [...DEFAULT_PREFS.reports], formats: [...DEFAULT_PREFS.formats], subjects: [], byClass: true, omit: {} };
+  if (!p || p.term !== (data.semester?.label ?? '')) return { ...DEFAULT_PREFS, reports: [...DEFAULT_PREFS.reports], formats: [...DEFAULT_PREFS.formats], subjects: [], byClass: true, omit: {}, ...moreDefaults() };
   const pickIn = (list, all, dflt) => { const ok = (Array.isArray(list) ? list : []).filter((x) => all.some(([k]) => k === x)); return ok.length ? ok : [...dflt]; };
   return {
     reports: pickIn(p.reports, REPORT_KINDS, DEFAULT_PREFS.reports),
@@ -47,10 +61,11 @@ export function downloadPrefs(data) {
     split: SPLITS.some(([k]) => k === p.split) ? p.split : DEFAULT_PREFS.split,
     byClass: byClassOf(p),
     omit: omitOf(p.omit),
+    ...moreOf(p),
   };
 }
 export function savePrefs(data, prefs) {
-  data.settings.downloadPrefs = { term: data.semester?.label ?? '', reports: [...prefs.reports], formats: [...prefs.formats], subjectMode: prefs.subjectMode, subjects: [...prefs.subjects], split: prefs.split, byClass: byClassOf(prefs), omit: omitOf(prefs.omit) };
+  data.settings.downloadPrefs = { term: data.semester?.label ?? '', reports: [...prefs.reports], formats: [...prefs.formats], subjectMode: prefs.subjectMode, subjects: [...prefs.subjects], split: prefs.split, byClass: byClassOf(prefs), omit: omitOf(prefs.omit), ...moreOf(prefs) };
 }
 
 export const levelOf = (sr, mode, variant) => (sr.hold?.length ? 'held' : sr.modes[mode][variant].level);
@@ -66,7 +81,7 @@ export function dialogRoster(parts, mode, variant) {
     students: [...result.students].sort((a, b) => (a.student.seat ?? 999) - (b.student.seat ?? 999)).map((st) => {
       const over = st.subjects.filter((sr) => OVER.has(levelOf(sr, mode, variant)));   // 科目照共用順序
       const top = over.map((sr) => levelOf(sr, mode, variant)).sort((a, b) => RANK[a] - RANK[b])[0] ?? 'safe';
-      return { key: studentKey(cls, st), st, over: st.pendingVerify ? [] : over.map((sr) => sr.subject), level: st.pendingVerify ? 'pending' : top };
+      return { key: studentKey(cls, st), st, over: st.pendingVerify ? [] : over.map((sr) => sr.subject), levels: new Map(over.map((sr) => [sr.subject, levelOf(sr, mode, variant)])), level: st.pendingVerify ? 'pending' : top };
     }),
   }));
 }
@@ -111,7 +126,8 @@ export function subjectStats(roster) {
 /** 一位學生、一種報表要放哪些科目。沒有可放的科目就不產生檔案（不出空白檔） */
 export function subjectsFor(stEntry, kind, prefs, mode) {
   const chosen = prefs.subjectMode === 'pick' ? new Set(prefs.subjects) : null;
-  if (!chosen) return [...stEntry.over];
+  // 缺課明細表預設只出已達 1/3 的科目（#524）；預警單、各科總表照舊包含提醒與預警
+  if (!chosen) return kind === 'evidence' && prefs.levels ? stEntry.over.filter((x) => prefs.levels.includes(stEntry.levels.get(x))) : [...stEntry.over];
   if (kind !== 'summary') return stEntry.over.filter((x) => chosen.has(x));
   // 各科總表：勾了但沒有超標、有缺課的科目也照實列出
   if (stEntry.level === 'pending') return [];
@@ -161,6 +177,7 @@ export function planDownload(roster, selected, prefs, ctx) {
     }
   }
   const byClass = byClassOf(prefs);
+  const brief = prefs.version === 'brief';
   for (const kind of prefs.reports) {
     if (kind === 'class') { for (const g of classes) units.push({ kind, cls: g.cls, result: g.result, entries: [] }); continue; }
     if (kind === 'school' || kind === 'todo') { units.push({ kind, cls: null, entries: [] }); continue; }
@@ -168,13 +185,14 @@ export function planDownload(roster, selected, prefs, ctx) {
       // 合併成一檔：依班分開＝每班一個合併檔；不分班＝全部一個檔
       const entries = people.filter((p) => p.per[kind].length).map((p) => ({ ...p, subjects: p.per[kind] }));
       const groups = byClass ? [...new Set(entries.map((e) => e.cls))].map((cls) => [cls, entries.filter((e) => e.cls === cls)]) : [[null, entries]];
-      for (const [cls, list] of groups) if (list.length) units.push({ kind, cls, merged: true, entries: list });
+      for (const [cls, list] of groups) if (list.length) units.push({ kind, cls, merged: true, entries: list, ...(kind === 'evidence' && brief ? { brief } : {}) });
       continue;
     }
     for (const p of people) {
       const list = p.per[kind];
       if (!list.length) continue;
-      if (prefs.split === 'student-subject') for (const subj of list) units.push({ kind, cls: p.cls, entries: [{ ...p, subjects: [subj] }] });
+      if (kind === 'evidence' && brief) units.push({ kind, cls: p.cls, brief, entries: [{ ...p, subjects: list }] });   // 一位學生一張（#517）
+      else if (prefs.split === 'student-subject') for (const subj of list) units.push({ kind, cls: p.cls, entries: [{ ...p, subjects: [subj] }] });
       else units.push({ kind, cls: p.cls, entries: [{ ...p, subjects: list }] });
     }
   }
@@ -190,15 +208,16 @@ export function planDownload(roster, selected, prefs, ctx) {
       else if (u.kind === 'todo') name = `${KIND_NAME.todo}_${fileNamePart(todoName)}${stamp}.${format}`;
       else if (!u.merged) {
         const { st } = u.entries[0].entry;
-        name = `${KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls.name)}_${seat2(st.student.seat)}_${fileNamePart(st.student.name)}_${fileNamePart(subjText(u.entries[0].subjects))}.${format}`;
+        name = `${u.brief ? '缺課通知' : KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls.name)}_${seat2(st.student.seat)}_${fileNamePart(st.student.name)}_${fileNamePart(subjText(u.entries[0].subjects))}.${format}`;
       } else {
-        name = `${KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls ? u.cls.name : scopeName)}_${u.entries.length}位學生${day ? `_${day}` : ''}.${format}`;
+        name = `${u.brief ? '缺課通知' : KIND_NAME[u.kind]}${mark}_${fileNamePart(u.cls ? u.cls.name : scopeName)}_${u.entries.length}位學生${day ? `_${day}` : ''}.${format}`;
       }
       files.push({ unit: u, format, folder: byClass && u.cls ? fileNamePart(u.cls.name) : null, name });
     }
   }
   const byKind = Object.fromEntries(prefs.reports.map((k) => [k, units.filter((u) => u.kind === k).length]));
-  return { units, files, people: people.filter((p) => p.any), selectedCount: sel.size, byKind, skipped, skipExample, chosen, held, blocked: [...blocked], omit: omitOf(prefs.omit) };
+  return { brief, units, files, people: people.filter((p) => p.any), selectedCount: sel.size, byKind, skipped, skipExample, chosen, held, blocked: [...blocked], omit: omitOf(prefs.omit), sign: !!prefs.sign, extras: EXTRAS.filter(([k]) => prefs.extra?.includes(k)),
+    noEvidence: perStudent.includes('evidence') && !chosen && prefs.levels ? people.filter((p) => !p.per.evidence.length).length : 0 };
 }
 
 /** 視窗下方的一句話：會產生幾份 */
@@ -206,14 +225,15 @@ export function planSummary(plan, prefs) {
   const n = plan.selectedCount;
   const perStudent = prefs.reports.filter((k) => PER_STUDENT.includes(k));
   const rest = prefs.reports.filter((k) => !PER_STUDENT.includes(k));
-  if (!prefs.reports.length) return { line: '還沒有勾報表', note: '' };
+  const extras = (plan.extras ?? []).map(([, name]) => name);
+  if (!prefs.reports.length) return extras.length ? { line: extras.join('＋'), note: '' } : { line: '還沒有勾報表', note: '' };
   if (!n && !rest.length) return { line: '還沒有勾學生', note: '' };
   if (!prefs.formats.length) return { line: '還沒有勾格式', note: '' };
   if (perStudent.length && prefs.subjectMode === 'pick' && !prefs.subjects.length) return { line: '還沒有勾科目', note: '' };
   const subj = plan.chosen ? joinShort(plan.chosen) : '達提醒門檻的科目';
   const kinds = prefs.reports.map((k) => `${KIND_NAME[k]} ${plan.byKind[k]} 份`).join('＋');
   const fmt = prefs.formats.map((f) => FORMAT_NAME[f]).join('＋');
-  const line = perStudent.length ? `${n} 位學生・${subj}・${kinds}（${fmt}）` : `${kinds}（${fmt}）`;
+  const line = `${perStudent.length ? `${n} 位學生・${subj}・${kinds}（${fmt}）` : `${kinds}（${fmt}）`}${extras.length ? `＋${extras.join('＋')}` : ''}`;
   const notes = [];
   const files = plan.files.filter((f) => f.format !== 'pdf');
   const pdf = plan.files.filter((f) => f.format === 'pdf');
@@ -223,6 +243,7 @@ export function planSummary(plan, prefs) {
   }
   if (rest.includes('class') && !plan.byKind.class) notes.push('沒有缺曠紀錄或結果暫定的班不出班級總表。');
   if (perStudent.length && !n) notes.push('沒有勾學生，依學生的報表不會產生。');
+  if (plan.noEvidence) notes.push(`另有 ${plan.noEvidence} 位學生沒有${prefs.levels.length === 1 && prefs.levels[0] === 'reached' ? '已達 1/3' : '符合範圍'}的科目，不出缺課明細表。`);
   if (plan.blocked?.length) notes.push(`${joinShort(plan.blocked, 3).replace(/ 科$/, ' 班')}的結果是暫定的，不會放進檔案，補齊課表後再下載。`);
   if (!plan.files.length) { if (!plan.blocked?.length && n && perStudent.length) notes.push('勾選的學生和科目沒有達提醒門檻，也沒有缺課紀錄，不會產生檔案。'); }
   else {
@@ -230,7 +251,9 @@ export function planSummary(plan, prefs) {
     if (plan.skipped > 0) notes.push(`勾了但沒達提醒門檻的組合不會產生空白檔${plan.skipExample ? `，例如${plan.skipExample.name}的${plan.skipExample.subject}` : ''}。`);
     if (plan.held.length) notes.push(`${joinShort(plan.held, 3).replace(/ 科$/, ' 項')}暫停判定，不會放進檔案，處理後再下載。`);
     if (files.length) notes.push(files.length === 1 ? `只有一份時直接下載 ${FORMAT_NAME[files[0].format]} 檔，不壓縮。` : `共 ${files.length} 個檔，下載一個 zip${files.some((f) => f.folder) ? '，每班一個資料夾' : ''}。`);
-    if (pdf.some((f) => f.unit.kind !== 'school')) notes.push('PDF 合併成一個檔，按下載後開列印視窗，選「另存為 PDF」。');
+    const pdfKinds = new Set(pdf.filter((f) => f.unit.kind !== 'school').map((f) => f.unit.kind)).size;
+    if (pdfKinds > 1 && prefs.pdfSplit) notes.push(`PDF 依報表種類分開，依序開 ${pdfKinds} 次列印視窗，每次選「另存為 PDF」。`);
+    else if (pdfKinds) notes.push('PDF 合併成一個檔，按下載後開列印視窗，選「另存為 PDF」。');
     if (pdf.some((f) => f.unit.kind === 'school')) notes.push(`全校總表的 PDF ${pdf.some((f) => f.unit.kind !== 'school') ? '另開一次列印視窗' : '開列印視窗後選「另存為 PDF」'}。`);
     // 各科總表：勾了但沒有人超標的科目也照實列出（設計稿改進 C，接在份數後面）
     if (plan.chosen && prefs.reports.includes('summary')) {
@@ -291,6 +314,16 @@ export function* buildDownloadSteps(data, plan, ctx) {
       if (!model.rows.length && !model.details.length && !(model.warned ?? []).length) return [];
       return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model)) }];
     }
+    if (plan.brief && kind === 'evidence') {
+      // 簡要版：一位學生一張（#517）
+      const model = buildBrief(formalResult(data, e.cls, e.result), {
+        studentId: st.student.id, subjects: e.subjects, mode: ctx.mode, variant: ctx.variant, sign: plan.sign,
+        schoolName: reportOptions(data, e.cls, st.student.id, undefined, undefined, shared(e.cls).input).schoolName,
+        termLabel: data.semester?.label ?? '', className: e.cls.name, homeroom: homeroomOf(data, e.cls), actualCourses: e.cls.actualCourses,
+        through: dataAsOf(data, [e.cls]).date, generatedAt: ctx.today, fingerprint: shared(e.cls).fingerprint,
+      });
+      return [{ label: label(e, withClass), who, render: (f) => (f === 'docx' ? renderBriefDocx(model) : renderBriefXlsx(model)) }];
+    }
     // 缺課明細表：每科一份
     return e.subjects.map((subject) => {
       const result = formalResult(data, e.cls, e.result);
@@ -312,14 +345,14 @@ export function* buildDownloadSteps(data, plan, ctx) {
       return;
     }
     if (u.kind === 'todo') {
-      if (f.format === 'pdf') prints.push({ name, specs: [captureDocx(() => ctx.todo('docx'))] });
+      if (f.format === 'pdf') prints.push({ kind: u.kind, name, specs: [captureDocx(() => ctx.todo('docx'))] });
       else out.push({ name: f.name, data: ctx.todo('xlsx'), format: f.format, plain: f.name });
       return;
     }
     const { subject: _j, sections: _x, studentId: _s, ...opts } = reportOptions(data, u.cls, undefined, undefined, undefined, shared(u.cls).input);
     const result = formalResult(data, u.cls, u.result);
     const model = buildSummary(result, { ...opts, ...shared(u.cls), ...decisionExtra(data, u.cls, result, (result.students ?? []).map((x) => x.student.id), ctx.mode), generatedAt: now.toISOString(), mode: ctx.mode, omit: plan.omit?.class });
-    if (f.format === 'pdf') { prints.push({ name, specs: [captureDocx(() => renderSummaryDocx(model))] }); return; }
+    if (f.format === 'pdf') { prints.push({ kind: u.kind, name, specs: [captureDocx(() => renderSummaryDocx(model))] }); return; }
     const path = f.folder ? `${f.folder}/${f.name}` : f.name;
     out.push({ name: path, data: f.format === 'docx' ? renderSummaryDocx(model) : renderSummaryXlsx(model), format: f.format, plain: f.name });
   };
@@ -341,7 +374,7 @@ export function* buildDownloadSteps(data, plan, ctx) {
     }
     if (!list.length) continue;
     if (f.format === 'pdf') {
-      try { prints.push({ name: f.name.replace(/\.pdf$/, ''), specs: list.map((p) => captureDocx(() => p.render('docx'))) }); } catch (err) { failed.push({ name: f.name, message: err.message }); }
+      try { prints.push({ kind: u.kind, name: f.name.replace(/\.pdf$/, ''), specs: list.map((p) => captureDocx(() => p.render('docx'))) }); } catch (err) { failed.push({ name: f.name, message: err.message }); }
       continue;
     }
     let bytes;
@@ -352,11 +385,13 @@ export function* buildDownloadSteps(data, plan, ctx) {
     } catch (err) { failed.push({ name: f.name, message: err.message }); continue; }
     out.push({ name: f.folder ? `${f.folder}/${f.name}` : f.name, data: bytes, format: f.format, plain: f.name });
   }
+  // 其他清單（#524）：格式固定，和報表一起打包
+  for (const x of ctx.extras ?? []) out.push({ name: x.name, data: x.data, format: x.format, plain: x.name });
   const names = uniqueFileNames(out.map((x) => x.name));
   out.forEach((x, i) => { x.name = names[i]; });
   if (!out.length) return { file: null, made: 0, failed, prints };
   const file = out.length === 1
-    ? { bytes: out[0].data, fileName: out[0].plain, mime: MIME[out[0].format] }
+    ? { bytes: out[0].data, fileName: out[0].plain, mime: MIME[out[0].format] ?? 'text/csv;charset=utf-8' }
     : { bytes: createZip(out.map((x) => ({ name: x.name, data: x.data })), now), fileName: ctx.zipName, mime: 'application/zip' };
   return { file, made: out.length, failed, prints };
 }
@@ -368,6 +403,17 @@ export function mergedPrint(prints, fileName) {
   if (!list.length) return null;
   const name = list.length === 1 ? list[0].name : fileName.replace(/\.zip$/, '');
   return { name, html: printDocument(list.flatMap((p) => p.specs), { title: name }) };
+}
+
+/** PDF 依報表種類分開（#514）：一種一個列印頁，依序開列印視窗 */
+export function splitPrints(prints, fileName) {
+  const kinds = [...new Set(prints.filter((p) => p.specs).map((p) => p.kind))];
+  if (kinds.length < 2) return [mergedPrint(prints, fileName)].filter(Boolean);
+  const base = fileName.replace(/\.zip$/, '').replace(/^報表/, '');
+  return kinds.map((kind) => {
+    const name = `${KIND_NAME[kind]}${base}`;
+    return { name, html: printDocument(prints.filter((p) => p.specs && p.kind === kind).flatMap((p) => p.specs), { title: name }) };
+  });
 }
 
 export const zipNameOf = (termLabel, scopeName, day, trial) => `報表${trial ? '(參考試算)' : ''}_${fileNamePart(termLabel)}_${fileNamePart(scopeName)}_${day}.zip`;

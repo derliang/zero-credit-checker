@@ -6,7 +6,7 @@
 import { fileLabel, fmtClass } from '../filebtn.js';
 import { html, raw } from '../ui.js';
 import { pickAll, pickToggle } from '../pickall.js';
-import { REPORT_KINDS, FORMATS, SPLITS, byClassOf } from '../download.js';
+import { REPORT_KINDS, FORMATS, SPLITS, LEVELS, VERSIONS, EXTRAS, byClassOf } from '../download.js';
 import { ITEMS, itemKeys } from '../../src/report/items.js';
 
 const PILL = { reached: ['danger', '✕ 已達'], near: ['warn', '! 預警'], remind: ['info', '提醒'], pending: ['warn', '! 待驗算'] };
@@ -138,6 +138,15 @@ export function downloadDialog(dl, m) {
           : v.opened ? html`<button type="button" class="link dl-more" data-action="dl-open" data-cls="${g.cls.id}">－ 收起未達提醒的學生</button>` : ''}`;
   });
   const noMatch = dl.q?.trim() && !m.roster.some((g) => g.students.some((s) => matchStudent(s.st, dl.q)));
+  const brief = prefs.version !== 'full';
+  const hasEvi = shownKinds.some(([k]) => k === 'evidence');
+  const check = (action, key, text, checked) => html`<label class="dl-chk"><input type="checkbox" data-action="${action}" data-key="${key}" ${checked ? 'checked' : ''}> ${text}</label>`;
+  const extras = prefs.extra ?? [];
+  const allFiles = [...m.plan.files, ...(m.plan.extras ?? []).map(([, , format]) => ({ format }))];
+  const nothing = !allFiles.length;
+  /** 簡要版只有一個可勾的條項：簽收欄（預設不印，#517） */
+  const briefItems = () => html`<details class="dl-items" ${openItems.has('evidence') ? 'open' : ''}><summary data-action="dl-itembox" data-kind="evidence"><b>缺課明細表（簡要）</b><span class="dl-sp"></span><span class="pill">${prefs.sign ? '含簽收欄' : '不含簽收欄'}</span></summary>
+    <div class="dl-items-body"><div class="dl-line">${check('dl-sign', 'sign', '簽收欄', prefs.sign)}</div><p class="small muted">固定：抬頭、判定結果、各科節數與達到 1/3 日期、資料指紋。</p></div></details>`;
   return html`<div class="dialog-back no-print" data-action="dl-backdrop">
   <section class="dialog dl-dialog" role="dialog" aria-modal="true" aria-labelledby="dl-title">
     <header><div class="row"><h2 id="dl-title" tabindex="-1">${m.title}</h2><button type="button" class="btn ghost sm" data-action="dl-close">關閉</button></div></header>
@@ -148,32 +157,39 @@ export function downloadDialog(dl, m) {
           const off = k === 'evidence' && m.trial;
           return html`<label class="dl-chk${off ? ' off' : ''}" ${off ? raw('title="參考試算不能下載缺課明細表"') : ''}><input type="checkbox" data-action="dl-rep" data-key="${k}" ${off ? 'disabled' : on(prefs.reports, k)}> ${l}</label>`;
         })}${m.trial ? html`<span class="small muted">參考試算不能下載缺課明細表</span>` : ''}</div>
+        <div class="dl-line" role="group" aria-label="其他清單"><span class="small muted dl-key">其他清單</span>${EXTRAS.map(([k, l, f]) => check('dl-extra', k, `${l}（${f === 'xlsx' ? 'Excel' : 'CSV'}）`, extras.includes(k)))}</div>
         <div class="dl-line" role="group" aria-label="格式" data-pick="dl-fmt"><span class="small muted dl-key">格式</span>${pickAll('dl-fmt', { what: '格式', unit: '種' })}${FORMATS.map(([k, l]) => html`<label class="dl-chk"><input type="checkbox" data-action="dl-fmt" data-key="${k}" ${on(prefs.formats, k)}> ${l}</label>`)}</div>
       </div></div>
-      <div class="dl-sec"><div class="dl-lab">2 學生<small>已選 ${sel.size} 位</small></div><div class="dl-body">
+      <div class="dl-sec"><div class="dl-lab">2 版本<small>缺課明細表</small></div><div class="dl-body">
+        <div class="dl-line" role="radiogroup" aria-label="版本">${VERSIONS.map(([k, l]) => radio('dl-version', k, l, (prefs.version ?? 'brief') === k))}</div>
+        <p class="small muted">只管缺課明細表。簡要版是一位學生一頁；預警單不分版本。</p>
+      </div></div>
+      <div class="dl-sec"><div class="dl-lab">3 學生<small>已選 ${sel.size} 位</small></div><div class="dl-body">
         <div class="dl-line"><input type="search" class="dl-q" data-action="dl-q" value="${dl.q ?? ''}" placeholder="找學生：姓名、學號或座號" aria-label="找學生：姓名、學號或座號">
           <button type="button" class="btn sm" data-action="dl-clear" ${sel.size || dl.quick ? '' : 'disabled'}>全部清除</button></div>
         ${quickRows(dl, m.roster)}
         <div class="dl-list">${noMatch ? html`<p class="small muted dl-empty">找不到「${dl.q.trim()}」</p>` : groups}${m.roster.length ? '' : html`<p class="small muted dl-empty">這個範圍還沒有可以計算的班級</p>`}</div>
       </div></div>
-      <div class="dl-sec"><div class="dl-lab">3 科目${pick ? html`<small>已選 ${prefs.subjects.length} 科</small>` : ''}</div><div class="dl-body">
+      <div class="dl-sec"><div class="dl-lab">4 科目${pick ? html`<small>已選 ${prefs.subjects.length} 科</small>` : ''}</div><div class="dl-body">
         <div class="dl-line" role="radiogroup" aria-label="科目"><label class="dl-chk"><input type="radio" name="dl-smode" data-action="dl-smode" value="all" ${pick ? '' : 'checked'}> 達提醒門檻的所有科目</label><label class="dl-chk"><input type="radio" name="dl-smode" data-action="dl-smode" value="pick" ${pick ? 'checked' : ''}> 指定科目</label></div>
+        ${hasEvi && !pick ? html`<div class="dl-line" role="group" aria-label="缺課明細表的範圍"><span class="small muted dl-key">缺課明細表出</span>${LEVELS.map(([k, l]) => check('dl-level', k, l, (prefs.levels ?? ['reached']).includes(k)))}</div>` : ''}
         <p class="small muted">達提醒門檻包含提醒、預警與已達 1/3。${pick ? '各科總表另外列出指定科目中有缺課、但還沒達提醒門檻的。' : ''}</p>
         ${pick ? html`<div class="dl-line">${pickToggle('dl-sall', prefs.subjects.length, m.stats.length, { unit: '科', what: '要下載的科目' })}</div>
         <div class="dl-list dl-2">${subj.shown.map((x) => html`<label class="dl-row${x.over ? '' : ' quiet'}"><input type="checkbox" data-action="dl-subj" data-subj="${x.subject}" ${on(prefs.subjects, x.subject)}><span>${x.subject}</span><span class="dl-sp"></span><span class="small muted">${x.over ? `${x.over} 位達提醒` : '無人達提醒'}</span></label>`)}
           ${subj.hidden ? html`<button type="button" class="link dl-more" data-action="dl-moresubj">＋ 其他 ${subj.hidden} 科</button>` : ''}</div>` : ''}
       </div></div>
-      <div class="dl-sec"><div class="dl-lab">4 條項<small>預設全部輸出</small></div><div class="dl-body">
-        ${shownKinds.map(([k, l]) => itemBox(k, l, prefs.omit?.[k], openItems.has(k), lockedOf(k)))}
+      <div class="dl-sec"><div class="dl-lab">5 條項<small>預設全部輸出</small></div><div class="dl-body">
+        ${shownKinds.map(([k, l]) => (k === 'evidence' && brief ? briefItems() : itemBox(k, l, prefs.omit?.[k], openItems.has(k), lockedOf(k))))}
         <p class="small muted">${shownKinds.length ? '抬頭、「參考試算」標示、個資與「不得給家長」的警語固定印出。' : '先在第 1 區勾報表。'}</p>
       </div></div>
-      <div class="dl-sec"><div class="dl-lab">5 檔案怎麼分</div><div class="dl-body">
+      <div class="dl-sec"><div class="dl-lab">6 檔案怎麼分</div><div class="dl-body">
         <div class="dl-line" role="radiogroup" aria-label="依班分開"><span class="small muted dl-key">班級</span>${radio('dl-byclass', '1', '依班分開（每班一個資料夾）', byClassOf(prefs))}${radio('dl-byclass', '0', '不分班', !byClassOf(prefs))}</div>
         <div class="dl-line" role="radiogroup" aria-label="依學生分檔"><span class="small muted dl-key">學生</span>${SPLITS.map(([k, l]) => radio('dl-split', k, l, prefs.split === k))}</div>
+        <div class="dl-line" role="radiogroup" aria-label="PDF 分檔"><span class="small muted dl-key">PDF</span>${radio('dl-pdfsplit', '1', '依報表種類分開', prefs.pdfSplit !== false)}${radio('dl-pdfsplit', '0', '全部併成一個檔', prefs.pdfSplit === false)}</div>
         <p class="small muted">班級總表本來就是一班一份；全校總表、待處理清單本來就一份，不受這一區影響。</p>
       </div></div>
     </div>
     <footer class="dl-foot"><div class="dl-sum" aria-live="polite"><b>${m.summary.line}</b>${m.summary.note ? html`<br><span class="small muted">${m.summary.note}</span>` : ''}</div>
-      <div class="dl-btns"><button type="button" class="btn" data-action="dl-close">取消</button><button type="button" class="btn ${fmtClass(goKind(m.plan.files)) || 'primary'}" data-action="dl-go" ${m.plan.files.length && !(String(m.staleNote ?? '') && !(m.prefs ?? prefs).reports.every((k) => k === 'todo')) ? '' : 'disabled'}>${fileLabel(goKind(m.plan.files))}</button></div></footer>
+      <div class="dl-btns"><button type="button" class="btn" data-action="dl-close">取消</button><button type="button" class="btn ${fmtClass(goKind(allFiles)) || 'primary'}" data-action="dl-go" ${!nothing && !(String(m.staleNote ?? '') && !(m.prefs ?? prefs).reports.every((k) => k === 'todo')) ? '' : 'disabled'}>${fileLabel(goKind(allFiles))}</button></div></footer>
   </section></div>`;
 }

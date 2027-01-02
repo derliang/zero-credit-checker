@@ -278,7 +278,7 @@ function periodPanel(app, wk, students, overlay, base, brush, slotSel) {
     })}</div>
     <div class="roll-type">
       <label for="roll-seats" class="small strong">或輸入座號，按 Enter 套用目前筆刷（${brush}）</label>
-      <div class="roll-type-row"><input id="roll-seats" type="text" inputmode="numeric" autocomplete="off" placeholder="例：3 12 25　或　3-6" aria-describedby="roll-seats-hint"><button class="btn" data-action="roll-seats-apply">套用</button></div>
+      <div class="roll-type-row"><input id="roll-seats" type="text" inputmode="numeric" autocomplete="off" placeholder="例：3 12 25　或　3-6" aria-describedby="roll-seats-hint"><button class="btn" data-action="roll-seats-apply">這些座號記成${brush}</button></div>
       <p id="roll-seats-hint" class="small muted">用空白、逗號分開；也可以寫範圍（3-6）。</p>
     </div>
   </div>`;

@@ -110,7 +110,8 @@ window.addEventListener('hashchange', (e) => {
     ded.scrollIntoView({ block: 'start' });
   }
   if (r.query.get('at') || r.query.get('move') || r.query.get('item')) {   // 「前往處理」帶來的那一筆：捲到畫面中間並聚焦
-    const row = document.querySelector('.row-focus');
+    // 從問題清單按「在調課紀錄看這幾筆」：停在紀錄表那一列，不是清單裡同一筆（#493）
+    const row = (app.ui.mvBack && document.querySelector('.moves-t .row-focus')) || document.querySelector('.row-focus');
     row?.scrollIntoView({ block: 'center' });
     row?.focus({ preventScroll: true });
   }

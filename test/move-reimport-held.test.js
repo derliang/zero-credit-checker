@@ -1,4 +1,4 @@
-// 重匯一份匯過、當時被別張單自動取代或扣下部分列的調課單：原本套用的列不可改列待確認。全部虛構資料。
+// 重匯一份匯過、當時被別張單取代全部或部分列的調課單：原本套用的列不可改列待確認。全部虛構資料。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { previewMoves, applyMovesBatch } from '../app/importbatch.js';
@@ -38,7 +38,7 @@ const state = (d) => {
   const moves = autoSupersede({ semester: SEM, timetableVersions: sc(d).timetableVersions, moves: sc(d).moves }).moves;
   const r = computeClass(engineInput(d, d.classes[0]));
   const grid = Array.from({ length: 10 }, (_, x) => { const s = r.schedule.days.get(pos(x).date)?.get(pos(x).period); return s ? [...(s.displaced ?? []).map((o) => o.subject), s.subject].sort().join('+') : '空'; });
-  return { pending: sc(d).moves.filter((m) => m.pending).length, held: moves.filter((m) => m.held).length, auto: moves.filter((m) => m.autoReplacedBy).length, grid };
+  return { pending: sc(d).moves.filter((m) => m.pending).length, auto: moves.filter((m) => m.autoReplacedBy).length, grid };
 };
 const reimportKeeps = (d, f) => {
   const before = state(d);
@@ -57,11 +57,11 @@ test('被別張單自動取代過：重匯任一張，待確認與課表都不�
   for (const f of AUTO) reimportKeeps(d, f);
 });
 
-test('扣下部分列的情形：重匯後扣下的列仍是扣下，不變成待確認', () => {
+test('只被取代一部分的單：重匯後其他列照套，不變成待確認', () => {
   const files = [slip(1, 1, [['英', 2, 8], ['公', 8, 2]]), slip(2, null, [['國', 0, 2], ['公', 2, 1], ['數', 1, 0]]), slip(3, 2, [['生', 5, 0]]), slip(4, 4, [['公', 8, 6], ['地', 6, 8]])];
   const d = data();
   for (const f of files) imp(d, f);
-  assert.deepEqual([state(d).pending, state(d).held > 0], [0, true]);
+  assert.equal(state(d).pending, 0);
   reimportKeeps(d, files[1]);
 });
 

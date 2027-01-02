@@ -46,7 +46,7 @@ const cellName = (c) => {
   return c.teacher ? `${c.subject}（${c.teacher}）` : c.subject ?? '（空白）';
 };
 const MOVE_STATE = { applied: '套用', pending: '待確認', cancelled: '已取消' };
-const LOG_NAME = { confirm: '確認套用', reject: '不套用', cancel: '取消', restore: '恢復', original: '改用原始檔' };
+const LOG_NAME = { confirm: '照單調課', reject: '不調課', cancel: '取消', restore: '恢復', original: '改用原始檔' };
 const classNameOf = (data, key) => data.school?.classes?.[key]?.className ?? `${key}班`;
 const slot = (s) => `${md(s.date)}第 ${s.period} 節`;
 
@@ -127,7 +127,7 @@ function parts(app, o) {
       title: o.impact.length ? `套用後會改變 ${o.impact.length} 個學生科目` : '套用後不會改變任何科目',
       body: o.impact.length ? html`<ul class="orig-rows">${o.impact.map((x) => html`<li class="orig-row"><span><b>${who(x)}</b></span><span>${num(x.before)} → ${num(x.after)}</span><span>${LEVEL[x.before?.level] ?? '—'} → <b>${LEVEL[x.after?.level] ?? '—'}</b></span><span></span></li>`)}</ul>`
         : html`<p>缺課節數、應出席節數與判定都和現在相同。</p>`,
-      footer: html`<button type="button" class="btn" data-action="orig-back">回上一步</button><button type="button" class="btn primary" data-action="orig-apply">套用</button>`,
+      footer: html`<button type="button" class="btn" data-action="orig-back">回上一步</button><button type="button" class="btn primary" data-action="orig-apply">照選擇更新資料（${rows.length} 處）</button>`,
     };
   }
   return {
@@ -141,7 +141,7 @@ function parts(app, o) {
           <div class="actions"><button type="button" class="btn sm" data-action="orig-all" data-group="${group}" data-value="original">這組全部用原始檔</button><button type="button" class="btn sm" data-action="orig-all" data-group="${group}" data-value="stored">這組全部用存檔</button></div>
           <ul class="orig-rows">${list.map((r) => diffRow(app, o, r))}</ul></details>`;
       })}`,
-    footer: html`<span class="small muted">核對只讀不寫；按「套用選擇」後才改資料。</span>${cancel}<button type="button" class="btn" data-action="orig-preview">先看會改變什麼</button><button type="button" class="btn primary" data-action="orig-apply">套用選擇（${rows.length} 處）</button>`,
+    footer: html`<span class="small muted">核對只讀不寫；按「照選擇更新資料」後才改資料。</span>${cancel}<button type="button" class="btn" data-action="orig-preview">先看會改變什麼</button><button type="button" class="btn primary" data-action="orig-apply">照選擇更新資料（${rows.length} 處）</button>`,
   };
 }
 

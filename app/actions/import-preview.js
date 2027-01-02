@@ -2,7 +2,7 @@
 import { importError } from '../../src/import/common.js';
 import { timetablePublishDate } from '../school.js';
 import { classRulesOf, ruleStamp } from '../rules.js';
-import { askable, sheetKeys, suggestedKeys, sheetCauses, groupOf } from '../views/mvreview.js';
+import { askable, sheetKeys, suggestedKeys, cancelKeys, canCancel, pickMoves, sheetCauses, groupOf } from '../views/mvreview.js';
 import { columnsPicked } from '../readcols.js';
 import { noChoices, toggleRule, pickClass, pickSame, pickCode, keepPick, skipCount } from '../rulepicks.js';
 import { startText } from '../../src/import/clean.js';
@@ -11,6 +11,14 @@ import { later, render, semesterOrNull } from '../core.js';
 import { problem } from '../feedback.js';
 import { app, root } from '../state.js';
 import { reprepareAttendance, chooseRosterClass, rereadImport, changeReading, syncIcsSemester, rosterNow, validFrom, syncTtFrom } from './import.js';
+
+/** 這幾列選「照單調課」「照單取消」「之後再決定」；空字串＝回到預設（#487） */
+function chooseMoves(keys, choice) {
+  const next = pickMoves(app.ui.imp.mv, { confirmed: app.ui.impMvConfirm ?? [], cancelled: app.ui.impMvCancel ?? cancelKeys(app.ui.imp.mv) }, keys, choice);
+  app.ui.impMvConfirm = next.confirmed;
+  app.ui.impMvCancel = next.cancelled;
+  render();
+}
 
 export const importPreviewClick = {
   // 姓名不同的學生：一次全部當同一人／全部取消（全選按鈕，data-value＝'1' 全選）
@@ -44,23 +52,12 @@ export const importPreviewClick = {
     app.ui.impIcsAccept = d.value ? [...new Set((app.ui.imp.ics?.reviewItems ?? []).map((i) => i.source))] : [];
     render();
   },
+  // 一類全部選同一種（data-pick＝'apply' 照單調課、'cancel' 照單取消）；再按一次回到預設
   'mv-group': ({ d }) => {
     const { mv } = app.ui.imp;
-    const s = new Set(app.ui.impMvConfirm ?? []);
     const causes = sheetCauses(mv.rows);
-    for (const r of mv.rows.filter((x) => askable(x) && groupOf(causes, x) === d.cause)) for (const k of sheetKeys(mv, r.key)) if (d.value) s.add(k); else s.delete(k);
-    app.ui.impMvConfirm = [...s]; render();
-  },
-  'mv-pair-confirm': ({ d }) => {
-    const { mv } = app.ui.imp;
-    const pair = mv.pairs.find((p) => p.key === d.key);
-    if (!pair) return;
-    const file = d.key.split('|')[0];
-    const keys = mv.rows.filter((r) => r.key.split('|')[0] === file && r.sheetId === pair.sheetId && askable(r)).map((r) => r.key);
-    const s = new Set(app.ui.impMvConfirm ?? []);
-    const on = keys.every((k) => s.has(k));
-    for (const k of keys) if (on) s.delete(k); else s.add(k);
-    app.ui.impMvConfirm = [...s]; render();
+    const keys = mv.rows.filter((x) => askable(x) && groupOf(causes, x) === d.cause && (d.pick !== 'cancel' || canCancel(x))).map((x) => x.key);
+    chooseMoves(keys, d.value ? d.pick : '');
   },
   'mv-prev': ({ d }) => {
     const imp = app.ui.imp;
@@ -69,6 +66,7 @@ export const importPreviewClick = {
     app.ui.impMvPrev = [...set];
     imp.mv = previewMoves(app.data, imp.reads, imp.failedReads, semesterOrNull(), { previousVersion: app.ui.impMvPrev });
     app.ui.impMvConfirm = suggestedKeys(imp.mv);
+    app.ui.impMvCancel = cancelKeys(imp.mv);
     render();
   },
   'roster-all': ({ d }) => { app.ui.impRoster = d.value ? rosterFileCandidates(app.data, rosterNow()).groups.map((g) => g.key) : []; render(); },
@@ -135,9 +133,8 @@ export const importPreviewChange = {
   'att-roster': ({ t, d }) => {
     const s = new Set(app.ui.impAttRoster ?? []); if (t.checked) s.add(d.key); else s.delete(d.key); app.ui.impAttRoster = [...s]; reprepareAttendance(); render();
   },
-  'mv-confirm': ({ t, d }) => {
-    const s = new Set(app.ui.impMvConfirm ?? []); for (const k of d.id.split(',').flatMap((id) => sheetKeys(app.ui.imp.mv, id))) if (t.checked) s.add(k); else s.delete(k); app.ui.impMvConfirm = [...s]; render();
-  },
+  'mv-confirm': ({ t, d }) => { chooseMoves(sheetKeys(app.ui.imp.mv, d.id), t.checked ? 'apply' : ''); },
+  'mv-choice': ({ t, d }) => { chooseMoves(d.ids.split(','), t.value); },
   'mv-restore': ({ t, d }) => { const s = new Set(app.ui.impMvRestore ?? []); if (t.checked) s.add(d.id); else s.delete(d.id); app.ui.impMvRestore = [...s]; render(); },
 };
 

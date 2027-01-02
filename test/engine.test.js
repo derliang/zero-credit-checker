@@ -205,6 +205,22 @@ test('單向調課到假日：該節移到假日後，扣除假日應出席節�
   assert.deepEqual(codes(r.anomalies), ['move_on_marked_day']);
 });
 
+// 使用者 2027-01-02（#489）：「算法不變，拿掉核對」
+test('調課落在天災停課日：算法不變（停課那一堂不列節數），不再要求核對；考試日照舊提示', () => {
+  const moves = [   // 數學 9/21 第1節 ↔ 英文 9/22 第1節（9/21 停課）
+    { id: 't1', subject: '數', from: { date: '2026-09-21', period: 1 }, to: { date: '2026-09-22', period: 1 } },
+    { id: 't2', subject: '英', from: { date: '2026-09-22', period: 1 }, to: { date: '2026-09-21', period: 1 } },
+  ];
+  const run = (type, label, m) => computeClass(baseInput({ dayMarks: [{ date: '2026-09-21', type, label }], moves: m }));
+  const plain = run('typhoon', '虛構颱風假', []);
+  const moved = run('typhoon', '虛構颱風假', moves);
+  assert.deepEqual(codes(moved.anomalies), []);
+  // 數學換到上課日多算一節，英文換到停課日少算一節
+  assert.equal(subjectOf(moved, '數學').totals.broad, subjectOf(plain, '數學').totals.broad + 1);
+  assert.equal(subjectOf(moved, '英文').totals.broad, subjectOf(plain, '英文').totals.broad - 1);
+  assert.deepEqual(codes(run('exam', '虛構段考', moves).anomalies), ['move_on_marked_day', 'move_on_marked_day']);
+});
+
 test('跨週調課（單向移到空堂）：應出席節數不變、該節科目正確', () => {
   const input = baseInput({
     moves: [{ id: 'm3', subject: '數', from: { date: '2026-09-23', period: 3 }, to: { date: '2026-10-01', period: 2 } }],

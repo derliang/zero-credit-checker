@@ -11,6 +11,7 @@ import { fmtDate, periodLabel, readableDates } from './ui.js';
 import { fixTarget } from './views/fixlink.js';
 import { stepOfRoute, setIssueStep } from './flow.js';
 import { calendarBasis } from './dashboard.js';
+import { sheetActions, withMates } from './move-groups.js';
 
 // 依「要做什麼」分組（設計稿第二份第 23 項）
 export const GROUPS = [['ready', '資料還沒齊'], ['slip', '調課單'], ['crosscheck', '驗算不一致'], ['attendance', '缺曠登記要核對'], ['other', '其他要核對']];
@@ -20,7 +21,8 @@ const slotKey = (date, period) => `${date}#${String(period).trim()}`;
 const short = (date, period) => `${fmtDate(date)} ${periodLabel(period)}`;
 
 /**
- * 一張單有 n 處要核對（規則 35）：第二行列出各處的日期節次（超過 3 處寫「等 n 處」），
+ * 一張單有 n 筆要核對（規則 35、#492）：第二行每筆調課列一個日期節次（超過 3 筆寫「等 n 筆」，和標題同一個算法，
+ * 原訂、改訂不各算一處），
  * 展開的每一行拿掉標題已有的單號，不重複寫。
  */
 function slipDetail(list, sheetNames, subjectOf = () => '') {
@@ -28,8 +30,11 @@ function slipDetail(list, sheetNames, subjectOf = () => '') {
   const lines = [...new Set(list.map((f) => strip(f.text)))];
   const at = (f) => (f.anomaly?.date ? [f.anomaly.date, f.anomaly.period] : f.pending?.from?.date ? [f.pending.from.date, f.pending.from.period] : null);
   const named = (f) => { const [d, p] = at(f); const s = subjectWord(subjectOf(f)); return [d, p, `${short(d, p)}${s ? ` ${s}` : ''}`]; };
-  const places = [...new Set(list.filter(at).map(named).sort((a, b) => `${a[0]}#${a[1]}`.localeCompare(`${b[0]}#${b[1]}`)).map((x) => x[2]))];
-  const detail = places.length > 1 ? `${places.slice(0, 3).join('、')}${places.length > 3 ? ` 等 ${places.length} 處` : ''}` : lines[0];
+  const byMove = new Map();
+  for (const f of list.filter(at)) { const k = f.moveIds.join('|'); if (!byMove.has(k)) byMove.set(k, named(f)); }
+  const places = [...new Set([...byMove.values()].sort((a, b) => `${a[0]}#${a[1]}`.localeCompare(`${b[0]}#${b[1]}`)).map((x) => x[2]))];
+  const n = new Set(list.flatMap((f) => f.moveIds)).size;
+  const detail = places.length > 1 ? `${places.slice(0, 3).join('、')}${places.length > 3 ? ` 等 ${n} 筆` : ''}` : lines[0];
   return { detail, lines };
 }
 // 原因清單的標題要短：整段訊息放到說明行
@@ -136,17 +141,21 @@ function classIssues(app, cls, result, { prefix = '' } = {}) {
     const what = short ? `${fmtDate(first.issuedDate)}${sheetNames.map((n) => n.slice(day.length)).join('、')}調課單`
       : `${issued}調課單${sheetNames.length ? ` ${sheetNames.join('、')}` : ''}`;
     const item = make('slip', root, {
-      title: `${what}：${pending.length ? `整張待確認（${pending.length} 筆還沒套用）` : `有 ${list.length} 處要核對`}`,
+      title: `${what}：${pending.length ? `整張待確認（${pending.length} 筆還沒套用）` : `有 ${ids.length} 筆要核對`}`,
       ...slipDetail(list, sheetNames, (f) => { const m = byId.get(f.moveIds[0]); return (result.moveLog ?? []).find((x) => x.id === m?.id)?.resolvedSubject || m?.subject || ''; }), moveIds: ids, noticeKeys: keys,
       href: `#/moves?move=${ids.map(encodeURIComponent).join(',')}`,
     });
     // 可解除的每一件：記下牽到哪幾筆調課，讓畫面逐筆解除
     item.ackFacts = list.filter((f) => f.anomaly && !(f.anomaly.severity === 'error' && !isMoveProblem(f.anomaly))).map((f) => ({ anomaly: f.anomaly, moveIds: f.moveIds, text: f.text }));
     item.acks = item.ackFacts.map((f) => f.anomaly);
-    // 舊單只失效一部分扣下的列：建議不套用（主按鈕），其餘待確認建議確認
-    const lapsed = pending.length > 0 && pending.every((f) => f.pending.held);
-    if (pending.length) item.actions.push({ label: '整張確認套用', action: 'move-confirm', data: { ck: real.classKey, id: pending[0].pending.id }, primary: !lapsed }, { label: '整張不套用', action: 'issue-move-cancel', data: { ck: real.classKey, ids: pending.map((f) => f.pending.id).join(',') }, ...(lapsed ? { primary: true } : {}) });
-    else if (item.acks.length) item.actions.push({ label: '全部確認無誤', action: 'issue-ack', data: { id: item.id }, primary: true });
+    if (pending.length) item.actions.push(...sheetActions(real.classKey, pending.map((f) => f.pending)));
+    else if (item.acks.length) {
+      // 要核對的：維持或取消都給（#492）；互相輪換的一起取消
+      const mine = [...new Set(item.ackFacts.flatMap((f) => f.moveIds))];
+      const all = withMates(moves, mine.filter((i) => !byId.get(i).cancelled));
+      item.actions.push({ label: `全部確認無誤，維持調課（${mine.length} 筆）`, action: 'issue-ack', data: { id: item.id }, primary: true });
+      if (all.length) item.actions.push({ label: `全部取消調課（${all.length} 筆不調課）`, action: 'issue-moves-cancel', data: { ck: real.classKey, ids: all.join(',') } });
+    }
     // 影響到誰：區間判定、受影響科目的提示
     const mine = new Set(keys);
     for (const st of students) for (const sr of st.subjects) {

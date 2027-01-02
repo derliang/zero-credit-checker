@@ -8,6 +8,7 @@ import { importers } from '../src/index.js';
 import { DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
 import { classKey, termYearFor, nearestYearDate, ymd, toHalfWidth, addDaysIso, isTemporaryVersion, withResumes } from '../src/import/common.js';
 import { leftoverMoves, buildActualSchedule, issuedDateOf } from '../src/schedule.js';
+import { isCancelSlip } from '../src/slips.js';
 import { newClass, ensureSchoolClass, trackedStudents, marksOf, normalizeData, uid as makeId, autoSupersededOf } from './model.js';
 import { semesterSrcAfterImport, syncFixed } from './fixed.js';
 
@@ -438,7 +439,7 @@ export const contentDigest = (preview, fileName) => fileDigest(JSON.stringify([f
 const sameSlipNo = (a, b) => a == null || b == null || a === b;
 
 /** 內容（原訂、改訂、發單日）和這一列相同、而且可能是同一張的已存調課 */
-const repeatsOf = (moves, mv, issuedDate, sheetNo) => moves.filter((x) => x.from && x.to && !x.slipCancel && sameSlipNo(x.slipNo, sheetNo)
+const repeatsOf = (moves, mv, issuedDate, sheetNo) => moves.filter((x) => x.from && x.to && !x.slipCancel && isCancelSlip(x) === isCancelSlip(mv) && sameSlipNo(x.slipNo, sheetNo)
   && `${x.from.date}#${x.from.period}>${x.to.date}#${x.to.period}` === `${mv.from.date}#${mv.from.period}>${mv.to.date}#${mv.to.period}`
   && (issuedDateOf(x) ?? '') === (issuedDate ?? ''));
 
@@ -446,7 +447,7 @@ const repeatsOf = (moves, mv, issuedDate, sheetNo) => moves.filter((x) => x.from
 function arrangedDays(data, ck) {
   const sc = data.school.classes[ck];
   const { startDate, endDate } = data.semester;
-  const moves = autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held);
+  const moves = autoSupersededOf(data, sc).moves.filter((m) => !m.pending);
   const dayMarks = (data.school.calendar?.dayMarks ?? []).filter((m) => m.type === 'makeup');
   const { days } = buildActualSchedule({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions ?? [], moves, dayMarks });
   return JSON.stringify([...days].map(([date, day]) => [date, [...day].map(([p, x]) => [p, x.subject, (x.displaced ?? []).map((o) => o.subject).sort()]).sort()]));
@@ -519,7 +520,7 @@ export function trackedKeys(data) {
 
 // 手動刪掉的調課列怎麼認：科目、原訂、改訂、發單日（沒有發單日用檔名）。
 // 不用單號：解析修正後同一筆的單號可能不同（Issue #79）
-const deletedKey = (m) => `${m.subject ?? ''}|${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}|${m.issuedDate || m.source || ''}`;
+const deletedKey = (m) => `${m.subject ?? ''}|${m.from.date}#${m.from.period}>${m.to.date}#${m.to.period}|${m.issuedDate || m.source || ''}${isCancelSlip(m) ? '|取消單' : ''}`;
 
 /** 刪除一筆調課。匯入來的要記住：同一張單重新匯入時不自動加回（Issue #91 第 4 項） */
 export function deleteMove(data, ck, moveId) {
@@ -553,7 +554,7 @@ export function previouslyDeleted(data, ck, mv, issuedDate, fileName) {
 export function fixedBefore(data, ck, mv, issuedDate, print) {
   if (!mv.from || !mv.to) return null;
   const row = (x) => `${x.from.date}#${x.from.period}>${x.to.date}#${x.to.period}`;
-  return data.school?.classes?.[ck]?.moves.find((x) => x.fixed && !x.restated && (x.issuedDate ?? '') === (issuedDate ?? '')
+  return data.school?.classes?.[ck]?.moves.find((x) => x.fixed && !x.restated && !isCancelSlip(mv) && (x.issuedDate ?? '') === (issuedDate ?? '')
     && (x.orig ? x.orig.subject === mv.subject && row(x.orig) === row(mv) : x.id === mv.id && !!x.fp?.includes(print))) ?? null;
 }
 
@@ -591,16 +592,19 @@ export function keepStoredRows(data, preview, check, print) {
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
+ * - 取消單（整張）→ 存 slip: 'cancel'：每次計算時自己找原單，原單先到、後到結果相同（使用者 2027-01-02）。
+ * - 單上寫了取消、使用者在預覽選「照單取消」（cancelledIds）→ 直接記成取消，不列待確認（#487）。
  * - 使用者先前刪除過的列 → 不加回，除非單號列在 restoreIds（筆數在 skippedDeleted）。
  * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
  * @returns {{ applied: number, pending: number, cancelled: number, cleaned: number }}
  */
-export function applyMovesImport(data, preview, check, { confirmedIds = [], restoreIds = [], fileName = '', digest = null, parser = null } = {}) {
+export function applyMovesImport(data, preview, check, { confirmedIds = [], cancelledIds = [], restoreIds = [], fileName = '', digest = null, parser = null } = {}) {
   const print = digest ?? contentDigest(preview, fileName);
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const ok = new Set([...check.results.filter((r) => r.accepted).map((r) => r.moveId), ...confirmedIds]);
   const n = { applied: 0, pending: 0, cancelled: 0 };
   const restore = new Set(restoreIds);
+  const declined = new Set(cancelledIds.filter((id) => !ok.has(id)));   // 預覽選了「照單取消」
   const unapplied = [];
   const skip = (sheet, mv, reason) => {
     if (!mv.cancelled) unapplied.push({ className: sheet.className ?? '', subject: mv.subject ?? '', from: mv.from ? { date: mv.from.date, period: mv.from.period } : null, to: mv.to ? { date: mv.to.date, period: mv.to.period } : null, reason });
@@ -616,15 +620,18 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
     const content = (m) => `${slot(m.from)}>${slot(m.to)}`;
     // 沒有發單日又同檔名（例如每週都叫「調課單.docx」）時單號一定相同：原訂節次不同就是另一筆，不是更正
     const otherSlip = (x, m) => x.source !== m.source || (!x.issuedDate && !m.issuedDate && slot(x.from) !== slot(m.from));
+    // 舊存檔的取消單沒有記種類：同一份檔（指紋或檔名相同）的同一個單號就是它，重匯時補上
+    const sameFile = (x, m) => !x.slip && isCancelSlip(m) && x.id === m.id && (!!x.fp?.includes(print) || (x.source === m.source && (x.issuedDate ?? '') === (m.issuedDate ?? '')));
     const unique = (m) => {
       // 改回舊安排的那一列是新的一次陳述：舊的那筆要留著，另給單號
-      const taken = (id) => add.some((x) => x.id === id) || sc.moves.some((x) => x.id === id && (m.restated || (otherSlip(x, m) && content(x) !== content(m))));
+      const taken = (id) => add.some((x) => x.id === id) || sc.moves.some((x) => x.id === id && (m.restated || (isCancelSlip(x) !== isCancelSlip(m) && !sameFile(x, m)) || (otherSlip(x, m) && content(x) !== content(m))));
       if (!taken(m.id)) return m;
       let k = 2;
       while (taken(`${m.id}~${k}`)) k++;
       return { ...m, id: `${m.id}~${k}` };
     };
     const restored = new Set();
+    const overruled = new Set();   // 單上寫了取消、使用者這次明確選「照單調課」：蓋過先前的取消
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
       if (byId.get(mv.id)?.superseded) { n.superseded = (n.superseded ?? 0) + 1; continue; }   // 教師聯和班級通知單不同：以班級通知單為準
@@ -635,47 +642,56 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
       const edited = fixedBefore(data, sheet.classKey, mv, sheet.issuedDate, print);
       if (edited) { sc.moves = sc.moves.map((x) => (x === edited ? { ...x, fp: [...new Set([...(x.fp ?? []), print])].slice(-20) } : x)); continue; }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName,
-        fp: [print], ...(parser ? { parser } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
-      // 備註寫取消的列預設只記成取消；使用者勾了「仍要套用」才當一般調課
-      if (mv.cancelled && !ok.has(mv.id)) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
+        fp: [print], ...(isCancelSlip(mv) ? { slip: 'cancel' } : {}), ...(parser ? { parser } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
+      // 備註寫取消的列預設只記成取消；使用者選「照單調課」才當一般調課
+      if (byId.get(mv.id)?.saysCancel === 'waiting' && !ok.has(mv.id)) { add.push(unique(base)); n.cancelled++; }
+      else if (mv.cancelled && !ok.has(mv.id)) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
       else if (ok.has(mv.id)) {
         // 簡稱不符、使用者在預覽勾了「依日期節次套用」：記下確認，重新匯入不必再勾，計算也不再當成錯誤
         const r = byId.get(mv.id);
-        const confirmed = r?.status === 'mismatch' || mv.cancelled || !!r?.previousVersion;
+        // 取消單選「照單調課」：當成一般調課，不再等原單
+        const asMove = r?.saysCancel === 'waiting';
+        const confirmed = r?.status === 'mismatch' || mv.cancelled || asMove || !!r?.previousVersion;
         if (isAliasCase(r)) learnAlias(data, sheet.classKey, mv.subject, r.timetableSubject);
-        add.push(unique({ ...base, ...(confirmed ? { confirmed: true } : {}) })); n.applied++;
+        const { slip, ...plain } = base;
+        const row = unique({ ...(asMove ? plain : base), ...(confirmed ? { confirmed: true } : {}) });
+        if (asMove || (r?.saysCancel && r.status === 'mismatch')) overruled.add(row);
+        add.push(row);
+        if (r?.notice || r?.withdrawn) n.cancelled++; else n.applied++;
       }
       else if (byId.get(mv.id)?.status === 'mismatch') {
         const r = byId.get(mv.id);
+        // 照單取消：和存成待確認之後按「不調課」同一種紀錄，可在調課紀錄按「恢復這筆」
+        if (declined.has(mv.id)) { add.push(unique({ ...base, cancelled: true, log: logMove({ pendingReason: r.message }, 'reject') })); n.cancelled++; continue; }
         add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
       } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
     }
     if (!add.length) continue;
     // 學期中會反覆匯入同一張單：使用者在網站上做過的「確認」「取消」要留著，不被新匯入的同一筆蓋回原狀
-    const same = (a, b) => content(a) === content(b) && a.subject === b.subject;
+    const same = (a, b) => (isCancelSlip(a) === isCancelSlip(b) || sameFile(a, b)) && content(a) === content(b) && a.subject === b.subject;
     // 同一個檔、同一天發的單：單號可能因解析修正而不同（Issue #79），仍是同一筆
     const sameSlip = (a, b) => a.source === b.source && !!a.issuedDate && a.issuedDate === b.issuedDate;
     const keepChoice = (m) => {
+      // 取消單之前選過「照單調課」的同一份檔，重新匯入不變回取消單
+      if (isCancelSlip(m) && sc.moves.some((x) => x.confirmed && !x.cancelled && sameFile(x, m))) { const { slip, ...rest } = m; n.cancelled--; n.applied++; return { ...rest, confirmed: true }; }
       if (m.restated) return m;   // 改回舊安排是新的一次決定，不沿用舊那筆的確認或取消
       if (m.cancelled) {
-        // 之前勾過「仍要套用」的同一筆，重新匯入不蓋回取消
+        // 之前選過「照單調課」的同一筆，重新匯入不蓋回取消
         if (!sc.moves.some((x) => x.confirmed && !x.cancelled && (x.id === m.id || sameSlip(x, m)) && same(x, m))) return m;
         const { cancelled, slipCancel, ...rest } = m;
         n.cancelled--; n.applied++;
         return { ...rest, confirmed: true };
       }
       // 「不套用改回」的那一筆（restated）不能牽連原本那一筆跟著取消
-      const off = sc.moves.find((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m));
+      const off = !overruled.has(m) && sc.moves.find((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m));
       if (off) return { ...m, cancelled: true, ...(off.voided ? { voided: true } : {}) };
       if (!sc.moves.some((x) => x.confirmed && same(x, m))) return m;
       const { pending, pendingReason, seen, ...rest } = m;
       if (pending) { n.pending--; n.applied++; }
-      // 「整張確認套用」時記下的已失效列也要留著，不然重新匯入後又變回待確認
-      const partialOk = sc.moves.find((x) => x.partialOk && x.confirmed && same(x, m))?.partialOk;
-      return { ...rest, confirmed: true, ...(partialOk ? { partialOk } : {}) };
+      return { ...rest, confirmed: true };
     };
     // 內容和發單日都沒變的（重新匯入舊的那批）：保留原本的匯入先後與位置，不會蓋掉之後匯入的變動
-    const sameAsStored = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && !!a.slipCancel === !!b.slipCancel && sameSlipNo(a.slipNo, b.slipNo);
+    const sameAsStored = (a, b) => (isCancelSlip(a) === isCancelSlip(b) || sameFile(a, b)) && content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && !!a.slipCancel === !!b.slipCancel && sameSlipNo(a.slipNo, b.slipNo);
     const kept = new Map();   // id → 原位更新的那一筆
     const fresh = [];
     const ids = new Set();   // 這次取代掉的舊列
@@ -782,7 +798,7 @@ export function recheckPendingMoves(data, classKeys = null) {
     for (const slip of new Set(held.map(slipOf).filter((x) => !locked.has(x)))) {
       const rows = moves.filter((m) => slipOf(m) === slip && !m.cancelled && m.from && m.to);
       sheets.push({ id: rows[0].sheetId ?? rows[0].id, classKey: ck, className: sc.className, issuedDate: rows[0].issuedDate ?? null, warnings: [],
-        moves: rows.map((m) => ({ id: m.id, subject: m.subject, from: m.from, to: m.to, ...(m.note ? { note: m.note } : {}), warnings: [] })) });
+        moves: rows.map((m) => ({ id: m.id, subject: m.subject, from: m.from, to: m.to, ...(m.note ? { note: m.note } : {}), ...(m.slip ? { slip: m.slip } : {}), warnings: [] })) });
     }
   }
   if (!sheets.length) return 0;
@@ -816,27 +832,13 @@ export function movesContext(data) {
   }));
 }
 
-/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
-/** 只失效一部分的舊單剩下的列（autoSupersede 的 held，沒有存進資料）：同一張單的那幾列；moveId 不是這種列時回傳空陣列 */
-function heldSheetRows(data, sc, moveId) {
-  const held = autoSupersededOf(data, sc).moves.filter((m) => m.held);
-  const target = held.find((m) => m.id === moveId);
-  return target ? held.filter((m) => m.sheetId === target.sheetId && m.source === target.source) : [];
-}
-
 /** 使用者對一筆調課做了決定：記時間與當時待確認的原因，重匯、核對時分得出是人決定的還是舊規則讀的（#310） */
-export const logMove = (m, action) => [...(m.log ?? []), { at: new Date().toISOString(), action, ...(m.pendingReason || m.heldBecause ? { reason: m.pendingReason || m.heldBecause } : {}) }];
+export const logMove = (m, action) => [...(m.log ?? []), { at: new Date().toISOString(), action, ...(m.pendingReason ? { reason: m.pendingReason } : {}) }];
 
+/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
 export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
-  const held = heldSheetRows(data, sc, moveId);
-  if (held.length) {
-    // 記下確認當時已失效的列；之後又有別的列失效才重問
-    const why = new Map(held.filter((m) => !only || m.id === moveId).map((m) => [m.id, m.heldBecause]));
-    sc.moves = sc.moves.map((m) => (why.has(m.id) ? { ...m, partialOk: why.get(m.id), confirmed: true, log: logMove(m, 'confirm') } : m));
-    return true;
-  }
   let hit = false;
   const target = sc.moves.find((m) => m.id === moveId);
   // 一張單是一個整體：確認其中一筆待確認的，同一張其他待確認的一起套用；only＝只放行這一筆（第 7 項）
@@ -897,22 +899,20 @@ export function leftoverMovesOf(data, ck) {
   const cls = data.classes.find((c) => c.classKey === ck) ?? { classKey: ck, name: sc.className, grade: null };
   const { dayMarks } = marksOf(data, cls);
   // 已被後發的單自動取代的（第 9 項）不再提示
-  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held), dayMarks });
+  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending), dayMarks });
 }
 
-/** 「整張不套用」：待確認的幾筆記成取消（之後可在調課紀錄按「恢復」） */
+/** 「整張不調課」「整張照單取消」：待確認的幾筆記成取消（之後可在調課紀錄按「恢復」） */
 export function rejectPendingMoves(data, ck, ids) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return 0;
   const set = new Set(ids);
-  const held = new Set(autoSupersededOf(data, sc).moves.filter((m) => m.held).map((m) => m.id));
   let n = 0;
   sc.moves = sc.moves.map((m) => {
-    if (!set.has(m.id) || !(m.pending || held.has(m.id))) return m;
+    if (!set.has(m.id) || !m.pending) return m;
     n++;
     const { pending, pendingReason, seen, ...rest } = m;
-    // voided：曾經扣下、使用者決定不套用；仍占住它取代過的舊列
-    return { ...rest, cancelled: true, ...(held.has(m.id) ? { voided: true } : {}), log: logMove(m, 'reject') };
+    return { ...rest, cancelled: true, log: logMove(m, 'reject') };
   });
   return n;
 }
@@ -923,10 +923,8 @@ export function cancelPendingSheet(data, ck, moveId) {
   const sc = data.school?.classes?.[ck];
   const target = sc?.moves.find((m) => m.id === moveId);
   if (!target) return 0;
-  const held = heldSheetRows(data, sc, moveId);
-  const ids = held.length ? held.map((m) => m.id)
-    : sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
-  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, ...(held.length ? { voided: true } : {}), log: logMove(m, 'reject') }; });
+  const ids = sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
+  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, log: logMove(m, 'reject') }; });
   return ids.length;
 }
 
@@ -934,13 +932,12 @@ export function cancelPendingSheet(data, ck, moveId) {
 export function fixPendingMove(data, ck, moveId, { subject, from, to }) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
-  const partial = heldSheetRows(data, sc, moveId).find((m) => m.id === moveId)?.heldBecause;
   let hit = false;
   sc.moves = sc.moves.map((m) => {
     if (m.id !== moveId) return m;
     hit = true;
     const { pending, pendingReason, seen, ...rest } = m;
-    return { ...rest, orig: m.orig ?? { subject: m.subject, from: m.from, to: m.to }, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}), log: logMove(m, 'fix') };
+    return { ...rest, orig: m.orig ?? { subject: m.subject, from: m.from, to: m.to }, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, log: logMove(m, 'fix') };
   });
   return hit;
 }

@@ -279,11 +279,11 @@ export function computeClass(rawInput) {
   const counted = (date, period) => countedPeriods.has(period) && !ceremonies.ended.has(`${date}#${period}`);
   const movedFromUncounted = uncountedOrigins(schedule, counted);
 
-  // 調課落在假日/考試日
+  // 調課落在假日、考試日：提示核對。停課日（天災停課）不提示：照單搬、落在停課日的那一堂不列節數（使用者 2027-01-02：「算法不變，拿掉核對」）
   for (const mv of schedule.moveLog) {
     if (mv.status !== 'applied') continue;
     for (const [pos, label] of [[mv.from, '原訂'], [mv.to, '改訂']]) {
-      const ms = marksAt(pos.date, pos.period);
+      const ms = marksAt(pos.date, pos.period).filter((m) => m.type !== 'typhoon');
       if (ms.length) {
         anomalies.push({
           code: 'move_on_marked_day', severity: 'warning', moveId: mv.id, date: pos.date, period: periodKey(pos.period),

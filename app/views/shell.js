@@ -43,7 +43,7 @@ function nextButton(flow, i, status) {
   if (!next) return '';
   if (complete(cur) && status?.kind !== 'warn') return html`<a class="flow-next go" href="${next.route}" data-nav="root"><small>下一步・第 ${next.num} 步</small><b>${next.label} ›</b></a>`;
   const href = fixRoute(cur);
-  const inner = html`<small>這一步還沒完成</small><b>${href === cur.route ? '查看清單 ↓' : '去處理 ›'}</b>`;
+  const inner = html`<small>這一步還沒完成</small><b>${href === cur.route ? '查看清單' : '去處理 ›'}</b>`;
   return href === cur.route ? html`<button type="button" class="flow-next fix" data-action="status-go">${inner}</button>` : html`<a class="flow-next fix" href="${href}" data-nav="root">${inner}</a>`;
 }
 

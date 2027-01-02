@@ -1,6 +1,6 @@
 // 第 4 步 調課單的動作（#324）：確認、取消、刪除、批次、手動新增
 import { uid, classView, movesConfirmed, movesSignature, isWaiting } from '../model.js';
-import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, fixPendingMove, toggleKeepMove, deleteMove, forgetAlias, rejectPendingMoves, logMove } from '../school.js';
+import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, fixPendingMove, toggleKeepMove, restoreCancelled, deleteMove, forgetAlias, rejectPendingMoves, logMove } from '../school.js';
 import { fmtDate, periodLabel, todayIso } from '../ui.js';
 import { manualValue, weekdayNote } from '../views/moves.js';
 import { manualCheck, sideNote, goBlock } from '../views/movecheck.js';
@@ -182,6 +182,7 @@ export const movesClick = {
     app.ui.mvFix = null; toast('已改正，這筆照改過的內容調課');
   },
   'move-keep': ({ d }) => { let now = null; change((data) => { now = toggleKeepMove(data, d.ck, d.id); }); toast(now ? '已恢復：這筆不再由較新的單自動取代（同一節若有兩筆會列為同節多課）' : '已改回由較新的單自動取代'); },
+  'move-slip': ({ d }) => { const off = d.off === '1'; let n = 0; change((data) => { n = restoreCancelled(data, d.ck, d.id, off); }); toast(off ? `已恢復調課：這張取消單（${n} 筆）不算數` : `已改回取消：照原課表（${n} 筆）`); },
   'mv-sheet-toggle': ({ d }) => { const s0 = new Set(app.ui.mvSheets ?? []); if (s0.has(d.key)) s0.delete(d.key); else s0.add(d.key); app.ui.mvSheets = [...s0]; render(); },
   // 調課週曆點一天：清單只列那天；再點一次取消
   'mv-cal-day': ({ d }) => {

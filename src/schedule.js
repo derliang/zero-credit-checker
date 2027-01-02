@@ -419,7 +419,7 @@ const unapplied = (m) => !!(m.autoReplacedBy || m.voided);
  * 撞節被取代（autoReplacedBy）、「整張不套用」（voided）的列本身不套用，但仍參與比較：
  * 被取代過的舊列就是失效，不能因為取代它的那一列後來也失效而復活（Issue #289、#490）。
  * 更改／取消單（2026-12-27 規則 3）先依 slips.js 找原單停掉，剩下的列才照上面的規則比。
- * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice'|'waiting', by:object}>} 不再生效的調課
+ * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice'|'waiting'|'restored', by:object}>} 不再生效的調課
  */
 export function resolveMoves(moves) {
   const out = new Map(pairSheets(moves).replaced);
@@ -602,7 +602,7 @@ function conflictLosers(input) {
   const byId = new Map(moves.map((m) => [m.id, m]));
   const sheetOf = (m) => (m.sheetId && m.sheetId !== '人工' ? paperKey(m) : null);
   // 取消單上的列（指認原單、等原單）不是調課，不參加撞節比較
-  const idle = new Set(moves.some(isCancelSlip) ? [...pairSheets(moves).replaced].filter(([, r]) => r.status === 'notice' || r.status === 'waiting').map(([m]) => m) : []);
+  const idle = new Set(moves.some(isCancelSlip) ? [...pairSheets(moves).replaced].filter(([, r]) => ['notice', 'waiting', 'restored'].includes(r.status)).map(([m]) => m) : []);
   const eligible = (m) => m && !m.keep && !m.pending && !m.cancelled && !idle.has(m) && !!sheetOf(m);
   // 同一個原訂→改訂的每一次陳述（含重複匯入的列）：之後又寫一次也算那次的先後
   const content = contentKey;

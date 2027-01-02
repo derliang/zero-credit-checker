@@ -103,7 +103,8 @@ test('連鎖調課：調進空堂的課再調走一次，核對得到；科目�
   // 一張單是一個整體：第二列沒課，第一列也一起暫緩
   assert.deepEqual(r.map((x) => [x.status, x.timetableSubject, !!x.sheetHeld]), [['mismatch', '數學', true], ['from_empty', null, true]]);
   assert.match(r[0].message, /整張待確認/);
-  assert.deepEqual(saved(d), ['數 2026-09-07#1>2026-09-08#5', '數 2026-09-08#5>2026-09-10#6']);
+  assert.deepEqual(saved(d), ['化 2026-09-08#5>2026-09-10#7', '數 2026-09-07#1>2026-09-08#5', '數 2026-09-08#5>2026-09-10#6']);
+  assert.equal(d.school.classes['高三甲'].moves.filter((m) => m.pending).length, 2, '整張待確認，原訂節次沒課的那列也存著');
 });
 
 test('連鎖調課：一次選兩個檔和一個一個匯入結果相同', () => {

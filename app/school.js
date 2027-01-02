@@ -597,7 +597,8 @@ export function keepStoredRows(data, preview, check, print) {
  * 套用調課單：每班（含沒在檢核的班）都存進全校資料。
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
- * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
+ * - 原訂節次沒課 → 也存成待確認：那一節的課多半是另一張還沒匯入的單調進來的，匯入後自動解除，和匯入先後無關。
+ * - 其他問題（沒有課表、資料有誤）→ 不存。
  * - 取消單（整張）→ 存 slip: 'cancel'，不詢問：每次計算時自己找原單，原單先到、後到結果相同（使用者 2027-01-02）。
  * - 單上寫了取消、使用者在預覽選「照單取消」（cancelledIds）→ 直接記成取消，不列待確認（#487）。
  * - 使用者先前刪除過的列 → 不加回，除非單號列在 restoreIds（筆數在 skippedDeleted）。
@@ -638,8 +639,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
     };
     const restored = new Set();
     const overruled = new Set();   // 單上寫了取消、使用者這次明確選「照單調課」：蓋過先前的取消
-    // 有列因原訂節次沒課而不存：存檔裡已不是整張單，之後不可自動放行剩下的列（會變成只調半張）
-    const partial = sheet.moves.some((mv) => byId.get(mv.id)?.status === 'from_empty');
+    // 整張「照單取消」時，原訂節次沒課的列跟著記成取消，不留一筆要再問
+    const declinedSheet = sheet.moves.some((mv) => declined.has(mv.id) && byId.get(mv.id)?.saysCancel);
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
       if (byId.get(mv.id)?.superseded) { n.superseded = (n.superseded ?? 0) + 1; continue; }   // 教師聯和班級通知單不同：以班級通知單為準
@@ -663,11 +664,11 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
         add.push(row);
         if (r?.notice || r?.withdrawn) n.cancelled++; else n.applied++;
       }
-      else if (byId.get(mv.id)?.status === 'mismatch') {
+      else if (['mismatch', 'from_empty'].includes(byId.get(mv.id)?.status)) {
         const r = byId.get(mv.id);
         // 照單取消：和存成待確認之後按「不調課」同一種紀錄，可在調課紀錄按「恢復這筆」
-        if (declined.has(mv.id)) { add.push(unique({ ...base, cancelled: true, log: logMove({ pendingReason: r.message }, 'reject') })); n.cancelled++; continue; }
-        add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold || partial ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
+        if (declined.has(mv.id) || (r.status === 'from_empty' && r.saysCancel && declinedSheet)) { add.push(unique({ ...base, cancelled: true, log: logMove({ pendingReason: r.message }, 'reject') })); n.cancelled++; continue; }
+        add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
       } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
     }
     if (!add.length) continue;
@@ -828,7 +829,7 @@ export function recheckPendingMoves(data, classKeys = null) {
       if (r?.accepted) { const { pending, pendingReason, seen, ...rest } = m; freed++; return rest; }
       // 存檔裡沒有「原始檔第幾列」，重新核對只會寫「第 ? 列」：原因沒變就留著原本的列號
       const same = r?.message === String(m.pendingReason ?? '').replace(/第 \d+ 列/, '第 ? 列');
-      return r?.status === 'mismatch' && r.message && !same && r.message !== m.pendingReason ? { ...m, pendingReason: r.message } : m;
+      return ['mismatch', 'from_empty'].includes(r?.status) && r.message && !same && r.message !== m.pendingReason ? { ...m, pendingReason: r.message } : m;
     });
   }
   return freed;
@@ -852,8 +853,10 @@ export function movesContext(data) {
 /** 使用者對一筆調課做了決定：記時間與當時待確認的原因，重匯、核對時分得出是人決定的還是舊規則讀的（#310） */
 export const logMove = (m, action) => [...(m.log ?? []), { at: new Date().toISOString(), action, ...(m.pendingReason ? { reason: m.pendingReason } : {}) }];
 
-/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
-export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
+/** 使用者確認調課之後當下重核：等這幾筆的其他待確認不必等下次匯入或重開檔 */
+const settle = (data, ck) => recheckPendingMoves(data, new Set([ck]));
+
+function confirmRow(data, ck, moveId, only) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
   let hit = false;
@@ -870,10 +873,18 @@ export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   return hit;
 }
 
+/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
+export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
+  const hit = confirmRow(data, ck, moveId, only);
+  if (hit) settle(data, ck);
+  return hit;
+}
+
 /** 逐組套用（#308）：只套用指定的幾筆待確認調課（呼叫端保證是完整的互換組） */
 export function confirmPendingGroup(data, ck, ids) {
   let n = 0;
-  for (const id of ids) if (confirmPendingMove(data, ck, id, { only: true })) n++;
+  for (const id of ids) if (confirmRow(data, ck, id, true)) n++;
+  if (n) settle(data, ck);
   return n;
 }
 
@@ -902,6 +913,7 @@ export function setMovesCancelled(data, ck, ids, cancelled) {
     const { voided, ...rest } = m;
     return { ...rest, cancelled, log: logMove(m, cancelled ? 'cancel' : 'restore') };
   });
+  if (n && !cancelled) settle(data, ck);
   return n;
 }
 
@@ -954,6 +966,7 @@ export function restoreCancelled(data, ck, id, off = true) {
       return { ...rest, ...(off ? { slipOff: true } : {}), log: logMove(x, off ? 'restore' : 'cancel') };
     });
   }
+  if (n && off) settle(data, ck);
   return n;
 }
 
@@ -979,6 +992,7 @@ export function fixPendingMove(data, ck, moveId, { subject, from, to }) {
     const { pending, pendingReason, seen, ...rest } = m;
     return { ...rest, orig: m.orig ?? { subject: m.subject, from: m.from, to: m.to }, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, log: logMove(m, 'fix') };
   });
+  if (hit) settle(data, ck);
   return hit;
 }
 

@@ -184,3 +184,18 @@ test('預覽的說明寫出三種選擇與預設，寫明取消的單不再說�
   const both = String(importDialog({ data, ui: { imp: { mv: previewMoves(data, [await read(slip({ rows: SWAP, title: BOTH }))], [], SEM) } } }));
   assert.match(both, /同時寫更改與取消：預設「照單取消」，不調課；學校仍照這張單上課才改選「照單調課」/);
 });
+
+test('取消單的換課接不回起點：不列待確認，也不出現「對不上，待確認」警語；一般的單照舊提醒', async () => {
+  const half = [row('國', [9, 7, '一', 1], [9, 8, '二', 1])];   // 只有一半，接不回起點
+  const { data } = await school();
+  const page = async (title) => {
+    const mv = previewMoves(data, [await read(slip({ rows: half, ...(title ? { title } : {}) }))], [], SEM);
+    return { mv, out: view(data, mv) };
+  };
+  const cancel = await page('取消　調　課　通　知　單');
+  assert.doesNotMatch(cancel.out, /對不上（改訂沒有接回原訂）|和同一張單其他列的換課對不上/);
+  assert.ok(cancel.mv.rows.every((r) => r.status === 'ok' && r.notice && !r.hold));
+  const normal = await page();
+  assert.match(normal.out, /第 \d+ 列的換課和同一張單其他列對不上（改訂沒有接回原訂），待確認/);
+  assert.ok(normal.mv.rows.some((r) => r.status !== 'ok'));
+});

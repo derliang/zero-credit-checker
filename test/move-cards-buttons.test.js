@@ -179,3 +179,16 @@ test('#492 摘要的筆數和標題相同：原訂、改訂不各算一處', () 
   assert.match(item.detail, / 等 4 筆$/);
   assert.doesNotMatch(item.detail, /處/);
 });
+
+test('#474 調課紀錄照定案稿：節次格寫「第 N 節」，老師和科目同一行', () => {
+  const s = setup(EXAM());
+  app.ui.mvView = 'list';
+  const out = s.out();
+  for (const label of ['原訂節次', '改訂節次']) {
+    const cells = [...out.matchAll(new RegExp(`data-label="${label}">([^<]*)<`, 'g'))].map((m) => m[1]);
+    assert.ok(cells.length >= 4, label);
+    assert.ok(cells.every((x) => /^第 \d+ 節$/.test(x)), cells.join('、'));
+  }
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /data-label="科目・老師"\][^{]*\{[^}]*display:\s*block/);
+});

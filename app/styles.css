@@ -2444,7 +2444,6 @@ table.t th[aria-sort] > .btn.ghost.sm { padding-left: var(--sp-2xs); padding-rig
 @media screen and (min-width: 720px) {
   table.t.moves-t th, table.t.moves-t td { padding-left: var(--sp-xs); padding-right: var(--sp-xs); }
   table.t.moves-t td.mv-state .pill { white-space: nowrap; }
-  table.t.moves-t td[data-label="科目・老師"] > span.muted { display: block; }
 }
 
 /* 智慧提醒（DESIGN.md §54） */

@@ -330,7 +330,7 @@ function moveTable(app, all, { multi, cls, result, flagged = new Map(), byMonth 
   ]);
   const head = (col, label, cls) => sortHead(app.ui, 'mvSort', col, label, cls);
   const when = (x) => (x?.date ? fmtDate(x.date) : '');
-  const slotNo = (x) => (x?.date ? periodLabel(x.period).replace(/^第 (.+) 節$/, '$1') : '');   // 欄名已寫節次，格內寫數字
+  const slotNo = (x) => (x?.date ? periodLabel(x.period) : '');   // 定案稿 T4：格內寫「第 3 節」（#474）
   return html`${byMonth ? monthFilter(days, 'mvMonth', month) : ''}${sortPick(app.ui, 'mvSort', [['date', '原訂日期'], ['toDate', '改訂日期'], ['subject', '科目']])}${bar}<div class="scroll"><table class="t stack moves-t" data-freeze="2">
     <thead><tr>${head('week', '週次', 'num')}${head('date', '原訂日期')}${head('period', '原訂節次')}${head('toDate', '改訂日期')}${head('toPeriod', '改訂節次')}${multi ? html`<th>班級</th>` : ''}<th>單號</th>${head('subject', '科目・老師')}<th>狀態</th><th>操作</th></tr></thead>
     ${weekBodies(app.data, list, { date: (r) => r.m.from?.date, merge: mergesWeeks(state), row: (r, i) => {
@@ -338,7 +338,7 @@ function moveTable(app, all, { multi, cls, result, flagged = new Map(), byMonth 
       const focus = isAt(app, r.m);
       return {
         attrs: html`class="${[focus && 'row-focus', r.m.pending && 'row-warn', messages.length && 'has-msg'].filter(Boolean).join(' ')}" ${focus ? raw('tabindex="-1"') : ''}`,
-        cells: html`<td class="td-head nw" data-label="原訂日期">${r.a.autoReplacedBy || pickable.length < 2 ? '' : pickRowBox(app, 'mv', keyOf(r), `第 ${i + 1} 筆`)}${when(r.m.from)}</td><td class="num" data-label="原訂節次">${slotNo(r.m.from)}</td><td class="nw" data-label="改訂日期">${when(r.m.to)}</td><td class="num" data-label="改訂節次">${slotNo(r.m.to)}</td>${multi ? html`<td class="nw" data-label="班級">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td>
+        cells: html`<td class="td-head nw" data-label="原訂日期">${r.a.autoReplacedBy || pickable.length < 2 ? '' : pickRowBox(app, 'mv', keyOf(r), `第 ${i + 1} 筆`)}${when(r.m.from)}</td><td class="nw" data-label="原訂節次">${slotNo(r.m.from)}</td><td class="nw" data-label="改訂日期">${when(r.m.to)}</td><td class="nw" data-label="改訂節次">${slotNo(r.m.to)}</td>${multi ? html`<td class="nw" data-label="班級">${r.name}${r.t ? '' : html` <span class="small muted">（沒有名單）</span>`}</td>` : ''}<td class="nw" data-label="單號">${sheetLabel(r.m)}</td><td class="nw" data-label="科目・老師">${r.m.subject ?? ''}${r.log?.resolvedSubject && r.log.resolvedSubject !== r.m.subject ? ` → ${r.log.resolvedSubject}` : ''}${r.teacher ? html`<span class="small muted">・${r.teacher}</span>` : ''}</td>
         <td class="td-full mv-state">${stateCell(app, r)}</td><td class="td-full"><div class="actions">${rowActions(app, r, i)}</div></td>`,
         after: [msgRow('danger', cols, messages), checkRow(r)],
       };

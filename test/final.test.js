@@ -87,3 +87,13 @@ test('缺曠匯入後讀得到涵蓋日與匯出日；匯入那天不算匯出�
   d.attendance.imports[0] = { ...d.attendance.imports[0], modified: new Date(2027, 1, 3, 12).getTime() };
   assert.equal(attendanceState(d, d.classes[0]).exportedOn, '2027-02-03');
 });
+
+test('#529 期限前不逐班列重新匯出，只寫一行；期限後才標仍是舊檔的班', () => {
+  const two = (today) => finalChecks({ ...facts({ today }), classes: [{ ...cls, exportedOn: '2026-12-01', coveredTo: '2026-12-01' }, { ...cls, name: '乙班', exportedOn: '2026-12-01', coveredTo: '2026-12-01' }] });
+  const detail = (list, code) => list.find((x) => x.code === code).detail;
+  assert.deepEqual(detail(two('2027-01-02'), 'fresh'), ['1/29 之後才能定案']);
+  assert.deepEqual(detail(two('2027-01-02'), 'coverage'), ['1/20 最後上課日之後才能核對']);
+  assert.equal(two('2027-01-02').find((x) => x.code === 'fresh').ok, false);
+  assert.equal(detail(two('2027-01-30'), 'fresh').length, 2);
+  assert.match(detail(two('2027-01-30'), 'fresh')[0], /甲班：請在 1\/29 之後重新匯出缺曠檔/);
+});

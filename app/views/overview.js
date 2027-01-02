@@ -33,10 +33,25 @@ import { reviewCard, patternCard, weekGapCard } from './reminders.js';
 import { finalCard, finalLine } from './finalcard.js';
 import { isSchoolView } from './scope.js';
 import { scopeChanges } from '../verdicts.js';
-import { waivedTag } from '../decisionlist.js';
+import { waivedTag, waivedNote } from '../decisionlist.js';
 
 /** #307：三欄名單各先列幾人 */
 export const OV_CAP = 10;
+
+/** #500：名單卡姓名旁的三句（使用者指定用詞） */
+export const CREDIT_LINES = Object.freeze([['reached', '達學期 0 分', 'st-danger'], ['near', '達學期預警', 'st-warn'], ['remind', '達提醒', '']]);
+
+/**
+ * 一位學生各級的學分總計。lists＝{ reached, near, remind }（同一科只在目前那一級，暫停、不適用的不在裡面）。
+ * waived(subject)＝改判「不以零分計」，不算進學期 0 分；credits(subject) 沒填的另外數。
+ */
+export function creditTotals(lists, credits, waived = () => false) {
+  return CREDIT_LINES.map(([key, label, cls]) => {
+    const subjects = (lists[key] ?? []).filter((sr) => key !== 'reached' || !waived(sr.subject));
+    const known = subjects.map((sr) => credits(sr.subject)).filter((n) => Number.isFinite(n));
+    return { key, label, cls, sum: known.reduce((a, b) => a + b, 0), unknown: subjects.length - known.length };
+  }).filter((x) => x.sum || x.unknown);
+}
 
 /** 標題與清單裡的學生寫法：「1 號 林一帆」（DESIGN.md §6） */
 export const seatName = (s) => `${s.seat ? `${s.seat} 號 ` : ''}${s.name}`;
@@ -73,6 +88,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const doubt = doubtLookup(app.data, cls, result);
   const reached = [], warn = [], held = [], remindOnly = [];
   let remindElsewhere = false;   // 有科目只達提醒、但人已列在已達或預警名單
+  const levels = new Map();      // 學生 → 各級科目（姓名旁的學分總計）
   for (const st of students) {
     if (st.pendingVerify) continue;   // 缺曠待驗算：數字不可靠，不列入名單
     const mine = { st, reached: [], near: [], remind: [] };
@@ -83,6 +99,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
       else if (v.cls === 'near') mine.near.push(sr);
       else if (v.cls === 'remind') mine.remind.push(sr);
     }
+    levels.set(st, mine);
     if (mine.reached.length) reached.push(mine);
     if (mine.near.length) warn.push(mine);
     // 只達提醒：沒有任何一科已達或預警的人（#259 名單）
@@ -205,6 +222,11 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const numbers = (sr) => officialResult(sr, variant, mode);
   const own = (st) => { const n = st.subjects.filter((x) => x.hold?.length).length; return st.blocked ? html`<span class="small st-warn">! 暫定，不能出報告</span>` : blockReason ? html`<span class="small st-warn">! 暫不能出報告</span>` : n ? html`<span class="small st-warn">! 另有 ${n} 科暫停判定</span>` : html`<span class="small st-ok">✓ 可出報告</span>`; };
 
+  const totals = (st) => {
+    const lines = creditTotals(levels.get(st) ?? {}, (subject) => creditsOf(result, st, subject), (subject) => Boolean(waivedNote(app.data, st.classId ?? cls.id, st.student.id, subject)));
+    return lines.length ? html`<p class="ov-credits small">${lines.map((x) => html`<span class="nw ${x.cls}">共 ${x.sum} 學分${x.label}${x.unknown ? `（另 ${x.unknown} 科沒填學分）` : ''}</span>`)}</p>` : '';
+  };
+
   // 名單是空的也要寫原因（#259）：待驗算、暫停判定的不在名單裡，免得看成真的沒有人
   const pendCount = students.filter((s) => s.pendingVerify).length;
   const left = [pendCount ? `${pendCount} 位學生缺曠待驗算` : '', heldNames.length ? heldCount : ''].filter(Boolean).join('、');
@@ -222,7 +244,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const reachedCard = html`<section class="card ov-card ov-reached${colClass('ov-reached')}" id="ov-reached" aria-label="已達 1/3">
     <div class="card-head"><h2>✕ 已達 1/3</h2><span class="small muted">${unknown && !reached.length ? '—' : headCount(reached.length, reachedTimes)}</span></div>
     ${capped('ov-reached', reached, ({ st, reached: list }) => html`
-      <div class="row">${nameBtn(st, list[0].subject)}${own(st)}</div>
+      <div class="row">${nameBtn(st, list[0].subject)}${own(st)}</div>${totals(st)}
       ${list.map((sr) => { const r = numbers(sr); const over = r.numerator - Math.ceil(r.total / 3); return ovLine('danger', subjHref(st, sr.subject), html`${subjectName(st, sr.subject, true)}${waivedTag(app.data, st.classId ?? cls.id, st.student.id, sr.subject)}`, over > 0 ? `超過 ${over} 節` : '剛好達 1/3', r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`)}
     ${more('ov-reached', reached.length)}
@@ -234,7 +256,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const warnCount = times(warnOnly);
   const alsoNear = warn.filter((x) => !warnOnly.includes(x));
   const warnPerson = ({ st, near: list }) => html`
-      <div class="row">${nameBtn(st, list[0].subject)}</div>
+      <div class="row">${nameBtn(st, list[0].subject)}</div>${totals(st)}
       ${list.map((sr) => { const r = numbers(sr); return ovLine('warn', subjHref(st, sr.subject), subjectName(st, sr.subject), gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
       <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`;
   const remindCount = remindOnly.reduce((n, x) => n + x.remind.length, 0);
@@ -252,7 +274,7 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const remindCard = html`<section class="card ov-card ov-remind-col${colClass('ov-remind')}" id="ov-remind" aria-label="提醒">
       <div class="card-head"><h2>△ 提醒 ${remindText}</h2><span class="small muted">${unknown && !remindOnly.length ? '—' : headCount(remindOnly.length, remindCount)}</span></div>
       ${capped('ov-remind', remindOnly, ({ st, remind: list }) => html`
-        <div class="row">${nameBtn(st, list[0].subject)}</div>
+        <div class="row">${nameBtn(st, list[0].subject)}</div>${totals(st)}
         ${list.map((sr) => { const r = numbers(sr); return ovLine('', subjHref(st, sr.subject), subjectName(st, sr.subject), gapSentence(r.remaining), r, doubtMark(doubt(st, sr.subject))); })}
         <div class="actions no-print"><button type="button" class="btn sm" ${open(st, list[0].subject)}>看明細</button></div>`)}
       ${more('ov-remind', remindOnly.length)}

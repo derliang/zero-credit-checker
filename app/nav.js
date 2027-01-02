@@ -95,7 +95,7 @@ export function scopeNote(route) {
 
 /** 目前查看哪一班：全站唯一的班級選單，每一頁、每個寬度都在同一個位置（窄螢幕收在選單裡） */
 function focusedClass(route, id = 'class-switch') {
-  const select = classSelect(app.data, { label: '目前查看', allowCross: crossRoute(route), cross: app.ui.cross, range: app.ui.range, id });
+  const select = classSelect(app.data, { label: '目前查看', allowCross: crossRoute(route), cross: app.ui.cross, range: app.ui.range, id, teachers: true });
   const flash = app.ui.scopeFlash ? ' flash' : '';
   app.ui.scopeFlash = false;
   return select ? html`<span class="class-focus${flash}"><span class="lbl" aria-hidden="true">目前查看</span>${select}</span>` : '';

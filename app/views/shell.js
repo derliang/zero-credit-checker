@@ -1,4 +1,5 @@
 // 外框（DESIGN.md §3、§4）：頂部第一列、流程導覽列、手機步驟選單、步驟頁首、空白狀態選擇卡
+import { homeroomOf } from '../homeroom.js';
 import { html, icon, raw, modeLabel, officialOf } from '../ui.js';
 import { STEPS, canGoNext } from '../flow.js';
 import { trackedStudents, trackedClasses, normGrade, countedPeriodsOf } from '../model.js';
@@ -312,17 +313,19 @@ export function scopeText(data) {
  * 頁首「目前查看」選單（2026-12-28 第 1 項定案）：預設檢核全校，選單只決定「看哪裡」。
  * 第一項固定「全校」，接著依年級分組：每組先「整個年級」，再列課表裡有的每一班。
  */
-export function classSelect(data, { label = '班級', allowCross = false, cross = false, range = null, id = 'class-switch' } = {}) {
+export function classSelect(data, { label = '班級', allowCross = false, cross = false, range = null, id = 'class-switch', teachers = false } = {}) {
   const others = Object.entries(data.school?.classes ?? {}).filter(([k]) => !data.classes.some((c) => c.classKey === k));
   if (!data.classes.length && !others.length) return '';
   const isCross = allowCross && cross;
   const people = (list) => list.reduce((n, c) => n + trackedStudents(c).length, 0);
   const rows = [
     ...data.classes.map((c) => ({ g: gradeOfClass(data, c), name: c.name, value: c.id, cls: c })),
-    ...others.map(([k, sc]) => ({ g: normGrade(sc.grade) ?? gradeOfName(data, sc.className) ?? 0, name: sc.className, value: `school:${k}`, cls: null })),
+    ...others.map(([k, sc]) => ({ g: normGrade(sc.grade) ?? gradeOfName(data, sc.className) ?? 0, name: sc.className, value: `school:${k}`, cls: null, school: sc })),
   ].sort((a, b) => compareClassName(a.name, b.name));
   const grades = [1, 2, 3, 0].map((g) => ({ g, list: rows.filter((r) => r.g === g) })).filter((x) => x.list.length);
-  const opt = (r) => html`<option value="${r.value}" ${!isCross && r.cls && r.cls.id === data.currentClassId ? 'selected' : ''}>${r.name}</option>`;
+  // #501：頁首「目前查看」寫「班名（姓名師）」；查不到導師只寫班名
+  const label_ = (r) => { const t = teachers ? homeroomOf(data, r.cls ?? r.school) : ''; return t ? `${r.name}（${t}師）` : r.name; };
+  const opt = (r) => html`<option value="${r.value}" ${!isCross && r.cls && r.cls.id === data.currentClassId ? 'selected' : ''}>${label_(r)}</option>`;
   const all = trackedClasses(data);
   const inGrade = (g) => all.filter((c) => gradeOfClass(data, c) === g);
   return html`<select id="${id}" class="class-pick" data-action="class-switch" aria-label="${label}" title="${label}">

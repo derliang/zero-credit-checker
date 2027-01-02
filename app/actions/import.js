@@ -6,7 +6,7 @@ import { unwrap } from '../storage.js';
 import { normalizeData } from '../model.js';
 import { applyTimetableImport, applyCalendarImport, calendarImportChanges, leftoverMovesOf, defaultTimetableChoice, timetablePublishDate, rememberedAccepts, calendarForSemester, applyTimetableFiles, loadData, fileDigest, periodTimesOf, periodTimeNote } from '../school.js';
 import { fmtDate, resetUi } from '../ui.js';
-import { suggestedKeys } from '../views/mvreview.js';
+import { suggestedKeys, cancelKeys } from '../views/mvreview.js';
 import { expandArchives, isArchiveName } from '../../src/import/archive.js';
 import { scanFolder, defaultFolderChoice, folderQueue } from '../folderimport.js';
 import { timetableSkipReason, timetableMissList } from '../views/importview.js';
@@ -26,7 +26,7 @@ import { backupBeforeReplace, showMigration } from './workspace.js';
 /** 關閉匯入預覽對話框＝放棄（不改動資料） */
 export function closeImport() {
   const next = app.ui.imp?.next;
-  app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impTtFrom = ''; app.ui.impMvConfirm = []; app.ui.impMvRestore = []; app.ui.mvFilter = ''; app.ui.impIcsAccept = []; app.ui.impIcsDrop = [];
+  app.ui.imp = {}; app.ui.impTtClasses = null; app.ui.impTtFrom = ''; app.ui.impMvConfirm = []; app.ui.impMvCancel = []; app.ui.impMvRestore = []; app.ui.mvFilter = ''; app.ui.impIcsAccept = []; app.ui.impIcsDrop = [];
   // 前一種已套用、這一種取消：照樣列出新增的；結果放到前一種的復原列
   const note = finishImportBatch();
   if (note && app.ui.undo?.rev === app.rev) app.ui.undo.notes = [...(app.ui.undo.notes ?? []), note];
@@ -124,7 +124,7 @@ function addBatchNote(undo, next) {
 /** 排在後面的檔案：接著開它的預覽 */
 async function nextImport(next) {
   app.ui.imp = {};
-  app.ui.impMvConfirm = []; app.ui.impMvRestore = [];
+  app.ui.impMvConfirm = []; app.ui.impMvCancel = []; app.ui.impMvRestore = [];
   await readImport(next.kind, next.files, next.next ?? null);
 }
 
@@ -205,7 +205,7 @@ export async function readImport(kind, files, next = null, zipNote = null, readP
   }
   if (!read.length) { if (failed.length) Object.assign(mine, { error: failed[0].message, detail: failed[0].detail, failed }); }
   else try {
-    if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
+    if (kind === 'mv') { mine.reads = read; mine.failedReads = failed; app.ui.impMvPrev = []; mine.mv = previewMoves(app.data, read, failed, semesterOrNull()); app.ui.impMvConfirm = suggestedKeys(mine.mv); app.ui.impMvCancel = cancelKeys(mine.mv); app.ui.impMvRestore = []; app.ui.impMvDropMissing = false; app.ui.mvFilter = ''; }
     else if (kind === 'att') {
       if (!keepUi) { app.ui.impAttRules = noChoices(); app.ui.impAttConflict = false; app.ui.impAttRows = false; app.ui.impAttClear = false; app.ui.impAttFill = false; app.ui.impAttSeat = false; app.ui.impAttRoster = []; app.ui.impAttNames = {}; app.ui.impAttSame = []; app.ui.impAttDiffNames = {}; }
       const items = prepareAttendance(app.data, read.map((x) => withFixes(x, ruleChoices(app.data, x.analysis, noChoices()))));
@@ -386,18 +386,19 @@ function applyMoves() {
   const { mv, next } = app.ui.imp;
   markBeforeImport();
   let n;
-  const undo = applyUndoable((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? [], app.ui.impMvRestore ?? [], { dropMissing: !!app.ui.impMvDropMissing }); });
-  undo.label = `已套用 ${n.applied} 筆調課${n.cleaned ? `，清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${n.dropped ? `，刪除更正單上已沒有的 ${n.dropped} 筆` : ''}${n.skippedDeleted ? `，${n.skippedDeleted} 筆先前刪除過沒有加回` : ''}`;
+  const undo = applyUndoable((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? [], app.ui.impMvRestore ?? [], { dropMissing: !!app.ui.impMvDropMissing, cancelledKeys: app.ui.impMvCancel ?? cancelKeys(mv) }); });
+  const done = [`照單調課 ${n.applied} 筆`, n.cancelled ? `取消 ${n.cancelled} 筆` : '', n.pending ? `待確認 ${n.pending} 筆` : ''].filter(Boolean).join('、');
+  undo.label = `調課單已匯入：${done}${n.cleaned ? `，清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${n.dropped ? `，刪除更正單上已沒有的 ${n.dropped} 筆` : ''}${n.skippedDeleted ? `，${n.skippedDeleted} 筆先前刪除過沒有加回` : ''}`;
   app.ui.imp = {};
   const leftover = [...new Set(mv.files.flatMap((f) => f.preview.sheets.map((s) => s.classKey)))].reduce((k, ck) => k + leftoverMovesOf(app.data, ck).length, 0);
   undo.notes = [
-    ...(n.pending ? [{ tone: 'warn', text: `${n.pending} 筆待確認（確認前不套用）`, href: '#/moves', link: '看待確認' }] : []),
+    ...(n.pending ? [{ tone: 'warn', text: `${n.pending} 筆待確認（決定前先照原課表算）`, href: '#/moves', link: '看待確認' }] : []),
     ...(leftover ? [{ tone: 'warn', text: `${leftover} 節同節多課，可能是舊調課沒作廢`, href: '#/moves', link: '到調課單' }] : []),
   ];
   addBatchNote(undo, next);
   const skipped = [mv.failed.length ? `${mv.failed.length} 個檔案讀不了，沒有匯入。` : '', mv.unmatched.length ? `${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''].join('');
-  if (skipped) problem(skipped + `其他的已套用 ${n.applied} 筆調課。`);
-  else toast(`已套用 ${n.applied} 筆調課`);
+  if (skipped) problem(skipped + `其他的已匯入：${done}。`);
+  else toast(`調課單已匯入：${done}`);
   continueImport(next);
 }
 

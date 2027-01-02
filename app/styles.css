@@ -110,6 +110,8 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .mv-group-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-sm); }
 .mv-group-head h3 { margin: 0; }
 .mv-group ul, .mv-pair ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sp-1h); }
+.mv-unit-rows { margin: var(--sp-xs) 0; gap: var(--sp-2xs); }
+.mv-choice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2xs); }
 .mv-pair { display: flex; flex-direction: column; gap: var(--sp-1h); align-items: flex-start; }
 .mv-pair h4 { margin: 0 0 var(--sp-xs); }
 .mv-pair-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-md); width: 100%; }
@@ -467,6 +469,8 @@ body:has(.dialog-back) .toast { top: 12px; bottom: auto; }
 .roster-row > details[open] { flex: 1 0 100%; }
 .same-col .pick-all-wrap { display: flex; justify-content: center; }
 .ov-matrix td.tally { min-width: 3.5em; }
+/* 在調課紀錄看某幾筆時，固定在畫面下緣的「回到問題清單」（Issue 493） */
+.mv-back { position: sticky; bottom: var(--sp-sm); z-index: 12; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm); padding: var(--sp-sm) var(--sp-md); background: var(--surface); border: 1px solid var(--select); border-radius: var(--radius-md); box-shadow: var(--shadow-pop); }
 .ack-rows { list-style: none; margin: 0; padding: 0; }
 .ack-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2xs) var(--sp-md); padding: var(--sp-sm) 0; border-bottom: 1px solid var(--line); }
 .ack-rows li > div { flex: 1 1 16em; }
@@ -2440,7 +2444,6 @@ table.t th[aria-sort] > .btn.ghost.sm { padding-left: var(--sp-2xs); padding-rig
 @media screen and (min-width: 720px) {
   table.t.moves-t th, table.t.moves-t td { padding-left: var(--sp-xs); padding-right: var(--sp-xs); }
   table.t.moves-t td.mv-state .pill { white-space: nowrap; }
-  table.t.moves-t td[data-label="科目・老師"] > span.muted { display: block; }
 }
 
 /* 智慧提醒（DESIGN.md §54） */

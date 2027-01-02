@@ -121,6 +121,7 @@ export const UI_FIELDS = {
   mvFilter: {},
   mvFix: {},                                           // 改正待確認調課的表單
   mvPick: { leave: () => [] },
+  mvBack: { leave: null },                             // 從問題清單跳到調課紀錄前在看的那一件（#493）
   moveAt: { leave: null },                             // 「前往處理」指到的調課
   movesAsk: {},                                        // 「調課單都匯入了嗎」確認框
   sheetPin: { leave: null },
@@ -239,6 +240,7 @@ export const UI_FIELDS = {
   impIcsAllRemoved: {},
   impIcsAllHeld: {},
   impMvConfirm: {},
+  impMvCancel: {},                                     // 選了「照單取消」的列（#487）
   impMvRestore: {},
   impMvPrev: {},
   impMvDropMissing: {},

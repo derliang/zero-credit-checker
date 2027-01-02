@@ -260,8 +260,8 @@ test('調課單預覽：同一張單各列原因不同時整張歸在最前面�
   assert.ok(CAUSES.findIndex(([k]) => k === 'pair') < CAUSES.findIndex(([k]) => k === 'subject'));
   const out = String(reviewBlock({ rows, pairs: [], many: false }, rows, 5, new Set()));
   assert.match(out, /取消／更改配對（2 筆）/);
-  assert.doesNotMatch(out, /科目與課表不符/);
-  assert.equal(out.match(/data-id="0\|m1,0\|m2"/g)?.length, 1, 'S1 整張只出現一次');
+  assert.doesNotMatch(out, /科目與課表不符（/);
+  assert.equal(out.match(/name="mvc-0\|m1" value="apply"/g)?.length, 1, 'S1 整張只出現一次');
 });
 
 test('調課單預覽：拿掉的教師聯重複寫在副標題', () => {

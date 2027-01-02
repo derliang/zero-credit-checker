@@ -107,7 +107,7 @@ test('調課單多檔預覽：列出每筆來自哪個檔，讀不了的檔寫�
   // 兩個檔都有同一則整份檔的說明：合成一行，檔名收在「看是哪 2 個檔」（審稿分支）
   assert.match(many, /2 個檔都有這則說明：提醒<details class="small"><summary>看是哪 2 個檔<\/summary>9月第1週\.docx、9月第2週\.docx<\/details>/);
   assert.match(many, /「壞\.docx」不是 Word 文件/);
-  assert.match(many, /套用 2 筆調課/);
+  assert.match(many, /匯入：調課 2 筆、待確認 2 筆/);
   assert.doesNotMatch(page(combineMoves([F1()])), /<th>檔案<\/th>/);
 });
 

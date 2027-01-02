@@ -31,7 +31,7 @@ test('要注意的細節放在復原列：浮動提示只寫一句話（第 28 �
   assert.match(s, /note warn/);
   assert.match(s, /! 2 筆待確認（確認前不套用） <a class="fix-link" href="#\/moves">看待確認 ›<\/a>/);
   assert.match(s, /data-action="apply-undo">復原這次套用/);
-  assert.match(main, /toast\(`已套用 \$\{n\.applied\} 筆調課`\)/);
+  assert.match(main, /toast\(`調課單已匯入：\$\{done\}`\)/);
   // 浮動提示放在頂端導覽（含步驟條）下面，不遮住步驟條
   assert.match(main, /document\.querySelector\('\.nav'\)/);
 });

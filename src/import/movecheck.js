@@ -2,7 +2,7 @@
 // 一張單任一列待確認就整張暫緩；更改／取消單先停掉原單的列；同節多課只看全部套用後的結果。
 import { weekdayOf, mondayOf, weekIndex } from '../date.js';
 import { buildActualSchedule, resolveMoves, subjectMatches, periodKey } from '../schedule.js';
-import { pairSheets, groupSheets } from '../slips.js';
+import { pairSheets, groupSheets, isCancelSlip } from '../slips.js';
 
 const at = (x) => `${x.date}#${periodKey(x.period)}`;
 const content = (m) => `${at(m.from)}>${at(m.to)}`;
@@ -157,14 +157,18 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
 
     // 已存的調課：重新匯入的同一筆（同單號或同內容）不重複算
     // 「同內容」要連發單日一起比：換回原時段的新單，原訂→改訂和原本那張互換完全一樣，只比節次會把原本那張整個拿掉
-    const record = (m) => `${content(m)}|${m.issuedDate ?? ''}`;
+    const kind = (m) => (isCancelSlip(m) ? '取消單' : '');   // 取消單和原單可能同一天發、內容相同，不是同一筆
+    const record = (m) => `${content(m)}|${m.issuedDate ?? ''}|${kind(m)}`;
+    const legacy = new Set();
     const inFile = new Set(rows.map(record));
-    const reissued = new Set(rows.map((m) => `${bare(m.id)}|${at(m.from)}`));
-    const stored = (ctx.moves ?? []).filter((m) => m.from && m.to && !m.pending && !m.cancelled && !inFile.has(record(m)) && !reissued.has(`${m.id}|${at(m.from)}`));
+    // 舊存檔的取消單沒有記種類：同單號、同內容、同發單日就是重新匯入的那一筆
+    for (const m of rows) if (isCancelSlip(m)) for (const x of ctx.moves ?? []) if (!x.slip && x.id === bare(m.id) && x.from && x.to && content(x) === content(m) && (x.issuedDate ?? '') === (m.issuedDate ?? '')) legacy.add(x);
+    const reissued = new Set(rows.map((m) => `${bare(m.id)}|${at(m.from)}|${kind(m)}`));
+    const stored = (ctx.moves ?? []).filter((m) => m.from && m.to && !m.pending && !m.cancelled && !legacy.has(m) && !inFile.has(record(m)) && !reissued.has(`${m.id}|${at(m.from)}|${kind(m)}`));
     const confirmedBefore = new Set((ctx.moves ?? []).filter((m) => m.confirmed && m.from && m.to).map((m) => `${m.subject ?? ''}|${content(m)}`));
 
     // 依匯入先後排：內容和發單日都沒變的（重新匯入舊的那批）沿用已存那筆的位置與號碼
-    const same = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && (a.slipNo ?? b.slipNo) === (b.slipNo ?? a.slipNo);
+    const same = (a, b) => (kind(a) === kind(b) || legacy.has(b)) && content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && (a.slipNo ?? b.slipNo) === (b.slipNo ?? a.slipNo);
     const taken = new Set();
     const all = (ctx.moves ?? []).flatMap((m) => {
       if (stored.includes(m)) return [m];
@@ -190,7 +194,6 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         ambiguous: !!info.get(mine[0].id)?.sheet.ambiguous, oldRows: p.original.rows.map(slim), newRows: mine.map(slim),
         stopped: p.stopped.map((m) => m.id), applied: p.applied.map((m) => m.id) });
     }
-    const orphanCancel = new Set(paired.orphans.filter((s) => s.kind === 'cancel').flatMap((s) => s.rows.map((m) => m.id)));
 
     const accepted = [];
     const possible = [];   // 加上暫緩的列：確認之後會是什麼樣子（同節多課的提醒用）
@@ -225,8 +228,11 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       const pendingRows = [];
       for (const m of mine) {
         const r = results.get(m.id);
-        const how = replaced.get(m);
-        if (how?.status === 'notice') { Object.assign(r, { status: 'ok', accepted: true, message: '取消單：用來指認要取消的原單' }); continue; }
+        // 取消單照全部的單來配（原單可能和它同一天發、排在後面）
+        const how = isCancelSlip(m) ? paired.replaced.get(m) : replaced.get(m);
+        if (how?.status === 'notice') { Object.assign(r, { status: 'ok', accepted: true, notice: true, message: '取消單：用來指認要取消的原單' }); continue; }
+        // 原單還沒匯入：先記著，不列待確認；之後匯入原單時自動取消（使用者 2027-01-02）
+        if (how?.status === 'waiting') { Object.assign(r, { status: 'cancelled', severity: null, saysCancel: 'waiting', message: '取消單：還沒有匯入原單。先記著，之後匯入原單時自動取消' }); continue; }
         if (how?.status === 'duplicate') { Object.assign(r, { status: 'ok', accepted: true, message: '和另一張單相同，只算一次' }); }
         if (how?.status === 'superseded') { Object.assign(r, { status: 'ok', accepted: true, message: '同一原訂節次有發單日較晚或後匯入的單，以那一張為準' }); continue; }
         pendingRows.push(m);
@@ -309,7 +315,8 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         if (src?.classGuess) problems.push({ row: src.row, why: `班級欄寫「${src.classGuess}」，認不出是哪一班，先依表尾署名當成 ${src.className}`, cause: 'other', id: m.id, file: true });
         if (src?.unclosed) problems.push({ row: src.row, why: '和同一張單其他列的換課對不上', cause: 'other', id: m.id, file: true });
         if (src?.maybeCancelled) problems.push({ row: src.row, why: `可能已取消（${src.maybeCancelled}）`, cause: 'pair', id: m.id, file: true });
-        if (orphanCancel.has(m.id)) problems.push({ row: src?.row, why: '取消單找不到要取消的原單', cause: 'pair', id: m.id, file: true });
+        // 單上寫了取消：預覽可以直接選「照單取消」（#487）
+        if (src?.maybeCancelled) for (const x of mine) results.get(x.id).saysCancel = 'maybe';
         // 可能作廢的列（已取消、刪除線）本來就要確認時（科目不符等），也要寫出這個原因，而且不能預設勾選（#311）
         const own = (src?.maybeCancelled || src?.struck) && problems.find((p) => p.id === m.id && (p.why.startsWith('可能已取消') || p.why.includes('刪除線')));
         if (own && r.status === 'mismatch' && !r.hold) {
@@ -330,10 +337,16 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
           const r = results.get(m.id);
           r.sheetHeld = true;
           r.cause ??= first.cause;
-          if (r.status === 'ok') Object.assign(r, { status: 'mismatch', severity: 'error', accepted: false, hold: true, message: `整張待確認（${slotOf(m.from)} → ${slotOf(m.to)}）：第 ${first.row ?? '?'} 列${first.at ? ` ${first.at}` : ''}${first.why}` });
+          if (r.status === 'ok' && !r.notice) Object.assign(r, { status: 'mismatch', severity: 'error', accepted: false, hold: true, message: `整張待確認（${slotOf(m.from)} → ${slotOf(m.to)}）：第 ${first.row ?? '?'} 列${first.at ? ` ${first.at}` : ''}${first.why}` });
         }
       } else accepted.push(...mine);
       possible.push(...mine.filter((m) => results.get(m.id).status !== 'from_empty'));
+    }
+
+    // 被取消單取消的原單（不論哪一張先匯入）：存進去，但不調課
+    for (const m of rows) {
+      const r = results.get(m.id);
+      if (r.status === 'ok' && paired.replaced.get(m)?.status === 'withdrawn') Object.assign(r, { withdrawn: true, message: '已有取消單：這幾筆不調課' });
     }
 
     // 規則 4：同節多課只看全部套用後的結果

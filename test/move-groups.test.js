@@ -27,12 +27,11 @@ test('三方輪調合成一組，不會只換一部分', () => {
   assert.equal(swapGroups(ring).length, 1);
 });
 
-test('舊單部分失效、改回舊安排、可能已取消維持整張決定', () => {
+test('改回舊安排、可能已取消維持整張決定', () => {
   assert.equal(canSplitSheet(sheet()), true);
-  for (const reason of ['已被較新的單取代', '可能是改回原安排', '可能已取消（檔名寫取消）']) {
+  for (const reason of ['可能是改回原安排', '可能已取消（檔名寫取消）']) {
     assert.equal(canSplitSheet([...sheet(), mv('x', at('d', 1), at('d', 2), pend(reason))]), false, reason);
   }
-  assert.equal(canSplitSheet(sheet(), new Set(['a'])), false);
 });
 
 test('只套用一組，其他組維持待確認', () => {

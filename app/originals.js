@@ -1,5 +1,5 @@
 // 原始檔核對（#310）：舊版規則讀的資料不會自己更新，拿原始檔用目前規則重讀一次，和存檔逐項比。
-// 比對只讀不寫；使用者按「套用選擇」或「確認沿用」才改資料。
+// 比對只讀不寫；使用者按「照選擇更新資料」或「確認沿用」才改資料。
 import { isStaleParser, PARSER_REV } from '../src/import/rev.js';
 import { findHeader, parseAttendanceRows } from '../src/attendance/import.js';
 import { applyTimetableFiles, scheduleVersions } from './school.js';
@@ -350,7 +350,7 @@ export function markChecked(data, reads) {
 }
 
 /**
- * 套用選擇：選「用原始檔」的改資料，找到原始檔的資料全部記為核對過。回傳改了幾處。
+ * 照選擇更新資料：選「用原始檔」的改資料，找到原始檔的資料全部記為核對過。回傳改了幾處。
  * @param {object} choices 列的 key → 'stored'｜'original'；沒給的照預選
  */
 export function applyChoices(data, diffs, choices, reads, at = new Date().toISOString()) {

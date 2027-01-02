@@ -52,9 +52,56 @@ test('取消單：只照抄原單＝原單那一串取消，取消單本身不�
   agree(moves);
 });
 
-test('取消單找不到原單：照常套用並提示', () => {
+test('取消單還沒有原單：先記著，不調課也不提示（使用者 2027-01-02）', () => {
   const lone = [mv('c1', 2, '2026-09-02', '物', THU, FRI, { slip: 'cancel' }), mv('c2', 2, '2026-09-02', '化', FRI, THU, { slip: 'cancel' })];
   assert.equal(pairSheets(lone).orphans.length, 1);
+  assert.deepEqual(lone.map((m) => resolveMoves(lone).get(m)?.status), ['waiting', 'waiting']);
+  const s = buildActualSchedule(input(lone));
+  assert.ok(!s.anomalies.some((a) => a.code === 'move_correction_no_original'));
+  assert.deepEqual(s.moveLog.map((m) => m.status), ['waiting', 'waiting']);
+  assert.equal(week(lone), week([]));
+  agree(lone);
+});
+
+test('取消單先存、原單後存：結果和原單先存相同；被人按過取消的取消單照樣算', () => {
+  const cancel = [mv('c1', 2, '2026-09-02', '物', THU, FRI, { slip: 'cancel' }), mv('c2', 2, '2026-09-02', '化', FRI, THU, { slip: 'cancel' })];
+  const want = week([...ORIGINAL, ...cancel]);
+  assert.notEqual(want, week(ORIGINAL));
+  for (const moves of [[...cancel, ...ORIGINAL], [...cancel.map((m) => ({ ...m, cancelled: true })), ...ORIGINAL]]) {
+    assert.equal(week(moves), want);
+    agree(moves);
+  }
+});
+
+test('取消單先認內容完全相同的原單，不被同一天、只碰到同一節的別張單搶走', () => {
+  const first = [mv('a1', 1, '2026-09-01', '國', MON, TUE), mv('a2', 1, '2026-09-01', '數', TUE, MON)];
+  const other = [mv('b1', 1, '2026-09-02', '英', WED, TUE), mv('b2', 1, '2026-09-02', '國', TUE, WED)];
+  const cancel = [mv('c1', 1, '2026-09-02', '國', MON, TUE, { slip: 'cancel', source: '取消' }), mv('c2', 1, '2026-09-02', '數', TUE, MON, { slip: 'cancel', source: '取消' })];
+  for (const moves of [[...first, ...other, ...cancel], [...cancel, ...other, ...first], [...other, ...first, ...cancel]]) {
+    const r = resolveMoves(moves);
+    assert.deepEqual([...first, ...other, ...cancel].map((m) => r.get(m)?.status ?? 'live'), ['withdrawn', 'withdrawn', 'live', 'live', 'notice', 'notice']);
+    agree(moves);
+  }
+});
+
+test('班級通知單和教師聯分開存：取消單一起取消兩聯，和只存班級通知單的結果相同', () => {
+  const notice = [mv('a1', 1, '2026-09-01', '國', MON, WED), mv('a2', 1, '2026-09-01', '英', WED, TUE), mv('a3', 1, '2026-09-01', '數', TUE, MON)];
+  const teacher = [mv('t1', 1, '2026-09-01', '國', MON, TUE, { sheetId: '甲#師1@2026-09-01', source: '教師聯' }), mv('t2', 1, '2026-09-01', '數', TUE, MON, { sheetId: '甲#師1@2026-09-01', source: '教師聯' })];
+  const cancel = [mv('c1', 1, '2026-09-02', '國', MON, TUE, { slip: 'cancel' }), mv('c2', 1, '2026-09-02', '數', TUE, MON, { slip: 'cancel' })];
+  for (const moves of [[...notice, ...cancel], [...teacher, ...cancel, ...notice], [...cancel, ...notice, ...teacher], [...notice, ...teacher, ...cancel]]) {
+    assert.equal(week(moves), week([]));
+    agree(moves);
+  }
+});
+
+test('原單沒寫發單日：取消單照樣認得', () => {
+  const bare = ORIGINAL.slice(3).map((m) => ({ ...m, issuedDate: undefined, sheetId: '甲#1' }));
+  const cancel = [mv('c1', 2, '2026-09-02', '物', THU, FRI, { slip: 'cancel' }), mv('c2', 2, '2026-09-02', '化', FRI, THU, { slip: 'cancel' })];
+  for (const moves of [[...bare, ...cancel], [...cancel, ...bare]]) { assert.equal(week(moves), week([])); agree(moves); }
+});
+
+test('更改單找不到原單：照舊套用並提示', () => {
+  const lone = [mv('c1', 2, '2026-09-02', '物', THU, FRI, { slip: 'correct' }), mv('c2', 2, '2026-09-02', '化', FRI, THU, { slip: 'correct' })];
   assert.ok(buildActualSchedule(input(lone)).anomalies.some((a) => a.code === 'move_correction_no_original'));
 });
 

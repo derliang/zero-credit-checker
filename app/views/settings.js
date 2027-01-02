@@ -319,7 +319,7 @@ function aliasCard(app) {
   const name = (ck) => app.data.school?.classes?.[ck]?.className ?? ck;
   return html`<section class="card">
     <h2>調課單科目對應</h2>
-    <p class="small muted">你在匯入調課單時按「依日期節次套用」確認過的寫法。下次同班遇到同一組，會先幫你勾好，按套用前仍可取消。</p>
+    <p class="small muted">你在匯入調課單時選「照單調課」確認過的寫法。下次同班遇到同一組，會先幫你選好，匯入前仍可改。</p>
     ${list.length ? html`<div class="scroll"><table class="t"><thead><tr><th scope="col">班級</th><th scope="col">單據寫</th><th scope="col">課表科目</th><th scope="col">操作</th></tr></thead>
       <tbody>${list.map((a, i) => html`<tr><td class="nw">${name(a.classKey)}</td><td>${a.hint}</td><td>${a.subject}</td><td><button class="btn sm" data-action="alias-delete" data-i="${i}" aria-label="刪除 ${a.hint} 對應 ${a.subject}">刪除</button></td></tr>`)}</tbody></table></div>` : html`<div class="empty-state">還沒有記住任何對應。</div>`}
   </section>`;

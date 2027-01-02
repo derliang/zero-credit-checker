@@ -4,6 +4,8 @@
 import { html, raw } from '../ui.js';
 import { issueStep } from '../issues.js';
 import { sheetEvidence, sheetsOfMoves } from './sheetview.js';
+import { movesOf } from '../model.js';
+import { withMates, needsWhole } from '../move-groups.js';
 import { pickToggle } from '../pickall.js';
 import { fmtDate, periodLabel } from '../ui.js';
 import { subjectWord } from '../../src/move-notices.js';
@@ -63,14 +65,17 @@ function body(app, d, renderRow, keepOpen) {
   const lines = [...new Set(item.lines ?? [])];
   const perMove = kind === 'check' ? ackRows(app, d) : '';
   const why = kind === 'check' && !perMove ? (lines.length ? lines : [item.detail].filter(Boolean)) : [];
+  // 整張的按鈕只放卡片最下方一組（#491）；整張只有一筆、那一筆自己就有同樣的按鈕時不重複放
+  const pending = d.rows.filter((r) => r.m.pending).map((r) => r.m);
+  const actions = item.actions.filter((a) => !a.whole || pending.length > 1 || needsWhole(pending));
   return html`${why.map((l) => html`<p class="small">${l}</p>`)}${perMove}
-    ${fix.length ? html`<ul class="pend-items">${fix.map(renderRow)}</ul>` : ''}
+    ${fix.length ? html`<ul class="pend-items">${fix.map((r) => renderRow(r, pending.length))}</ul>` : ''}
     ${item.moveIds?.length ? sheetEvidence(app, item, keepOpen) : ''}
-    <div class="actions no-print">${item.actions.map(action)}
-      ${item.moveIds?.length ? html`<a class="btn sm" href="#/moves?move=${item.moveIds.map(encodeURIComponent).join(',')}">在調課紀錄看這${item.moveIds.length > 1 ? '幾' : '一'}筆</a>` : item.href && !item.href.startsWith('#/moves') ? html`<a class="btn sm" href="${item.href}">前往處理</a>` : ''}</div>`;
+    <div class="actions no-print">${actions.map(action)}
+      ${item.moveIds?.length ? html`<a class="btn sm" data-action="mv-see" data-id="${item.id}" href="#/moves?move=${item.moveIds.map(encodeURIComponent).join(',')}">在調課紀錄看這${item.moveIds.length > 1 ? '幾' : '一'}筆</a>` : item.href && !item.href.startsWith('#/moves') ? html`<a class="btn sm" href="${item.href}">前往處理</a>` : ''}</div>`;
 }
 
-/** 要核對的逐筆列：單筆解除、勾幾筆解除，下面那顆是全部解除 */
+/** 要核對的逐筆列（#492）：單筆、勾選的都能「確認無誤」或「取消調課」；全部的按鈕在卡片最下方 */
 function ackRows(app, d) {
   const { item } = d;
   const facts = item.ackFacts ?? [];
@@ -78,16 +83,22 @@ function ackRows(app, d) {
   if (!rows.length) return '';
   const picked = new Set(app.ui.ackPick ?? []);
   const keyOf = (r) => `${item.id}|${r.m.id}`;
-  const n = rows.filter((r) => picked.has(keyOf(r))).length;
-  return html`<div class="toolbar no-print">${pickToggle('ack-pick-all', n, rows.length, { unit: '筆', what: '要確認無誤的調課', data: { keys: rows.map(keyOf).join('\n') } })}</div>
+  const on = rows.filter((r) => picked.has(keyOf(r))).map((r) => r.m.id);
+  const n = on.length;
+  const cls = app.data.classes.find((c) => c.id === item.classId);
+  const moves = movesOf(app.data, cls, { withPending: true });
+  // 互相輪換的要一起取消，按鈕寫實際會取消幾筆
+  const drop = (ids) => withMates(moves, ids);
+  const cancel = (ids, label) => html`<button type="button" class="btn sm" data-action="issue-moves-cancel" data-ck="${d.classKey}" data-ids="${ids.join(',')}" ${ids.length ? '' : raw('disabled')}>${label}</button>`;
+  return html`<div class="toolbar no-print">${pickToggle('ack-pick-all', n, rows.length, { unit: '筆', what: '要核對的調課', data: { keys: rows.map(keyOf).join('\n') } })}</div>
     <ul class="ack-rows">${rows.map((r) => {
       const subject = subjectWord(r.log?.resolvedSubject || r.m.subject);
       return html`<li>
         <label class="check"><input type="checkbox" data-action="ack-pick" data-key="${keyOf(r)}" ${picked.has(keyOf(r)) ? 'checked' : ''}><b>${fmtDate(r.m.from?.date)} ${periodLabel(r.m.from?.period)}${subject ? ` ${subject}` : ''} → ${fmtDate(r.m.to?.date)} ${periodLabel(r.m.to?.period)}</b></label>
         <div class="small">${facts.filter((f) => f.moveIds.includes(r.m.id)).map((f) => html`<div>${f.text}</div>`)}</div>
-        <button type="button" class="btn sm no-print" data-action="issue-ack" data-id="${item.id}" data-moves="${r.m.id}">確認無誤</button></li>`;
+        <span class="actions no-print"><button type="button" class="btn sm" data-action="issue-ack" data-id="${item.id}" data-moves="${r.m.id}">確認無誤，維持調課</button>${r.m.cancelled ? '' : cancel(drop([r.m.id]), drop([r.m.id]).length > 1 ? `取消這組調課（互相輪換的 ${drop([r.m.id]).length} 筆）` : '取消這筆調課')}</span></li>`;
     })}</ul>
-    <div class="actions no-print"><button type="button" class="btn sm" data-action="issue-ack" data-id="${item.id}" data-moves="${rows.filter((r) => picked.has(keyOf(r))).map((r) => r.m.id).join(',')}" ${n ? '' : raw('disabled')}>勾選的 ${n} 筆確認無誤</button></div>`;
+    <div class="actions no-print"><button type="button" class="btn sm" data-action="issue-ack" data-id="${item.id}" data-moves="${on.join(',')}" ${n ? '' : raw('disabled')}>勾選的 ${n} 筆確認無誤，維持調課</button>${cancel(drop(on), `取消勾選的調課（${drop(on).length} 筆${drop(on).length > n ? '，含互相輪換的' : ''}）`)}</div>`;
 }
 
 /** 剛取消或恢復完、已經沒有要處理的那張單：表格留著讓人接著做 */
@@ -98,6 +109,21 @@ function restingCard(app, { pin, cls }) {
     <p class="small muted">下表可以接著取消或恢復；處理完按「收起這張單」。</p>
     ${sheetEvidence(app, item, true, { marked: false })}
     <div class="actions no-print"><button type="button" class="btn sm" data-action="sheet-pin-close">收起這張單</button></div></li>`;
+}
+
+/**
+ * 在調課紀錄看某幾筆時，固定在畫面下緣的「回到問題清單」（#493）：不論捲到哪裡都看得到，回去停在原本那一件。
+ * 原本那一件已經處理好就停在清單開頭；整份清單都處理完時照實寫。
+ */
+export function backBar(app, list) {
+  const at = app.ui.moveAt;
+  const back = app.ui.mvBack;
+  if (!at && !back) return '';
+  const from = list.find((d) => d.item.id === back?.id) ?? (back ? null : list.find((d) => d.rows.some((r) => (at === 'pending' ? r.m.pending : at.includes(r.m.id)))));
+  if (!list.length && !back) return '';
+  const text = from ? html`正在看「${from.name ? `${from.name} ` : ''}${from.title}」的調課紀錄`
+    : list.length ? `${back ? '剛才那一件已經處理好；' : ''}問題清單還有 ${list.length} 件` : '✓ 問題清單都處理完了';
+  return html`<div class="mv-back no-print" role="region" aria-label="回到問題清單"><span class="small">${text}</span><button type="button" class="btn sm primary" data-action="mv-back" data-id="${from?.item.id ?? ''}">${list.length ? '↑ 回到問題清單' : '↑ 回到頁首'}</button></div>`;
 }
 
 const cap = (key, value, label, n, pressed) => html`<button type="button" class="cap" aria-pressed="${pressed}" data-action="ui" data-key="${key}" data-value="${value}">${label} ${n}</button>`;
@@ -120,7 +146,7 @@ export function moveIssueCard(app, list, renderRow) {
   const cards = picked.slice(0, limit).map((d) => {
     const on = d.item.id === open;
     const [, label, tone] = KINDS.find(([k]) => k === d.kind);
-    return html`<li class="mv-issue${on ? ' open' : ''}">
+    return html`<li class="mv-issue${on ? ' open' : ''}" id="mvi-${d.item.id}" tabindex="-1">
         <div class="row">${d.name ? html`<span class="mv-tag">${d.name}</span>` : ''}<span class="pill ${tone}">${label}</span><b>${d.title}</b></div>
         ${on ? body(app, d, renderRow, d === keep?.hit) : html`<div class="row between"><span class="small muted">${d.item.detail}</span><button type="button" class="btn sm no-print" data-action="ui" data-key="mvIssue" data-value="${d.item.id}">展開處理</button></div>`}
       </li>`;

@@ -73,7 +73,7 @@ function movesOn(data, classKey, changes, at, until) {
     return !same(onWeek(c.before, parity), onWeek(c.after, parity));
   };
   return autoSupersededOf(data, sc).moves
-    .filter((m) => !m.cancelled)
+    .filter((m) => !m.cancelled && m.slip !== 'cancel')
     .map((move) => ({ move, sides: ['from', 'to'].filter((side) => changed(move[side])) }))
     .filter((x) => x.sides.length)
     .sort((x, y) => String(x.move[x.sides[0]].date).localeCompare(String(y.move[y.sides[0]].date))

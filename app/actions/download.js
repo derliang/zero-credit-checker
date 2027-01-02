@@ -9,7 +9,7 @@ import { rangeClasses, rangeName } from '../views/rangecard.js';
 import { hasAbsenceData } from '../flow.js';
 import { staleNote } from '../views/originals.js';
 import { staleReason } from '../originals.js';
-import { subjectReport, bundleReports, bundleSchool, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary, reportDatesText } from '../report.js';
+import { subjectReport, bundleReportsSteps, bundleSchoolSteps, summaryReport, reportItems, schoolSummaryModel, schoolSummaryDocx, schoolPrintPage, printPages, printSchoolSummary, reportDatesText } from '../report.js';
 import { formatShortDate } from '../../src/report/model.js';
 import { customSections, pickedSections, pickedSubjects } from '../views/reportpick.js';
 import { overturnedSubjects } from '../decisionlist.js';
@@ -18,11 +18,13 @@ import { renderReviewXlsx } from '../reminders.js';
 import { reviewForExport } from '../views/reminders.js';
 import { itemKeys } from '../../src/report/items.js';
 import { downloadDialog } from '../views/downloaddlg.js';
-import { REPORT_KINDS, FORMATS, mergedPrint, downloadPrefs, savePrefs, dialogRoster, overKeys, onlyStudent, subjectStats, planDownload, planSummary, buildDownload, zipNameOf, studentKey } from '../download.js';
+import { REPORT_KINDS, FORMATS, mergedPrint, downloadPrefs, savePrefs, dialogRoster, onlyStudent, subjectStats, planDownload, planSummary, buildDownloadSteps, quickKeys, zipNameOf, studentKey } from '../download.js';
 import { render, cls, readOnlyNow, change, debounce } from '../core.js';
 import { toast, problem } from '../feedback.js';
 import { captureFocus, restoreFocus } from '../focus.js';
 import { syncPickAll } from '../pickboxes.js';
+import { runBusy } from '../busy.js';
+import { gradeOfClass } from '../dashboard.js';
 import { app, root, painting } from '../state.js';
 import { keepProof, pairsOf, keepSchoolProof, keepPlanProof } from './evidence.js';
 import { confirmMoves } from './moves.js';
@@ -59,8 +61,19 @@ function downloadSlip(cls, studentId, kind, mode) {
 }
 
 /** 多位學生的預警單打包成一個 zip */
-function downloadSlips(cls, studentIds, mode) {
-  const files = studentIds.map((id) => slipFile(cls, id, 'docx', mode)).filter(Boolean);
+function* slipSteps(cls, studentIds, mode) {
+  const files = [];
+  for (const [i, id] of studentIds.entries()) {
+    yield { text: `正在產生第 ${i + 1}／${studentIds.length} 份預警單`, done: i, total: studentIds.length };
+    const f = slipFile(cls, id, 'docx', mode);
+    if (f) files.push(f);
+  }
+  return files;
+}
+
+async function downloadSlips(cls, studentIds, mode) {
+  const files = await runBusy(root, slipSteps(cls, studentIds, mode));
+  if (!files) return;
   if (!files.length) return;
   keepProof('預警單', 'slip', [{ classId: cls.id, students: studentIds }], { mode: mode || reportModeOf(app) });
   downloadFile({ bytes: createZip(files.map((f) => ({ name: f.fileName, data: f.bytes }))), mime: 'application/zip', fileName: `缺曠預警單_${fileNamePart(cls.name)}_${todayIso().replace(/-/g, '')}.zip` });
@@ -111,7 +124,7 @@ export function pickChoices() {
   return reportItems(result, { mode: reportModeOf(app), variant: app.ui.variant, scope: p.scope, studentId: p.student }).map((x) => x.subject);
 }
 
-function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) {
+async function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) {
   const mode = reportModeOf(app);
   const all = reportItems(result, { mode, variant: app.ui.variant, scope, studentId });
   const items = subjects ? all.filter((x) => subjects.includes(x.subject)) : all;
@@ -119,7 +132,8 @@ function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) 
   if (!items.length) { problem('沒有需要產生報告的科目'); return false; }
   const name = scope === 'student' || scope === 'student-flagged' ? `缺課明細表_${result.students.find((s) => s.student.id === studentId)?.student.name ?? ''}` : '缺課明細表_已達';
   const label = `${name}${mode === officialOf(app.data) ? '' : '_參考試算'}${sections ? '_選擇版' : ''}`;
-  const out = bundleReports(app.data, c, result, items, kinds, label, sections, new Date(), { mode, summaries: !partial });   // 只挑幾科時不附總表（總表會列出全部科目）
+  const out = await runBusy(root, bundleReportsSteps(app.data, c, result, items, kinds, label, sections, new Date(), { mode, summaries: !partial }));   // 只挑幾科時不附總表（總表會列出全部科目）
+  if (!out) return false;
   if (out.count) { downloadFile(out.file); keepProof('缺課明細表', 'evidence', [{ classId: c.id, pairs: pairsOf(items) }], { mode }); }
   const what = kinds.map((k) => (k === 'docx' ? 'Word' : 'Excel')).join('＋');
   const extra = out.summaryCount ? `，另附總表 ${out.summaryCount} 人` : '';
@@ -129,11 +143,11 @@ function downloadBundle(c, result, scope, studentId, kinds, sections, subjects) 
 
 /** 第 1 項：全校（或年級）整批缺課明細表，每班一個資料夾 */
 /** 全校預警單（設計稿 P02）：預警單以班為單位，依班分開，每班一個資料夾 */
-function downloadSchoolSlips(keys, mode) {
-  const members = rangeClasses(app.data, app.ui.range);
+function* schoolSlipSteps(members, keys, mode) {
   const folders = new Map();
   const scopes = new Map();
-  for (const key of keys) {
+  for (const [i, key] of keys.entries()) {
+    yield { text: `正在產生第 ${i + 1}／${keys.length} 份預警單`, done: i, total: keys.length };
     const [classId, studentId] = key.split(':');
     const k = members.find((x) => x.id === classId);
     if (!k) continue;
@@ -143,6 +157,14 @@ function downloadSchoolSlips(keys, mode) {
     if (!folders.has(k.name)) folders.set(k.name, []);
     folders.get(k.name).push(f);
   }
+  return { folders, scopes };
+}
+
+async function downloadSchoolSlips(keys, mode) {
+  const members = rangeClasses(app.data, app.ui.range);
+  const got = await runBusy(root, schoolSlipSteps(members, keys, mode));
+  if (!got) return;
+  const { folders, scopes } = got;
   const files = [...folders].flatMap(([name, list]) => list.map((f) => ({ name: `${fileNamePart(name)}/${f.fileName}`, data: f.bytes })));
   if (!files.length) { problem('沒有要預警的學生'); return; }
   downloadFile({ bytes: createZip(files), mime: 'application/zip', fileName: `缺曠預警單_${fileNamePart(rangeName(app.data, app.ui))}_${todayIso().replace(/-/g, '')}.zip` });
@@ -151,13 +173,12 @@ function downloadSchoolSlips(keys, mode) {
 }
 
 /** 全校的班級總表（設計稿 P02）：每班一份 Word＋Excel，依班分開 */
-function downloadSchoolSummaries() {
-  const mode = reportModeOf(app);
-  const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
+function* schoolSummarySteps(members, mode) {
   const files = [];
   const failed = [];
   const done = [];
-  for (const k of members) {
+  for (const [i, k] of members.entries()) {
+    yield { text: `正在產生第 ${i + 1}／${members.length} 班的班級總表`, done: i, total: members.length };
     if (!hasAbsenceData(app.data, [k])) continue;   // 沒有缺曠紀錄的班不出總表（按鈕旁已寫明）
     const result = compute(app.data, k, app.rev);
     if (!result || result.error) { failed.push(k.name); continue; }
@@ -167,6 +188,15 @@ function downloadSchoolSummaries() {
       done.push({ classId: k.id });
     } catch (err) { failed.push(`${k.name}（${err.message}）`); }
   }
+  return { files, failed, done };
+}
+
+async function downloadSchoolSummaries() {
+  const mode = reportModeOf(app);
+  const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
+  const got = await runBusy(root, schoolSummarySteps(members, mode));
+  if (!got) return;
+  const { files, failed, done } = got;
   if (!files.length) { problem(`無法產生班級總表：${failed.join('、') || '這個範圍沒有可以計算的班級'}`); return; }
   downloadFile({ bytes: createZip(files), mime: 'application/zip', fileName: `班級總表_${fileNamePart(rangeName(app.data, app.ui))}_${todayIso().replace(/-/g, '')}.zip` });
   keepProof('班級總表', 'class', done, { mode });
@@ -206,7 +236,7 @@ function dlModel() {
   const only = dl.scope === 'student' && !dl.others ? dl.student : '';
   const key = JSON.stringify([app.rev, dl.scope, dl.cls, app.ui.range, mode, variant]);
   if (dlCache?.key !== key) {
-    const roster = dialogRoster(dlParts(dl), mode, variant);
+    const roster = dialogRoster(dlParts(dl), mode, variant).map((g) => ({ ...g, grade: gradeOfClass(app.data, g.cls) }));
     const orders = roster.map((g) => subjectOrder(timetableOf(app.data, g.cls)));
     dlCache = { key, roster, rank: (x) => Math.min(999, ...orders.map((f) => f(x))), statsBy: new Map() };
   }
@@ -285,7 +315,7 @@ function openDl(scope, clsId, studentId) {
     // 從學生頁開：不沿用先前勾的班級總表、全校總表、待處理清單（避免和給這位學生家長的預警單併在一起）
     const own = dl.prefs.reports.filter((k) => !['class', 'school', 'todo'].includes(k));
     dl.prefs = { ...dl.prefs, reports: own.length ? own : ['slip'] };
-  } else dl.selected = overKeys(m.roster);
+  }
   if (m.trial && !dl.prefs.reports.some((k) => k !== 'evidence')) dl.prefs.reports = ['slip'];
   renderDl();
   document.getElementById('dl-title')?.focus();
@@ -293,9 +323,17 @@ function openDl(scope, clsId, studentId) {
 
 export function closeDl() { app.ui.dl = null; dlCache = null; renderDl(); }
 
-function dlSelect(test) {
-  const m = dlModel();
-  app.ui.dl.selected = m.roster.flatMap((g) => g.students.filter(test).map((x) => x.key));
+/** 快速複選（#502）：按一顆就照兩排目前按下的重新勾選；「全部」與各年級互斥 */
+function dlQuick(row, value) {
+  const dl = app.ui.dl;
+  const on = new Set(dl.quick?.[row] ?? []);
+  if (on.has(value)) on.delete(value);
+  else {
+    if (row === 'range') { if (value === 'all') on.clear(); else on.delete('all'); }
+    on.add(value);
+  }
+  dl.quick = { range: [], status: [], ...dl.quick, [row]: [...on] };
+  dl.selected = quickKeys(dlModel().roster, dl.quick.range, dl.quick.status);
   renderDl();
 }
 
@@ -310,7 +348,7 @@ function dlPrefs(fn) {
 }
 
 /** 按「下載」：缺課明細表、各科總表是正式文件，先確認調課單與待處理事項（和各頁直接下載一樣） */
-function dlDownload(t) {
+async function dlDownload(t) {
   const m = dlModel();
   if (!m?.plan.files.length) return;
   if (m.prefs.reports.some((k) => k !== 'slip' && k !== 'todo') && (!confirmMoves(t) || !confirmOpen(t))) return;
@@ -325,7 +363,8 @@ function dlDownload(t) {
     if (!list) throw new Error('還不能計算，無法產生待處理清單');
     return (format === 'docx' ? renderTodoDocx : renderTodoXlsx)({ ...list, omit: m.plan.omit?.todo });
   };
-  const out = buildDownload(app.data, m.plan, { mode: m.mode, variant: m.variant, today: todayIso(), zipName, school, todo });
+  const out = await runBusy(root, buildDownloadSteps(app.data, m.plan, { mode: m.mode, variant: m.variant, today: todayIso(), zipName, school, todo }));
+  if (!out || !app.ui.dl) return;
   const jobs = [];
   try { const merged = mergedPrint(out.prints, zipName); if (merged) jobs.push(merged); } catch (err) { out.failed.push({ name: 'PDF', message: err.message }); }
   jobs.push(...out.prints.filter((p) => p.html));
@@ -382,13 +421,14 @@ function downloadReviewList() {
   toast(`已產生複核清單（${list.rows.length} 筆）`);
 }
 
-function downloadSchoolBundle() {
+async function downloadSchoolBundle() {
   const mode = reportModeOf(app);
   const members = rangeClasses(app.data, app.ui.range).filter((x) => canCompute(app.data, x));
   const parts = members.map((cls) => { const result = formalResult(app.data, cls, compute(app.data, cls, app.rev)); return { cls, result, items: result.error ? [] : reportItems(result, { mode, variant: app.ui.variant, scope: 'flagged' }) }; });
   if (!parts.some((p) => p.items.length)) { problem('沒有需要產生報告的科目'); return; }
   const label = `缺課明細表_已達${mode === officialOf(app.data) ? '' : '_參考試算'}`;
-  const out = bundleSchool(app.data, parts, ['docx', 'xlsx'], label, rangeName(app.data, app.ui), undefined, new Date(), { mode, summaries: true });
+  const out = await runBusy(root, bundleSchoolSteps(app.data, parts, ['docx', 'xlsx'], label, rangeName(app.data, app.ui), undefined, new Date(), { mode, summaries: true }));
+  if (!out) return;
   if (out.count) { downloadFile(out.file); keepProof('缺課明細表', 'evidence', parts.filter((p) => p.items.length).map((p) => ({ classId: p.cls.id, pairs: pairsOf(p.items) })), { mode }); }
   const extra = out.summaryCount ? `，另附總表 ${out.summaryCount} 人` : '';
   (out.failed.length ? problem : toast)(out.failed.length ? `已打包 ${out.classCount} 班 ${out.count} 份${extra}；${out.failed.length} 份自我核對不一致未輸出` : `已打包 ${out.classCount} 班 ${out.count} 份${extra}，每班一個資料夾`);
@@ -437,8 +477,8 @@ export const downloadClick = {
   },
   'dl-backdrop': ({ t, e }) => { if (e.target === t) closeDl(); },
   'dl-close': () => { closeDl(); },
-  'dl-all': ({ d }) => { dlSelect(() => !!d.value); },
-  'dl-over': () => { dlSelect((s) => s.over.length > 0); },
+  'dl-quick': ({ d }) => { dlQuick(d.row, d.key); },
+  'dl-clear': () => { app.ui.dl.quick = null; app.ui.dl.selected = []; renderDl(); },
   'dl-open': ({ d }) => { const open = new Set(app.ui.dl.open ?? []); if (open.has(d.cls)) open.delete(d.cls); else open.add(d.cls); app.ui.dl.open = [...open]; renderDl(); },
   'dl-others': () => { app.ui.dl.others = true; renderDl(); },
   'dl-moresubj': () => { app.ui.dl.moreSubj = true; renderDl(); },
@@ -461,7 +501,7 @@ export const downloadClick = {
   'pick-subj-all': ({ d }) => { if (app.ui.pick) { app.ui.pick.off = d.value ? [] : pickChoices(); render(); } },
   'pick-mode': ({ d }) => { app.ui.pickMode = d.value; app.ui.pickModeSet = true; render(); },
   'pick-all': ({ d }) => { change((data) => { data.settings.reportSections = d.value === '1' ? REPORT_SECTIONS.map((x) => x.key) : []; }); },
-  'pick-download': ({ t, c }) => {
+  'pick-download': async ({ t, c }) => {
     if (!officialOnly() || !confirmMoves(t) || !confirmOpen(t)) return;
     const p = app.ui.pick;
     const kinds = [app.ui.pickWord !== false ? 'docx' : null, app.ui.pickExcel !== false ? 'xlsx' : null].filter(Boolean);
@@ -474,7 +514,7 @@ export const downloadClick = {
         if (kinds.length) keepProof('缺課明細表', 'evidence', [{ classId: c.id, pairs: [[p.student, p.subject]] }], { mode: reportModeOf(app) });
         toast(`已產生${out.model.edition.label}：${kinds.map((k) => out[k].fileName).join('、')}（自我核對 ${out.model.checks.length} 項皆一致）`);
       } catch (err) { problem(err.message); return; }
-    } else if (!downloadBundle(c, result, p.scope, p.student, kinds, sections, pickedSubjects(p, pickChoices()))) return;
+    } else if (!(await downloadBundle(c, result, p.scope, p.student, kinds, sections, pickedSubjects(p, pickChoices())))) return;
     app.ui.pick = null; render();
   },
   'slip-all': ({ d, c }) => { downloadSlips(c, d.students.split(','), d.mode); },
@@ -490,7 +530,7 @@ const dlStChange = ({ t, d, a }) => {
   const keys = a === 'dl-st' ? [d.key] : (m.roster.find((g) => g.cls.id === d.cls)?.students ?? []).map((x) => x.key);
   const sel = new Set(app.ui.dl.selected);
   for (const k of keys) { if (t.checked) sel.add(k); else sel.delete(k); }
-  app.ui.dl.selected = [...sel]; renderDl();
+  app.ui.dl.selected = [...sel]; app.ui.dl.quick = null; renderDl();   // 手動改過，快速鈕不再代表目前的勾選
 };
 
 const dlRepChange = ({ t, d, a }) => {

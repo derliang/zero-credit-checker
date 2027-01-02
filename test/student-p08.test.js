@@ -11,8 +11,8 @@ test('學生頁照設計稿 P08：結論列放在姓名下，已達用紅色狀�
 });
 
 test('學生頁照設計稿 P08：右上兩顆下載按鈕，各科有缺課長條和 1/3 虛線', () => {
-  assert.match(src, /data-action="slip-dl"[^>]*>\$\{icon\('download', 18\)\}下載預警單/);
-  assert.match(src, /data-action="report-summary"[^>]*>\$\{icon\('download', 18\)\}下載各科總表/);
+  assert.match(src, /data-action="slip-dl"[^>]*>\$\{fileLabel\('word', '預警單', 18\)\}/);
+  assert.match(src, /data-action="report-summary"[^>]*>\$\{fileLabel\('word', '各科總表', 18\)\}/);
   // 長條 gapBar 和「離 1/3 多遠」圖卡共用（#427 U5），虛線畫在元件裡
   assert.match(src, /\$\{gapBar\(/);
   assert.match(readFileSync(new URL('../app/views/studentcharts.js', import.meta.url), 'utf8'), /gap-third/);

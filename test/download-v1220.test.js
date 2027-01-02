@@ -7,7 +7,7 @@ import { compute } from '../app/model.js';
 import { officialOf } from '../app/ui.js';
 import { readZip } from '../src/report/index.js';
 import {
-  downloadPrefs, savePrefs, DEFAULT_PREFS, dialogRoster, overKeys, onlyStudent, subjectStats, planDownload, planSummary, buildDownload, zipNameOf,
+  downloadPrefs, savePrefs, DEFAULT_PREFS, dialogRoster, overKeys, onlyStudent, subjectStats, planDownload, planSummary, buildDownload, zipNameOf, buildDownloadSteps, quickKeys,
 } from '../app/download.js';
 import { downloadDialog, matchStudent, shownStudents, shownSubjects } from '../app/views/downloaddlg.js';
 
@@ -22,7 +22,7 @@ const keyOf = (roster, name) => roster.flatMap((g) => g.students).find((s) => s.
 const prefs = (over = {}) => ({ ...DEFAULT_PREFS, reports: ['slip'], formats: ['docx'], subjects: [], ...over });
 const text = (bytes, part = 'word/document.xml') => new TextDecoder().decode(readZip(bytes).get(part));
 
-test('預設勾已超標的學生；科目有人超標的排前面', () => {
+test('有超標科目的學生；科目有人超標的排前面', () => {
   const { roster } = setup();
   const keys = overKeys(roster);
   assert.equal(keys.length, 4);
@@ -137,22 +137,16 @@ test('視窗：五區、每個清單都有全選（全部勾了變全不選）�
   const dl = { scope: 'school', selected: overKeys(roster), prefs: prefs(), q: '', open: [] };
   const plan = planDownload(roster, dl.selected, dl.prefs, { mode });
   const out = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: planSummary(plan, dl.prefs), title: '下載報表・全校', trial: false }));
-  for (const s of ['1 報表', '2 學生', '3 科目', '4 條項', '5 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '只選達提醒門檻的', '勾班名＝本班全選',
-    '（3 位達提醒・12 人）', '＋ 顯示其他 9 位未達提醒的學生', '達提醒門檻的所有科目', '一人一檔（多科合併）', '取消', '下載']) assert.ok(out.includes(s), s);
-  // 全站原則（2026-12-28）：一顆「全選」，全部勾了變「全不選」，取代「全選」「取消選取」兩顆
-  assert.equal((out.match(/data-action="dl-all"/g) ?? []).length, 1);
-  assert.match(out, /data-action="dl-all" data-value="1"[^>]*>全選</);
-  assert.ok(!out.includes('data-action="dl-none"'));
+  for (const s of ['1 報表', '2 學生', '3 科目', '4 條項', '5 檔案怎麼分', '可複選', '已選 4 位', '找學生：姓名、學號或座號', '全部清除', '達 0 分', '預警', '提醒', '勾班名＝本班全選',
+    '（已選 3／12）', '＋ 顯示其他 9 位未達提醒的學生', '達提醒門檻的所有科目', '一人一檔（多科合併）', '取消', '下載ZIP檔']) assert.ok(out.includes(s), s);
+  // #502：學生區用快速鈕和「全部清除」，不再有「只選達提醒門檻的」
+  assert.ok(!out.includes('data-action="dl-over"') && !out.includes('data-action="dl-all"'));
   assert.ok(out.includes('✕ 已達') && out.includes('! 預警'));
   // 指定科目：科目清單也有全選
   dl.prefs = prefs({ subjectMode: 'pick', subjects: ['數學'] });
   const out2 = String(downloadDialog(dl, { roster, stats: subjectStats(roster), plan, summary: { line: 'x', note: '' }, title: 't', trial: false }));
   assert.ok(out2.includes('data-action="dl-sall"') && !out2.includes('data-action="dl-snone"'));
   assert.ok(out2.includes('無人達提醒') && out2.includes('1 位達提醒'));
-  // 全部學生都勾了 → 按鈕變「全不選」
-  const all = { ...dl, selected: roster.flatMap((g) => g.students.map((x) => x.key)) };
-  const out3 = String(downloadDialog(all, { roster, stats: subjectStats(roster), plan, summary: { line: 'x', note: '' }, title: 't', trial: false }));
-  assert.match(out3, /data-action="dl-all" data-value=""[^>]*>全不選</);
 });
 
 test('從學生頁打開：只列這位學生，其他人收合；科目先列他超標的，其餘收在「其他 N 科」', () => {
@@ -199,12 +193,43 @@ test('各頁原本的下載按鈕保留，旁邊多「自訂下載…」；選�
   assert.equal((ov.match(/data-action="dl-open-dialog"/g) ?? []).length, 2, '全校與單班各一個');
   for (const a of ['report-bundle', 'slip-school', 'summary-school', 'slip-all', 'report-summary']) assert.ok(ov.includes(`data-action="${a}"`), a);
   assert.ok(stu.includes('data-action="dl-open-dialog" data-scope="student"'));
-  assert.ok(stu.includes('下載預警單') && stu.includes('下載各科總表'));
+  assert.ok(stu.includes("fileLabel('word', '預警單'") && stu.includes("fileLabel('word', '各科總表'"));
   for (const f of ['reportpick.js', 'settings.js', 'downloaddlg.js']) {
     const src = readFileSync(new URL(`../app/views/${f}`, import.meta.url), 'utf8');
     assert.ok(/pick(All|Toggle)\(/.test(src), f);
     assert.ok(!src.includes('取消選取'), f);
   }
+});
+
+test('#502：快速複選兩排都符合才勾；只按一排照那一排；都沒按就不勾', () => {
+  const { roster } = setup();
+  const graded = roster.map((g) => ({ ...g, grade: 1 }));
+  const all = graded.flatMap((g) => g.students.map((s) => s.key));
+  assert.deepEqual(quickKeys(graded, [], []), []);
+  assert.deepEqual(quickKeys(graded, ['all'], []), all);
+  assert.deepEqual(quickKeys(graded, ['1'], []), all);
+  assert.deepEqual(quickKeys(graded, ['2'], []), []);
+  const reached = graded.flatMap((g) => g.students.filter((s) => s.level === 'reached').map((s) => s.key));
+  assert.ok(reached.length);
+  assert.deepEqual(quickKeys(graded, [], ['reached']), reached);
+  assert.deepEqual(quickKeys(graded, ['1'], ['reached']), reached);
+  assert.deepEqual(quickKeys(graded, ['2'], ['reached']), []);
+  assert.deepEqual(new Set(quickKeys(graded, [], ['reached', 'near', 'remind'])), new Set(overKeys(graded)));
+});
+
+test('#506：產生檔案逐份回報進度，跑完和同步版結果相同', () => {
+  const { d: data, mode, roster } = setup();
+  const variant = 'noExclusion';
+  const p = prefs();
+  const plan = planDownload(roster, overKeys(roster), p, { mode });
+  const ctx = { mode, variant, today: '2026-12-28', zipName: 'x.zip', now: new Date('2026-12-28T00:00:00Z') };
+  const gen = buildDownloadSteps(data, plan, ctx);
+  const steps = [];
+  let r = gen.next();
+  while (!r.done) { steps.push(r.value); r = gen.next(); }
+  assert.equal(steps.length, plan.files.length);
+  assert.ok(steps[0].text.includes(`第 1／${plan.files.length} 份`));
+  assert.equal(r.value.made, buildDownload(data, plan, ctx).made);
 });
 
 test('第 22 項：學生名單依嚴重程度排（已達 → 預警 → 提醒），同級依座號', async () => {

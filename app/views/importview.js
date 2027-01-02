@@ -1,5 +1,6 @@
 // 匯入預覽對話框（DESIGN.md §4，Issue #10）：行事曆 ICS、Word 課表、Word 調課單、缺曠檔、備份檔。
 // 選好檔案就開對話框；按「套用」前不改動任何資料，Esc 或取消＝放棄。
+import { fileIcon } from '../filebtn.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { html, raw, fmtDate, periodLabel, wdName, readableDates, modeLabel, officialOf, splitText } from '../ui.js';
 import { LEAVE_TYPES as LEAVE } from '../../src/index.js';
@@ -611,7 +612,7 @@ function backupPreview(app, b) {
     body: html`<div class="note warn">! 還原會取代目前所有資料。${app.mode === 'folder' ? '還原前會先在資料夾的「備份」子資料夾留一份目前的資料。' : ''}</div>
       <div class="scroll"><table class="t"><thead><tr><th>項目</th><th>目前</th><th>備份</th></tr></thead>
         <tbody>${row('班級', 'classes')}${row('學生', 'students')}${row('缺曠最後日期', 'last')}${row('調課筆數', 'moves')}${row('補登筆數', 'roll')}</tbody></table></div>
-      ${unsaved ? html`<div class="note danger">✕ 目前有 ${unsaved} 項修改還沒下載。請先下載存檔，才能還原。<div class="actions"><button class="btn" data-action="manual-download">下載目前的存檔</button></div></div>` : ''}`,
+      ${unsaved ? html`<div class="note danger">✕ 目前有 ${unsaved} 項修改還沒下載。請先下載存檔，才能還原。<div class="actions"><button class="btn" data-action="manual-download">${fileIcon('save')}下載目前的存檔</button></div></div>` : ''}`,
     note: '按套用前不會改動任何資料。',
     apply: html`<button class="btn primary" data-action="backup-apply" ${unsaved ? 'disabled' : ''}>以這份備份取代目前資料</button>`,
   };

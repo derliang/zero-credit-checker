@@ -14,6 +14,7 @@
   --exam: #5E5AA0; --exam-soft: #EDECF7; --exam-text: #45417F;
   --event: #3C6E9E; --event-soft: #E5EEF6; --event-text: #2C5478;
   --alt: #8E4468; --alt-soft: #F6E8EF; --alt-text: #7A3558;
+  --fmt-word: #1F5AA8; --fmt-excel: #1B6E3F; --fmt-pdf: #B3261E; --folder: #F5C23B; --folder-line: #9A6B00;
   --on-select: #FFFFFF; --on-danger: #FFFFFF; --on-grade: #FFFFFF;
   --grade-10: #8E6656; --grade-11: #5F7445; --grade-12: #8A5368;
   --radius-sm: 6px; --radius-md: 8px; --radius-lg: 12px;
@@ -35,6 +36,7 @@
     --ground: #13171D; --surface: #1B2028; --surface-sunk: #222833; --tab-back: #262C36;
     --line: #2E3540; --line-strong: #454D5A; --control-border: #737B88;
     --accent: #E08A66; --heat3-ink: #13171D;
+    --fmt-word: #8AB8F5; --fmt-excel: #7CCB9D; --fmt-pdf: #F29A92; --folder: #F2C14E; --folder-line: #FFE1A0;
     --select: #C9D3E2; --select-hover: #E3E9F2; --select-soft: #2A3340; --on-select: #13171D; --focus: #C9D3E2;
     --ok: #62B68C; --ok-soft: #173022; --ok-text: #93D3B1;
     --swap: #62B68C; --swap-soft: #173022; --swap-text: #93D3B1;
@@ -55,6 +57,7 @@
     --ground: #13171D; --surface: #1B2028; --surface-sunk: #222833; --tab-back: #262C36;
     --line: #2E3540; --line-strong: #454D5A; --control-border: #737B88;
     --accent: #E08A66; --heat3-ink: #13171D;
+    --fmt-word: #8AB8F5; --fmt-excel: #7CCB9D; --fmt-pdf: #F29A92; --folder: #F2C14E; --folder-line: #FFE1A0;
     --select: #C9D3E2; --select-hover: #E3E9F2; --select-soft: #2A3340; --on-select: #13171D; --focus: #C9D3E2;
     --ok: #62B68C; --ok-soft: #173022; --ok-text: #93D3B1;
     --swap: #62B68C; --swap-soft: #173022; --swap-text: #93D3B1;
@@ -215,10 +218,19 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .btn { font: inherit; font-weight: 400; min-height: 44px; padding: 0 var(--sp-lg); border-radius: var(--radius-md); border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: var(--sp-sm); text-decoration: none; }
 .btn:hover { border-color: var(--control-border); }
 .btn.primary { background: var(--select); border-color: var(--select); color: var(--on-select); }
-.btn.primary:hover { background: var(--select-hover); }
+.btn.primary:hover:not([disabled]) { background: var(--select-hover); }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.sm { min-height: 36px; padding: 0 var(--sp-2h); font-size: var(--fs-sm); line-height: var(--lh-sm); }
-.btn[disabled] { background: var(--line-strong); border-color: var(--line-strong); color: var(--ink); cursor: not-allowed; }
+/* 反灰的按鈕：滑鼠停在上面樣式不變（Issue 484） */
+.btn[disabled], .btn[disabled]:hover { background: var(--line-strong); border-color: var(--line-strong); color: var(--ink); cursor: not-allowed; }
+/* 下載按鈕的檔案格式色（Issue 499）：和狀態色分開的三個 token */
+.btn.fmt-word:not([disabled]) { color: var(--fmt-word); border-color: var(--fmt-word); background: var(--surface); }
+.btn.fmt-excel:not([disabled]) { color: var(--fmt-excel); border-color: var(--fmt-excel); background: var(--surface); }
+.btn.fmt-pdf:not([disabled]) { color: var(--fmt-pdf); border-color: var(--fmt-pdf); background: var(--surface); }
+.btn.fmt-word:not([disabled]):hover, .btn.fmt-excel:not([disabled]):hover, .btn.fmt-pdf:not([disabled]):hover { background: var(--surface-sunk); }
+.ic-folder { fill: var(--folder); stroke: var(--folder-line); }
+.busy-back { z-index: 80; }
+.busy-dialog { width: min(520px, 100%); }
 .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--radius-md); overflow: hidden; }
 .seg button { font: inherit; font-weight: 400; min-height: 42px; padding: 0 var(--sp-3h); border: 0; border-right: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
 .seg button:last-child { border-right: 0; }
@@ -546,7 +558,9 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 .btn.ghost:hover { background: var(--surface-sunk); }
 .top { display: flex; align-items: center; gap: var(--sp-sm) var(--sp-lg); flex-wrap: wrap; min-height: 56px; width: 100%; }
 .top .spacer { flex: 1 1 0; min-width: 0; }
-@media screen and (min-width: 720px) and (max-width: 1399px) { .top { column-gap: var(--sp-sm); } }
+/* 手動存檔的狀態最長，寬到 1699px 前欄距都用小的，頁首才留在一列（Issue 479） */
+@media screen and (min-width: 720px) and (max-width: 1699px) { .top { column-gap: var(--sp-sm); } }
+@media screen and (min-width: 720px) and (max-width: 1399px) { .top .tab-long { display: none; } }
 .flow { display: flex; gap: var(--sp-1h); align-items: stretch; width: 100%; padding: var(--sp-xs) 0 var(--sp-sm); container: flow / inline-size; }
 /* 上一步｜六步｜下一步同一列（2026-12-30，取代頁底列與頁首下方的狀態列） */
 .flow-div { flex: none; width: 1px; background: var(--line); }
@@ -575,7 +589,6 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 /* 明細頁：所屬步驟只畫淡框，不加寬（DESIGN.md §38） */
 .st.under { border: 1px solid var(--select); }
 .st small.st-under { grid-column: 2; grid-row: 3; color: var(--select); white-space: normal; }
-.st.on small.st-sum { -webkit-line-clamp: 2; line-clamp: 2; }
 .st.on.ok small.st-sum { color: var(--ok-text); }
 .st.on.warn { background: var(--warn-soft); border-color: var(--warn); }
 .st.on.warn, .st.on.warn small.st-sum { color: var(--warn-text); }
@@ -691,9 +704,11 @@ table.t.leave-prev { width: 100%; }
 table.t.leave-prev th, table.t.leave-prev td { vertical-align: top; }
 table.t.leave-prev tr.row-skip td { color: var(--muted); }
 .paste-pair h3 { margin: var(--sp-xs) 0 0; font-size: var(--fs-base); line-height: var(--lh-base); }
-/* 套用後的摘要列（復原這次套用） */
-.undo-bar { padding-bottom: 0; }
-.undo-bar .note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm) var(--sp-md); }
+/* 套用後的提醒（復原這次匯入…）：位置列右邊，放不下就排到下一行（Issue 478 方案 C） */
+.loc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-xs) var(--sp-lg); }
+.loc-row > .crumbs.loc { min-width: 0; }
+.undo-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); margin-left: auto; min-width: 0; }
+.undo-note { white-space: normal; }
 .row-warn td { background: var(--warn-soft); }
 .row-vacant td { background: var(--surface-sunk); }
 .row-danger td { background: var(--danger-soft); }
@@ -1455,9 +1470,8 @@ a.chip { display: inline-flex; align-items: center; justify-content: center; }
 .ov-dl-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .ov-dl-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-sm); padding: var(--sp-xs) 0; border-bottom: 1px solid var(--line); }
 .ov-dl-name { display: flex; flex-direction: column; min-width: 0; }
-.ov-dl-btns { display: flex; gap: var(--sp-xs); flex: none; }
-.ov-dl-btns .btn { width: 4.75em; justify-content: center; }
-.ov-dl-btns .btn:only-child { width: calc(9.5em + var(--sp-xs)); }
+.ov-dl-btns { display: flex; flex-direction: column; gap: var(--sp-xs); flex: none; }
+.ov-dl-btns .btn { width: 9.5em; justify-content: center; gap: var(--sp-xs); }
 @media screen and (max-width: 899px) {
   .ov-verdict { grid-template-columns: 1fr; }
   .ov-dl { padding-left: 0; padding-top: var(--sp-md); border-left: 0; border-top: 1px solid var(--line); }

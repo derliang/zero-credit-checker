@@ -135,7 +135,7 @@ export function timetablePublishDate(tt, semester = null) {
  *         needdate 這份課表推不出日期、這班已有版本，要使用者填生效日。
  * @returns {Array<{ tc, startDate: string|null, at: string, usedFrom: boolean, status: string, old: object[], like: object|null, duplicate: boolean, moved: Array<{ id, to: string }> }>}
  */
-export function planTimetableImport(data, tt, semester = null, from = '') {
+export function planTimetableImport(data, tt, semester = null, from = '', twin = null) {
   const opening = semester?.startDate || '';
   const start = (d) => d || opening;
   const published = timetablePublishDate(tt, semester);
@@ -165,6 +165,12 @@ export function planTimetableImport(data, tt, semester = null, from = '') {
       // 同一個檔、同一天，內容卻不同（在網站上改過格子）：問取代或保留
       const edited = published ? mine.find((v) => start(v.startDate) === start(own)) : null;
       if (edited) return result(edited.startDate, 'conflict', { old: [edited] });
+      // 同一批裡沒日期和有日期的同內容課表（#483，見 orderTimetableFiles）：沒日期的那份建第一版，有日期的把發布日記上去
+      if (twin?.(tc)) {
+        if (!issued) { const like = list.find((v) => sameVersion(v, tc.version)); return result(like?.startDate ?? own, 'same', { like: like ?? null }); }
+        const bare = list.find((v) => !v.published && !gen(v) && sameVersion(v, tc.version));
+        if (bare) { bare.published = issued; return result(bare.startDate, 'same', { like: bare, stamp: issued }); }
+      }
     }
     if (!issued) {
       // 內容完全相同（檔名不同也一樣）＝已經匯入過，不必問發布日（#483）
@@ -275,7 +281,7 @@ export function periodTimeNote(data) {
  *          added＝新增的檢核班級、versions＝新增的課表版本、unchanged＝已經匯入過沒重複新增的班、
  *          replaced＝有舊版本被取代的班、moved＝有舊版本改了日期的班、needDate＝沒有日期而沒新增的班（預覽會擋下）
  */
-export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId, replaceSameDate = false, from = '' } = {}) {
+export function applyTimetableImport(data, tt, chosenKeys, { semester = null, labelOf = (v) => v.label || '課表', uid = makeId, replaceSameDate = false, from = '', twin = null } = {}) {
   const chosen = new Set(chosenKeys);
   let added = 0;
   let versionsAdded = 0;
@@ -287,7 +293,7 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
   // 已存版本的發布日；舊版網站匯入的沒記，退而看檔名、生效日
   const issuedOf = (v) => v.published || (v.source ? fileNameDate(v.source, tt, semester) ?? (v.startDate > (semester?.startDate ?? '') ? v.startDate : '') : '');
   const datedLabel = (name, date) => `${name}（${date.slice(5).replace('-', '/')}起）`;
-  for (const p of planTimetableImport(data, tt, semester, from)) {
+  for (const p of planTimetableImport(data, tt, semester, from, twin)) {
     const { tc } = p;
     const sc = ensureSchoolClass(data, tc.classKey, tc.className);
     sc.className = tc.className;
@@ -317,7 +323,8 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
     if (p.status === 'needdate') needDate++;
     else if (p.duplicate) {
       unchanged++;
-      const like = list.find((x) => x.id === p.like.id);
+      const like = p.like && list.find((x) => x.id === p.like.id);
+      if (like && p.stamp) like.published = p.stamp;
       // 目前規則重讀出一樣的內容：這一版等於核對過了（#310）
       if (like) { setReadIssues(like, issues); if (tt.parser) like.parser = tt.parser; }
     } else {
@@ -357,13 +364,20 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
  */
 export function orderTimetableFiles(files, semester = null) {
   const at = (f) => f.from || timetablePublishDate(f.tt, semester) || '';
-  return files.map((f, i) => ({ ...f, i })).sort((a, b) => at(a).localeCompare(at(b)) || a.i - b.i);
+  const list = files.map((f, i) => ({ ...f, i })).sort((a, b) => at(a).localeCompare(at(b)) || a.i - b.i);
+  if (semester?.startDate) return list;
+  // 還沒有開學日時比不出有日期的那份是不是開學那一版（#483）：同一批裡沒日期和有日期、同一班內容相同的，只算一版
+  const sig = (tc) => JSON.stringify([tc.classKey, tc.version.cells ?? {}, endNoted(tc.version)]);
+  const sigs = (dated) => new Set(list.filter((f) => !!at(f) === dated).flatMap((f) => f.tt.classes.map(sig)));
+  const undated = sigs(false);
+  const dated = sigs(true);
+  return list.map((f) => ({ ...f, twin: (tc) => undated.has(sig(tc)) && dated.has(sig(tc)) }));
 }
 
 export function applyTimetableFiles(data, files, chosenKeys, options = {}) {
   const sum = {};
   for (const f of orderTimetableFiles(files, options.semester ?? null)) {
-    const out = applyTimetableImport(data, f.tt, chosenKeys, { ...options, from: f.from });
+    const out = applyTimetableImport(data, f.tt, chosenKeys, { ...options, from: f.from, twin: f.twin });
     for (const [k, v] of Object.entries(out)) sum[k] = k === 'stored' ? Math.max(sum[k] ?? 0, v) : (sum[k] ?? 0) + v;
   }
   return sum;
@@ -395,8 +409,8 @@ export function planTimetableFiles(data, files, chosenKeys, options = {}) {
   const copy = structuredClone(data);
   const plans = [];
   for (const f of orderTimetableFiles(files, semester)) {
-    plans[f.i] = planTimetableImport(copy, f.tt, semester, f.from);
-    applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from });
+    plans[f.i] = planTimetableImport(copy, f.tt, semester, f.from, f.twin);
+    applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from, twin: f.twin });
   }
   return plans;
 }

@@ -186,16 +186,16 @@ export function studentView(app, cls, result, studentId) {
     <section class="card stu-judge sticky-list">
       <div class="card-head"><h2>各科判定</h2>${modeTag(app)}</div>
       <div class="scroll"><table class="t stack stu-subj" data-freeze="1">
-        <thead><tr><th>科目</th><th>${trial ? html`判定（參考試算：${modeLabel(mode)}）` : '正式判定'}</th><th class="gap-col">缺課／應出席節數<span class="small muted">（虛線＝1/3）</span></th><th class="num">${GAP_HEAD}（${trial ? '參考' : '正式'}）</th><th>操作</th></tr></thead>
+        <thead><tr><th>科目</th><th>${trial ? html`判定（參考試算：${modeLabel(mode)}）` : '正式判定'}</th><th class="gap-col">缺課／應出席節數<span class="small muted">（虛線＝1/3）</span></th><th class="num">${GAP_HEAD}（${trial ? '參考' : '正式'}）</th><th class="no-print">操作</th></tr></thead>
         <tbody>${subs.map((sr) => { const v = verdictView(sr, variant, mode); const m = (k) => sr.modes[k][variant];
-          if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td><td class="muted" data-label="缺課">—</td><td class="num muted td-rest" data-label="${GAP_HEAD}">—</td><td></td></tr>`;
+          if (pend) return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 待驗算</span></td><td class="muted" data-label="缺課">—</td><td class="num muted td-rest" data-label="${GAP_HEAD}">—</td><td class="no-print"></td></tr>`;
           if (v.cls === 'held') return html`<tr><td class="td-head">${sr.subject}</td><td class="td-verdict"><span class="pill danger">✕ 暫停判定</span> <span class="small">${v.text}</span></td><td class="muted" data-label="缺課">—</td><td class="num muted td-rest" data-label="${GAP_HEAD}">—</td>
-            <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`;
+            <td class="td-end no-print"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`;
           const elective = result.subjects.find((x) => x.subject === sr.subject)?.elective;
           return html`<tr><td class="td-head">${sr.subject}${elective ? html` <span class="tag">${electiveTag(elective, officialResult(sr, variant, mode).reached)}</span><div class="small muted">${ELECTIVE_NOTE}</div>${actualCourseField(cls, studentId, sr.subject)}` : ''}</td><td class="td-verdict"><span class="badge v-${v.cls}">${v.badge}</span> <span class="small">${v.text}</span>${uncertainNote(sr, officialOf(app.data), variant) ? html`<div class="small move-mark">▲ ${uncertainNote(sr, officialOf(app.data), variant)}</div>` : sr.notices?.length ? html`<div class="small move-mark">! 調課待處理</div>` : ''}${doubtMark(doubts.get(sr.subject))}</td>
             <td class="gap-col" data-label="缺課">${gapBar(m(mode), m(mode).level)}<span class="small muted">${m(mode).numerator}／${m(mode).total}${m(mode).numerator ? `・${splitText(m(mode))}` : ''}</span></td>
             <td class="num td-rest" data-label="${GAP_HEAD}">${officialResult(sr, variant, mode).reached ? '已達' : gapCell(officialResult(sr, variant, mode).remaining)}</td>
-            <td class="td-end"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`; })}</tbody>
+            <td class="td-end no-print"><a class="btn sm" href="#/subject/${encodeURIComponent(studentId)}/${encodeURIComponent(sr.subject)}">明細</a></td></tr>`; })}</tbody>
       </table></div>
       ${st.absences.some((a) => a.majorEvent) || variant === 'majorExcluded' ? html`<div class="actions no-print">${variantSeg(app.ui)}</div>` : ''}
     </section>

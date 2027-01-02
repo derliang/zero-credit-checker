@@ -16,9 +16,9 @@ export function freezeOffsets(widths, n) {
   return out;
 }
 
-/** 捲動狀態：能否往左、往右（容許 1px 誤差） */
+/** 捲動狀態：能否往左、往右（容許 1px 誤差）。可見寬 0＝在收合區裡還沒顯示，不算超出 */
 export function scrollState({ scrollLeft, scrollWidth, clientWidth }) {
-  const over = scrollWidth - clientWidth > 1;
+  const over = clientWidth > 0 && scrollWidth - clientWidth > 1;
   return { over, left: over && scrollLeft > 1, right: over && scrollLeft + clientWidth < scrollWidth - 1 };
 }
 
@@ -117,6 +117,15 @@ function update(box) {
   if (!s.over && st.x) setX(box, 0);
 }
 
+/** 寬度變了（視窗改大小、收合區展開）：固定欄與水平位置重算 */
+function refresh(box) {
+  const st = state.get(box);
+  if (!st) return;
+  const t = box.querySelector(':scope > table');
+  if (t) st.frozen = freeze(t);
+  setX(box, st.x);
+}
+
 /** render 之後呼叫：幫每個 .scroll 接上下方捲軸、固定欄、邊緣淡出 */
 export function enhanceWideTables(root) {
   for (const box of root.querySelectorAll('.scroll')) {
@@ -159,6 +168,8 @@ export function enhanceWideTables(root) {
       setX(box, revealX(st.x, { cellLeft: left, cellRight: left + cell.offsetWidth, clientWidth: box.clientWidth, frozen: st.frozen }));
       box.scrollLeft = 0;   // 瀏覽器自己捲 clip 區時拉回（表格位置只由 transform 決定）
     });
+    // 收合區裡的表格畫出來時寬 0，展開才量得到（Issue 476）
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => refresh(box)).observe(box);
     update(box);
   }
 }
@@ -174,13 +185,7 @@ export function watchWideTables(getRoot) {
     queued = true;
     requestAnimationFrame(() => {
       queued = false;
-      for (const box of getRoot().querySelectorAll('.scroll')) {
-        const st = state.get(box);
-        if (!st) continue;
-        const t = box.querySelector(':scope > table');
-        if (t) st.frozen = freeze(t);
-        setX(box, st.x);
-      }
+      for (const box of getRoot().querySelectorAll('.scroll')) refresh(box);
     });
   });
 }

@@ -84,6 +84,16 @@ test('取消單先認內容完全相同的原單，不被同一天、只碰到�
   }
 });
 
+test('班級通知單和教師聯分開存：取消單一起取消兩聯，和只存班級通知單的結果相同', () => {
+  const notice = [mv('a1', 1, '2026-09-01', '國', MON, WED), mv('a2', 1, '2026-09-01', '英', WED, TUE), mv('a3', 1, '2026-09-01', '數', TUE, MON)];
+  const teacher = [mv('t1', 1, '2026-09-01', '國', MON, TUE, { sheetId: '甲#師1@2026-09-01', source: '教師聯' }), mv('t2', 1, '2026-09-01', '數', TUE, MON, { sheetId: '甲#師1@2026-09-01', source: '教師聯' })];
+  const cancel = [mv('c1', 1, '2026-09-02', '國', MON, TUE, { slip: 'cancel' }), mv('c2', 1, '2026-09-02', '數', TUE, MON, { slip: 'cancel' })];
+  for (const moves of [[...notice, ...cancel], [...teacher, ...cancel, ...notice], [...cancel, ...notice, ...teacher], [...notice, ...teacher, ...cancel]]) {
+    assert.equal(week(moves), week([]));
+    agree(moves);
+  }
+});
+
 test('原單沒寫發單日：取消單照樣認得', () => {
   const bare = ORIGINAL.slice(3).map((m) => ({ ...m, issuedDate: undefined, sheetId: '甲#1' }));
   const cancel = [mv('c1', 2, '2026-09-02', '物', THU, FRI, { slip: 'cancel' }), mv('c2', 2, '2026-09-02', '化', FRI, THU, { slip: 'cancel' })];

@@ -620,8 +620,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
     const content = (m) => `${slot(m.from)}>${slot(m.to)}`;
     // 沒有發單日又同檔名（例如每週都叫「調課單.docx」）時單號一定相同：原訂節次不同就是另一筆，不是更正
     const otherSlip = (x, m) => x.source !== m.source || (!x.issuedDate && !m.issuedDate && slot(x.from) !== slot(m.from));
-    // 舊存檔的取消單沒有記種類：同一份檔的同一個單號就是它，重匯時補上
-    const sameFile = (x, m) => !x.slip && isCancelSlip(m) && x.id === m.id && !!x.fp?.includes(print);
+    // 舊存檔的取消單沒有記種類：同一份檔（指紋或檔名相同）的同一個單號就是它，重匯時補上
+    const sameFile = (x, m) => !x.slip && isCancelSlip(m) && x.id === m.id && (!!x.fp?.includes(print) || (x.source === m.source && (x.issuedDate ?? '') === (m.issuedDate ?? '')));
     const unique = (m) => {
       // 改回舊安排的那一列是新的一次陳述：舊的那筆要留著，另給單號
       const taken = (id) => add.some((x) => x.id === id) || sc.moves.some((x) => x.id === id && (m.restated || (isCancelSlip(x) !== isCancelSlip(m) && !sameFile(x, m)) || (otherSlip(x, m) && content(x) !== content(m))));

@@ -168,7 +168,8 @@ export function recompute(input) {
       const mirror = (g, m) => [`${spot(g.from)}>${spot(g.to)}`, `${spot(g.to)}>${spot(g.from)}`].includes(`${spot(m.from)}>${spot(m.to)}`);
       // 取消單：先找整張內容都對得上的單（最近的一張；前面沒有，再看同一天發或沒寫發單日、排在後面的）
       if (void_) {
-        const fits = (old) => rows.every((m) => old.some((g) => !dropped.has(g) && g.slip !== 'cancel' && mirror(g, m)));
+        const fits = (old) => [(m) => `${spot(m.from)}>${spot(m.to)}`, (m) => `${spot(m.to)}>${spot(m.from)}`]
+          .some((turn) => rows.every((m) => old.some((g) => !dropped.has(g) && g.slip !== 'cancel' && `${spot(g.from)}>${spot(g.to)}` === turn(m))));
         const after = sheets.slice(sheets.indexOf(sh) + 1).filter((o) => o.day === sh.day || o.day === '￿').map((o) => o.list.filter((m) => whole(m) && !(m.cancelled && !cancelledBySlip(m))));
         target = earlier.filter(fits).at(-1) ?? after.find(fits) ?? null;
       }
@@ -185,6 +186,17 @@ export function recompute(input) {
         for (let more = true; more;) {
           more = false;
           for (const m of pool) if (!gone.has(m) && touches(m)) { gone.add(m); more = true; }
+        }
+        // 另一聯（班級通知單／教師聯）：同一天發、碰到同一節的換課鏈一起取消
+        if (void_) {
+          const slipDay = issuedOf(target[0]) ?? target[0].orderDate, part = (m) => /#師/.test(m.sheetId ?? '');
+          for (const o of slipDay ? sheets : []) {
+            if (o.day !== slipDay || part(o.list[0]) === part(target[0])) continue;
+            const rest = o.list.filter((m) => whole(m) && m.slip !== 'cancel' && !dropped.has(m) && !gone.has(m) && !(m.cancelled && !cancelledBySlip(m)));
+            const linked = rest.filter((m) => [...gone].some((g) => spot(g.from) === spot(m.from) || spot(g.to) === spot(m.to)));
+            for (let i = 0; i < linked.length; i++) for (const m of rest) if (!linked.includes(m) && [spot(m.from), spot(m.to)].some((x) => x === spot(linked[i].from) || x === spot(linked[i].to))) linked.push(m);
+            for (const m of linked) gone.add(m);
+          }
         }
         if (void_) for (const m of earlier.flat()) if (!dropped.has(m) && [...gone].some((g) => spot(g.from) === spot(m.from) && spot(g.to) === spot(m.to))) gone.add(m);   // 分在別的檔、內容相同的較早列
         for (const m of gone) dropped.add(m);

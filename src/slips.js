@@ -92,7 +92,18 @@ export function pairSheets(moves) {
       let best = null;
       // 取消單先認內容完全相同的那一張（含同一天發、或沒寫發單日而排在後面的）；沒有才看重疊最多的
       if (s.kind === 'cancel') {
-        const copy = (o) => { const hit = o.rows.filter((m) => !replaced.has(m) && s.rows.some((x) => same(x, m))); return o.kind !== 'cancel' && s.rows.every((m) => hit.some((y) => same(y, m))) ? { o, hit } : null; };
+        const way = (m, back) => (back ? `${at(m.to)}>${at(m.from)}` : `${at(m.from)}>${at(m.to)}`);
+        const copy = (o) => {
+          if (o.kind === 'cancel') return null;
+          const left = o.rows.filter((m) => !replaced.has(m));
+          // 整張照抄，或整張反過來寫
+          for (const back of [false, true]) {
+            const want = new Set(s.rows.map((m) => way(m, back)));
+            const hit = left.filter((m) => want.has(way(m)));
+            if (new Set(hit.map((m) => way(m))).size === want.size) return { o, hit };
+          }
+          return null;
+        };
         for (const o of live) best = copy(o) ?? best;
         for (const o of sheets.slice(sheets.indexOf(s) + 1)) if (!best && (o.date === s.date || !o.date)) best = copy(o);
       }
@@ -104,6 +115,14 @@ export function pairSheets(moves) {
       if (best) {
         const stopped = [...chainOf(best.o.rows.filter((m) => !replaced.has(m)), best.hit)];
         const status = s.kind === 'cancel' ? 'withdrawn' : 'corrected';
+        // 班級通知單和教師聯是同一張單的兩聯：取消其中一聯，同一天發、碰到同一節的另一聯一起取消（兩聯可能分開匯入）
+        const teacher = (o) => String(o.rows[0].sheetId ?? '').includes('#師');
+        if (s.kind === 'cancel' && best.o.date) for (const o of sheets) {
+          if (o.kind === 'cancel' || o.date !== best.o.date || teacher(o) === teacher(best.o)) continue;
+          const left = o.rows.filter((m) => !replaced.has(m) && !stopped.includes(m));
+          const hit = left.filter((m) => stopped.some((x) => at(x.from) === at(m.from) || at(x.to) === at(m.to)));
+          if (hit.length) stopped.push(...chainOf(left, hit));
+        }
         // 同一筆原單可能分在好幾個檔（班級通知單、教師聯分開匯入）：較早、內容相同的列一起取消
         if (s.kind === 'cancel') for (const o of live) for (const m of o.rows) if (o !== best.o && !replaced.has(m) && stopped.some((x) => at(x.from) === at(m.from) && at(x.to) === at(m.to))) stopped.push(m);
         for (const m of stopped) replaced.set(m, { status, by: s.rows.find((x) => at(x.from) === at(m.from) || at(x.to) === at(m.to)) ?? s.rows[0] });

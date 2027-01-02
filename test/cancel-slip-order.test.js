@@ -159,6 +159,7 @@ test('舊存檔（沒有單據種類）：重開後行為不變；重匯取消�
   put(data, [await original()]);
   put(data, [await cancel()]);
   old(data);
+  class1(data).moves = class1(data).moves.map((m) => ({ ...m, fp: ['舊版指紋'] }));   // 解析器改版後，同一份檔的指紋會不同
   const before = JSON.stringify(class1(data).moves);
   assert.equal(recheckPendingMoves(data), 0);
   assert.equal(JSON.stringify(class1(data).moves), before, '載入不改舊存檔');

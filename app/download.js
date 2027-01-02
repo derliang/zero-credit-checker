@@ -243,7 +243,7 @@ export function planSummary(plan, prefs) {
   }
   if (rest.includes('class') && !plan.byKind.class) notes.push('沒有缺曠紀錄或結果暫定的班不出班級總表。');
   if (perStudent.length && !n) notes.push('沒有勾學生，依學生的報表不會產生。');
-  if (plan.noEvidence) notes.push(`另有 ${plan.noEvidence} 位學生沒有${prefs.levels.length === 1 && prefs.levels[0] === 'reached' ? '已達 1/3' : '符合範圍'}的科目，不出缺課明細表。`);
+  if (plan.noEvidence) notes.push(`另有 ${plan.noEvidence} 位學生沒有${prefs.levels.length === 1 && prefs.levels[0] === 'reached' ? '已達 1/3 的' : '符合範圍的'}科目，不出缺課明細表。`);
   if (plan.blocked?.length) notes.push(`${joinShort(plan.blocked, 3).replace(/ 科$/, ' 班')}的結果是暫定的，不會放進檔案，補齊課表後再下載。`);
   if (!plan.files.length) { if (!plan.blocked?.length && n && perStudent.length) notes.push('勾選的學生和科目沒有達提醒門檻，也沒有缺課紀錄，不會產生檔案。'); }
   else {

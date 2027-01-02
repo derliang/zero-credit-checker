@@ -2,7 +2,6 @@
 import { MODE_LABELS } from '../../src/constants.js';
 import { homeroomOf } from '../homeroom.js';
 import { compute, computeAll, canCompute, classView, formalResult, subjectOrder, timetableOf } from '../model.js';
-import { basisFor } from '../basis.js';
 import { todayIso, officialOf, reportModeOf, saveFocus, findFocus } from '../ui.js';
 import { issuesFor, issueState, GROUPS } from '../issues.js';
 import { rangeClasses, rangeName } from '../views/rangecard.js';
@@ -90,7 +89,6 @@ function slipFile(cls, studentId, kind, mode) {
     homeroom: homeroomOf(app.data, cls),
     generatedAt: todayIso(), semester: app.data.semester, overturned: overturnedSubjects(app.data, cls.id),
     dataDates: reportDatesText(app.data, formatShortDate), schoolNote: app.data.settings.warningNote,
-    appendix: basisFor(app.data, cls),
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
   const clean = fileNamePart;

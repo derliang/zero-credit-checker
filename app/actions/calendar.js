@@ -134,6 +134,10 @@ export const calendarClick = {
   // 扣除清單（行事曆）：單科明細與第 3 步共用
   'gcal-open': () => { const url = app.data.school?.calendarUrl ?? ''; app.ui.gcal = { url, ...(url ? calendarLinks(url) : {}) }; render(); },
   'gcal-close': () => { app.ui.gcal = null; render(); },
+  'gcal-backdrop': ({ t, e }) => { if (e.target === t) { app.ui.gcal = null; render(); } },
+  'gcal-edit': () => { app.ui.gcal = { url: app.ui.gcal?.url ?? '' }; render(); },
+  // 下載連結照常開（不擋預設動作），之後才換成第 2 步亮起
+  'gcal-dl': () => { setTimeout(() => { if (app.ui.gcal) { app.ui.gcal.step = 2; render(); } }); },
   'gcal-go': () => {
     const url = document.getElementById('gcal-url')?.value.trim() ?? '';
     const out = calendarLinks(url);

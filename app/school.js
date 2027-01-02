@@ -83,6 +83,7 @@ export function copyVersion(list, base, { id, today, addDays, semester = null })
   const copy = { ...structuredClone(base), id, label: `${base.label}（新版本）`, startDate: from, endDate: base.endDate || semester?.endDate || '' };
   delete copy.published;   // 手動複製的不是學校發布的課表
   delete copy.source;
+  delete copy.archive;
   delete copy.resumes;
   const versions = list.map((v) => {
     if (v.id !== base.id || !split) return v;
@@ -165,7 +166,11 @@ export function planTimetableImport(data, tt, semester = null, from = '') {
       const edited = published ? mine.find((v) => start(v.startDate) === start(own)) : null;
       if (edited) return result(edited.startDate, 'conflict', { old: [edited] });
     }
-    if (!issued) return result(own, 'needdate');
+    if (!issued) {
+      // 內容完全相同（檔名不同也一樣）＝已經匯入過，不必問發布日（#483）
+      const like = list.find((v) => sameVersion(v, tc.version));
+      return like ? result(like.startDate, 'same', { like }) : result(own, 'needdate');
+    }
     const older = (v) => !gen(v) || gen(v) < issued;
     // 備註日期是新的，手動建的版本不影響；沒寫日期的，任何較早的版本都表示開學日已經有課表
     const taken = list.some((v) => (own == null || v.source) && older(v) && start(v.startDate) >= start(own));
@@ -189,7 +194,7 @@ export function planTimetableImport(data, tt, semester = null, from = '') {
     // 接回段不是匯入過的課表，比對重複時不看
     const list = lists.get(tc.classKey) ?? (data.school?.classes?.[tc.classKey]?.timetableVersions ?? []).filter((v) => !v.resumes).map((v) => ({ ...v }));
     const r = place(list, tc);
-    if (!r.duplicate && r.status !== 'needdate') list.push({ ...tc.version, id: undefined, startDate: r.startDate, source: tt.fileName, published: issued ?? undefined });
+    if (!r.duplicate && r.status !== 'needdate') list.push({ ...tc.version, id: undefined, startDate: r.startDate, source: tt.fileName, archive: tt.archive, published: issued ?? undefined });
     lists.set(tc.classKey, list);
     return { tc, ...r };
   });
@@ -321,13 +326,14 @@ export function applyTimetableImport(data, tt, chosenKeys, { semester = null, la
       const v = p.usedFrom
         ? { id: uid('v'), label: datedLabel(tc.className, p.startDate), cells: tc.version.cells, source: tt.fileName }
         : { ...tc.version, id: uid('v'), label: labelOf(tc.version), source: tt.fileName };
+      if (tt.archive) v.archive = tt.archive;   // 同檔名的版本靠壓縮檔名分辨（#485）
       delete v.readIssues;
       list.push({ ...v, ...(tt.parser ? { parser: tt.parser } : {}), ...(issues.length ? { readIssues: issues } : {}), startDate: p.startDate, ...(issued ? { published: issued } : {}) });
     }
     // 學期未知時給空日期：版本沒有起訖就留空，等學期設定後由 fillVersionDates 補（Issue #70：
     // 以前拿「這份課表自己的生效日」當學期起日，開學版被誤補成 11/23 起）
     const sem = semester ?? { startDate: '', endDate: '' };
-    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, published, endsAtSemesterEnd, readIssues, readIssuesOk, resumes, parser, parserOk }) => ({ id, label, startDate, endDate, cells, ...(parser ? { parser } : {}), ...(parserOk ? { parserOk } : {}), ...(resumes ? { resumes } : {}), ...(source ? { source } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
+    sc.timetableVersions = scheduleVersions(list, sem).map(({ id, label, startDate, endDate, cells, source, archive, published, endsAtSemesterEnd, readIssues, readIssuesOk, resumes, parser, parserOk }) => ({ id, label, startDate, endDate, cells, ...(parser ? { parser } : {}), ...(parserOk ? { parserOk } : {}), ...(resumes ? { resumes } : {}), ...(source ? { source } : {}), ...(archive ? { archive } : {}), ...(published ? { published } : {}), ...(endsAtSemesterEnd === false ? { endsAtSemesterEnd } : {}), ...(readIssues ? { readIssues } : {}), ...(readIssuesOk ? { readIssuesOk } : {}) }));
     if (!chosen.has(tc.classKey)) continue;
     const c = data.classes.find((x) => x.classKey === tc.classKey);
     if (!c) {

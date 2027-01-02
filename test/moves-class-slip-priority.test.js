@@ -168,7 +168,7 @@ test('教師聯先匯入、換課對象不同：教師聯整條換課鏈都不�
   assert.match(page('sheet').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /9\/1 發第1張 2 ✓ 已核對 看明細 9\/1 發第1張（教師聯） 3 ● 以班級通知單為準 看明細/);
   const list = page('list');
   assert.equal(list.match(/● 以班級通知單為準/g).length, 3);
-  assert.match(list, /教師聯只留紀錄；班級通知單（9\/1 發第1張）改訂/);
+  assert.match(list, /教師聯只留紀錄；照班級通知單（9\/1 發第1張）調課/);
 });
 
 test('和班級通知單沒有交集的教師聯列照常調課；還沒有班級通知單時先照教師聯', () => {

@@ -91,7 +91,7 @@ function replacedNote(by, status) {
   if (status === 'corrected') return `已被 ${fmtDate(issuedDateOf(by), false)} 單更正`;
   if (status === 'withdrawn') return `已被取消單取消${issuedDateOf(by) ? `（${fmtDate(issuedDateOf(by), false)} 發）` : ''}`;
   if (status === 'notice' || status === 'waiting') return '這張單寫明取消：不調課，照原課表';
-  if (status === 'copy') return `教師聯只留紀錄；班級通知單（${sheetLabel(by)}）${by.pending ? '還待確認，確認前不調課' : by.cancelled ? '已取消調課' : `改訂 ${fmtDate(by.to.date)} ${periodLabel(by.to.period)}`}`;
+  if (status === 'copy') return `教師聯只留紀錄；${by.pending ? `班級通知單（${sheetLabel(by)}）還待確認，確認前不調課` : by.cancelled ? `班級通知單（${sheetLabel(by)}）已取消調課` : `照班級通知單（${sheetLabel(by)}）調課`}`;
   if (status === 'restored') return '你按過「恢復」：這張取消單不算數，照原單調課';
   return `以 ${sheetLabel(by) || '較新的單'}為準：${by.cancelled ? '取消調課' : `改訂 ${fmtDate(by.to.date)} ${periodLabel(by.to.period)}`}`;
 }

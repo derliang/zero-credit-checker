@@ -99,11 +99,11 @@ export function renderXlsx(model) {
   wk.merge(1, 1, 1, WN, { v: `週次對照表：${h.student.name}／${h.subject}`, s: 'title' });
   wk.merge(2, 1, 2, WN, {
     v: byCredits
-      ? `每週上課節數＝該週表定節數（學分 ${h.credits} 節；${model.weekRule === 'partialActual' ? '零星週、換課表週依原始課表' : '零星週也算整週'}）${hasMoves ? '＋該週調課增減（調到不計節次記負）' : ''}－該週不上課節數${ticked.length ? `（${ticked.join('、')}）` : '（沒有勾選不上課的類別）'}＋該週週末補課節數（只加在有扣除項目的算法）。最右欄「缺」＝缺席、「扣」＝被扣除的節次。扣除數由「每節明細」COUNTIFS 而來，計入缺課由「缺課明細」COUNTIFS 而來（不排除重大變故）。`
-      : '每週上課節數＝「每節明細」中該週計入的節數。計入缺課由「缺課明細」COUNTIFS 而來（不排除重大變故）。',
+      ? `每週應上課節數＝該週表定節數（學分 ${h.credits} 節；${model.weekRule === 'partialActual' ? '零星週、換課表週依原始課表' : '零星週也算整週'}）${hasMoves ? '＋該週調課增減（調到不計節次記負）' : ''}－該週不上課節數${ticked.length ? `（${ticked.join('、')}）` : '（沒有勾選不上課的類別）'}＋該週週末補課節數（只加在有扣除項目的算法）。最右欄「缺」＝缺席、「扣」＝被扣除的節次。扣除數由「每節明細」COUNTIFS 而來，計入缺課由「缺課明細」COUNTIFS 而來（不排除重大變故）。`
+      : '每週應上課節數＝「每節明細」中該週計入的節數。計入缺課由「缺課明細」COUNTIFS 而來（不排除重大變故）。',
     s: 'note',
   });
-  const wkHead = { week: '週次', range: '日期', type: '週型', allotted: '原定\n節數', moved: '調課增減', deducted: '不上課節數', sessions: '上課節數', counted: '缺課節數', cumulative: '累計缺課節數', detail: '本週缺席與不上課' };
+  const wkHead = { week: '週次', range: '日期', type: '週型', allotted: '學分\n節數', moved: '調課增減', deducted: '不上課節數', sessions: '應上課節數', counted: '缺曠事假節數', cumulative: '累計缺曠事假', detail: '本週缺席與不上課' };
   wkCols.forEach((key, i) => wk.merge(4, i + 1, 5, i + 1, { v: wkHead[key], s: 'th' }));
   wk.freeze = { row: 6, col: 2 };
   wk.printTitleRows = [4, 5];

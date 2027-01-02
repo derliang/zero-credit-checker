@@ -2,7 +2,6 @@
 import { MODE_LABELS } from '../../src/constants.js';
 import { homeroomOf } from '../homeroom.js';
 import { compute, computeAll, canCompute, classView, formalResult, subjectOrder, timetableOf } from '../model.js';
-import { basisFor } from '../basis.js';
 import { todayIso, officialOf, reportModeOf, saveFocus, findFocus } from '../ui.js';
 import { issuesFor, issueState, GROUPS } from '../issues.js';
 import { rangeClasses, rangeName } from '../views/rangecard.js';
@@ -14,11 +13,15 @@ import { formatShortDate } from '../../src/report/model.js';
 import { customSections, pickedSections, pickedSubjects } from '../views/reportpick.js';
 import { overturnedSubjects } from '../decisionlist.js';
 import { REPORT_SECTIONS, downloadFile, buildWarningSlip, renderWarningDocx, renderWarningXlsx, MIME, fileNamePart, createZip, renderTodoXlsx, renderTodoDocx } from '../../src/report/index.js';
-import { renderReviewXlsx } from '../reminders.js';
+import { renderReviewXlsx, reviewRows } from '../reminders.js';
+import { fullDiff } from '../views/roll.js';
+import { seatName } from '../views/overview.js';
+import { diffCsv } from '../roll.js';
+import { decisionCsv, decisionRows } from '../decisionlist.js';
 import { reviewForExport } from '../views/reminders.js';
 import { itemKeys } from '../../src/report/items.js';
 import { downloadDialog } from '../views/downloaddlg.js';
-import { REPORT_KINDS, FORMATS, mergedPrint, downloadPrefs, savePrefs, dialogRoster, onlyStudent, subjectStats, planDownload, planSummary, buildDownloadSteps, quickKeys, zipNameOf, studentKey } from '../download.js';
+import { REPORT_KINDS, FORMATS, mergedPrint, splitPrints, downloadPrefs, savePrefs, dialogRoster, onlyStudent, subjectStats, planDownload, planSummary, buildDownloadSteps, quickKeys, zipNameOf, studentKey } from '../download.js';
 import { render, cls, readOnlyNow, change, debounce } from '../core.js';
 import { toast, problem } from '../feedback.js';
 import { captureFocus, restoreFocus } from '../focus.js';
@@ -90,7 +93,6 @@ function slipFile(cls, studentId, kind, mode) {
     homeroom: homeroomOf(app.data, cls),
     generatedAt: todayIso(), semester: app.data.semester, overturned: overturnedSubjects(app.data, cls.id),
     dataDates: reportDatesText(app.data, formatShortDate), schoolNote: app.data.settings.warningNote,
-    appendix: basisFor(app.data, cls),
   });
   const bytes = kind === 'docx' ? renderWarningDocx(model) : renderWarningXlsx(model);
   const clean = fileNamePart;
@@ -225,6 +227,32 @@ function dlParts(dl) {
 
 let dlCache = null;
 
+/** 下載視窗勾的其他清單（#524）：和各自頁面下載的同一份內容；沒有內容的不產生，回傳 [{ name, data, format }] */
+function extraFiles(m) {
+  const day = todayIso().replace(/-/g, '');
+  const text = (s) => new TextEncoder().encode(s);
+  const make = {
+    review: () => {
+      const students = m.roster.flatMap((g) => g.result.students.map((s) => ({ ...s, className: g.cls.name })));
+      const rows = reviewRows(students, { variant: m.variant, mode: m.mode }).map((r) => ({ ...r, className: r.st.className, name: seatName(r.st.student) }));
+      return rows.length ? { name: `複核清單_${fileNamePart(m.scopeName)}_${day}.xlsx`, data: renderReviewXlsx({ title: '複核清單（差幾節就翻盤）', sub: `${m.scopeName}　｜　製表 ${todayIso()}　｜　共 ${rows.length} 筆`, rows }), format: 'xlsx' } : null;
+    },
+    decisions: () => {
+      const rows = decisionRows(app.data);
+      return rows.length ? { name: `人工決定清單_${day}.csv`, data: text(decisionCsv(rows)), format: 'csv' } : null;
+    },
+    rolldiff: () => {
+      const rows = m.roster.flatMap((g) => fullDiff(app, g.cls, g.result));
+      return rows.length ? { name: `補登差異清單_${fileNamePart(m.scopeName)}_${day}.csv`, data: text(diffCsv(rows)), format: 'csv' } : null;
+    },
+  };
+  const out = [];
+  const empty = [];
+  for (const [k, name] of m.plan.extras) { const f = make[k](); if (f) out.push(f); else empty.push(name); }
+  if (empty.length) toast(`${empty.join('、')}目前沒有內容，沒有產生`);
+  return out;
+}
+
 /** 名單、科目、規劃與一句話摘要（同一份資料、同一組選擇只算一次） */
 function dlModel() {
   const dl = app.ui.dl;
@@ -350,7 +378,7 @@ function dlPrefs(fn) {
 /** 按「下載」：缺課明細表、各科總表是正式文件，先確認調課單與待處理事項（和各頁直接下載一樣） */
 async function dlDownload(t) {
   const m = dlModel();
-  if (!m?.plan.files.length) return;
+  if (!m?.plan.files.length && !m?.plan.extras.length) return;
   if (m.prefs.reports.some((k) => k !== 'slip' && k !== 'todo') && (!confirmMoves(t) || !confirmOpen(t))) return;
   const scope = app.ui.dl.scope;
   const zipName = zipNameOf(app.data.semester.label ?? '', m.scopeName, m.day, m.trial);
@@ -363,10 +391,12 @@ async function dlDownload(t) {
     if (!list) throw new Error('還不能計算，無法產生待處理清單');
     return (format === 'docx' ? renderTodoDocx : renderTodoXlsx)({ ...list, omit: m.plan.omit?.todo });
   };
-  const out = await runBusy(root, buildDownloadSteps(app.data, m.plan, { mode: m.mode, variant: m.variant, today: todayIso(), zipName, school, todo }));
+  let extras;
+  try { extras = extraFiles(m); } catch (err) { console.error(err); problem(`其他清單沒有產生：${err.message}`); return; }
+  const out = await runBusy(root, buildDownloadSteps(app.data, m.plan, { mode: m.mode, variant: m.variant, today: todayIso(), zipName, school, todo, extras }));
   if (!out || !app.ui.dl) return;
   const jobs = [];
-  try { const merged = mergedPrint(out.prints, zipName); if (merged) jobs.push(merged); } catch (err) { out.failed.push({ name: 'PDF', message: err.message }); }
+  try { jobs.push(...(app.ui.dl.prefs.pdfSplit === false ? [mergedPrint(out.prints, zipName)].filter(Boolean) : splitPrints(out.prints, zipName))); } catch (err) { out.failed.push({ name: 'PDF', message: err.message }); }
   jobs.push(...out.prints.filter((p) => p.html));
   const { prefs, scope: openedFrom } = app.ui.dl;
   app.ui.dl = null; dlCache = null;
@@ -468,7 +498,7 @@ export const downloadClick = {
       const out = summaryReport(app.data, c, result, d.scope === 'student' ? d.student : undefined, { mode: reportModeOf(app) });
       downloadFile(out[d.kind]);
       keepProof('各科總表', 'summary', [{ classId: c.id, ...(d.scope === 'student' ? { students: [d.student] } : {}) }], { mode: reportModeOf(app) });
-      toast(`已產生 ${out[d.kind].fileName}（${out.model.rows.length} 科次）`);
+      toast(`已產生 ${out[d.kind].fileName}（${out.model.rows.length} 人次）`);
     } catch (err) { problem(err.message); }
   },
   // 自訂下載（清單第 22 項）
@@ -559,6 +589,11 @@ export const downloadChange = {
     });
   },
   'dl-split': ({ t }) => { dlPrefs((p) => { p.split = t.value; }); },
+  'dl-version': ({ t }) => { dlPrefs((p) => { p.version = t.value; }); },
+  'dl-pdfsplit': ({ t }) => { dlPrefs((p) => { p.pdfSplit = t.value === '1'; }); },
+  'dl-sign': ({ t }) => { dlPrefs((p) => { p.sign = t.checked; }); },
+  'dl-level': ({ t, d }) => { dlPrefs((p) => { p.levels = t.checked ? [...new Set([...(p.levels ?? []), d.key])] : (p.levels ?? []).filter((k) => k !== d.key); }); },
+  'dl-extra': ({ t, d }) => { dlPrefs((p) => { p.extra = t.checked ? [...new Set([...(p.extra ?? []), d.key])] : (p.extra ?? []).filter((k) => k !== d.key); }); },
   'dl-byclass': ({ t }) => { dlPrefs((p) => { p.byClass = t.value === '1'; }); },
   'dl-item': ({ t, d }) => {
     dlPrefs((p) => {

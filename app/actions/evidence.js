@@ -6,12 +6,12 @@ import { trackedClasses } from '../model.js';
 import { officialOf } from '../ui.js';
 import { isArchiveName } from '../../src/import/archive.js';
 import { scanFolder } from '../folderimport.js';
-import { buildProof, hashText, sourcesOf, replayProof, findByPrint, proofLabel } from '../proof.js';
+import { buildProof, hashText, sourcesOf, replayProof, findByPrint, proofLabel, detailReports } from '../proof.js';
 import { clearArchive, saveOriginal, saveProof, listProofs, loadProofData, checkOriginals, isProof } from '../proofstore.js';
 import { localDay } from '../../src/date.js';
 import { acceptStale, markChecked, compareOriginals, missingFiles, applyChoices, previewImpact, sourceNames, diffRows, storedReading } from '../originals.js';
 import { readOptions } from '../rulepicks.js';
-import { downloadFile, fileNamePart } from '../../src/report/index.js';
+import { downloadFile, fileNamePart, createZip, MIME } from '../../src/report/index.js';
 import { REPORT_KINDS } from '../download.js';
 import { otherTabNow, readOnlyNow, render, semesterOrNull, change, applyUndoable, val } from '../core.js';
 import { toast, problem } from '../feedback.js';
@@ -209,7 +209,24 @@ function applyOriginals() {
   toast(o.missing.length ? `已套用；有 ${o.missing.length} 份找不到的原始檔仍算舊規則讀的` : '已套用，原始檔核對完成');
 }
 
+/** 用存下的資料下載詳細版缺課明細表（#517） */
+async function downloadDetail(record) {
+  try {
+    const { files, failed } = detailReports(record, await loadProofData(app.store.dir, record));
+    if (!files.length) throw new Error(failed[0] ?? '存證裡沒有可以產生的科目');
+    downloadFile(files.length === 1
+      ? { bytes: files[0].data, fileName: files[0].name, mime: MIME.docx }
+      : { bytes: createZip(files), fileName: `缺課明細表_${fileNamePart(record.label)}_${record.day}.zip`, mime: 'application/zip' });
+    if (failed.length) problem(`詳細版有 ${failed.length} 份沒有產生：${failed.slice(0, 3).join('、')}`);
+    else toast(`已產生詳細版缺課明細表 ${files.length} 份`);
+  } catch (err) { console.error(err); problem(`沒有產生詳細版：${err.message}`); }
+}
+
 export const evidenceClick = {
+  'proof-detail': async ({ d }) => {
+    const record = app.proofs?.list?.find((x) => x.file === d.file);
+    if (record) await downloadDetail(record);
+  },
   'proof-run': async ({ d }) => {
     const record = app.proofs?.list?.find((x) => x.file === d.file);
     if (record) await runProof(record, () => loadProofData(app.store.dir, record));

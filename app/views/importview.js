@@ -136,7 +136,7 @@ function changesView({ list, held, heldInfo }, official) {
   const n = (rank) => list.filter((x) => x.rank === rank).length;
   return {
     title: '這次匯入後新變成「預警」或「已達」',
-    sub: `${people} 人・${list.length} 科次`,
+    sub: `${people} 人・${list.length} 人次`,
     pills: html`${n(2) ? html`<span class="pill danger">✕ 新增已達 ${n(2)}</span>` : ''}${n(1) ? html`<span class="pill warn">! 新增預警 ${n(1)}</span>` : ''}`,
     body: html`<div class="scroll"><table class="t stack"><thead><tr><th>班級</th><th>學生</th><th>科目</th><th class="num">缺課／應出席節數</th><th>狀態</th></tr></thead>
       <tbody>${list.map((x) => html`<tr><td data-label="班級">${x.className}</td><td class="td-head strong">${x.seat ?? ''} ${x.name}</td><td data-label="科目">${x.subject}</td><td class="num" data-label="缺課／應出席節數">${x.missed}／${x.total}<div class="small muted">${splitText(x)}</div></td><td>${x.rank === 2 ? html`<span class="pill danger">✕ 已達</span>` : html`<span class="pill warn">! 預警</span>`}</td></tr>`)}</tbody></table></div>

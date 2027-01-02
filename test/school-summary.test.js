@@ -32,7 +32,7 @@ const table = (m, name) => m.blocks.find((b) => b.k === 'table' && b.name === na
 const textOf = (parts) => parts.map((p) => (typeof p === 'string' ? p : p.t)).join('');
 const rowText = (row) => row.cells.map((c) => c.lines.map(textOf).join('/'));
 
-test('人數不重複、科次另計；沒有缺曠紀錄的班不在任何數字裡；暫停判定的人不列', () => {
+test('人數不重複、人次另計；沒有缺曠紀錄的班不在任何數字裡；暫停判定的人不列', () => {
   const m = buildSchoolSummary(PARTS, OPTS);
   assert.deepEqual(m.counts, { reached: 2, near: 1, remind: 1 });
   assert.deepEqual(m.entries, { reached: 2, near: 2, remind: 2 });
@@ -40,7 +40,7 @@ test('人數不重複、科次另計；沒有缺曠紀錄的班不在任何數�
   assert.equal(m.held, 1);
   const tiles = m.blocks.find((b) => b.k === 'tiles').tiles;
   assert.deepEqual(tiles.map((t) => t.value), ['2', '1', '1']);
-  assert.equal(tiles[0].sub, '2 科次・這些科目 0 分');
+  assert.equal(tiles[0].sub, '2 人次・這些科目 0 分');
   const defn = textOf(m.blocks.find((b) => b.k === 'p' && b.style === 'defn').parts);
   assert.match(defn, /三級相加 4 人/);
   assert.match(defn, /檢核 6 人，其餘 1 人未達提醒，1 人暫停判定；另 1 人（高一乙班）沒有缺曠紀錄/);
@@ -57,7 +57,7 @@ test('名單：一人一列歸在最嚴重的一級；超過與還差的寫法�
   assert.equal(reached[1][7], '12/1');
   assert.equal(table(m, 'list-near').rows[0].cells[2].lines[0][0], '乙生');
   assert.deepEqual(rowText(table(m, 'list-remind').rows[0]).slice(0, 4), ['高一甲班＊', '3', '丙生', '數學 15／72']);
-  assert.match(textOf(table(m, 'list-near').title.slice(1)), /預警（缺課達 1\/4）　1 人・2 科次/);
+  assert.match(textOf(table(m, 'list-near').title.slice(1)), /預警（缺課達 1\/4）　1 人・2 人次/);
   const todo = table(m, 'todo').rows.map(rowText);
   assert.equal(todo[0][1], '1 人');
 });
@@ -70,9 +70,12 @@ test('資料狀態、班級分布與資料完整度', () => {
   const m = buildSchoolSummary(PARTS, OPTS);
   const box = m.blocks.find((b) => b.k === 'box');
   assert.match(box.head, /有 3 班要先看資料狀態/);
-  assert.match(box.text, /高一甲班 課表不完整，結果暫定＊、1 人暫停判定/);
-  assert.match(box.text, /高二甲班 2 筆調課待確認、缺曠只到 12\/5/);
-  assert.match(box.text, /高一乙班 沒有缺曠紀錄（不在數字裡）/);
+  const lines = box.lines.join('\n');   // 一種狀況一行（#519）
+  assert.match(lines, /^課表不完整，結果暫定＊：高一甲班$/m);
+  assert.match(lines, /^1 人暫停判定：高一甲班$/m);
+  assert.match(lines, /^2 筆調課待確認：高二甲班$/m);
+  assert.match(lines, /^缺曠只到 12\/5：高二甲班$/m);
+  assert.match(lines, /^沒有缺曠紀錄（不在數字裡）：高一乙班$/m);
   const rows = table(m, 'class').rows.map(rowText);
   assert.equal(rows[0].at(-1), '暫定＊');
   assert.equal(rows[2].at(-1), '沒有缺曠紀錄');
@@ -150,7 +153,7 @@ test('第 2 頁圖表：年級×科目熱度格與請假最多的班（#427，�
   const m = buildSchoolSummary(parts, OPTS);
   const heat = table(m, 'heat');
   assert.deepEqual(heat.head, ['年級', '數學', '體育']);
-  assert.deepEqual(heat.rows.map(rowText), [['高一', '✕1 !1', '!1'], ['高二', '·', '✕1']]);
+  assert.deepEqual(heat.rows.map(rowText), [['高一', '1✕　1!', '1!'], ['高二', '·', '1✕']]);
   assert.ok(heat.rows[0].cells[1].heat >= heat.rows[1].cells[2].heat);
   // 沒有缺曠紀錄的班不在圖裡
   assert.deepEqual(table(m, 'leave').rows.map((r) => textOf(r.cells[0].lines[0])), ['高二甲班', '高一甲班＊']);

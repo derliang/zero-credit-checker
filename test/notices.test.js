@@ -140,12 +140,9 @@ test('全校總表附「判定依據」：Word 與列印版面最後另起一頁
   assert.ok(html.includes('附錄：判定依據') && html.includes('第25條第1項') && html.includes('本工具預設'));
 });
 
-test('預警單有帶依據才多附錄頁', () => {
+test('預警單不附判定依據頁（#523）', () => {
   const { data, cls, result, id } = setup();
-  const plain = buildWarningSlip(result, { studentId: id, className: cls.name });
-  const full = buildWarningSlip(result, { studentId: id, className: cls.name, appendix: basisFor(data, cls) });
-  assert.ok(!('appendix' in plain));
-  assert.ok(!xmlText(renderWarningDocx(plain)).includes('附錄：判定依據') && !xmlText(renderWarningXlsx(plain)).includes('判定依據'));
-  assert.ok(xmlText(renderWarningDocx(full)).includes('附錄：判定依據'));
-  assert.ok(xmlText(renderWarningXlsx(full)).includes('附錄：判定依據'));
+  const m = buildWarningSlip(result, { studentId: id, className: cls.name, appendix: basisFor(data, cls) });
+  assert.ok(!('appendix' in m));
+  assert.ok(!xmlText(renderWarningDocx(m)).includes('判定依據') && !xmlText(renderWarningXlsx(m)).includes('判定依據'));
 });

@@ -13,7 +13,6 @@ import { REGULATIONS, formatShortDate, taiwanDate, weekdayLabel } from './model.
 import { weekNo } from '../weeks.js';
 import { creditShare } from '../credit-share.js';
 import { cleanOmit, picker } from './items.js';
-import { basisDocx, basisSheets } from './basis-section.js';
 import { gaugeCell } from './gauge.js';
 
 export { periodsText };
@@ -76,7 +75,6 @@ export function needsAppendix(m) {
  * @param {object} result computeClass 的結果
  * @param {{studentId, mode?, variant?, className?, termLabel?, homeroom?, through?, generatedAt?, schoolNote?, omit?}} opts
  *   omit：取消勾選的條項（items.js 的 slip），省略＝全部印
- *   appendix：判定依據附錄（app/basis.js），有給才在最後多一頁（#327）
  *   semester：學期起訖（data.semester），日期明細的週次用；沒給一律當第 1 週
  *   skipHeld：有科目暫停判定時不停止，改把那些科目拿掉、列在 held（只給儀表板；下載的預警單一律停止輸出）
  */
@@ -200,7 +198,6 @@ export function buildWarningSlip(result, opts) {
     ...(omit.length ? { omit } : {}),
     held: held.map((s) => { const r = s.modes[mode][variant]; return { subject: s.subject, counted: r.numerator, absent: r.absent, personal: r.personal, missing: r.missing, reasons: s.hold }; }),
     moveNotices,
-    ...(opts.appendix ? { appendix: opts.appendix } : {}),
     headline: trial ? `【參考試算，非正式判定】${headline}` : headline, subjects, detail: detail.map(({ order, ...d }) => d),
     other: [...other].map(([type, n]) => `${type} ${n} 節`).join('、'),
     notes: [
@@ -400,7 +397,6 @@ export function renderWarningDocx(m) {
   if (m.other && has('other')) body.push(para(`另有未列入上表的紀錄（假別不計入、${m.periodText ?? '計入節次'}以外、該節沒課或該日不上課${m.planned ? '，以及日期未到的預排請假' : ''}）：${m.other}。`, { sz: SZ.note, before: 60, after: 60, shade: NOTE_BG }));
   if (has('notes')) body.push(section(2, '說明'), ...m.notes.map((n) => para(n, { sz: SZ.note, after: 20, line: 240 })));
   if (appendix) body.push(...appendixDocx(m, head, width));
-  body.push(...basisDocx(m.appendix, width));
   return buildDocx({ body, footer: pageFooter(`${m.className}　${m.student.seat} 號　${m.student.name}`, width), margins: { top: d.margin, bottom: d.margin, left: d.margin, right: d.margin }, title: '學生缺曠預警單' });
 }
 
@@ -408,7 +404,7 @@ export function renderWarningXlsx(m) {
   // 先試全部放第一頁；列高太高（縮放後字會太小）才把日期明細移到附頁
   let sheets = warningSheets(m, false);
   if (m.detail.length && picker(m.omit)('detail') && heightOf(sheets[0]) > XLSX_FRONT_PT) sheets = warningSheets(m, true);
-  return buildXlsx([...sheets, ...basisSheets(m.appendix)], { title: '學生缺曠預警單' });
+  return buildXlsx(sheets, { title: '學生缺曠預警單' });
 }
 
 const heightOf = (sh) => { let h = 0; for (let r = 1; r <= Math.max(...sh.cells.keys()); r++) h += sh.heights[r] ?? 16.5; return h; };

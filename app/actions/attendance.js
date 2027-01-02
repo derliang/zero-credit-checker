@@ -46,7 +46,7 @@ export const attendanceClick = {
     const type = document.querySelector('select[name=absType]').value;
     const majorEvent = document.querySelector('input[name=absMajor]').checked && type === 'personal';
     const note = document.querySelector('input[name=absNote]').value.trim();
-    applyUndoable(() => { c.absences = [...c.absences.filter((a) => !(a.studentId === d.student && a.date === date && periods.includes(String(a.period)))), ...periods.map((p) => ({ id: uid('a'), studentId: d.student, date, period: /^\d+$/.test(p) ? Number(p) : p, type, ...(majorEvent ? { majorEvent } : {}), ...(note ? { note } : {}), source: '人工登記' }))]; }).label = `已登記 ${periods.length} 節`;
+    Object.assign(applyUndoable(() => { c.absences = [...c.absences.filter((a) => !(a.studentId === d.student && a.date === date && periods.includes(String(a.period)))), ...periods.map((p) => ({ id: uid('a'), studentId: d.student, date, period: /^\d+$/.test(p) ? Number(p) : p, type, ...(majorEvent ? { majorEvent } : {}), ...(note ? { note } : {}), source: '人工登記' }))]; }), { label: `已登記 ${periods.length} 節`, undoText: '復原這次登記' });
     render();
   },
   'del-absence': ({ d, c }) => {
@@ -82,6 +82,7 @@ export const attendanceClick = {
     const keep = pv.keep;
     let n = { added: 0, skipped: 0 };
     const undo = applyUndoable((data) => { n = applyLeaveRecords(data, list, c?.id); }, () => { app.ui.leaveText = text; app.ui.leavePaste = true; refreshLeavePreview(); });
+    undo.undoText = '復原這次登記';
     undo.label = `已登記 ${n.added} 節${n.replaced ? `（其中取代 ${n.replaced} 節）` : ''}${keep.length ? `，${keep.length} 列待修正（留在貼上框）` : ''}${pv.skip ? `，略過 ${pv.skip} 節` : ''}${n.skipped ? `；${n.skipped} 節的班級或學生已不在名單裡，沒有加入` : ''}`;
     app.ui.leaveReplace = [];
     app.ui.leaveText = keep.join('\n'); app.ui.leavePaste = keep.length > 0;

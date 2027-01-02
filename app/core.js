@@ -87,7 +87,7 @@ export function syncVerdicts() {
 
 /**
  * 套用類動作（匯入、貼上、手動新增）：先留一份套用前的資料；之後沒再改過就能整批復原（規則 14）。
- * summary 在套用完才知道，所以由呼叫端事後填 app.ui.undo.label。
+ * summary 在套用完才知道，所以由呼叫端事後填 app.ui.undo.label；undoText＝按鈕的字，要寫清楚復原什麼（「復原這次匯入」）。
  * @param {() => void} [restoreUi] 復原時一併還原畫面暫存（例如貼上框的內容）
  */
 export function applyUndoable(fn, restoreUi) {
@@ -100,11 +100,11 @@ export function applyUndoable(fn, restoreUi) {
 export function undoApply() {
   const u = app.ui.undo;
   app.ui.undo = null;
-  if (!u || u.rev !== app.rev) { problem('套用之後又改過資料，沒辦法整批復原'); render(); return; }
+  if (!u || u.rev !== app.rev) { problem('之後又改過資料，沒辦法整批復原'); render(); return; }
   change(() => { app.data = u.before; }, { rerender: false });
   u.restore?.();
   render();
-  toast('已復原，回到套用前');
+  toast(u.undoText?.startsWith('復原這') ? `已${u.undoText}` : '已復原');
 }
 
 /** 按一下就做、提示裡給「復原」（#302）：之後沒再改過資料才能復原 */

@@ -23,6 +23,9 @@ import { parseRoute } from '../route.js';
 import { app } from '../state.js';
 import { backupBeforeReplace, showMigration } from './workspace.js';
 
+/** 匯入後可整批復原：按鈕寫清楚復原的是這次匯入（#488） */
+const importUndoable = (fn) => Object.assign(applyUndoable(fn), { undoText: '復原這次匯入' });
+
 /** 關閉匯入預覽對話框＝放棄（不改動資料） */
 export function closeImport() {
   const next = app.ui.imp?.next;
@@ -318,7 +321,7 @@ function applyIcs() {
   const endDate = val('ics-end') || cal.semester?.endDate;
   const acceptedSources = app.ui.impIcsAccept ?? [];
   const { removed } = calendarImportChanges(app.data, cal, { acceptedSources });
-  applyUndoable((data) => { applyCalendarImport(data, cal, { acceptedSources, startDate, endDate, fileName: cal.fileName ?? '', dropMovedActual: app.ui.impIcsDrop ?? [] }); }).label = '已套用行事曆';
+  importUndoable((data) => { applyCalendarImport(data, cal, { acceptedSources, startDate, endDate, fileName: cal.fileName ?? '', dropMovedActual: app.ui.impIcsDrop ?? [] }); }).label = '已套用行事曆';
   app.ui.imp = {};
   toast(`已套用行事曆（全校一份，依年級、班級套到各班）${removed.length ? `；移除原有標記 ${removed.length} 筆` : ''}${timeNoteTail()}`);
   continueImport(next);
@@ -353,7 +356,7 @@ function applyTimetable() {
   const chosen = app.ui.impTtClasses ?? defaultTimetableChoice(app.data, tt);
   const labelOf = (v) => v.label || (v.startsFromRemark ? `${fmtDate(v.startDate, false)} 起課表` : '課表');
   let out;
-  const undo = applyUndoable((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf, replaceSameDate: app.ui.impTtReplace === 'replace', from: validFrom(app.ui.impTtFrom) }); });
+  const undo = importUndoable((data) => { out = applyTimetableImport(data, tt, chosen, { semester: semesterOrNull(), labelOf, replaceSameDate: app.ui.impTtReplace === 'replace', from: validFrom(app.ui.impTtFrom) }); });
   undo.label = `已匯入課表：新增 ${out.versions} 個版本`;
   app.ui.imp = {}; app.ui.impTtFrom = '';
   toast(`課表已匯入：讀到 ${out.stored} 班、新增 ${out.versions} 個版本${out.unchanged ? `（${out.unchanged} 班已經匯入過，沒有重複新增）` : ''}${out.added ? `，新增檢核班級 ${out.added} 個` : ''}${out.replaced ? `；${out.replaced} 班的舊版本已取代` : ''}${out.moved ? `；${out.moved} 班原有版本的日期改到較晚` : ''}${out.freed ? `；解除待確認的調課 ${out.freed} 筆` : ''}${timeNoteTail()}`);
@@ -370,7 +373,7 @@ function applyTimetableList() {
   const chosen = app.ui.impTtClasses ?? tts.flatMap((tt) => defaultTimetableChoice(app.data, tt));
   const labelOf = (v) => v.label || (v.startsFromRemark ? `${fmtDate(v.startDate, false)} 起課表` : '課表');
   let out;
-  const undo = applyUndoable((data) => { out = applyTimetableFiles(data, files, chosen, { semester, labelOf, replaceSameDate: app.ui.impTtReplace === 'replace' }); });
+  const undo = importUndoable((data) => { out = applyTimetableFiles(data, files, chosen, { semester, labelOf, replaceSameDate: app.ui.impTtReplace === 'replace' }); });
   const n = tts.filter((tt) => tt.classes.length).length;   // 教師個人課表、初中部的檔是略過，不算
   undo.label = `已匯入 ${n} 份課表`;
   app.ui.imp = {}; app.ui.impTtFroms = {};
@@ -392,7 +395,7 @@ function applyRoster() {
   let n = 0;
   const skipKeys = groups.map((g) => g.key).filter((k) => !keys.includes(k));
   const choices = app.ui.impRosterRules ?? noChoices();
-  const undo = applyUndoable((data) => {
+  const undo = importUndoable((data) => {
     rememberReadPicks(data, [{ fileName: file.fileName, headers: file.headers }], readPicks);
     rememberRosterPicks(data, file, choices);
     n = addRoster(data, groups, keys);
@@ -410,9 +413,9 @@ function applyMoves() {
   const { mv, next } = app.ui.imp;
   markBeforeImport();
   let n;
-  const undo = applyUndoable((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? [], app.ui.impMvRestore ?? [], { dropMissing: !!app.ui.impMvDropMissing, cancelledKeys: app.ui.impMvCancel ?? cancelKeys(mv) }); });
+  const undo = importUndoable((data) => { n = applyMovesBatch(data, mv, app.ui.impMvConfirm ?? [], app.ui.impMvRestore ?? [], { dropMissing: !!app.ui.impMvDropMissing, cancelledKeys: app.ui.impMvCancel ?? cancelKeys(mv) }); });
   const done = [`照單調課 ${n.applied} 筆`, n.cancelled ? `取消 ${n.cancelled} 筆` : '', n.pending ? `待確認 ${n.pending} 筆` : ''].filter(Boolean).join('、');
-  undo.label = `調課單已匯入：${done}${n.cleaned ? `，清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${n.dropped ? `，刪除更正單上已沒有的 ${n.dropped} 筆` : ''}${n.skippedDeleted ? `，${n.skippedDeleted} 筆先前刪除過沒有加回` : ''}`;
+  undo.label = `調課單已匯入：${done}${n.cleaned ? `，清掉先前記錯班或重複的 ${n.cleaned} 筆` : ''}${n.dropped ? `，刪除更正單上已沒有的 ${n.dropped} 筆` : ''}${n.skippedDeleted ? `，${n.skippedDeleted} 筆先前刪除過沒有加回` : ''}${n.freed ? `，先前待確認的 ${n.freed} 筆這次核對相符，已照單調課` : ''}`;
   app.ui.imp = {};
   const leftover = [...new Set(mv.files.flatMap((f) => f.preview.sheets.map((s) => s.classKey)))].reduce((k, ck) => k + leftoverMovesOf(app.data, ck).length, 0);
   undo.notes = [
@@ -437,7 +440,7 @@ function applyAttendance() {
   const typedNames = app.ui.impAttDiffNames ?? {};
   const sameKeys = new Set(app.ui.impAttSame ?? []);
   const keep = live.flatMap((x) => x.summary.nameDiffers).filter((x) => sameKeys.has(x.fixKey) || (typedNames[x.fixKey]?.trim() && typedNames[x.fixKey].trim() !== x.roster));
-  const undo = applyUndoable((data) => {
+  const undo = importUndoable((data) => {
     joined = addRoster(data, roster?.groups, app.ui.impAttRoster ?? [], app.ui.impAttNames);
     rememberReadPicks(data, readFilesOf(live), readPicks);   // 先記，套用紀錄才算得到
     out = applyAttendanceBatch(data, rememberPicks(data, items, app.ui.impAttRules));

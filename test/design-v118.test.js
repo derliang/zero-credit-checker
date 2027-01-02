@@ -26,11 +26,11 @@ test('套用提醒不是 .page，所以位置列不會畫兩次；放在位置�
 });
 
 test('要注意的細節放在套用提醒裡：浮動提示只寫一句話（第 28 項）', () => {
-  const app = { rev: 1, ui: { undo: { rev: 1, label: '已套用 12 筆調課', notes: [{ tone: 'warn', text: '2 筆待確認（確認前不套用）', href: '#/moves', link: '看待確認' }] } } };
+  const app = { rev: 1, ui: { undo: { rev: 1, label: '已套用 12 筆調課', undoText: '復原這次匯入', notes: [{ tone: 'warn', text: '2 筆待確認（確認前不套用）', href: '#/moves', link: '看待確認' }] } } };
   const s = String(undoBar(app));
   assert.match(s, /pill warn/);
   assert.match(s, /<a class="pill warn undo-note" href="#\/moves">! 2 筆待確認（確認前不套用）・看待確認 ›<\/a>/);
-  assert.match(s, /data-action="apply-undo">復原這次套用/);
+  assert.match(s, /data-action="apply-undo">復原這次匯入/);
   assert.match(main, /toast\(`調課單已匯入：\$\{done\}`\)/);
   // 浮動提示放在頂端導覽（含步驟條）下面，不遮住步驟條
   assert.match(main, /document\.querySelector\('\.nav'\)/);
@@ -148,4 +148,16 @@ test('連結結尾的 › 不單獨換行（第 36 項）', () => {
   assert.equal(joinArrows('<a href="#">到計算設定改學分 ›</a>'), '<a href="#">到計算設定改學分\u00a0›</a>');
   assert.equal(joinArrows('<button>看待處理 ›\n</button>'), '<button>看待處理\u00a0›\n</button>');
   assert.equal(joinArrows('<p>A › B</p>'), '<p>A › B</p>', '句子中間的 › 不動');
+});
+
+test('復原鈕寫清楚復原什麼：每一處整批套用都有自己的字，不出現「復原這次套用」（#488）', () => {
+  const files = ['import', 'attendance', 'evidence', 'moves', 'settings'].map((f) => readFileSync(new URL(`../app/actions/${f}.js`, import.meta.url), 'utf8'));
+  for (const src of files) {
+    const body = src.replace(/^import .*$/gm, '');
+    const calls = body.match(/\bapplyUndoable\(/g)?.length ?? 0;
+    assert.ok(calls > 0);
+    assert.equal(body.match(/undoText\b/g)?.length ?? 0, calls, '每個 applyUndoable 都要給 undoText');
+    assert.doesNotMatch(src, /復原這次套用/);
+  }
+  assert.doesNotMatch(String(undoBar({ rev: 1, ui: { undo: { rev: 1, label: '已改' } } })), /復原這次套用/);
 });

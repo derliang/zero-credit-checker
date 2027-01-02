@@ -1,7 +1,7 @@
 // 實際課表還原：課表版本 → 單雙週 → 補課日 → 調課（逐筆）
 import { weekdayOf, eachDay, weekIndex, mondayOf, isValidDate } from './date.js';
 import { toHalfWidth } from './import/common.js';
-import { pairSheets, groupSheets, isCancelSlip, orderDateOf, issuedDateOf, rowCancelled } from './slips.js';
+import { pairSheets, groupSheets, classCopyWins, isCancelSlip, orderDateOf, issuedDateOf, rowCancelled } from './slips.js';
 
 export { issuedDateOf };
 
@@ -419,7 +419,7 @@ const unapplied = (m) => !!(m.autoReplacedBy || m.voided);
  * 撞節被取代（autoReplacedBy）、「整張不套用」（voided）的列本身不套用，但仍參與比較：
  * 被取代過的舊列就是失效，不能因為取代它的那一列後來也失效而復活（Issue #289、#490）。
  * 更改／取消單（2026-12-27 規則 3）先依 slips.js 找原單停掉，剩下的列才照上面的規則比。
- * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice'|'waiting'|'restored', by:object}>} 不再生效的調課
+ * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice'|'waiting'|'restored'|'copy', by:object}>} 不再生效的調課
  */
 export function resolveMoves(moves) {
   const out = new Map(pairSheets(moves).replaced);
@@ -431,7 +431,8 @@ export function resolveMoves(moves) {
     if (!bySlot.has(k)) bySlot.set(k, []);
     bySlot.get(k).push(m);
   }
-  const later = importOrder(moves);
+  const copies = classCopyWins(moves);   // 以班級通知單為準的教師聯：不算一次陳述
+  const later = importOrder((moves ?? []).filter((m) => !copies.has(m)));
   // 調入某節的單（依發單日）：之後再從這一節調出的單，可能是調「調進來的那一科」（報告問題 4），也可能是重發
   const incoming = new Map();
   for (const m of moves ?? []) {
@@ -597,7 +598,8 @@ const contentKey = (m) => `${m.from?.date}#${periodKey(m.from?.period)}>${m.to?.
 
 /** 兩張單調進同一節時，哪些舊列被取代（舊列 → 取代它的新列） */
 function conflictLosers(input) {
-  const moves = input.moves;
+  const copies = classCopyWins(input.moves);   // 以班級通知單為準的教師聯：不參加比較
+  const moves = input.moves.filter((m) => !copies.has(m));
   const later = importOrder(moves);
   const byId = new Map(moves.map((m) => [m.id, m]));
   const sheetOf = (m) => (m.sheetId && m.sheetId !== '人工' ? paperKey(m) : null);

@@ -170,3 +170,17 @@ test('選擇互斥：改選一種就離開另一種；回到預設', () => {
   for (const pick of ['apply', 'later', 'cancel', 'apply']) { s = pickMoves(mv, s, ['0|a'], pick); assert.equal(now(s), pick); }
   assert.equal(now(pickMoves(mv, s, ['0|a'], '')), 'cancel');
 });
+
+test('預覽的說明寫出三種選擇與預設，寫明取消的單不再說「預設不套用」', async () => {
+  for (const file of [await read(slip({ rows: SWAP, title: BOTH })), await read(slip({ rows: SWAP }), '調課單(取消).docx'), await read(slip({ rows: [row('國', [9, 7, '一', 1], [9, 8, '二', 1], { note: '取消' }), SWAP[1]] }))]) {
+    const { data } = await school();
+    const mv = previewMoves(data, [file], [], SEM);
+    const out = String(importDialog({ data, ui: { imp: { mv } } }));
+    assert.match(out, /逐張選：「照單調課」、「照單取消」（單上寫了取消才有）或「之後再決定」/);
+    assert.match(out, /單上寫明取消的預設「照單取消」，其他的預設「之後再決定」/);
+    assert.doesNotMatch(out, /預設不套用|確認後再勾選|請核對原調課單/);
+  }
+  const { data } = await school();
+  const both = String(importDialog({ data, ui: { imp: { mv: previewMoves(data, [await read(slip({ rows: SWAP, title: BOTH }))], [], SEM) } } }));
+  assert.match(both, /同時寫更改與取消：預設「照單取消」，不調課；學校仍照這張單上課才改選「照單調課」/);
+});

@@ -6,7 +6,7 @@ import { buildActualSchedule, resolveMoves } from '../src/schedule.js';
 import { computeClass } from '../src/engine.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { previewMoves, applyMovesBatch } from '../app/importbatch.js';
-import { deleteMove, recheckPendingMoves, setMovesCancelled } from '../app/school.js';
+import { deleteMove, restoreCancelled, recheckPendingMoves, setMovesCancelled } from '../app/school.js';
 import { autoSupersededOf } from '../app/model.js';
 import { importDialog } from '../app/views/importview.js';
 import { cancelKeys, suggestedKeys } from '../app/views/mvreview.js';
@@ -117,6 +117,7 @@ test('取消單先到：原單還沒匯入時不調課、不列待確認；匯�
   const mv = previewMoves(data, [await original()], [], SEM);
   const page = String(importDialog({ data, ui: { impMvConfirm: [], impMvCancel: [], imp: { mv } } }));
   assert.match(page, /● 已有取消單，不調課/);
+  assert.match(page, /真正需要你看的 0 筆/);
   assert.match(page, /匯入：調課 0 筆、取消 2 筆</);
 });
 
@@ -129,15 +130,45 @@ test('取消單之後又發新單（發單日較晚）：新單照常調課，�
   }
 });
 
-test('取消單選「照單調課」：當成一般調課，重匯也不變回取消單', async () => {
+test('在調課紀錄按「恢復」：調課成立；取消單或原單哪一列按都一樣，重匯、原單後到都維持，也能改回取消', async () => {
+  const slipIds = (data) => class1(data).moves.filter((m) => m.slip === 'cancel').map((m) => m.id);
+  // 還沒有原單：照單上寫的調
   const { data } = await school();
-  const all = { confirmed: (mv) => mv.rows.map((r) => r.key), cancelled: () => [] };
-  put(data, [await cancel()], all);
-  assert.equal(arranged(data), MOVED);
-  assert.ok(class1(data).moves.every((m) => m.confirmed && !m.slip));
   put(data, [await cancel()]);
+  assert.equal(restoreCancelled(data, '高一甲', slipIds(data)[0]), 2, '整張一起');
   assert.equal(arranged(data), MOVED);
-  assert.equal(class1(data).moves.length, 2);
+  put(data, [await cancel()]);
+  assert.equal(arranged(data), MOVED, '重匯取消單不變回取消');
+  put(data, [await original()]);
+  assert.equal(arranged(data), MOVED, '原單後到照調');
+  assert.equal(class1(data).moves.length, 4);
+  assert.equal(restoreCancelled(data, '高一甲', slipIds(data)[0], false), 2);
+  assert.equal(arranged(data), ORIG, '改回取消');
+  // 從被取消的原單按
+  const id = class1(data).moves.find((m) => m.source === '原單.docx').id;
+  assert.equal(restoreCancelled(data, '高一甲', id), 2);
+  assert.equal(arranged(data), MOVED);
+  const input = { ...engineInput(data), ceremonies: { opening: false, closing: false }, students: [{ id: 's', name: '虛構生' }], absences: [] };
+  assert.deepEqual(crossCheck(input, computeClass(input)).mismatches, []);
+});
+
+test('同一份取消單存了兩份：恢復時一起恢復', async () => {
+  const { data } = await school();
+  put(data, [await original()]);
+  put(data, [await cancel()]);
+  put(data, [{ ...(await cancel()), fileName: '取消單副本.docx' }]);
+  restoreCancelled(data, '高一甲', class1(data).moves.find((m) => m.slip === 'cancel').id);
+  assert.equal(arranged(data), MOVED);
+});
+
+test('同一張取消單裡，有的列備註寫更改：那一列照單調課，其他列取消', async () => {
+  const c = await cancel({ rows: [SWAP[0], row('英', [9, 7, '一', 2], [9, 9, '三', 1], { note: '更改' }), row('體', [9, 9, '三', 1], [9, 7, '一', 2], { note: '更改' })] });
+  assert.deepEqual(c.preview.sheets[0].moves.map((m) => m.slip), ['cancel', 'correct', 'correct']);
+  const { data } = await school();
+  assert.deepEqual((({ applied, pending, cancelled }) => [applied, pending, cancelled])(put(data, [c]).n), [2, 0, 1], '取消的那列換課湊不成對也不列待確認');
+  const s = buildActualSchedule(engineInput(data));
+  assert.equal(arranged(data), ORIG);
+  assert.deepEqual([s.days.get('2026-09-07').get('2').subject, s.days.get('2026-09-09').get('1').subject], ['體育', '英語文']);
 });
 
 test('取消單刪掉：原單恢復調課；取消單按過取消：原單仍是取消', async () => {

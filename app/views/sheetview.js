@@ -82,7 +82,7 @@ function groupCards(app, cls, list, inCard) {
     const why = g.find((m) => isWaiting(m) && pendingKind(m) !== 'linked') ?? g.find(isWaiting);
     const kind = why && (pendingKind(why) === 'subject' ? '單上科目和課表不同' : pendingKind(why) === 'version' ? '課表版本不同' : '同張單其他筆有問題');
     const [tone, state, buttons] = wait.length ? ['warn', `! 待確認：${kind}`, sole ? '' : html`${act('mvg-apply', wait, `這${unit}照單調課`, true)}${act('mvg-reject', wait, `這${unit}不調課`)}`]
-      : g.every((m) => m.slip === 'cancel') ? ['info', '● 取消單，不調課', '']
+      : g.every((m) => m.slip === 'cancel') ? (g.some((m) => m.slipOff) ? ['ok', '✓ 取消單，已恢復調課', act('move-slip', ids, '取消調課')] : ['info', '● 取消單，不調課', html`<button type="button" class="btn sm" data-action="move-slip" data-off="1" data-ck="${ck}" data-id="${ids[0]}">恢復這張調課</button>`])
       : g.every((m) => m.cancelled) ? ['info', '● 不調課', act('mvg-restore', ids, `恢復這${unit}調課`)]
         : ['ok', g.some((m) => m.cancelled) ? '✓ 部分套用' : '✓ 已套用', act('mvg-cancel', ids, `取消這${unit}調課`)];
     const on = wait.length && wait.some((id) => picked.has(`${ck}:${id}`));

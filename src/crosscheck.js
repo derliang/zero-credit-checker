@@ -157,7 +157,8 @@ export function recompute(input) {
     if (!rows.length) continue;
     const void_ = rows.some((m) => m.slip === 'cancel');
     const fix = !void_ && rows.some((m) => m.slip === 'correct' || /更改|更正/.test(m.note ?? ''));
-    const print = [sh.day, void_, fix, rows.find((m) => m.restated)?.restated ?? '', rows[0].slipNo ?? '', ...rows.map((m) => `${spot(m.from)}>${spot(m.to)}`).sort()].join();
+    const undone = void_ && rows.some((m) => m.slipOff);   // 使用者按過「恢復」的取消單
+    const print = [sh.day, void_, undone, fix, rows.find((m) => m.restated)?.restated ?? '', rows[0].slipNo ?? '', ...rows.map((m) => `${spot(m.from)}>${spot(m.to)}`).sort()].join();
     if (sh.day !== '￿' && twins.has(print)) { for (const m of rows) dropped.add(m); continue; }
     twins.add(print);
     if (void_ || fix) {
@@ -178,8 +179,9 @@ export function recompute(input) {
         const n = old.filter(overlap).length;
         if (n && n >= most) { target = old; most = n; }
       }
-      if (void_ && !target) for (const m of rows) dropped.add(m);   // 還沒有原單：取消單本身不調課
-      if (target) {
+      // 取消單本身不調課；恢復過又沒有原單的才照單上寫的調
+      if (void_ && !(undone && !target)) for (const m of rows) dropped.add(m);
+      if (target && !undone) {
         const pool = target.filter((m) => !dropped.has(m));
         const gone = new Set(pool.filter(exact ? (g) => rows.some((m) => mirror(g, m)) : overlap));
         const touches = (m) => [...gone].some((g) => [spot(g.from), spot(g.to)].some((s) => s === spot(m.from) || s === spot(m.to)));
@@ -200,7 +202,6 @@ export function recompute(input) {
         }
         if (void_) for (const m of earlier.flat()) if (!dropped.has(m) && [...gone].some((g) => spot(g.from) === spot(m.from) && spot(g.to) === spot(m.to))) gone.add(m);   // 分在別的檔、內容相同的較早列
         for (const m of gone) dropped.add(m);
-        if (void_ && rows.every((m) => [...gone].some((g) => mirror(g, m)))) for (const m of rows) dropped.add(m);
       }
     }
     earlier.push(rows);

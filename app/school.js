@@ -7,7 +7,7 @@ import { mergeImport, markKey, isImported } from './calendar-list.js';
 import { importers } from '../src/index.js';
 import { DEFAULT_PERIOD_TIMES } from '../src/import/calendar.js';
 import { classKey, termYearFor, nearestYearDate, ymd, toHalfWidth, addDaysIso, isTemporaryVersion, withResumes } from '../src/import/common.js';
-import { leftoverMoves, buildActualSchedule, issuedDateOf } from '../src/schedule.js';
+import { leftoverMoves, buildActualSchedule, issuedDateOf, resolveMoves } from '../src/schedule.js';
 import { isCancelSlip } from '../src/slips.js';
 import { newClass, ensureSchoolClass, trackedStudents, marksOf, normalizeData, uid as makeId, autoSupersededOf } from './model.js';
 import { semesterSrcAfterImport, syncFixed } from './fixed.js';
@@ -592,7 +592,7 @@ export function keepStoredRows(data, preview, check, print) {
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
- * - 取消單（整張）→ 存 slip: 'cancel'：每次計算時自己找原單，原單先到、後到結果相同（使用者 2027-01-02）。
+ * - 取消單（整張）→ 存 slip: 'cancel'，不詢問：每次計算時自己找原單，原單先到、後到結果相同（使用者 2027-01-02）。
  * - 單上寫了取消、使用者在預覽選「照單取消」（cancelledIds）→ 直接記成取消，不列待確認（#487）。
  * - 使用者先前刪除過的列 → 不加回，除非單號列在 restoreIds（筆數在 skippedDeleted）。
  * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
@@ -644,18 +644,14 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName,
         fp: [print], ...(isCancelSlip(mv) ? { slip: 'cancel' } : {}), ...(parser ? { parser } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
       // 備註寫取消的列預設只記成取消；使用者選「照單調課」才當一般調課
-      if (byId.get(mv.id)?.saysCancel === 'waiting' && !ok.has(mv.id)) { add.push(unique(base)); n.cancelled++; }
-      else if (mv.cancelled && !ok.has(mv.id)) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
+      if (mv.cancelled && !ok.has(mv.id)) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
       else if (ok.has(mv.id)) {
         // 簡稱不符、使用者在預覽勾了「依日期節次套用」：記下確認，重新匯入不必再勾，計算也不再當成錯誤
         const r = byId.get(mv.id);
-        // 取消單選「照單調課」：當成一般調課，不再等原單
-        const asMove = r?.saysCancel === 'waiting';
-        const confirmed = r?.status === 'mismatch' || mv.cancelled || asMove || !!r?.previousVersion;
+        const confirmed = r?.status === 'mismatch' || mv.cancelled || !!r?.previousVersion;
         if (isAliasCase(r)) learnAlias(data, sheet.classKey, mv.subject, r.timetableSubject);
-        const { slip, ...plain } = base;
-        const row = unique({ ...(asMove ? plain : base), ...(confirmed ? { confirmed: true } : {}) });
-        if (asMove || (r?.saysCancel && r.status === 'mismatch')) overruled.add(row);
+        const row = unique({ ...base, ...(confirmed ? { confirmed: true } : {}) });
+        if (r?.saysCancel && r.status === 'mismatch') overruled.add(row);
         add.push(row);
         if (r?.notice || r?.withdrawn) n.cancelled++; else n.applied++;
       }
@@ -672,8 +668,8 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
     // 同一個檔、同一天發的單：單號可能因解析修正而不同（Issue #79），仍是同一筆
     const sameSlip = (a, b) => a.source === b.source && !!a.issuedDate && a.issuedDate === b.issuedDate;
     const keepChoice = (m) => {
-      // 取消單之前選過「照單調課」的同一份檔，重新匯入不變回取消單
-      if (isCancelSlip(m) && sc.moves.some((x) => x.confirmed && !x.cancelled && sameFile(x, m))) { const { slip, ...rest } = m; n.cancelled--; n.applied++; return { ...rest, confirmed: true }; }
+      // 取消單按過「恢復」（舊存檔：選過「照單調課」），重新匯入不變回取消
+      if (isCancelSlip(m)) return sc.moves.some((x) => (x.slipOff && sameAsStored(x, m)) || (x.confirmed && !x.cancelled && sameFile(x, m))) ? { ...m, slipOff: true } : m;
       if (m.restated) return m;   // 改回舊安排是新的一次決定，不沿用舊那筆的確認或取消
       if (m.cancelled) {
         // 之前選過「照單調課」的同一筆，重新匯入不蓋回取消
@@ -914,6 +910,29 @@ export function rejectPendingMoves(data, ck, ids) {
     const { pending, pendingReason, seen, ...rest } = m;
     return { ...rest, cancelled: true, log: logMove(m, 'reject') };
   });
+  return n;
+}
+
+/**
+ * 恢復被取消單取消的調課（off＝false 時改回取消）。id 可以是取消單上的列，也可以是被它取消的原單；整張取消單一起改，內容相同的另一份取消單也一起。
+ * @returns {number} 改了幾筆取消單的列
+ */
+export function restoreCancelled(data, ck, id, off = true) {
+  const sc = data.school?.classes?.[ck];
+  const way = (m) => `${m.from?.date}#${m.from?.period}>${m.to?.date}#${m.to?.period}`;
+  let n = 0;
+  for (let i = 0; sc && i < 20; i++) {
+    const m = sc.moves.find((x) => x.id === id);
+    const found = m && (isCancelSlip(m) ? (i ? null : m) : resolveMoves(sc.moves).get(m)?.by);
+    if (!found || !isCancelSlip(found) || !!found.slipOff === off) break;
+    const sheet = new Set(sc.moves.filter((x) => isCancelSlip(x) && x.sheetId === found.sheetId && x.source === found.source).map(way));
+    sc.moves = sc.moves.map((x) => {
+      if (!isCancelSlip(x) || !!x.slipOff === off || !sheet.has(way(x))) return x;
+      n++;
+      const { slipOff, cancelled, ...rest } = x;
+      return { ...rest, ...(off ? { slipOff: true } : {}), log: logMove(x, off ? 'restore' : 'cancel') };
+    });
+  }
   return n;
 }
 

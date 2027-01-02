@@ -94,6 +94,14 @@ test('班級通知單和教師聯分開存：取消單一起取消兩聯，和�
   }
 });
 
+test('取消單寫的內容和原單不完全相同：仍是回到原課表，取消單上的列不當調課', () => {
+  const cancel = [mv('c1', 2, '2026-09-02', '國', MON, WED, { slip: 'cancel' })];
+  for (const moves of [[...ORIGINAL.slice(0, 3), ...cancel], [...cancel, ...ORIGINAL.slice(0, 3)]]) {
+    assert.equal(week(moves), week([]));
+    agree(moves);
+  }
+});
+
 test('原單沒寫發單日：取消單照樣認得', () => {
   const bare = ORIGINAL.slice(3).map((m) => ({ ...m, issuedDate: undefined, sheetId: '甲#1' }));
   const cancel = [mv('c1', 2, '2026-09-02', '物', THU, FRI, { slip: 'cancel' }), mv('c2', 2, '2026-09-02', '化', FRI, THU, { slip: 'cancel' })];

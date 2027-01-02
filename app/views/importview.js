@@ -495,8 +495,7 @@ function mvPreview(app, mv) {
   // 同一張單之前匯入過的那一筆（原訂、改訂、科目都相同）
   const same = (m) => `${m.from?.date}#${m.from?.period}>${m.to?.date}#${m.to?.period}|${m.subject ?? ''}`;
   // 取消單的內容和原單相同，不是同一筆
-  const voiding = (r) => !!r.notice || r.saysCancel === 'waiting';
-  const saved = (r) => (r.from && r.to && !r.deleted ? (app.data.school?.classes?.[r.classKey]?.moves ?? []).find((m) => (m.slip === 'cancel') === voiding(r) && same(m) === same(r)) : null);
+  const saved = (r) => (r.from && r.to && !r.deleted ? (app.data.school?.classes?.[r.classKey]?.moves ?? []).find((m) => (m.slip === 'cancel') === !!r.notice && same(m) === same(r)) : null);
   const acked = (r) => askable(r) && !!saved(r)?.confirmed && !saved(r).cancelled;
   const live = mv.rows.filter((r) => !off(r));
   const deletedN = mv.rows.filter((r) => r.deleted).length;
@@ -517,7 +516,7 @@ function mvPreview(app, mv) {
   const match = FILTERS[filter] ?? FILTERS.all;
   const rows = [...mv.rows.filter((r) => r.tracked), ...mv.rows.filter((r) => !r.tracked)].filter(match);
   // [畫面短標籤, 長訊息]：長訊息另起一列，不擠在同一格
-  const st = (r) => r.status === 'substitute' ? ['info', '● 代課，不影響課表'] : r.superseded ? ['info', '● 以班級通知單為準', r.message] : off(r) ? ['info', '● 先前刪除過，不會加回'] : acked(r) ? ['ok', '✓ 已匯入，你已確認'] : saved(r) && !saved(r).pending && r.status !== 'mismatch' ? ['info', '● 已匯入過'] : r.notice ? ['info', '● 取消單，不調課'] : r.withdrawn ? ['info', '● 已有取消單，不調課'] : r.status === 'ok' ? (r.targetWarning || r.copiesWarning ? ['warn', '! 相符，請留意'] : ['ok', '✓ 可套用']) : r.saysCancel === 'waiting' ? ['warn', '! 取消單，等原單', r.message] : r.status === 'cancelled' ? ['warn', '! 可能已取消', r.message] : r.status === 'mismatch' ? ['warn', '! 要確認', r.message] : ['danger', '✕ 無法套用', r.message];
+  const st = (r) => r.status === 'substitute' ? ['info', '● 代課，不影響課表'] : r.superseded ? ['info', '● 以班級通知單為準', r.message] : off(r) ? ['info', '● 先前刪除過，不會加回'] : acked(r) ? ['ok', '✓ 已匯入，你已確認'] : saved(r) && !saved(r).pending && r.status !== 'mismatch' ? ['info', '● 已匯入過'] : r.notice ? ['info', '● 取消單，不調課'] : r.withdrawn ? ['info', '● 已有取消單，不調課'] : r.status === 'ok' ? (r.targetWarning || r.copiesWarning ? ['warn', '! 相符，請留意'] : ['ok', '✓ 可套用'])  : r.status === 'cancelled' ? ['warn', '! 可能已取消', r.message] : r.status === 'mismatch' ? ['warn', '! 要確認', r.message] : ['danger', '✕ 無法套用', r.message];
   // 取消單指認到的原單和取消單本身：存進去但不調課，不算進「可套用」
   const voidN = live.filter((r) => r.status === 'ok' && (r.notice || r.withdrawn)).length;
   const okN = live.filter((r) => r.status === 'ok' && !r.superseded).length - voidN;
@@ -535,7 +534,7 @@ function mvPreview(app, mv) {
   return {
     title: '匯入調課單：先確認再套用',
     sub: `${mv.fileName ?? ''}・下面的筆數是這次匯入的檔案（全校各班），步驟列的待處理只算檢核班級・${moveN} 筆調課${subN ? `、${subN} 筆代課` : ''}${mv.duplicates ? `（同一筆的教師聯另有 ${mv.duplicates} 份，已合併，不重複算）` : ''}${filter !== 'all' ? `（篩選中，列出 ${rows.length} 筆）` : ''}`,
-    pills: html`${pill('all', 'info', '全部調課', moveN)}${pill('ok', 'ok', '✓ 可套用', okN)}${voidN ? pill('void', 'info', '● 已被取消單取消', voidN) : ''}${misN ? pill('mismatch', 'warn', `! ${live.some((r) => r.struck || r.hold) ? '要確認' : '簡稱不符'}`, misN) : ''}${cancelN ? pill('cancel', 'warn', '! 可能已取消', cancelN) : ''}${subN ? pill('sub', 'info', '● 代課', subN) : ''}${badN ? pill('bad', 'danger', '✕ 無法套用', badN) : ''}${deletedN ? pill('deleted', 'info', '● 先前刪除過', deletedN) : ''}${haveN ? pill('have', 'info', '● 已匯入過', haveN) : ''}`,
+    pills: html`${pill('all', 'info', '全部調課', moveN)}${pill('ok', 'ok', '✓ 可套用', okN)}${voidN ? pill('void', 'info', '● 取消，照原課表', voidN) : ''}${misN ? pill('mismatch', 'warn', `! ${live.some((r) => r.struck || r.hold) ? '要確認' : '簡稱不符'}`, misN) : ''}${cancelN ? pill('cancel', 'warn', '! 可能已取消', cancelN) : ''}${subN ? pill('sub', 'info', '● 代課', subN) : ''}${badN ? pill('bad', 'danger', '✕ 無法套用', badN) : ''}${deletedN ? pill('deleted', 'info', '● 先前刪除過', deletedN) : ''}${haveN ? pill('have', 'info', '● 已匯入過', haveN) : ''}`,
     body: html`
       <p class="small muted">依日期＋節次對照全校課表。簡稱不符、原始檔有刪除線、單據寫取消或換課對不上的，在下面逐張選「照單調課」或「之後再決定」（存成待確認，之後在「調課單」處理）。單上寫明取消的預設「照單取消」。</p>
       ${deletedN ? html`<p class="small muted">標「先前刪除過」的列是你之前按「刪除」的，預設不加回；要加回請勾「仍要加回」。</p>` : ''}

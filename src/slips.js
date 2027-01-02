@@ -13,7 +13,10 @@ export const orderDateOf = (m) => issuedDateOf(m) ?? m.orderDate ?? null;
 /** 張次：匯入時記下檔案裡第幾張（order）；舊存檔用單號裡的號碼 */
 export const sheetOrderOf = (m) => m.order ?? Number(/#師?(\d+)/.exec(m.sheetId ?? '')?.[1] ?? 0);
 
-/** 取消單上的列（匯入時存 slip: 'cancel'）：找到原單就停掉原單，找不到就等原單，本身都不當成調課（使用者 2027-01-02） */
+/**
+ * 取消單上的列（匯入時存 slip: 'cancel'）：讓調課不成立、回到原課表，有沒有原單都一樣，本身不當成調課（使用者 2027-01-02）。
+ * slipOff＝使用者按過「恢復」：這張取消單不算數，原單照調；沒有原單就照單上寫的調。
+ */
 export const isCancelSlip = (m) => m?.slip === 'cancel';
 const CORRECT_NOTE = /更改|更正/;
 /** 備註寫取消的列（不是整張取消單） */
@@ -65,7 +68,7 @@ function chainOf(rows, hit) {
  * 原單中重疊列所在的整條換課鏈停用（只停其中幾列會留下接不起來的半條鏈），原單其他鏈照常。
  * @returns {{ replaced: Map<object, {status, by}>, pairs: object[], orphans: object[] }}
  *   status：'corrected'（被更改單取代）｜'withdrawn'（被取消單取消）｜'duplicate'（同一張單重複匯入）｜'notice'（取消單裡只用來指認的列）
- *   ｜'waiting'（取消單還沒有原單：不調課，原單匯入後自動取消；和匯入先後無關）
+ *   ｜'waiting'（取消單還沒有原單：不調課，原單匯入後自動取消；和匯入先後無關）｜'restored'（使用者恢復過的取消單，照原單調）
  *   pairs：{ sheet, original, stopped, applied }　orphans：找不到原單的更改／取消單
  */
 export function pairSheets(moves) {
@@ -75,9 +78,9 @@ export function pairSheets(moves) {
   const orphans = [];
   const seen = new Map();   // 同日、同內容的單（兩份彙整檔重疊）只留一份
   const live = [];
-  const same = (x, m) => (at(x.from) === at(m.from) && at(x.to) === at(m.to)) || (at(x.from) === at(m.to) && at(x.to) === at(m.from));
   for (const s of sheets) {
-    const sig = `${s.date}|${s.kind}|${s.rows.find((m) => m.restated)?.restated ?? ''}|${s.rows[0].slipNo ?? ''}|${s.rows.map((m) => `${at(m.from)}>${at(m.to)}`).sort().join(',')}`;
+    const off = s.kind === 'cancel' && s.rows.some((m) => m.slipOff);
+    const sig = `${s.date}|${s.kind}|${off}|${s.rows.find((m) => m.restated)?.restated ?? ''}|${s.rows[0].slipNo ?? ''}|${s.rows.map((m) => `${at(m.from)}>${at(m.to)}`).sort().join(',')}`;
     const twin = seen.get(sig);
     if (twin && s.date) {
       for (const m of s.rows) replaced.set(m, { status: 'duplicate', by: twin.rows.find((x) => at(x.from) === at(m.from)) ?? twin.rows[0] });
@@ -112,7 +115,10 @@ export function pairSheets(moves) {
         const hit = o.rows.filter((m) => !replaced.has(m) && (froms.has(at(m.from)) || tos.has(at(m.to))));
         if (hit.length && (!best || hit.length >= best.hit.length)) best = { o, hit };   // live 已依時間排序，同分取較近的
       }
-      if (best) {
+      if (off) {
+        // 按過「恢復」的取消單：有原單就只是不算數，沒有原單才照單上寫的調
+        if (best) for (const m of s.rows) replaced.set(m, { status: 'restored', by: best.hit[0] });
+      } else if (best) {
         const stopped = [...chainOf(best.o.rows.filter((m) => !replaced.has(m)), best.hit)];
         const status = s.kind === 'cancel' ? 'withdrawn' : 'corrected';
         // 班級通知單和教師聯是同一張單的兩聯：取消其中一聯，同一天發、碰到同一節的另一聯一起取消（兩聯可能分開匯入）
@@ -126,8 +132,7 @@ export function pairSheets(moves) {
         // 同一筆原單可能分在好幾個檔（班級通知單、教師聯分開匯入）：較早、內容相同的列一起取消
         if (s.kind === 'cancel') for (const o of live) for (const m of o.rows) if (o !== best.o && !replaced.has(m) && stopped.some((x) => at(x.from) === at(m.from) && at(x.to) === at(m.to))) stopped.push(m);
         for (const m of stopped) replaced.set(m, { status, by: s.rows.find((x) => at(x.from) === at(m.from) || at(x.to) === at(m.to)) ?? s.rows[0] });
-        // 取消單：內容只是照抄（或反寫）原單＝單純取消；寫了不一樣的安排＝那就是最後結果
-        const pure = s.kind === 'cancel' && s.rows.every((m) => stopped.some((x) => same(x, m)));
+        const pure = s.kind === 'cancel';
         if (pure) for (const m of s.rows) replaced.set(m, { status: 'notice', by: stopped[0] });
         pairs.push({ sheet: s, original: best.o, stopped, applied: pure ? [] : s.rows });
       } else {

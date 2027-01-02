@@ -25,7 +25,7 @@ export function sheetKeys(mv, key) {
 export const canCancel = (r) => r.status === 'cancelled' || (r.status === 'mismatch' && !!r.saysCancel && r.cause !== 'revert');
 /**
  * 沒有動過時的選擇。單上寫明取消（標題、檔名、備註）＝照單取消。
- * 整張的取消單還沒有原單時也是照單取消：先記著，之後匯入原單時自動取消（使用者 2027-01-02）。
+ * 標題只寫取消的取消單不在這裡問：有沒有原單都直接記成取消（使用者 2027-01-02）。
  */
 const cancelByDefault = (r) => r.status === 'mismatch' && r.saysCancel === 'maybe' && r.cause !== 'revert';
 /** 預設選「照單取消」的列（備註寫取消的列本來就記成取消，不必列） */
@@ -50,7 +50,7 @@ export function pickMoves(mv, { confirmed, cancelled }, keys, choice) {
 
 /** 選項的字：選什麼＋結果 */
 const APPLY = (r, n) => (r.cause === 'revert' ? `改回原安排（${n} 筆以這張單為準）` : `照單調課（${n} 筆都調，照新節次算）`);
-const CANCEL = (r, n) => (r.saysCancel === 'waiting' ? `照單取消（${n} 筆不調課；還沒有原單，之後匯入原單時自動取消）` : r.status === 'cancelled' ? `照單取消（${n} 筆不調課，記成已取消）` : `照單取消（${n} 筆不調課，先前的調課單照舊）`);
+const CANCEL = (r, n) => (r.status === 'cancelled' ? `照單取消（${n} 筆不調課，記成已取消）` : `照單取消（${n} 筆不調課，先前的調課單照舊）`);
 const LATER = (r) => (r.cause === 'revert' ? '之後再決定（先存成待確認，維持目前安排）' : '之後再決定（先存成待確認，還沒調課）');
 export const CHOICE_WORD = { apply: '照單調課', cancel: '照單取消', later: '之後再決定' };
 

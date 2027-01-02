@@ -89,8 +89,8 @@ const msgRow = (tone, cols, messages) => (messages.length ? html`<tr class="row-
 function replacedNote(by, status) {
   if (status === 'corrected') return `已被 ${fmtDate(issuedDateOf(by), false)} 單更正`;
   if (status === 'withdrawn') return `已被取消單取消${issuedDateOf(by) ? `（${fmtDate(issuedDateOf(by), false)} 發）` : ''}`;
-  if (status === 'waiting') return '取消單：還沒有匯入原單。之後匯入原單時自動取消';
-  if (status === 'notice') return '取消單上的列：只用來指認要取消哪一張原單';
+  if (status === 'notice' || status === 'waiting') return '這張單寫明取消：不調課，照原課表';
+  if (status === 'restored') return '你按過「恢復」：這張取消單不算數，照原單調課';
   return `以 ${sheetLabel(by) || '較新的單'}為準：${by.cancelled ? '取消調課' : `改訂 ${fmtDate(by.to.date)} ${periodLabel(by.to.period)}`}`;
 }
 
@@ -205,7 +205,7 @@ const manualDialog = (app, cls) => (app.ui.mvOpen ? html`<div class="dialog-back
 
 // ---- 調課紀錄（第 6、7、9 項） ----
 export const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● 已取消'], from_empty: ['danger', '✕ 原訂節次沒課'], outside_semester: ['danger', '✕ 不在學期內'], invalid: ['danger', '✕ 資料不完整'], superseded: ['info', '● 被後發單取代'], duplicate: ['info', '● 重複，只算一次'], corrected: ['info', '● 已被更正'], withdrawn: ['info', '● 已被取消單取消'], notice: ['info', '● 取消單'] };
-const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被更正', withdrawn: '● 已被取消單取消', notice: '● 取消單', waiting: '● 取消單，等原單', duplicate: '● 重複，只算一次' };
+const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被更正', withdrawn: '● 已被取消單取消', notice: '● 取消單', waiting: '● 取消單', restored: '● 取消單，已恢復調課', duplicate: '● 重複，只算一次' };
 const STATE_NAMES = { applied: '已套用', pending: '待確認', conflict: '同節多課', cancelled: '已取消', replaced: '被取代或重複' };
 /** 待確認的問題分類（第 7 項）：科目不符／課表版本不同／同一張單連帶待確認 */
 const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', maybe: '可能已取消' };
@@ -299,9 +299,10 @@ function rowActions(app, r, i) {
   const { k, m, a } = r;
   const ck = html`data-ck="${k}" data-id="${m.id}"`;
   if (a.autoReplacedBy) return html`<button class="btn sm" data-action="move-keep" ${ck} title="不再由較新的單自動取代；同一節若有兩筆會列為同節多課">恢復這筆</button>`;
-  // 取消單本身就不調課：沒有「取消調課」，不算數就按「刪除」
-  const slip = m.slip === 'cancel' && !m.pending;
-  return html`${!m.pending && !slip && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認無誤，照單調課</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}${slip ? '' : html`<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button>`}<button class="btn sm row-del" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">刪除</button>`;
+  // 取消單與被它取消的原單：「恢復」讓整張取消單不算數；恢復過的可以改回取消
+  const slip = (m.slip === 'cancel' && !m.pending) || (r.by?.status === 'withdrawn' && r.by.by?.slip === 'cancel');
+  const undo = slip && html`<button class="btn sm" data-action="move-slip" data-off="${m.slipOff ? '0' : '1'}" ${ck} title="${m.slipOff ? '取消單照樣算，回到原課表' : '這張取消單不算數，整張照樣調課'}">${m.slipOff ? '取消調課' : '恢復這張調課'}</button>`;
+  return html`${!m.pending && !slip && r.log?.mismatch ? html`<button class="btn sm primary" data-action="move-confirm" ${ck}>確認無誤，照單調課</button>` : ''}${m.keep ? html`<button class="btn sm" data-action="move-keep" ${ck} title="改回由較新的單自動取代">改回自動取代</button>` : ''}${undo || html`<button class="btn sm" data-action="move-cancel" ${ck}>${m.cancelled ? '恢復這筆' : '取消調課'}</button>`}<button class="btn sm row-del" data-action="move-del" ${ck} aria-label="刪除第 ${i + 1} 筆">刪除</button>`;
 }
 
 /** 明細表（逐筆、某一張單、某一天共用）：有班級、老師欄 */

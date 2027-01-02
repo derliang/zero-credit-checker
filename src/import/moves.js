@@ -161,7 +161,7 @@ export function parseMovesBlocks(blocks, options = {}) {
     while (usedIds.has(`${k}${n}${at}`)) n++;   // 單據印的張數重複時往後編，單號不可相同（確認、套用都以單號對應）
     s.id = `${k}${n}${at}`;
     usedIds.add(s.id);
-    s.moves.forEach((m, i) => { m.id = `${s.id}-${i + 1}`; m.sheetId = s.id; m.order = s.source.tableIndex; if (s.slip) m.slip = s.slip; });
+    s.moves.forEach((m, i) => { m.id = `${s.id}-${i + 1}`; m.sheetId = s.id; m.order = s.source.tableIndex; if (s.slip) m.slip = s.slip === 'cancel' && /更改|更正/.test(m.note ?? '') && !/取消/.test(m.note ?? '') ? 'correct' : s.slip; });   // 同一張混有更改與取消：照各列所寫
     s.substitutes.forEach((m, i) => { m.id = `${s.id}-代${i + 1}`; m.sheetId = s.id; });
     s.warnings.push(...s.moves.flatMap((m) => m.warnings.map((w) => ({ ...w, row: m.row }))));
     warnings.push(...s.warnings.map((w) => ({ ...w, className: s.className, sheetId: s.id })));

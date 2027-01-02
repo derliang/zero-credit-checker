@@ -55,7 +55,9 @@ const LATER = (r) => (r.cause === 'revert' ? '之後再決定（先存成待確�
 export const CHOICE_WORD = { apply: '照單調課', cancel: '照單取消', later: '之後再決定' };
 
 /** 核對訊息開頭的日期節次（列上已經有）與「勾選才套用」這類舊說法：選項已經寫清楚，不重複也不互相矛盾 */
-export const reviewMessage = (r) => (r.cause === 'revert'
+export const reviewMessage = (r) => (r.status === 'from_empty'
+  ? `${r.message}；先存成待確認，前一張調課單匯入後自動解除`
+  : r.cause === 'revert'
   ? '內容和先前匯入、後來已被別張單改掉的相同：可能只是重新匯入舊檔，也可能是學校改回原安排。'
   : String(r.message ?? '').replace(/^〔[^〕]*〕/, '').replace(/，勾選才套用/g, '').replace(/按確認後整張一起套用，把/g, '選「照單調課」會整張一起調，把').replace(/，預設不套用/g, ''));
 
@@ -66,7 +68,7 @@ export function suggestedKeys(mv) {
   return [...bySheet.values()].filter((rows) => rows.some((r) => r.suggested) && rows.every((r) => r.suggested || (r.sheetHeld && r.hold && r.cause === 'subject'))).flatMap((rows) => rows.map((r) => r.key));
 }
 
-export const CAUSES = [['revert', '和已被改掉的舊內容相同：重匯舊檔，還是改回？'], ['pair', '取消／更改配對'], ['subject', '科目與課表不符'], ['version', '課表版本'], ['other', '其他']];
+export const CAUSES = [['revert', '和已被改掉的舊內容相同：重匯舊檔，還是改回？'], ['pair', '取消／更改配對'], ['subject', '科目與課表不符'], ['version', '課表版本'], ['empty', '原訂節次沒課（先存成待確認）'], ['other', '其他']];
 export const causeOf = (r) => (r.status === 'cancelled' ? 'pair' : CAUSES.some(([k]) => k === r.cause) ? r.cause : 'other');
 const rank = (c) => CAUSES.findIndex(([k]) => k === c);
 
@@ -102,7 +104,7 @@ function unitRows(list) {
   const line = (r) => html`<b>${r.subject ?? '（沒寫科目）'}</b> ${slot(r.from)} → ${slot(r.to)}`;
   const text = (r) => (r.message ? readableDates(reviewMessage(r)) : '');
   const one = new Set(list.map(text)).size === 1 && text(list[0]);   // 每一列的原因都相同：只寫一次
-  return html`${one ? html`<div class="small">${one}</div>` : ''}<ul class="mv-unit-rows small">${list.map((r) => html`<li>${line(r)}${askable(r) ? '' : html` <span class="pill danger">✕ 無法套用</span>`}${!one && text(r) ? html`<div>${text(r)}</div>` : ''}</li>`)}</ul>`;
+  return html`${one ? html`<div class="small">${one}</div>` : ''}<ul class="mv-unit-rows small">${list.map((r) => html`<li>${line(r)}${askable(r) ? '' : html` <span class="pill danger">✕ ${r.status === 'from_empty' ? '原訂節次沒課' : '無法套用'}</span>`}${!one && text(r) ? html`<div>${text(r)}</div>` : ''}</li>`)}</ul>`;
 }
 
 /**
@@ -132,7 +134,7 @@ export function reviewBlock(mv, need, total, confirmed, previous = [], cancelled
         const option = (value, text) => html`<label class="check"><input type="radio" name="mvc-${keys[0]}" value="${value}" data-action="mv-choice" data-ids="${keys.join(',')}" ${now.length === 1 && now[0] === value ? 'checked' : ''}> ${text}</label>`;
         const name = nameOf(list[0]);
         return html`<li class="note ${keys.length ? 'warn' : 'danger'}">
-        <b>${mv.many ? `${list[0].fileName}：` : ''}${name}</b>（${list.length} 筆${keys.length ? '' : '，無法套用'}）
+        <b>${mv.many ? `${list[0].fileName}：` : ''}${name}</b>（${list.length} 筆${keys.length ? '' : list.every((r) => r.status === 'from_empty') ? '，先存成待確認' : '，無法套用'}）
         ${unitRows(list)}
         ${keys.length ? html`<div class="mv-choice" role="radiogroup" aria-label="${name} 要怎麼處理">${option('apply', APPLY(first, keys.length))}${mine.every(canCancel) ? option('cancel', CANCEL(first, keys.length)) : ''}${mine.every((r) => r.status === 'cancelled') ? '' : option('later', LATER(first))}</div>` : ''}
         ${list.some((r) => r.versionHint) ? html`<button type="button" class="btn sm" data-action="mv-prev" data-sheet="${list[0].sheetId}">改用前一版課表比對</button>` : ''}

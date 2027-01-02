@@ -8,9 +8,9 @@ import { rangeName } from './rangecard.js';
 import { homeroomTag } from '../homeroom.js';
 
 const enc = encodeURIComponent;
-export const gradeHref = (g) => `#/overview?range=grade:${g}`;
-export const classHref = (id) => `#/overview?class=${enc(id)}`;
-export const SCHOOL_HREF = '#/overview?range=school';
+export const gradeHref = (g) => `#/home?range=grade:${g}`;
+export const classHref = (id) => `#/home?class=${enc(id)}`;
+export const SCHOOL_HREF = '#/home?range=school';
 
 export const stuHref = (s) => `#/student/${enc(s.student.id)}?class=${enc(s.classId)}`;
 

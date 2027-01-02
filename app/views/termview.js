@@ -53,7 +53,7 @@ export function readOnlyBar({ cur, newest, readOnly, unlocked, otherTab = false,
   </div>`;
   if (final) return html`<div class="banner note ro-bar no-print" role="status">
     <span><span class="strong">● ${cur} 已最終定案（唯讀）</span>　資料已鎖定。要修改請先解除定案。</span>
-    <a class="btn sm" href="#/overview">到檢核結果</a>
+    <a class="btn sm" href="#/home">到首頁</a>
   </div>`;
   if (!readOnly && !unlocked) return '';
   return html`<div class="banner note ro-bar no-print" role="status">

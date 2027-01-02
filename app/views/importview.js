@@ -58,7 +58,7 @@ export function importDialog(app) {
         ${d.sub ? html`<span class="small muted">${d.sub}</span>` : ''}
         ${d.pills ? html`<div class="actions">${d.pills}</div>` : ''}
       </header>
-      <div class="body">${zipNote(p.zip)}${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。${p.next.next ? `之後還有：${laterKinds(p.next.next)}。按「取消」後面的都不匯入。` : '按「取消」兩種都不匯入。'}</div>` : ''}${d.body}</div>
+      <div class="body">${app.ui.impNote ? html`<div class="note info imp-said">● ${app.ui.impNote}</div>` : ''}${zipNote(p.zip)}${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。${p.next.next ? `之後還有：${laterKinds(p.next.next)}。按「取消」後面的都不匯入。` : '按「取消」兩種都不匯入。'}</div>` : ''}${d.body}</div>
       <footer><span class="small muted">${d.note}</span><button class="btn" data-action="import-clear">${d.close ?? (d.apply ? '取消' : '關閉')}</button>${p.next ? html`<button class="btn" data-action="import-next">略過${KIND_NAME[p.kind] ?? '調課單'}，看${KIND_NAME[p.next.kind]}</button>` : ''}${d.apply}</footer>
     </section>
   </div>`;
@@ -543,7 +543,7 @@ function mvPreview(app, mv) {
   const match = FILTERS[filter] ?? FILTERS.all;
   const rows = [...mv.rows.filter((r) => r.tracked), ...mv.rows.filter((r) => !r.tracked)].filter(match);
   // [畫面短標籤, 長訊息]：長訊息另起一列，不擠在同一格
-  const st = (r) => r.status === 'substitute' ? ['info', '● 代課，不影響課表'] : r.superseded ? ['info', '● 以班級通知單為準', r.message] : off(r) ? ['info', '● 先前刪除過，不會加回'] : acked(r) ? ['ok', '✓ 已匯入，你已確認'] : saved(r) && !saved(r).pending && r.status !== 'mismatch' ? ['info', '● 已匯入過'] : r.notice ? ['info', '● 取消單，不調課'] : r.withdrawn ? ['info', '● 已有取消單，不調課'] : r.status === 'ok' ? (r.targetWarning || r.copiesWarning ? ['warn', '! 相符，請留意'] : ['ok', '✓ 可套用'])  : r.status === 'cancelled' ? ['warn', '! 可能已取消', r.message] : r.status === 'mismatch' ? ['warn', '! 要確認', r.message] : ['danger', '✕ 無法套用', r.message];
+  const st = (r) => r.status === 'substitute' ? ['info', '● 代課，不影響課表'] : r.superseded ? ['info', '● 以班級通知單為準', r.message] : off(r) ? ['info', '● 先前刪除過，不會加回'] : acked(r) ? ['ok', '✓ 已匯入，你已確認'] : saved(r) && !saved(r).pending && r.status !== 'mismatch' ? ['info', '● 已匯入過'] : r.notice ? ['info', '● 取消單，不調課'] : r.withdrawn ? ['info', '● 已有取消單，不調課'] : r.status === 'ok' ? (r.targetWarning || r.copiesWarning ? ['warn', '! 相符，請留意'] : ['ok', '✓ 可套用'])  : r.status === 'cancelled' ? ['warn', '! 可能已取消', r.message] : r.status === 'mismatch' ? ['warn', '! 要確認', r.message] : r.status === 'from_empty' ? ['danger', '✕ 原訂節次沒課', r.message] : ['danger', '✕ 無法套用', r.message];
   // 取消單指認到的原單和取消單本身：存進去但不調課，不算進「可套用」
   const voidN = live.filter((r) => r.status === 'ok' && (r.notice || r.withdrawn)).length;
   const okN = live.filter((r) => r.status === 'ok' && !r.superseded).length - voidN;
@@ -556,7 +556,12 @@ function mvPreview(app, mv) {
   const haveN = live.filter(saved).length;
   const ask = live.filter((r) => askable(r) && !acked(r));
   const offN = ask.filter((r) => choiceOf(r, confirmed, cancelled) === 'cancel').length;
-  const laterN = ask.filter((r) => choiceOf(r, confirmed, cancelled) === 'later').length;
+  // 原訂節次沒課的列也存成待確認；整張選「照單取消」時跟著記成取消
+  const sheetOf = (r) => `${String(r.key).split('|')[0]}|${r.sheetId}`;
+  const declined = new Set(ask.filter((r) => r.saysCancel && cancelled.has(r.key)).map(sheetOf));
+  const empty = live.filter((r) => r.status === 'from_empty');
+  const emptyOff = empty.filter((r) => r.saysCancel && declined.has(sheetOf(r))).length;
+  const laterN = ask.filter((r) => choiceOf(r, confirmed, cancelled) === 'later').length + empty.length - emptyOff;
   const pill = (key, cls, label, n) => html`<button type="button" class="pill ${cls} filter-pill" aria-pressed="${filter === key ? 'true' : 'false'}" data-action="ui" data-key="mvFilter" data-value="${key}">${label} ${n}</button>`;
   return {
     title: '匯入調課單：先確認再套用',
@@ -581,8 +586,8 @@ function mvPreview(app, mv) {
           ${mv.many ? html`<td class="small">${r.fileName}</td>` : ''}<td class="nw">${r.className}</td><td class="strong">${r.subject ?? ''}</td><td class="nw">${r.from ? `${fmtDate(r.from.date)} ${periodLabel(r.from.period)}` : '—'}</td><td class="nw">${r.to ? `${fmtDate(r.to.date)} ${periodLabel(r.to.period)}` : '—'}</td>
           <td>${r.timetableSubject ?? '—'}</td><td class="small nw">${t}</td>
           <td class="nw">${r.deleted ? html`<label class="check small"><input type="checkbox" data-action="mv-restore" data-id="${r.key}" ${restored.has(r.key) ? 'checked' : ''}> 仍要加回</label>` : ''}${askable(r) && !off(r) && !acked(r) ? html`<label class="check small"><input type="checkbox" data-action="mv-confirm" data-id="${r.key}" ${confirmed.has(r.key) ? 'checked' : ''}> ${r.cause === 'revert' ? '改回原安排' : '照單調課'}</label>${confirmed.has(r.key) ? '' : html`<div class="small muted">目前：${CHOICE_WORD[choiceOf(r, confirmed, cancelled)]}</div>`}` : ''}</td></tr>${more.length ? html`<tr class="row-msg ${bg}"><td class="l td-full ${tone}" colspan="${mv.many ? 8 : 7}">${more.map((x) => html`<div>${x}</div>`)}</td></tr>` : ''}`; })}</tbody></table></div>${rows.length ? '' : html`<div class="empty-state">這一類沒有調課。</div>`}`,
-    note: '按匯入前不會改動任何資料。無法套用的不會存，請檢查課表版本。',
-    apply: html`<button class="btn primary" data-action="mv-apply">匯入：${[`調課 ${okN + live.filter((r) => confirmed.has(r.key) || acked(r)).length} 筆`, offN + voidN ? `取消 ${offN + voidN} 筆` : '', laterN ? `待確認 ${laterN} 筆` : ''].filter(Boolean).join('、')}</button>`,
+    note: '按匯入前不會改動任何資料。原訂節次沒課的先存成待確認；其他無法套用的不會存，請檢查課表版本。',
+    apply: html`<button class="btn primary" data-action="mv-apply">匯入：${[`調課 ${okN + live.filter((r) => confirmed.has(r.key) || acked(r)).length} 筆`, offN + voidN + emptyOff ? `取消 ${offN + voidN + emptyOff} 筆` : '', laterN ? `待確認 ${laterN} 筆` : ''].filter(Boolean).join('、')}</button>`,
   };
 }
 

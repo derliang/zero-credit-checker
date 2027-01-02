@@ -1,6 +1,6 @@
 // 第 4 步 調課單的動作（#324）：確認、取消、刪除、批次、手動新增
 import { uid, classView, movesConfirmed, movesSignature, isWaiting } from '../model.js';
-import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, fixPendingMove, toggleKeepMove, restoreCancelled, deleteMove, forgetAlias, rejectPendingMoves, logMove } from '../school.js';
+import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, fixPendingMove, toggleKeepMove, restoreCancelled, deleteMove, forgetAlias, rejectPendingMoves, recheckPendingMoves, logMove } from '../school.js';
 import { fmtDate, periodLabel, todayIso } from '../ui.js';
 import { manualValue, weekdayNote } from '../views/moves.js';
 import { manualCheck, sideNote, goBlock } from '../views/movecheck.js';
@@ -47,6 +47,10 @@ function refreshMoveCheck() {
     if (el) el.outerHTML = String(part);
   }
 }
+
+/** 確認之後當下重核、順帶解除的其他待確認：提示裡寫出幾筆 */
+const waitingCount = () => Object.values(app.data.school.classes).reduce((n, sc) => n + (sc.moves ?? []).filter((m) => m.pending && !m.cancelled).length, 0);
+const alsoFreed = (before, decided) => { const n = before - waitingCount() - decided; return n > 0 ? `；另有 ${n} 筆待確認核對通過，一併調課` : ''; };
 
 const saveMovesConfirmed = (data) => {
   const now = new Date();
@@ -99,12 +103,13 @@ const mvBatchConfirmClick = ({ d, a }) => {
 const mvgApplyClick = ({ t, d, a }) => {
   const ids = d.ids.split(',');
   let n = 0;
+  const before = waitingCount();
   keepSheetPlace(t, () => change((data) => {
     n = a === 'mvg-apply' ? confirmPendingGroup(data, d.ck, ids) : a === 'mvg-reject' ? rejectPendingMoves(data, d.ck, ids) : setMovesCancelled(data, d.ck, ids, a === 'mvg-cancel');
   }));
   app.ui.mvPick = (app.ui.mvPick ?? []).filter((x) => !ids.some((id) => x === `${d.ck}:${id}`));
   render();
-  toast(a === 'mvg-apply' ? `已照單調課 ${n} 筆` : a === 'mvg-restore' ? `已恢復 ${n} 筆調課` : `${n} 筆不調課；要改回來按「恢復」`);
+  toast(a === 'mvg-apply' ? `已照單調課 ${n} 筆${alsoFreed(before, n)}` : a === 'mvg-restore' ? `已恢復 ${n} 筆調課` : `${n} 筆不調課；要改回來按「恢復」`);
 };
 
 const mvgAllClick = ({ d, a }) => {
@@ -137,7 +142,12 @@ export const movesClick = {
   'mv-backdrop': ({ t, e }) => { if (e.target === t) { app.ui.mvOpen = false; render(); } },
   'move-add-no': () => { app.ui.mv = { ...app.ui.mv, ask: false }; refreshMoveCheck(); },
   'move-cancel': ({ t, d, c }) => {
-    const toggle = () => { const s = d.ck ? app.data.school.classes[d.ck] : sch(c); s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; return { ...rest, cancelled: !m.cancelled, log: logMove(m, m.cancelled ? 'restore' : 'cancel') }; }); };
+    const toggle = () => {
+      const s = d.ck ? app.data.school.classes[d.ck] : sch(c);
+      let restored = false;
+      s.moves = s.moves.map((m) => { if (m.id !== d.id) return m; const { voided, ...rest } = m; restored = !!m.cancelled; return { ...rest, cancelled: !m.cancelled, log: logMove(m, m.cancelled ? 'restore' : 'cancel') }; });
+      if (restored) recheckPendingMoves(app.data, new Set([d.ck ?? c.classKey]));
+    };
     // 取消待確認的那一筆會從待處理清單消失：提示裡給「復原」
     const m = (d.ck ? app.data.school.classes[d.ck] : sch(c)).moves.find((x) => x.id === d.id);
     keepSheetPlace(t, () => (m && isWaiting(m) ? changeUndoable(toggle, '已取消這筆調課；之後要改回來，在調課紀錄按「恢復這筆」') : change(toggle)));
@@ -151,11 +161,11 @@ export const movesClick = {
   'mv-batch-del': mvBatchConfirmClick,
   'mv-filter-clear': () => { app.ui.mvf = {}; render(); },
   'alias-delete': ({ d }) => { change((data) => { forgetAlias(data, Number(d.i)); }); toast('已刪除這筆對應'); },
-  'move-confirm': ({ d, c }) => { change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆照單調課'); },
+  'move-confirm': ({ d, c }) => { const before = waitingCount(); change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast(`已確認，這筆照單調課${alsoFreed(before, 1)}`); },
   // 第 7 項：待確認的四種處理
-  'move-confirm-one': ({ d, c }) => { change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id, { only: true }); }); toast('這一筆照單調課；同一張單其他待確認的不變'); },
+  'move-confirm-one': ({ d, c }) => { const before = waitingCount(); change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id, { only: true }); }); toast(`這一筆照單調課${alsoFreed(before, 1) || '；同一張單其他待確認的不變'}`); },
   // 待確認的單整張決定（#491）：會改到節數，提示裡給「復原」
-  'sheet-apply': ({ d }) => { const ids = d.ids.split(','); changeUndoable((data) => { confirmPendingGroup(data, d.ck, ids); }, `已照單調課 ${ids.length} 筆`); },
+  'sheet-apply': ({ d }) => { const ids = d.ids.split(','); const before = waitingCount(); changeUndoable((data) => { confirmPendingGroup(data, d.ck, ids); }, () => `已照單調課 ${ids.length} 筆${alsoFreed(before, ids.length)}`); },
   'sheet-reject': ({ d }) => { const ids = d.ids.split(','); changeUndoable((data) => { rejectPendingMoves(data, d.ck, ids); }, `${ids.length} 筆不調課；之後要改回來，在調課紀錄按「恢復這筆」`); },
   // 要核對的調課改成取消（#492）；ids 已含互相輪換的另外幾筆
   'issue-moves-cancel': ({ t, d }) => {
@@ -179,8 +189,9 @@ export const movesClick = {
   'move-fix-apply': () => {
     const f = app.ui.mvFix;
     if (!f?.fromDate || !f?.toDate) { toast('請填原訂與改訂日期'); return; }
+    const before = waitingCount();
     change((data) => { fixPendingMove(data, f.ck, f.id, { subject: f.subject.trim(), from: { date: f.fromDate, period: f.fromPeriod }, to: { date: f.toDate, period: f.toPeriod } }); });
-    app.ui.mvFix = null; toast('已改正，這筆照改過的內容調課');
+    app.ui.mvFix = null; toast(`已改正，這筆照改過的內容調課${alsoFreed(before, 1)}`);
   },
   'move-keep': ({ d }) => { let now = null; change((data) => { now = toggleKeepMove(data, d.ck, d.id); }); toast(now ? '已恢復：這筆不再由較新的單自動取代（同一節若有兩筆會列為同節多課）' : '已改回由較新的單自動取代'); },
   'move-slip': ({ d }) => { const off = d.off === '1'; let n = 0; change((data) => { n = restoreCancelled(data, d.ck, d.id, off); }); toast(off ? `已恢復調課：這張取消單（${n} 筆）不算數` : `已改回取消：照原課表（${n} 筆）`); },

@@ -6,7 +6,7 @@ import { calendarBasis, gradeOfClass } from './dashboard.js';
 import { fixedRows } from './fixed.js';
 import { isAcked } from './pending.js';
 import { currentVerdicts, verdictChanges } from './verdicts.js';
-import { addDays } from '../src/date.js';
+import { addDays, localDay } from '../src/date.js';
 import { RULEBOOK_VERSION } from '../src/rulebook.js';
 
 /** 缺曠定案等待期：預設最後上課日起 7 個上課日（使用者 2026-12-31），各校可改 */
@@ -99,8 +99,14 @@ export function finalChecks(f) {
   const item = (code, label, detail) => out.push({ code, label, ok: !detail.length, detail });
   const each = (bad, text) => f.classes.filter(bad).map(text);
   const none = f.classes.length ? [] : ['還沒有任何班級的名單'];
-  item('coverage', '缺曠涵蓋到最後上課日', [...none, ...each((c) => !c.coveredTo || c.coveredTo < c.lastDay, (c) => `${c.name}：${c.coveredTo ? `缺曠資料到 ${md(c.coveredTo)}` : '還沒有缺曠資料'}，最後上課日是 ${md(c.lastDay)}`)]);
-  item('fresh', '缺曠是在補請假期限之後匯出的', [...none, ...each((c) => !c.exportedOn || c.exportedOn <= c.deadline, (c) => `${c.name}：${c.exportedOn ? `缺曠檔匯出於 ${md(c.exportedOn)}，要晚於 ${md(c.deadline)}` : `還沒有缺曠檔，要在 ${md(c.deadline)} 之後匯出`}`)]);
+  // #529：日子還沒到的班每班都一定「沒過」，不逐班列，只寫一行什麼時候之後
+  const perClass = (bad, day, text, later) => {
+    const early = (c) => Boolean(f.today) && f.today <= c[day];
+    const waiting = f.classes.filter((c) => bad(c) && early(c)).map((c) => c[day]).sort();
+    return [...each((c) => bad(c) && !early(c), text), ...(waiting.length ? [`${md(waiting.at(-1))} ${later}`] : [])];
+  };
+  item('coverage', '缺曠涵蓋到最後上課日', [...none, ...perClass((c) => !c.coveredTo || c.coveredTo < c.lastDay, 'lastDay', (c) => `${c.name}：${c.coveredTo ? `缺曠資料到 ${md(c.coveredTo)}` : '還沒有缺曠資料'}，最後上課日是 ${md(c.lastDay)}`, '最後上課日之後才能核對')]);
+  item('fresh', '缺曠是在補請假期限之後匯出的', [...none, ...perClass((c) => !c.exportedOn || c.exportedOn <= c.deadline, 'deadline', (c) => `${c.name}：請在 ${md(c.deadline)} 之後重新匯出缺曠檔（${c.exportedOn ? `目前的匯出於 ${md(c.exportedOn)}` : '目前沒有缺曠檔'}）`, '之後才能定案')]);
   item('moves', '調課單確認已全部匯入', f.movesOk ? [] : ['還沒確認調課單都已匯入']);
   const all = (key) => f.classes.flatMap((c) => c[key] ?? []);
   item('slips', '調課單都套得上', all('slips'));
@@ -117,7 +123,7 @@ export function finalChecks(f) {
 export const canFinalize = (checks) => checks.every((c) => c.ok);
 
 /** 從存檔資料算出 finalChecks 要的事實 */
-export function finalFacts(data, rev = 0) {
+export function finalFacts(data, rev = 0, today = localDay()) {
   const wait = waitOf(data.settings);
   const results = trackedClasses(data).filter((c) => trackedStudents(c).length).map((cls) => ({ cls, result: compute(data, cls, rev) }));
   const classes = results.map(({ cls, result }) => {
@@ -136,6 +142,7 @@ export function finalFacts(data, rev = 0) {
     };
   });
   return {
+    today,
     classes,
     calendarGaps: calendarGaps(data, classes),
     operator: data.operator ?? '',

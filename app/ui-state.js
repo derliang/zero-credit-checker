@@ -16,7 +16,10 @@ export const UI_FIELDS = {
   pickExcel: { init: true, keep: true },
   attSort: { keep: true },                             // 缺曠清單排序
   attDir: { keep: true },
-  stuWeekAll: { keep: true },                          // 「學生×週」熱度圖顯示全部週次（預設最近 8 週）
+  stuWeekAll: { keep: true },                          // 「學生×週」熱度圖顯示全部週次（預設一次 10 週）
+  stuWeekTypes: { keep: true },                        // 熱度算哪些假別（'all'＝全部；預設曠課、事假、缺）
+  stuWeekSort: { keep: true },                         // 表頭排序：sum（預設）、sum-asc、seat、seat-desc
+  stuWeekHalf: {},                                     // 看前十週（1）或第 11 週起（2）；沒選＝今天所在那一段
 
   // ---------- 全站：範圍、導覽、提示、浮層 ----------
   cross: {},                                           // 頁首「目前查看」是全校或年級；undefined＝還沒決定開啟畫面
@@ -173,11 +176,15 @@ export const UI_FIELDS = {
   rollReason: {},
   rollUntil: {},
 
-  // ---------- 第 6 步：檢核結果、待處理、學生頁 ----------
+  // ---------- 檢核結果（首頁）、待處理、學生頁 ----------
   showAnomalies: { init: false },
   issueAt: {},
   pendOpen: {},
   ovAll: {},
+  impNote: {},                                         // 匯入視窗開著時，從浮動提示收進來的訊息
+  ovPage: {},                                          // 首頁的分頁（sum 總覽、list、chart、cls、todo）
+  ovGroups: {},                                        // 名單裡展開的班
+  ovFolds: {},                                         // 「待辦與定案」展開的區塊
   ovClosed: {},
   ovFilter: {},
   ovMatrix: { init: true },

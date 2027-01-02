@@ -14,7 +14,7 @@ import { buildWarningSlip, canMiss } from '../src/report/warning.js';
 import { leaveView } from '../app/views/leave.js';
 import { subjectView } from '../app/views/subject.js';
 
-const by = (f) => Object.fromEntries(f.steps.map((s) => [s.key, s]));
+const by = (f) => ({ ...Object.fromEntries(f.steps.map((s) => [s.key, s])), overview: f.result });
 
 /** 範例資料拿掉所有缺曠 */
 function noAbsences() {
@@ -25,7 +25,7 @@ function noAbsences() {
 
 test('F1：還沒有缺曠資料時，步驟 6 不是完成，摘要格顯示「—」', () => {
   const d = noAbsences();
-  const s = by(flowStatus(d, { students: 0 })).overview;
+  const s = flowStatus(d, { students: 0 }).result;
   assert.equal(s.state, 'info');   // 缺缺曠不算待處理（2026-12-29 第五批第 3 項）
   assert.equal(s.summary, '尚未匯入缺曠');
   const cls = d.classes[0];
@@ -36,8 +36,8 @@ test('F1：還沒有缺曠資料時，步驟 6 不是完成，摘要格顯示「
 
 test('F3、F4：整班暫停與科目暫停分開寫', () => {
   const d = demoData();
-  assert.equal(by(flowStatus(d, { students: 0, classHeld: ['甲班'] })).overview.summary, '整班暫停判定');
-  assert.equal(by(flowStatus(d, { students: 1, heldSubjects: 2 })).overview.summary, '2 科暫停判定');
+  assert.equal(flowStatus(d, { students: 0, classHeld: ['甲班'] }).result.summary, '整班暫停判定');
+  assert.equal(flowStatus(d, { students: 1, heldSubjects: 2 }).result.summary, '2 科暫停判定');
   assert.equal(isClassHold({ ok: false, blocking: true }), true);
   assert.equal(isClassHold({ ok: false, blocking: true, subjects: ['化學'] }), false);
   assert.equal(isClassHold({ ok: true, blocking: true }), false);
@@ -154,7 +154,7 @@ test('F7：上一步、下一步都在導覽列（取代頁底列）；沒完成
   assert.match(warn, /class="flow-next own"/);
   const m = String(flowMobile(after, 'calendar', false));
   assert.match(m, /data-action="ui-toggle" data-key="stepMenu"/);
-  assert.match(m, /3／6 /);
+  assert.match(m, /3／5 /);
 });
 
 test('F15：手機補登頁有收起的操作說明，工具列分成兩列', () => {

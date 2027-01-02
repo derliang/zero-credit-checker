@@ -73,3 +73,11 @@ test('頁首選單：第一項固定全校，依年級列出每一班，不再�
   one.classes = [{ ...newClass('高三甲'), id: 'x', students: [student('s1', 1)] }];
   assert.match(String(classSelect(one, { allowCross: true })), /value="__all__"/);
 });
+
+test('#501 頁首班級下拉寫「班名（姓名師）」，查不到導師只寫班名', () => {
+  const d = emptyData();
+  d.classes = [{ ...newClass('高三甲'), id: 'x', homeroomTeacher: '王大明', students: [student('s1', 1)] }, { ...newClass('高三乙'), id: 'y', students: [student('s2', 1)] }];
+  const html = String(classSelect(d, { teachers: true }));
+  assert.match(html, />高三甲（王大明師）</);
+  assert.match(html, />高三乙</);
+});

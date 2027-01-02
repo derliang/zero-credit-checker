@@ -476,15 +476,15 @@ export const importClick = {
   'mv-apply': () => { applyMoves(); },
   'roster-apply': () => { applyRoster(); },
   'folder-start': async () => { await startFolder(); },
-  'changes-overview': () => { closeImport(); app.ui.cross = true; app.ui.range = null; location.hash = '#/overview'; render(); },
+  'changes-overview': () => { closeImport(); app.ui.cross = true; app.ui.range = null; location.hash = '#/home'; render(); },
   'import-next': async () => { if (app.ui.imp.next) await nextImport(app.ui.imp.next); },
   'backup-apply': async () => {
     const b = app.ui.imp.backup;
     const restored = loadData(b.data);   // 先確認讀得進來，再備份、清畫面
     if (!(await backupBeforeReplace())) return;
     app.ui = resetUi(app.ui);   // 換整份資料：清掉舊資料的預覽、表單、草稿與日期
-    change(() => { app.data = restored; }, { rerender: location.hash === '#/overview' });
-    location.hash = '#/overview'; toast('已還原備份'); showMigration(restored);
+    change(() => { app.data = restored; }, { rerender: location.hash === '#/home' });
+    location.hash = '#/home'; toast('已還原備份'); showMigration(restored);
   },
 };
 

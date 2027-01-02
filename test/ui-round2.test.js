@@ -25,7 +25,7 @@ test('範圍只在頂端選單：全校、各年級、各班都在同一個選�
   if (trackedClasses(data).length > 1) assert.match(sel, /<option value="__all__" selected>全校（/);
   const out = String(overviewView(app, classView(data, cls), compute(data, cls, 1)));
   assert.doesNotMatch(out, /scope-card|data-action="range"/);
-  assert.match(out, /<h1>檢核結果・/);
+  assert.match(out, /<h1>高一甲班檢核結果<\/h1>/);
 });
 
 test('範圍：自選班級只算勾到的班，全部勾掉或班級不存在就退回全部', () => {

@@ -210,7 +210,7 @@ export const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● �
 const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被更正', withdrawn: '● 已被取消單取消', notice: '● 取消單', waiting: '● 取消單', restored: '● 取消單，已恢復調課', copy: '● 以班級通知單為準', duplicate: '● 重複，只算一次' };
 const STATE_NAMES = { applied: '已套用', pending: '待確認', conflict: '同節多課', cancelled: '已取消', replaced: '被取代或重複' };
 /** 待確認的問題分類（第 7 項）：科目不符／課表版本不同／同一張單連帶待確認 */
-const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', maybe: '可能已取消' };
+const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', maybe: '可能已取消', empty: '原訂節次沒課' };
 /** 「單據寫／課表是」對照（第 7 項） */
 export function pendingPair(m) {
   const hit = /單據「([^」]*)」[^「]*課表「([^」]*)」/.exec(m.pendingReason ?? '');
@@ -415,7 +415,7 @@ function pendRow(app, r, rows, inCard = 0) {
   const maybe = r.m.pending && pendingKind(r.m) === 'maybe';
   const why = maybe ? `${r.m.pendingReason.match(/可能已取消（.*?）(?=，勾選|；|$)/)?.[0] ?? '可能已取消'}。單子作廢了就選「整張照單取消」；學校仍照這張單上課才選「整張照單調課」。${differ ? `另外，調課單寫「${p.slip}」，但課表這節是「${p.table}」。` : ''}`
     : revert ? '和後來已被別張單改掉的舊內容相同。只是重匯舊檔就選「整張不改，維持目前安排」；學校改回原安排才選「整張改回原安排」。'
-    : differ ? `調課單寫「${p.slip}」，但課表這節是「${p.table}」。` : kindOf(r) === 'conflict' ? '這一節同時排了兩門課。' : linked ? '同一張調課單的其他筆有問題，整張一起確認。' : `${kindName(kindOf(r))}。`;
+    : differ ? `調課單寫「${p.slip}」，但課表這節是「${p.table}」。` : kindOf(r) === 'conflict' ? '這一節同時排了兩門課。' : linked ? '同一張調課單的其他筆有問題，整張一起確認。' : kindOf(r) === 'empty' ? '原訂那一節課表上沒有課：多半是前一張調課單還沒匯入，匯入後自動解除。' : `${kindName(kindOf(r))}。`;
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))].map((d) => fmtDate(d, false)).join('、');
   // 互換組不能只套一半（#308）：同組還有別筆待確認時，「照單調課」改成整組一起
   const sheet = (r.sc.moves ?? []).filter((m) => m.sheetId === r.m.sheetId && m.source === r.m.source);
@@ -432,7 +432,7 @@ function pendRow(app, r, rows, inCard = 0) {
   return html`<li class="pend-item${isAt(app, r.m) ? ' row-focus' : ''}${linked ? ' pend-linked' : ''}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}>
     <div class="pend-line">${isAt(app, r.m) ? AT_PILL : ''}<span class="pend-span">${moveSpan(r.m, rowSubject(r))}</span><span class="pill ${linked ? 'info' : 'danger'}">${kindName(kindOf(r))}</span></div>
     <p class="pend-why">${why}</p>
-    <div class="actions no-print">${maybe || revert ? '' : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}再調課…` : '修正後調課…'}</button>${same ? '' : asIs()}` : ''}${same ? '' : off}`}
+    <div class="actions no-print">${maybe || revert ? '' : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}再調課…` : '修正後調課…'}</button>${same || kindOf(r) === 'empty' ? '' : asIs()}` : ''}${same ? '' : off}`}
       <span class="spacer"></span>${r.m.pending && (r.sc.timetableVersions ?? []).length > 1 ? html`<button class="btn sm" data-action="mv-ver" data-value="${r.k}|${r.m.id}" aria-expanded="${verOpen}">換一版課表比對</button>` : ''}<button class="btn sm" data-action="mv-day" data-value="${r.k}|${r.m.id}" aria-expanded="${dayOpen}">${dayOpen ? '收起' : '看'} ${days} 課表</button></div>
     ${editing ? fixForm(fix) : ''}${verOpen ? html`<div class="pend-sub">${versionCompare(r)}</div>` : ''}${dayOpen ? html`<div class="pend-sub">${dayTables(app, r, rows)}</div>` : ''}</li>`;
 }
@@ -470,7 +470,7 @@ function dayTables(app, r, rows) {
   const trial = structuredClone(app.data);
   confirmPendingMove(trial, r.k, r.m.id);
   const confirmed = autoSupersededOf(trial, trial.school.classes[r.k]).moves;
-  const sheetRows = confirmed.filter((m) => !m.pending && saved.some((x) => x.id === m.id && x.pending)).length;
+  const sheetRows = confirmed.filter((m) => !m.pending && saved.some((x) => x.id === m.id && x.pending && x.sheetId === r.m.sheetId && x.source === r.m.source)).length;
   let before, after;
   try { before = build(applied); after = build(confirmed.filter((m) => !m.pending)); } catch { return ''; }
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))];

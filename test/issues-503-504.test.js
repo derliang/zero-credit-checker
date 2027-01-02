@@ -18,7 +18,7 @@ test('Issue 503：班級總表分已達、預警、提醒三段，預警與提�
     if (result.error) continue;
     const out = summaryReport(data, cls, result, undefined);
     const m = out.model;
-    assert.equal(m.title, '缺課達 1/3、預警與提醒科目總表');
+    assert.equal(m.title, [data.semester.label, cls.name, '班級總表'].join('　'));
     const shown = formalResult(data, cls, result).students.flatMap((s) => s.subjects).filter((s) => !s.hold?.length);
     assert.equal(m.details.filter((d) => d.list === 'near' || d.list === 'remind').length,
       shown.filter((s) => ['near', 'remind'].includes(s.modes[m.mode].noExclusion.level)).length);

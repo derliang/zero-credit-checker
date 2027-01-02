@@ -53,7 +53,7 @@ test('填了審議資料後進學校決定，並帶依據；同一份畫面結�
   assert.ok(report.model.schoolDecision && report.model.decisionList.length);
   assert.ok(report.docx.bytes.length && report.xlsx.bytes.length);
   const summary = summaryReport(data, cls, after, id);
-  assert.ok(summary.model.decisionList.length);
+  assert.equal(summary.model.decisionList, undefined);   // 總表不列人工決定清單（#521、#530）
 });
 
 test('別的學生的決定不列在這位學生的報表清單', () => {

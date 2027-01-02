@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>缺課通知簡要版（設計稿）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFFFFF;--sunk:#F8F9FA;--line:#E2E5E9;--line2:#C9CED5;--ctl:#878E99;--select:#2E3A4B;--soft:#E6E9EE;--on:#FFFFFF;--info-soft:#EAEDF1;--info-text:#3A4556;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line2:#454D5A;--ctl:#737B88;--select:#C9D3E2;--soft:#2A3340;--on:#13171D;--info-soft:#242B36;--info-text:#C3CDDA;--warn-soft:#362A12;--warn-text:#EDCB86;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line2:#454D5A;--ctl:#737B88;--select:#C9D3E2;--soft:#2A3340;--on:#13171D;--info-soft:#242B36;--info-text:#C3CDDA;--warn-soft:#362A12;--warn-text:#EDCB86;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:32px}
+h1{font-size:20px;line-height:28px;margin:0}h2{font-size:16px;margin:0}h3{font-size:15px;margin:0}
+p{margin:0;text-wrap:pretty}
+.small{font-size:13px;line-height:20px}.muted{color:var(--muted)}
+.sec{display:flex;flex-direction:column;gap:12px}
+.ask{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.ask ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line2);background:var(--surface)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on)}
+.dlg{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);container-type:inline-size;width:100%;max-width:960px;overflow:hidden}
+.phone{max-width:390px}
+.dlg>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:16px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.lab{font-weight:700;display:flex;flex-direction:column}.lab small{font-weight:400;color:var(--muted);font-size:13px}
+.body{display:flex;flex-direction:column;gap:8px;min-width:0}
+.line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ctl);border-radius:8px;padding:6px 12px;font-size:13px;line-height:20px;min-height:36px;cursor:pointer}
+.chk.fixed{border-style:dashed;color:var(--muted);cursor:default}
+.chk.off{color:var(--muted);cursor:not-allowed}
+input{accent-color:var(--select);margin:0}
+.key{font-size:13px;color:var(--muted);width:5.5em;flex:none}
+.grp{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:start}
+.grp .key{width:auto;padding-top:8px}
+.note{font-size:13px;line-height:20px;background:var(--info-soft);color:var(--info-text);border-radius:8px;padding:8px 12px}
+.note.warn{background:var(--warn-soft);color:var(--warn-text)}
+details{border:1px solid var(--line);border-radius:8px}
+summary{display:flex;gap:8px;align-items:center;min-height:44px;padding:0 12px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";color:var(--muted)}details[open]>summary::before{content:"▾"}
+summary .sp{flex:1}
+.pill{font-size:13px;line-height:20px;border-radius:999px;padding:0 10px;background:var(--soft)}
+.pill.cut{background:var(--warn-soft);color:var(--warn-text)}
+.inner{display:flex;flex-direction:column;gap:8px;padding:4px 12px 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{min-height:44px;padding:0 12px;border:0;border-radius:8px 8px 0 0;background:var(--sunk);display:inline-flex;gap:8px;align-items:center}
+.tabs button[aria-selected="true"]{background:var(--select);color:var(--on)}
+.tabs button[aria-selected="true"] .pill{background:var(--surface);color:var(--ink)}
+.panel{display:flex;flex-direction:column;gap:8px}.panel[hidden]{display:none}
+td:first-child{white-space:nowrap}
+.foot{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:16px 24px;background:var(--sunk)}
+.foot>div:first-child{flex:1 1 280px;min-width:0}
+@container (max-width:640px){.row{grid-template-columns:1fr;gap:8px;padding:12px 16px}.grp{grid-template-columns:1fr;gap:2px}.grp .key{padding-top:0}.dlg>header,.foot{padding:12px 16px}}
+.opts{display:grid;gap:16px}
+.opt{display:flex;flex-direction:column;gap:8px}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px;line-height:20px}
+th,td{border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--sunk)}
+
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px dashed var(--line2);border-radius:12px;padding:12px 16px}
+.pick button{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--ctl);background:var(--surface);font-size:13px}
+.pick button[aria-pressed="true"]{background:var(--select);border-color:var(--select);color:var(--on)}
+[hidden]{display:none!important}
+.queue{display:flex;flex-direction:column;gap:8px;padding:16px 24px}
+.queue li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.queue ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.paper{background:#fff;color:#1E2430;border:1px solid #C9CED5;box-shadow:0 8px 24px rgba(0,0,0,.14);width:100%;max-width:720px;aspect-ratio:210/297;padding:6% 7%;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:22px;overflow:hidden}
+.paper h3{font-size:20px;line-height:28px;text-align:center}
+.paper table{min-width:0;font-size:13px}
+.paper th,.paper td{border:1px solid #878E99;padding:4px 6px;text-align:center}
+.paper th{background:#F1F3F5}
+.paper td.l{text-align:left}
+.paper .verdict{border:2px solid #A8382F;color:#7D2A23;background:#F9E5E2;border-radius:8px;padding:8px 12px;font-weight:700}
+.paper .sign{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #878E99}
+.paper .sign div{height:64px;border-right:1px solid #878E99;padding:4px 8px}
+.paper .sign div:last-child{border-right:0}
+.paper footer{margin-top:auto;display:flex;justify-content:space-between;color:#5A6372;font-size:11px;border-top:1px solid #C9CED5;padding-top:6px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<div class="sec"><h1>缺課明細表簡要版（#517，2027-01-02 定案）</h1><p class="small muted">全部是虛構資料。A4 直式一頁，一位學生一張、多科同一張。虛線框只是切換示範：簽收欄預設不印。</p></div>
+<div class="pick"><b>下載視窗有沒有勾「簽收欄」</b><button data-g="q5" data-v="a" aria-pressed="true">沒勾（預設）</button><button data-g="q5" data-v="b" aria-pressed="false">有勾</button></div><div class="paper"><h3>範例高中　缺課通知</h3><p>115 學年度第 1 學期　高一甲班 1 號　林一帆　導師：陳範例　缺曠紀錄到 12/18　製表 12/20</p><div class="verdict">✕ 數學、英文 2 科缺課已達應上課節數 1/3</div><div class="scroll"><table><tr><th>科目</th><th>應上課節數</th><th>曠課</th><th>事假</th><th>缺</th><th>缺曠事假節數</th><th>1/3 門檻</th><th>判定</th><th>達到 1/3 日期</th></tr><tr><td class="l">數學（4 學分）</td><td>72</td><td>19</td><td>5</td><td>0</td><td>24</td><td>24</td><td>✕ 已達</td><td>12/11（四）</td></tr><tr><td class="l">英文（4 學分）</td><td>70</td><td>20</td><td>4</td><td>0</td><td>24</td><td>24</td><td>✕ 已達</td><td>12/17（三）</td></tr></table></div><p class="small">本通知只列結果。需要逐日缺課明細、行事曆與調課依據，請向學校申請詳細版（附上頁尾的資料指紋）。</p><div data-show="q5:b" hidden><p>簽收欄</p><div class="sign"><div>學生簽名</div><div>家長簽章</div><div>導師</div></div></div><footer><span>資料指紋 3f9a1c7b20d4e58a</span><span>第 1 頁</span></footer></div><div class="sec"><h2>學生申訴時：從存證印出當時的詳細版</h2><p class="small muted">設定 → 資料與備份 → 報表存證。輸入通知頁尾的資料指紋找到那一筆，新增「下載詳細版」，用當時存下的資料產生。</p>
+<div class="dlg"><div class="queue"><div class="line"><span class="chk">資料指紋 3f9a1c7b</span><button class="btn sm">找這一份</button></div><ul>
+<li><span><b>缺課明細表・高一甲 1 號 林一帆</b><br><span class="small muted">指紋 3f9a1c7b20d4e58a・12/20 14:05 產生</span></span><span class="line"><button class="btn sm">重現比對</button><button class="btn primary sm">下載詳細版（Word）</button></span></li></ul></div></div></div>
+</main>
+<script>
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{
+  const g=b.dataset.g;
+  document.querySelectorAll('.pick button[data-g="'+g+'"]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+  document.querySelectorAll('[data-show^="'+g+':"]').forEach(x=>x.hidden=x.dataset.show!==g+':'+b.dataset.v);
+});
+
+</script>
+</body>
+</html>

@@ -4,6 +4,7 @@ import { dataFingerprint } from '../src/report/index.js';
 import { sha256Hex } from '../src/report/sha256.js';
 import { engineInput, compute } from './model.js';
 import { loadData } from './school.js';
+import { subjectReport } from './report.js';
 
 export const PROOF_FORMAT = 'zero-credit-proof';
 
@@ -129,6 +130,32 @@ export function replayProof(record, snapshot) {
   const failed = now.figures.filter((g) => g.missing || g.error);
   const prints = record.prints.map((p) => ({ ...p, same: now.prints.find((q) => q.classId === p.classId)?.sha256 === p.sha256 }));
   return { ...diffFigures(record.figures, now.figures), prints, sameFingerprint: prints.every((p) => p.same), failed: failed.map((g) => g.error ?? `${g.className || g.classId} 不能計算`) };
+}
+
+/** 這筆存證能不能印出當時的缺課明細表（有記到學生×科目） */
+export const hasEvidence = (record) => /缺課明細表/.test(record.label ?? '') && (record.figures ?? []).some((g) => g.rows?.length);
+
+/**
+ * 用存下的資料產生當時的詳細版缺課明細表（#517，申訴時用）。回傳 { files: [{name, data}], failed: [文字] }
+ * 產生時間沿用當時；程式版本不同時數字可能和紙本不同（先用「重現」比對）。
+ */
+export function detailReports(record, snapshot) {
+  const data = loadData(structuredClone(snapshot));
+  const rev = `detail-${++replays}`;
+  const files = [];
+  const failed = [];
+  for (const g of record.figures) {
+    const cls = data.classes.find((c) => c.id === g.classId);
+    if (!cls) { failed.push(`${g.className || g.classId} 不在存下的資料裡`); continue; }
+    const result = compute(data, cls, rev, { today: record.day });
+    for (const [studentId, , name, subject] of g.rows) {
+      try {
+        const out = subjectReport(data, cls, result, studentId, subject, undefined, { mode: record.mode, generatedAt: record.at });
+        files.push({ name: out.docx.fileName, data: out.docx.bytes });
+      } catch (err) { failed.push(`${name} ${subject}：${err.message}`); }
+    }
+  }
+  return { files, failed };
 }
 
 /** 照紙本上的指紋找（至少 8 碼，空白與大小寫不計） */

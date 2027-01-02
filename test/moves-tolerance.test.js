@@ -264,24 +264,32 @@ test('整個資料夾：只有代課的單照樣列為調課單', async () => {
 
 // ───────────── 10. 取消 ─────────────
 
-for (const [label, fileName, title, why] of [['檔名', '調課單(取消).docx', undefined, /待確認：可能已取消/], ['標題', '調課單.docx', '取消　調　課　通　知　單', /取消單：還沒有匯入原單/]]) {
-  test(`${label}含「取消」又找不到原單：預設不套用，勾選後才套用`, async () => {
-    const { data, versions } = await school();
-    const r = await parse(slip({ rows: SWAP, ...(title ? { title } : {}) }), { fileName });
-    const check = checkMovesAgainstTimetable(r, versions, SEM);
-    assert.deepEqual(check.results.map((x) => [x.status, !!x.accepted]), Array(2).fill([label === '檔名' ? 'mismatch' : 'cancelled', false]));
-    assert.deepEqual(toEngineMoves(r, check), []);
+test('檔名含「取消」又找不到原單：預設不套用，勾選後才套用', async () => {
+  const { data, versions } = await school();
+  const fileName = '調課單(取消).docx';
+  const r = await parse(slip({ rows: SWAP }), { fileName });
+  const check = checkMovesAgainstTimetable(r, versions, SEM);
+  assert.deepEqual(check.results.map((x) => [x.status, x.accepted, x.hold]), [['mismatch', false, true], ['mismatch', false, true]]);
+  assert.deepEqual(toEngineMoves(r, check), []);
 
-    const mv = previewMoves(data, [{ preview: r, fileName }], [], SEM);
-    const page = view(data, mv);
-    assert.match(page, why);
-    assert.match(page, /data-action="mv-confirm"/);
-    assert.match(page, /匯入：調課 0 筆、取消 2 筆</);
-    const n = applyMovesBatch(data, mv, mv.rows.map((x) => x.key));
-    assert.deepEqual([n.applied, n.pending], [2, 0]);
-    assert.deepEqual(data.school.classes.高一甲.moves.map((m) => [!!m.pending, !!m.confirmed]), [[false, true], [false, true]]);
-  });
-}
+  const mv = previewMoves(data, [{ preview: r, fileName }], [], SEM);
+  const page = view(data, mv);
+  assert.match(page, /待確認：可能已取消/);
+  assert.match(page, /data-action="mv-confirm"/);
+  assert.match(page, /匯入：調課 0 筆、取消 2 筆</);
+  const n = applyMovesBatch(data, mv, mv.rows.map((x) => x.key));
+  assert.deepEqual([n.applied, n.pending], [2, 0]);
+  assert.deepEqual(data.school.classes.高一甲.moves.map((m) => [!!m.pending, !!m.confirmed]), [[false, true], [false, true]]);
+});
+
+test('標題只寫取消又找不到原單：直接記成取消，不給勾選（使用者 2027-01-02）', async () => {
+  const { data, versions } = await school();
+  const r = await parse(slip({ rows: SWAP, title: '取消　調　課　通　知　單' }), { fileName: '調課單.docx' });
+  assert.ok(checkMovesAgainstTimetable(r, versions, SEM).results.every((x) => x.status === 'ok' && x.notice && !x.hold));
+  const mv = previewMoves(data, [{ preview: r, fileName: '調課單.docx' }], [], SEM);
+  assert.doesNotMatch(view(data, mv), /data-action="mv-confirm"/);
+  assert.deepEqual([applyMovesBatch(data, mv)].map((n) => [n.applied, n.pending, n.cancelled]), [[0, 0, 2]]);
+});
 
 test('標題同時寫更改與已取消：預設不套用、列待確認；確認後才套用（#311）', async () => {
   const { data, versions } = await school();

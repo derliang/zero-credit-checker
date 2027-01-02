@@ -70,7 +70,7 @@ const STATUS_LABELS = {
   unknown_type: '假別無法辨識',
   invalid: '資料錯誤',
 };
-const MOVE_STATUS = { applied: '已套用', cancelled: '已取消', superseded: '未套用（被後發單取代）', duplicate: '重複（只算一次）', corrected: '未套用（已被更正單取代）', withdrawn: '未套用（已被取消單取消）', notice: '取消單（只用來指認原單）', waiting: '取消單（還沒有原單）', from_empty: '未套用（原節次無課）', outside_semester: '未套用（學期外）', invalid: '未套用（資料不完整）' };
+const MOVE_STATUS = { applied: '已套用', cancelled: '已取消', superseded: '未套用（被後發單取代）', duplicate: '重複（只算一次）', corrected: '未套用（已被更正單取代）', withdrawn: '未套用（已被取消單取消）', notice: '取消單（不調課）', waiting: '取消單（不調課）', restored: '取消單（已恢復調課）', from_empty: '未套用（原節次無課）', outside_semester: '未套用（學期外）', invalid: '未套用（資料不完整）' };
 
 /** 日期文字：roc → 115/09/14（一）；iso → 2026-09-14（一） */
 export function formatDate(iso, style = 'roc', withWeekday = true) {

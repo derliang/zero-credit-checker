@@ -121,11 +121,12 @@ test('調課單未能套用的筆會存下來；舊存檔沒有這一項時是�
   applyMovesImport(d, preview, check, { fileName: '調課單-12月.docx' });
   const b = movesBasis(d);
   const f = b.files.find((x) => x.fileName === '調課單-12月.docx');
-  assert.equal(f.unapplied, 2);
+  assert.equal(f.unapplied, 1);
   assert.equal(f.unreadable, 1);
-  assert.deepEqual(f.items.map((i) => [i.className, i.reason]), [['高一甲班', '原訂節次課表上沒有課'], ['高三丁班', '沒有這班的課表']]);
-  assert.equal(b.unapplied, 2);
-  assert.ok(findGaps(d, dashboardData(d, 6).classes).some((g) => g.text === '調課單：2 筆未能套用'));
+  assert.deepEqual(f.items.map((i) => [i.className, i.reason]), [['高三丁班', '沒有這班的課表']]);
+  assert.equal(b.unapplied, 1);
+  assert.ok(d.school.classes['高一甲'].moves.find((m) => m.id === 'empty').pending, '原訂節次沒課的存成待確認');
+  assert.ok(findGaps(d, dashboardData(d, 6).classes).some((g) => g.text === '調課單：1 筆未能套用'));
 
   // 舊存檔：匯入紀錄沒有 unapplied
   d.school.sources = [{ kind: 'moves', fileName: '舊.docx', importedAt: '2026-10-01T00:00:00Z' }];

@@ -278,7 +278,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         if (replaced.get(m)?.status === 'duplicate') continue;
         if (!names.length) {
           Object.assign(r, { status: 'from_empty', severity: 'error', message: `原訂 ${slotOf(m.from)} 課表上沒有課` });
-          problems.push({ row: info.get(m.id)?.mv.row, at: slotOf(m.from), why: '原訂節次沒有課', cause: 'subject' });
+          problems.push({ id: m.id, row: info.get(m.id)?.mv.row, at: slotOf(m.from), why: '原訂節次沒有課', cause: 'empty' });
           continue;
         }
         const shown = (hit ?? names[0]);
@@ -293,11 +293,11 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
           // 早於最早版本的日期用最早版本推定；推定的科目對不上，多半是開學時的課表和那一版不同（課表版本問題，不是單據寫錯）
           const since = `${Number(earliest.startDate.slice(5, 7))}/${Number(earliest.startDate.slice(8, 10))}`;
           Object.assign(r, { status: 'mismatch', severity: 'error', cause: 'version', message: `${slotOf(m.from)} 早於最早的課表版本（${since} 起），用那一版推定是「${shown.subject}」、單據寫「${m.subject}」：這張單和那一天的課表可能不是同一版，請確認` });
-          problems.push({ row: info.get(m.id)?.mv.row, at: slotOf(m.from), why: `早於最早課表版本（${since} 起），推定的「${shown.subject}」和單據的「${m.subject}」不同`, cause: 'version' });
+          problems.push({ id: m.id, row: info.get(m.id)?.mv.row, at: slotOf(m.from), why: `早於最早課表版本（${since} 起），推定的「${shown.subject}」和單據的「${m.subject}」不同`, cause: 'version' });
         } else {
           Object.assign(r, { status: 'mismatch', severity: 'error', cause: 'subject', message: `${slotOf(m.from)} 課表是「${shown.subject}」，單據寫「${m.subject}」；按確認後整張一起套用，把「${shown.subject}」移到 ${slotOf(m.to)}` });
           if ((options.learned ?? []).some((a) => a.classKey === ck && a.hint === m.subject && a.subject === shown.subject)) r.suggested = true;
-          problems.push({ row: info.get(m.id)?.mv.row, at: slotOf(m.from), why: `課表是「${shown.subject}」、單據寫「${m.subject}」`, cause: 'subject' });
+          problems.push({ id: m.id, row: info.get(m.id)?.mv.row, at: slotOf(m.from), why: `課表是「${shown.subject}」、單據寫「${m.subject}」`, cause: 'subject' });
         }
         if (counted(m.from.period) !== counted(m.to.period)) {
           r.crossWarning = `原訂第${periodKey(m.from.period)}節 → 改訂第${periodKey(m.to.period)}節：${counted(m.from.period) ? '計入的節次移到不計入的時段（如課後輔導）' : '不計入的時段（如課後輔導）移進第1～7節'}，請確認`;
@@ -333,6 +333,15 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
           Object.assign(r, { status: 'mismatch', severity: 'error', accepted: false, hold: true, cause: p.cause, ...(src?.struck ? { struck: true } : {}), message: `〔${slotOf(m.from)} → ${slotOf(m.to)}〕待確認：${p.why}，勾選才套用` });
         }
       }
+      // 已被取消單取消的列本來就不調課：對不上也不必問，也不擋同一張的其他列
+      const gone = new Set(mine.filter((m) => paired.replaced.get(m)?.status === 'withdrawn').map((m) => m.id));
+      for (const id of gone) {
+        const r = results.get(id);
+        if (r.status === 'ok') continue;
+        delete r.cause; delete r.suggested; delete r.hold;
+        Object.assign(r, { status: 'ok', accepted: true, severity: null, message: '' });
+      }
+      for (let i = problems.length - 1; i >= 0; i--) if (gone.has(problems[i].id)) problems.splice(i, 1);
       // 這些原因只有讀原始檔才知道：整張記下來，之後開檔重新核對不可自動放行
       if (problems.some((p) => p.file)) for (const m of mine) results.get(m.id).fileHold = true;
       // 規則 2：任一列待確認，整張一起暫緩

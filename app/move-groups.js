@@ -2,7 +2,7 @@
 // 才不會只換了一半。只有「同張單其他筆有問題」開放逐組；改回舊安排、可能已取消維持整張決定
 // （使用者 2026-12-31 裁示）。
 
-export const pendingKind = (m) => (/改回原安排/.test(m.pendingReason ?? '') ? 'revert' : /可能已取消/.test(m.pendingReason ?? '') ? 'maybe' : /版本/.test(m.pendingReason ?? '') ? 'version' : /刪除線|同一張|同張|連帶/.test(m.pendingReason ?? '') ? 'linked' : 'subject');
+export const pendingKind = (m) => (/改回原安排/.test(m.pendingReason ?? '') ? 'revert' : /可能已取消/.test(m.pendingReason ?? '') ? 'maybe' : /^原訂 .*課表上沒有課$/.test(m.pendingReason ?? '') ? 'empty' : /^整張待確認.*原訂節次沒有課/.test(m.pendingReason ?? '') ? 'linked' : /版本/.test(m.pendingReason ?? '') ? 'version' : /刪除線|同一張|同張|連帶/.test(m.pendingReason ?? '') ? 'linked' : 'subject');
 
 const WHOLE = new Set(['revert', 'maybe']);
 
@@ -68,7 +68,10 @@ export function sheetActions(ck, pending) {
     : kinds.has('maybe') ? [`${whole}照單調課（${n} 筆）`, `${whole}照單取消（${n} 筆不調課）`]
       : [`${whole}照單調課（${n} 筆）`, `${whole}不調課（${n} 筆維持目前課表）`];
   const data = { ck, ids: pending.map((m) => m.id).join(',') };
-  return [{ label: yes, action: 'sheet-apply', data, whole: true, ...(needsWhole(pending) ? {} : { primary: true }) }, { label: no, action: 'sheet-reject', data, whole: true }];
+  const off = { label: no, action: 'sheet-reject', data, whole: true };
+  // 每一筆都是原訂節次沒課：按了調課課表也不會動，只給「不調課」
+  if (pending.every((m) => pendingKind(m) === 'empty')) return [off];
+  return [{ label: yes, action: 'sheet-apply', data, whole: true, ...(needsWhole(pending) ? {} : { primary: true }) }, off];
 }
 
 /** 這幾筆只能整張一起決定（改回舊安排、單上寫了取消）：不給逐筆、逐組的按鈕 */

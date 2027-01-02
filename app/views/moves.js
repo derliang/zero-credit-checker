@@ -206,7 +206,7 @@ export const ST = { applied: ['ok', '✓ 已套用'], cancelled: ['info', '● �
 const RESOLVED = { superseded: '● 被後發單取代', corrected: '● 已被更正', withdrawn: '● 已被取消單取消', notice: '● 取消單', duplicate: '● 重複，只算一次' };
 const STATE_NAMES = { applied: '已套用', pending: '待確認', conflict: '同節多課', cancelled: '已取消', replaced: '被取代或重複' };
 /** 待確認的問題分類（第 7 項）：科目不符／課表版本不同／同一張單連帶待確認 */
-const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', partial: '舊單部分被取代', maybe: '可能已取消' };
+const KIND_NAMES = { subject: '科目不符', version: '課表版本不同', linked: '連帶待確認', revert: '改回舊安排？', maybe: '可能已取消' };
 /** 「單據寫／課表是」對照（第 7 項） */
 export function pendingPair(m) {
   const hit = /單據「([^」]*)」[^「]*課表「([^」]*)」/.exec(m.pendingReason ?? '');
@@ -243,9 +243,8 @@ export function moveRows(app, _cls, scoped = {}, result = null) {
     const log = logs.get(k);
     return raw.map((stored, i) => {
       const a = annotated[i] ?? stored;
-      // 舊單只失效一部分扣下的列：沒有存成待確認，畫面照待確認顯示
       // 取消掉的待確認列照「已取消」顯示、不算筆數（存的 pending 不動，恢復後回到待確認）
-      const m = a.held ? { ...stored, pending: true, held: true, pendingReason: a.pendingReason } : stored.cancelled && stored.pending ? { ...stored, pending: false } : stored;
+      const m = stored.cancelled && stored.pending ? { ...stored, pending: false } : stored;
       const by = resolved.get(stored);
       const state = m.pending ? 'pending' : a.autoReplacedBy || by ? 'replaced' : m.cancelled ? 'cancelled' : conflict.has(m.id) ? 'conflict' : 'applied';
       return { k, name: sc.className ?? k, sc, m, a, by, auto: a.autoReplacedBy, wins: a.autoReplaces, state, t: tracked.has(k), log: log?.get(m.id), teacher: teacherAt(sc, m.from) };
@@ -436,8 +435,8 @@ function dayTables(app, r, rows) {
   if (!sc?.timetableVersions?.length || !app.data.semester?.startDate) return html`<p class="small muted">這班沒有課表，看不到那天的課。</p>`;
   // 套用前／套用後：照清單原本的順序（匯入先後會影響哪一筆有效）
   const saved = autoSupersededOf(app.data, sc).moves;
-  // 扣下（held）、整張不套用（voided）的列也要交給引擎：它們不套用，但擋住自己取代過的舊列（#289）
-  const applied = saved.filter((m) => m.held || (!m.pending && m.id !== r.m.id));
+  // 被取代、整張不套用的列也要交給引擎：它們不套用，但擋住自己取代過的舊列（#289）
+  const applied = saved.filter((m) => !m.pending && m.id !== r.m.id);
   const dayMarks = app.data.school.calendar?.dayMarks ?? [];
   const build = (moves) => buildActualSchedule({ semester: app.data.semester, timetableVersions: sc.timetableVersions, moves, dayMarks });
   // 套用後＝整張單按確認之後的課表（和「整張確認套用」按鈕同一段程式，在複本上做），只套一列會出現空堂或同節兩科
@@ -446,7 +445,7 @@ function dayTables(app, r, rows) {
   const confirmed = autoSupersededOf(trial, trial.school.classes[r.k]).moves;
   const sheetRows = confirmed.filter((m) => !m.pending && saved.some((x) => x.id === m.id && x.pending)).length;
   let before, after;
-  try { before = build(applied); after = build(confirmed.filter((m) => !m.pending || m.held)); } catch { return ''; }
+  try { before = build(applied); after = build(confirmed.filter((m) => !m.pending)); } catch { return ''; }
   const days = [...new Set([r.m.from?.date, r.m.to?.date].filter(Boolean))];
   // 一節的內容（同節兩科都列出）
   const text = (sch, date, p) => { const x = daySlots(sch, date).find((s) => String(s.period) === String(p)); return x ? [...(x.displaced ?? []).map((o) => o.subject), x.subject].join('＋') : '空堂'; };

@@ -1,15 +1,13 @@
-// Issue #289：三張以上調課單互相重疊時，舊單只失效一部分，剩下那幾列會和別張單湊成錯的課表。
-// 規則：一張單有的列已被較新的單取代、有的列還在套用 → 剩下的列整張待確認（不套用），會影響結論的科目暫停。
+// Issue #490（取代 #289 的整張待確認）：一張單可以同時講很多事，只有被較新的單取代的列失效，
+// 其餘的列照單套用、不詢問。三張以上的單互相重疊時也不可排錯或讓失效的列復活。
 // 全部虛構資料，期望值手算。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoSupersede } from '../src/schedule.js';
 import { computeClass } from '../src/engine.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { previewMoves, applyMovesBatch } from '../app/importbatch.js';
-import { confirmPendingMove, cancelPendingSheet, rejectPendingMoves } from '../app/school.js';
 import { flowStatus } from '../app/flow.js';
-import { emptyData, newClass, newSchoolClass, compute, engineInput, classView } from '../app/model.js';
+import { emptyData, normalizeData, newClass, newSchoolClass, compute, engineInput, classView, movesOf } from '../app/model.js';
 import { issuesFor } from '../app/issues.js';
 import { freshUi } from '../app/ui.js';
 
@@ -57,76 +55,85 @@ const open = (d) => {
   const r = compute(d, d.classes[0], String(Math.random()));
   return issuesFor({ data: d, ui: freshUi() }, classView(d, d.classes[0]), r).items.filter((i) => i.status === 'open');
 };
-const heldRows = (d) => autoSupersede({ semester: SEM, timetableVersions: sc(d).timetableVersions, moves: sc(d).moves }).moves.filter((m) => m.held);
+const pendingRows = (d) => movesOf(d, d.classes[0], { withPending: true }).filter((m) => m.pending);
+const quiet = (d) => { assert.equal(pendingRows(d).length, 0); assert.deepEqual(open(d).map((x) => x.title), []); };
 
 // 1 國↔物、2 國↔英、3 英↔物：第 3 張最新，只有英↔物 → 英文、物理對調
 const ISSUE = [slip(4, 1, sw(CHI, PHY)), slip(5, 1, sw(CHI, ENG)), slip(1, 1, sw(ENG, PHY))];
 const ISSUE_WEEK = [SUB[CHI], SUB[MATH], SUB[PHY], SUB[ENG], SUB[CHEM]].join();
 
-test('#289 重現：三張互換單彼此重疊，舊單剩下的列不套用，列待確認', () => {
-  const d = imp(data(), ...ISSUE);
-  assert.equal(week(d), ISSUE_WEEK);
-  assert.ok(heldRows(d).length > 0);
-  assert.ok(open(d).length > 0, '要有待處理，不可無聲');
+// 第 1、2 節都是同樣的課
+const two = { ...V, cells: Object.fromEntries(SUB.map((x, i) => [i + 1, { 1: { subject: x }, 2: { subject: x } }])) };
+// 舊單同時寫兩組互換（國↔數、英↔物），新單只改其中一組（國↔化）
+const OLD = slip(1, 1, [...sw(CHI, MATH), ...sw(ENG, PHY)]);
+const NEW = slip(2, 2, sw(CHI, CHEM));
+const PART_WEEK = [SUB[CHEM], SUB[MATH], SUB[PHY], SUB[ENG], SUB[CHI]].join();
+
+test('#490 一張舊單寫好幾件事、只被取代一件：其他列照套，不進待確認', () => {
+  const d = imp(data(), OLD, NEW);
+  assert.equal(week(d), PART_WEEK);
+  quiet(d);
+  assert.notEqual(flowStatus(d).steps.find((s) => s.key === 'moves').state, 'attn');
+  const log = new Map(compute(d, d.classes[0], 'log').moveLog.map((m) => [m.id, m.status]));
+  assert.deepEqual(sc(d).moves.filter((m) => m.sheetId.startsWith('高三甲#1')).map((m) => log.get(m.id)), ['superseded', 'superseded', 'applied', 'applied']);
 });
 
-test('#289 重現：缺課在門檻邊緣時暫停判定，不寫可出報告', () => {
-  const d = imp(data(), ...ISSUE);
-  // 國文 9 個週一，缺 3 節即達 1/3。其中 9/14 那節：待確認的列照套就不是國文課了，只剩 2 節
-  d.classes[0].absences = ['2026-09-07', '2026-09-21', DAYS[0]].map((date, i) => ({ id: `a${i}`, studentId: 's', date, period: 1, type: '曠課' }));
-  const r = compute(d, d.classes[0], 'edge');
-  const holds = r.students[0].subjects.filter((s) => s.hold?.length).map((s) => s.subject);
-  assert.ok(holds.includes('國文'), `國文應暫停，實際暫停：${holds}`);
+test('#490 分批匯入、一次匯入、重匯舊單：結果相同', () => {
+  const once = data();
+  applyMovesBatch(once, previewMoves(once, [OLD, NEW], [], SEM));
+  assert.equal(week(once), PART_WEEK);
+  quiet(once);
+  const again = imp(data(), NEW, OLD, NEW);   // 先匯新單再匯舊單：發單日晚者為準
+  assert.equal(week(again), PART_WEEK);
+  quiet(again);
 });
 
-test('#289 整張確認套用：剩下的列照單套用，不再重問', () => {
-  const d = imp(data(), ...ISSUE);
-  // 第 4、5 張各剩「國→」一列待確認。確認第 5 張＝國文照第 5 張調到週三
-  const m = heldRows(d).find((x) => x.sheetId.startsWith('高三甲#5'));
-  assert.ok(confirmPendingMove(d, d.classes[0].classKey, m.id));
-  assert.equal(heldRows(d).length, 0);
-  assert.equal(sc(d).moves.find((x) => x.id === m.id).cancelled, undefined);
-  assert.equal(week(d).split(',')[2], `${SUB[PHY]}+${SUB[CHI]}`);
+test('#490 舊存檔重新開啟後行為一致：沒決定過的不再待確認，決定過的維持原決定', () => {
+  const reopen = (d) => normalizeData(JSON.parse(JSON.stringify(d)));
+  const saved = imp(data(), OLD, NEW);
+  const kept = sc(saved).moves.filter((m) => m.sheetId.startsWith('高三甲#1')).slice(2).map((m) => m.id);   // 英↔物
+  const with_ = (extra) => { const d = structuredClone(saved); sc(d).moves = sc(d).moves.map((m) => (kept.includes(m.id) ? { ...m, ...extra } : m)); return reopen(d); };
+  assert.equal(week(reopen(saved)), PART_WEEK);
+  quiet(reopen(saved));
+  // 舊版按過「整張確認套用」
+  const yes = with_({ confirmed: true, partialOk: ['x'] });
+  assert.equal(week(yes), PART_WEEK);
+  quiet(yes);
+  // 舊版按過「整張不套用」：那是使用者的決定，照舊不套用，也不再問
+  const no = with_({ cancelled: true, voided: true });
+  assert.equal(week(no), [SUB[CHEM], SUB[MATH], SUB[ENG], SUB[PHY], SUB[CHI]].join());
+  quiet(no);
 });
 
-test('#289 整張不套用：剩下的列取消', () => {
-  const d = imp(data(), ...ISSUE);
-  const m = heldRows(d).find((x) => x.sheetId.startsWith('高三甲#5'));
-  assert.equal(cancelPendingSheet(d, d.classes[0].classKey, m.id), 1);
-  // 第 5 張整個不套用後，第 4 張剩下的那列和第 1 張撞同一節，照「較新的單」取代
-  assert.equal(heldRows(d).length, 0);
-  assert.equal(week(d), ISSUE_WEEK);
-});
-
-test('#289 確認過之後又有新單改掉更多列：重新列待確認', () => {
-  // 第 1、2 節都是同樣的課
-  const two = { ...V, cells: Object.fromEntries(SUB.map((x, i) => [i + 1, { 1: { subject: x }, 2: { subject: x } }])) };
-  const d = imp(data(two), slip(1, 1, [...sw(CHI, MATH), ...sw(ENG, PHY), ...sw(CHI, MATH).map(([a, b]) => [a, b, 2])]), slip(2, 2, sw(CHI, CHEM)));
-  const first = heldRows(d);
-  assert.equal(first.length, 4, '第 1 節的英↔物、第 2 節的國↔數還在套用');
-  confirmPendingMove(d, d.classes[0].classKey, first[0].id);
-  assert.equal(heldRows(d).length, 0);
+test('#490 再來一張新單改掉另一件：那一件才失效，仍不詢問', () => {
+  const d = imp(data(two), slip(1, 1, [...sw(CHI, MATH), ...sw(ENG, PHY), ...sw(CHI, MATH).map(([a, b]) => [a, b, 2])]), NEW);
+  assert.equal(week(d), PART_WEEK);
   imp(d, slip(3, 3, sw(CHI, CHEM).map(([a, b]) => [a, b, 2])));
-  assert.equal(heldRows(d).length, 2, '第 2 節也被改掉後，剩下的英↔物要重新確認');
+  assert.equal(week(d), PART_WEEK);
+  quiet(d);
 });
 
-test('#289 新單只重寫舊單其中一列（內容相同）：那一列照常套用', () => {
-  const d = imp(data(), slip(1, 1, sw(CHI, MATH)), slip(2, 2, sw(CHI, MATH)));
-  assert.equal(heldRows(d).length, 0);
-  assert.equal(week(d), [SUB[MATH], SUB[CHI], SUB[ENG], SUB[PHY], SUB[CHEM]].join());
+test('#490 三張互換單彼此重疊：只有最新那張還有效，失效的列不復活', () => {
+  const d = imp(data(), ...ISSUE);
+  assert.equal(week(d), ISSUE_WEEK);
+  quiet(d);
 });
 
-test('#289 不重疊的兩張單、整張被取代的單：不問', () => {
-  for (const files of [[slip(1, 1, sw(CHI, MATH)), slip(2, 1, sw(ENG, PHY))], [slip(1, 1, sw(CHI, MATH)), slip(2, 2, sw(CHI, MATH))], [slip(1, 1, sw(CHI, MATH)), slip(2, 2, [[CHI, ENG], [ENG, MATH], [MATH, CHI]])]]) {
-    const d = imp(data(), ...files);
-    assert.equal(heldRows(d).length, 0);
-    assert.equal(open(d).length, 0);
-  }
+test('#490 互換的兩節只有一節被取代：另一節照套，同一節兩門課時照「同節多課」提示', () => {
+  // 新單單向把國文調到週五：舊單剩下「數→國」照套；週二空出來
+  const d = imp(data(), slip(1, 1, sw(CHI, MATH)), slip(2, 2, [[CHI, CHEM]]));
+  assert.equal(pendingRows(d).length, 0);
+  assert.equal(week(d).split(',')[0], SUB[MATH], '舊單剩下的那一列照單套用');
+  assert.ok(open(d).some((x) => /同節|兩門|化學/.test(x.title + x.detail)), '週五國文、化學同一節要有提示');
+});
+
+test('新單只重寫舊單其中一列（內容相同）、不重疊、整張被取代：都照算，不問', () => {
+  for (const files of [[slip(1, 1, sw(CHI, MATH)), slip(2, 1, sw(ENG, PHY))], [slip(1, 1, sw(CHI, MATH)), slip(2, 2, sw(CHI, MATH))], [slip(1, 1, sw(CHI, MATH)), slip(2, 2, [[CHI, ENG], [ENG, MATH], [MATH, CHI]])]]) quiet(imp(data(), ...files));
 });
 
 // 隨機：2～4 張互換／三節輪調，任意匯入順序與發單日。
-// 期望（保守解）：由新到舊逐張看，和「整張還有效的較新單」碰到同一節的舊單整張失效。
-// 算出來和期望不同時，一定要有待確認（不可無聲）。
+// 對照組：由新到舊逐張看，和「整張還有效的較新單」碰到同一節的舊單整張失效（每張只有一條換課鏈，多半和逐列取代相同）。
+// 逐列取代後湊不成完整課表、和對照組不同時，一定要有「同節多課」提示（不可無聲）。
 test('#289 隨機多張重疊單：兩套算法一致，排法和期望不同時一定有提示', () => {
   let seed = 289;
   const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -159,23 +166,16 @@ test('#289 隨機多張重疊單：兩套算法一致，排法和期望不同時
     else if (!open(d).length) silent++;
   }
   assert.equal(silent, 0, `${total} 組裡有 ${silent} 組排錯卻沒有任何提示`);
-  assert.ok(same / total > 0.95, `${same}/${total} 和期望相同`);
+  assert.ok(same / total > 0.85, `${same}/${total} 和期望相同`);
 });
 
-test('#289 第二套算法獨立判斷：前處理漏掉、扣下的列照套時，兩套會對不上', () => {
+test('第二套算法獨立判斷：失效的列復活時，兩套會對不上', () => {
   const d = imp(data(), ...ISSUE);
   const input = engineInput(d, d.classes[0]);
-  // 沒有扣下任何列：已被取代的照前處理的結果，扣下的列用原資料
-  const leaked = { ...input, moves: sc(d).moves.map((m) => input.moves.find((x) => x.id === m.id && x.autoReplacedBy) ?? m) };
-  leaked.absences = [{ id: 'x', studentId: leaked.students[0].id, date: DAYS[0], period: '1', type: '曠課' }];
-  assert.ok(crossCheck(leaked, computeClass(leaked)).mismatches.length > 0);
+  input.absences = [{ id: 'x', studentId: input.students[0].id, date: DAYS[0], period: '1', type: '曠課' }];
+  // 被撞節取代的列整列拿掉：它取代過的舊列就會復活
+  const leaked = { ...input, moves: input.moves.filter((m) => !m.autoReplacedBy) };
+  assert.ok(leaked.moves.length < input.moves.length);
+  assert.ok(crossCheck(input, computeClass(leaked)).mismatches.length > 0);
   assert.deepEqual(crossCheck(input, computeClass(input)).mismatches, []);
-});
-
-test('#289 畫面用的動作：扣下的列算在調課步驟的待處理，「整張不套用」取消得掉', () => {
-  const d = imp(data(), ...ISSUE);
-  assert.equal(flowStatus(d).steps.find((s) => s.key === 'moves').state, 'attn');
-  const ids = heldRows(d).map((m) => m.id);
-  assert.equal(rejectPendingMoves(d, d.classes[0].classKey, ids), ids.length);
-  assert.equal(week(d), ISSUE_WEEK);
 });

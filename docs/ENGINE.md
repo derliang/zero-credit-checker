@@ -115,7 +115,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
    **重發與連鎖的分辨**（2026-12-22，真實調課單複查）：學校改調課時，會從原課表把整組重新開一張單（備註「更改」）。舊單已把別科調進同一節時，用單據科目分辨——科目和之前從這一節調走的那一科相同＝重發，取代舊單；其他（含單據沒寫科目）＝在調調進來的那一科。以前一律當成後者，會搬錯科目。
    **同一原訂節次重複、兩張單調進同一節**（2026-12-30，Issue #273）：發單日晚者為準；同一天或沒寫發單日，後匯入的為準（[IMPORT.md §7](IMPORT.md)）。
    待確認調課的影響區間（`src/uncertainty.js`）：「套用之後」會重新判一次誰取代誰（`autoSupersede`）。
-   **只失效一部分的舊單**（Issue #289）：`autoSupersede` 回傳的 `held` 列標 `pending`，照樣交給引擎：不套用，但 `resolveMoves` 仍拿它（和 `voided`＝按過整張不套用的列）擋住它取代過的舊列；第二套算法另外獨立判斷一次同一條件，前處理漏掉時兩套會對不上。影響區間算「整張套用、整張不套用、扣下的全部套用」三種。
+   **只失效一部分的舊單**（Issue #490）：`autoSupersede` 逐列處理，只有被取代的列標 `cancelled`、`autoReplacedBy`，同一張單其他列照套。標了的列和 `voided`（舊存檔按過整張不套用的列）照樣交給引擎與第二套算法：不套用，但仍擋住它取代過的舊列，舊列不復活。
    科目依「原訂日期＋節次」在課表上定位；單據上的簡稱只用來比對，不符時列異常但仍依日期節次套用。
    `cancelled: true` 的調課不套用。
 
@@ -202,7 +202,7 @@ npm test   # node --test，全部測試（引擎、匯入、報表、介面；�
 | move_subject_mismatch | error／warning | 調課單簡稱與實際搬走的科目不符。匯入的單沒經使用者確認＝error，相關科目提示再確認；確認過（`confirmed`）或手動登記＝warning |
 | move_target_conflict | error | 同節多課（暫以調入者計算） |
 | move_duplicate_from | error | 同一節被兩筆調課移出 |
-| move_to_non_school_day / move_on_marked_day | warning | 調課到非上課日／假日考試日 |
+| move_to_non_school_day / move_on_marked_day | warning | 調課到非上課日／假日考試日（天災停課不提示，#489） |
 | move_outside_semester / move_invalid | error | 調課日期不在學期內／資料不完整 |
 | absence_duplicate | warning/error | 同節重複登記（假別相同/不同），以第一筆為準 |
 | absence_no_class | warning | 該節實際課表沒課（只限計入 1/3 的節次；第 0、8、9 節等不計入節次沒課是常態，判為 `non_counted_period`、不列異常，不進曠課累計） |

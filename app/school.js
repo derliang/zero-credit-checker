@@ -446,7 +446,7 @@ const repeatsOf = (moves, mv, issuedDate, sheetNo) => moves.filter((x) => x.from
 function arrangedDays(data, ck) {
   const sc = data.school.classes[ck];
   const { startDate, endDate } = data.semester;
-  const moves = autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held);
+  const moves = autoSupersededOf(data, sc).moves.filter((m) => !m.pending);
   const dayMarks = (data.school.calendar?.dayMarks ?? []).filter((m) => m.type === 'makeup');
   const { days } = buildActualSchedule({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions ?? [], moves, dayMarks });
   return JSON.stringify([...days].map(([date, day]) => [date, [...day].map(([p, x]) => [p, x.subject, (x.displaced ?? []).map((o) => o.subject).sort()]).sort()]));
@@ -670,9 +670,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
       if (!sc.moves.some((x) => x.confirmed && same(x, m))) return m;
       const { pending, pendingReason, seen, ...rest } = m;
       if (pending) { n.pending--; n.applied++; }
-      // 「整張確認套用」時記下的已失效列也要留著，不然重新匯入後又變回待確認
-      const partialOk = sc.moves.find((x) => x.partialOk && x.confirmed && same(x, m))?.partialOk;
-      return { ...rest, confirmed: true, ...(partialOk ? { partialOk } : {}) };
+      return { ...rest, confirmed: true };
     };
     // 內容和發單日都沒變的（重新匯入舊的那批）：保留原本的匯入先後與位置，不會蓋掉之後匯入的變動
     const sameAsStored = (a, b) => content(a) === content(b) && (a.issuedDate ?? '') === (b.issuedDate ?? '') && !!a.slipCancel === !!b.slipCancel && sameSlipNo(a.slipNo, b.slipNo);
@@ -816,27 +814,13 @@ export function movesContext(data) {
   }));
 }
 
-/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
-/** 只失效一部分的舊單剩下的列（autoSupersede 的 held，沒有存進資料）：同一張單的那幾列；moveId 不是這種列時回傳空陣列 */
-function heldSheetRows(data, sc, moveId) {
-  const held = autoSupersededOf(data, sc).moves.filter((m) => m.held);
-  const target = held.find((m) => m.id === moveId);
-  return target ? held.filter((m) => m.sheetId === target.sheetId && m.source === target.source) : [];
-}
-
 /** 使用者對一筆調課做了決定：記時間與當時待確認的原因，重匯、核對時分得出是人決定的還是舊規則讀的（#310） */
-export const logMove = (m, action) => [...(m.log ?? []), { at: new Date().toISOString(), action, ...(m.pendingReason || m.heldBecause ? { reason: m.pendingReason || m.heldBecause } : {}) }];
+export const logMove = (m, action) => [...(m.log ?? []), { at: new Date().toISOString(), action, ...(m.pendingReason ? { reason: m.pendingReason } : {}) }];
 
+/** 確認一筆「待確認」的調課（之後就會套用），或已套用但科目與課表不符的調課（之後不再擋判定） */
 export function confirmPendingMove(data, ck, moveId, { only = false } = {}) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
-  const held = heldSheetRows(data, sc, moveId);
-  if (held.length) {
-    // 記下確認當時已失效的列；之後又有別的列失效才重問
-    const why = new Map(held.filter((m) => !only || m.id === moveId).map((m) => [m.id, m.heldBecause]));
-    sc.moves = sc.moves.map((m) => (why.has(m.id) ? { ...m, partialOk: why.get(m.id), confirmed: true, log: logMove(m, 'confirm') } : m));
-    return true;
-  }
   let hit = false;
   const target = sc.moves.find((m) => m.id === moveId);
   // 一張單是一個整體：確認其中一筆待確認的，同一張其他待確認的一起套用；only＝只放行這一筆（第 7 項）
@@ -897,7 +881,7 @@ export function leftoverMovesOf(data, ck) {
   const cls = data.classes.find((c) => c.classKey === ck) ?? { classKey: ck, name: sc.className, grade: null };
   const { dayMarks } = marksOf(data, cls);
   // 已被後發的單自動取代的（第 9 項）不再提示
-  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending || m.held), dayMarks });
+  return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending), dayMarks });
 }
 
 /** 「整張不套用」：待確認的幾筆記成取消（之後可在調課紀錄按「恢復」） */
@@ -905,14 +889,12 @@ export function rejectPendingMoves(data, ck, ids) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return 0;
   const set = new Set(ids);
-  const held = new Set(autoSupersededOf(data, sc).moves.filter((m) => m.held).map((m) => m.id));
   let n = 0;
   sc.moves = sc.moves.map((m) => {
-    if (!set.has(m.id) || !(m.pending || held.has(m.id))) return m;
+    if (!set.has(m.id) || !m.pending) return m;
     n++;
     const { pending, pendingReason, seen, ...rest } = m;
-    // voided：曾經扣下、使用者決定不套用；仍占住它取代過的舊列
-    return { ...rest, cancelled: true, ...(held.has(m.id) ? { voided: true } : {}), log: logMove(m, 'reject') };
+    return { ...rest, cancelled: true, log: logMove(m, 'reject') };
   });
   return n;
 }
@@ -923,10 +905,8 @@ export function cancelPendingSheet(data, ck, moveId) {
   const sc = data.school?.classes?.[ck];
   const target = sc?.moves.find((m) => m.id === moveId);
   if (!target) return 0;
-  const held = heldSheetRows(data, sc, moveId);
-  const ids = held.length ? held.map((m) => m.id)
-    : sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
-  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, ...(held.length ? { voided: true } : {}), log: logMove(m, 'reject') }; });
+  const ids = sc.moves.filter((m) => m.pending && m.sheetId === target.sheetId && m.source === target.source).map((m) => m.id);
+  sc.moves = sc.moves.map((m) => { if (!ids.includes(m.id)) return m; const { pending, pendingReason, seen, ...rest } = m; return { ...rest, cancelled: true, log: logMove(m, 'reject') }; });
   return ids.length;
 }
 
@@ -934,13 +914,12 @@ export function cancelPendingSheet(data, ck, moveId) {
 export function fixPendingMove(data, ck, moveId, { subject, from, to }) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return false;
-  const partial = heldSheetRows(data, sc, moveId).find((m) => m.id === moveId)?.heldBecause;
   let hit = false;
   sc.moves = sc.moves.map((m) => {
     if (m.id !== moveId) return m;
     hit = true;
     const { pending, pendingReason, seen, ...rest } = m;
-    return { ...rest, orig: m.orig ?? { subject: m.subject, from: m.from, to: m.to }, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, ...(partial ? { partialOk: partial } : {}), log: logMove(m, 'fix') };
+    return { ...rest, orig: m.orig ?? { subject: m.subject, from: m.from, to: m.to }, subject: subject || m.subject, from: { date: from.date, period: Number(from.period) }, to: { date: to.date, period: Number(to.period) }, confirmed: true, fixed: true, log: logMove(m, 'fix') };
   });
   return hit;
 }

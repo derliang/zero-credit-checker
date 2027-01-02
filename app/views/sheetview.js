@@ -1,6 +1,6 @@
 // 調課單問題卡的證據（第三批回饋第 01 項、規則 10）：整張單每一列的原始課表與目前課表，加上造成改變的較早單據。
 import { html, raw, fmtDate, periodLabel } from '../ui.js';
-import { compute, movesOf, autoSupersededOf, isWaiting } from '../model.js';
+import { compute, movesOf, isWaiting } from '../model.js';
 import { pendingKind, swapGroups, canSplitSheet, isSwapPair } from '../move-groups.js';
 import { pickToggle } from '../pickall.js';
 import { issuedDateOf, sheetLabel } from '../../src/schedule.js';
@@ -44,12 +44,10 @@ export function sheetEvidence(app, item, open, { marked = true } = {}) {
   const rows = sheetRows(app, cls, item.moveIds ?? []);
   if (!rows.length) return '';
   const key = `${cls.id}|${sheetsOfMoves(app, cls, item.moveIds ?? []).join('&')}`;
-  const sc = app.data.school?.classes?.[cls.classKey];
-  const held = new Set(sc ? autoSupersededOf(app.data, sc).moves.filter((m) => m.held).map((m) => m.id) : []);
   const own = rows.filter((r) => r.tag !== '較早的單');
   // 逐組（#308）：每張單各自分組；任何一張屬於整張決定的種類，就維持原本的表
   const sheets = [...new Set(own.map((r) => sheetKey(r.m)))].map((k) => own.filter((r) => sheetKey(r.m) === k));
-  const split = own.length > 1 && sheets.every((list) => canSplitSheet(list.map((r) => r.m), held));
+  const split = own.length > 1 && sheets.every((list) => canSplitSheet(list.map((r) => r.m)));
   const table = (list) => html`<div class="scroll"><table class="t stack"><thead><tr><th>單號</th><th>單上科目</th><th>原訂</th><th>改訂</th><th>操作</th></tr></thead>
     <tbody>${list.map(({ m, tag, from, to }) => html`<tr class="${marked && tag === '有問題' ? 'row-warn' : ''}">
       <td data-label="單號">${sheetLabel(m)}<div class="small muted">${marked || tag !== '有問題' ? tag : '同一張單'}${m.cancelled ? '・已取消' : m.pending ? '・待確認' : ''}</div></td><td data-label="單上科目">${m.subject ?? '—'}</td>

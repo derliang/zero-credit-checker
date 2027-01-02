@@ -397,7 +397,7 @@ function applyMoves() {
   ];
   addBatchNote(undo, next);
   const skipped = [mv.failed.length ? `${mv.failed.length} 個檔案讀不了，沒有匯入。` : '', mv.unmatched.length ? `${mv.unmatched.length} 張調課單對不到課表，沒有套用。` : ''].join('');
-  if (skipped) problem(`${skipped}其他的已匯入：${done}。`);
+  if (skipped) problem(skipped + `其他的已匯入：${done}。`);
   else toast(`調課單已匯入：${done}`);
   continueImport(next);
 }

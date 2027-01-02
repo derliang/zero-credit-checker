@@ -25,7 +25,7 @@ test('同一張調課單造成的幾個問題併成一項，標題寫根因', ()
   assert.equal(slips.length, 1);
   assert.match(slips[0].title, /整張待確認（2 筆還沒套用）/);
   assert.equal(slips[0].lines.length, 2);
-  assert.deepEqual(slips[0].actions.map((a) => a.label), ['整張確認套用', '整張不套用']);
+  assert.deepEqual(slips[0].actions.map((a) => a.label), ['整張照單調課（2 筆）', '整張不調課（2 筆維持目前課表）']);
   assert.equal(flowStatus(data, null, issues).steps.find((s) => s.key === 'moves').summary, '1 件待處理');
 });
 

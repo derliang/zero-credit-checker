@@ -59,7 +59,7 @@ export function sheetEvidence(app, item, open, { marked = true } = {}) {
     ${body}</details>`;
 }
 
-/** 一張單的各互換組：每組自己的套用／不套用，勾選後下方批次列一次處理（#308、DESIGN.md §36.7） */
+/** 一張單的各互換組：每組自己的調課／不調課，整張的按鈕只在卡片最下方（#491）；勾選後下方批次列一次處理（#308、DESIGN.md §36.7） */
 function groupCards(app, cls, list) {
   const ck = cls.classKey;
   const byMove = new Map(list.map((r) => [r.m, r]));
@@ -80,9 +80,9 @@ function groupCards(app, cls, list) {
     const name = isSwapPair(g) ? `⇄ 第 ${i + 1} 組互換` : g.length > 1 ? `⇄ 第 ${i + 1} 組（${g.length} 筆相關）` : `第 ${i + 1} 組：單向調課`;
     const why = g.find((m) => isWaiting(m) && pendingKind(m) !== 'linked') ?? g.find(isWaiting);
     const kind = why && (pendingKind(why) === 'subject' ? '單上科目和課表不同' : pendingKind(why) === 'version' ? '課表版本不同' : '同張單其他筆有問題');
-    const [tone, state, buttons] = wait.length ? ['warn', `! 待確認：${kind}`, html`${act('mvg-apply', wait, `套用這${unit}`, true)}${act('mvg-reject', wait, `不套用這${unit}`)}`]
-      : g.every((m) => m.cancelled) ? ['info', '● 不套用', act('mvg-restore', ids, `恢復這${unit}`)]
-        : ['ok', g.some((m) => m.cancelled) ? '✓ 部分套用' : '✓ 已套用', act('mvg-cancel', ids, '改回不套用')];
+    const [tone, state, buttons] = wait.length ? ['warn', `! 待確認：${kind}`, html`${act('mvg-apply', wait, `這${unit}照單調課`, true)}${act('mvg-reject', wait, `這${unit}不調課`)}`]
+      : g.every((m) => m.cancelled) ? ['info', '● 不調課', act('mvg-restore', ids, `恢復這${unit}調課`)]
+        : ['ok', g.some((m) => m.cancelled) ? '✓ 部分套用' : '✓ 已套用', act('mvg-cancel', ids, `取消這${unit}調課`)];
     const on = wait.length && wait.some((id) => picked.has(`${ck}:${id}`));
     return html`<div class="swap-group ${tone}" role="group" aria-label="${name.replace('⇄ ', '')}">
       <div class="swap-head"><b>${name}</b><span class="pill ${tone}">${state}</span><span class="spacer"></span><span class="actions no-print">${buttons}</span></div>
@@ -93,10 +93,10 @@ function groupCards(app, cls, list) {
       </tbody></table></div>`;
   };
   return html`<div class="swap-sheet">
-    <div class="swap-summary"><b>${sheetLabel(list[0].m) || '這張單'}</b><span class="pill info">${total} 筆中 ${total - waiting - off} 筆已套用${waiting ? `、${waiting} 筆待確認` : ''}${off ? `、${off} 筆不套用` : ''}</span></div>
+    <div class="swap-summary"><b>${sheetLabel(list[0].m) || '這張單'}</b><span class="pill info">${total} 筆中 ${total - waiting - off} 筆已套用${waiting ? `、${waiting} 筆待確認` : ''}${off ? `、${off} 筆不調課` : ''}</span></div>
     ${groups.map(card)}
     ${chosen.length ? html`<div class="batch-bar no-print" role="toolbar" aria-label="批次處理"><b>已選 ${chosenIds.length} 筆（${chosen.length} 組）</b>
       ${pickToggle('mvg-all', chosenIds.length, pendingIds.length, { unit: '筆', what: '待確認的調課', data: { ck, ids: pendingIds.join(',') } })}
-      ${act('mvg-apply', chosenIds, '套用勾選的', true)}${act('mvg-reject', chosenIds, '不套用勾選的')}${act('mvg-clear', chosenIds, '清除選取')}</div>` : ''}
-    ${pendingGroups.length > 1 ? html`<div class="actions no-print">${act('mvg-apply', pendingIds, '整張確認套用')}${act('mvg-reject', pendingIds, '整張不套用')}<span class="small muted">整張一次處理的捷徑</span></div>` : ''}</div>`;
+      ${act('mvg-apply', chosenIds, `勾選的照單調課（${chosenIds.length} 筆）`, true)}${act('mvg-reject', chosenIds, `勾選的不調課（${chosenIds.length} 筆）`)}${act('mvg-clear', chosenIds, '清除選取')}</div>` : ''}
+    </div>`;
 }

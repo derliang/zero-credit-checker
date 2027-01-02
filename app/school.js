@@ -891,7 +891,7 @@ export function leftoverMovesOf(data, ck) {
   return leftoverMoves({ semester: { startDate, endDate }, timetableVersions: sc.timetableVersions, moves: autoSupersededOf(data, sc).moves.filter((m) => !m.pending), dayMarks });
 }
 
-/** 「整張不套用」：待確認的幾筆記成取消（之後可在調課紀錄按「恢復」） */
+/** 「整張不調課」「整張照單取消」：待確認的幾筆記成取消（之後可在調課紀錄按「恢復」） */
 export function rejectPendingMoves(data, ck, ids) {
   const sc = data.school?.classes?.[ck];
   if (!sc) return 0;

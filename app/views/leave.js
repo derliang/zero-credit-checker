@@ -64,9 +64,9 @@ function pasteCard(app, cls, result, scoped = {}) {
         <div aria-live="polite">${leavePreviewView(pv)}</div>
       </div>
       <div class="justify-end actions">
-        <span class="mr-auto small muted">按套用前不會改動任何資料。</span>
+        <span class="mr-auto small muted">按「登記」前不會改動任何資料。</span>
         <button class="btn" data-action="leave-clear">取消</button>
-        <button class="btn primary" data-action="leave-apply" ${n ? '' : 'disabled'}>套用 ${n} 節</button>
+        <button class="btn primary" data-action="leave-apply" ${n ? '' : 'disabled'}>登記 ${n} 節請假</button>
       </div>
     </section>`;
 }

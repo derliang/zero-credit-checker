@@ -1,6 +1,6 @@
 // 第 4 步 調課單的動作（#324）：確認、取消、刪除、批次、手動新增
 import { uid, classView, movesConfirmed, movesSignature, isWaiting } from '../model.js';
-import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, cancelPendingSheet, fixPendingMove, toggleKeepMove, deleteMove, forgetAlias, rejectPendingMoves, logMove } from '../school.js';
+import { confirmPendingMove, confirmPendingGroup, confirmMoveWithGroup, setMovesCancelled, cancelMoves, fixPendingMove, toggleKeepMove, deleteMove, forgetAlias, rejectPendingMoves, logMove } from '../school.js';
 import { fmtDate, periodLabel, todayIso } from '../ui.js';
 import { manualValue, weekdayNote } from '../views/moves.js';
 import { manualCheck, sideNote, goBlock } from '../views/movecheck.js';
@@ -84,7 +84,7 @@ function answerMoves(e) {
 
 const mvBatchConfirmClick = ({ d, a }) => {
   const items = d.keys.split(',').map((k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; });
-  const word = { 'mv-batch-confirm': '已確認套用', 'mv-batch-cancel': '已取消', 'mv-batch-restore': '已恢復', 'mv-batch-del': '已刪除' }[a];
+  const word = { 'mv-batch-confirm': '已照單調課', 'mv-batch-cancel': '已取消', 'mv-batch-restore': '已恢復', 'mv-batch-del': '已刪除' }[a];
   app.ui.sel = { ...app.ui.sel, mv: [] };
   changeUndoable((data) => {
     for (const [ck, id] of items) {
@@ -92,7 +92,7 @@ const mvBatchConfirmClick = ({ d, a }) => {
       else if (a === 'mv-batch-del') deleteMove(data, ck, id);
       else setMovesCancelled(data, ck, [id], a === 'mv-batch-cancel');
     }
-  }, `${word} ${items.length} 筆調課${a === 'mv-batch-confirm' ? '（互換的另一筆一併套用）' : ''}`);
+  }, a === 'mv-batch-confirm' ? `${word} ${items.length} 筆（互換的另一筆一起調）` : `${word} ${items.length} 筆調課`);
 };
 
 // #308 逐組：data-ids 是整個互換組（或勾選的幾組）
@@ -104,7 +104,7 @@ const mvgApplyClick = ({ t, d, a }) => {
   }));
   app.ui.mvPick = (app.ui.mvPick ?? []).filter((x) => !ids.some((id) => x === `${d.ck}:${id}`));
   render();
-  toast(a === 'mvg-apply' ? `已套用 ${n} 筆` : a === 'mvg-restore' ? `已恢復 ${n} 筆` : `已記成不套用 ${n} 筆；要改回來按「恢復」`);
+  toast(a === 'mvg-apply' ? `已照單調課 ${n} 筆` : a === 'mvg-restore' ? `已恢復 ${n} 筆調課` : `${n} 筆不調課；要改回來按「恢復」`);
 };
 
 const mvgAllClick = ({ d, a }) => {
@@ -149,16 +149,18 @@ export const movesClick = {
   'mv-batch-restore': mvBatchConfirmClick,
   'mv-batch-del': mvBatchConfirmClick,
   'mv-filter-clear': () => { app.ui.mvf = {}; render(); },
-  'issue-move-cancel': ({ d }) => { let n = 0; change((data) => { n = rejectPendingMoves(data, d.ck, d.ids.split(',')); }); toast(`已記成不套用 ${n} 筆；要改回來在調課紀錄按「恢復這筆」`); },
   'alias-delete': ({ d }) => { change((data) => { forgetAlias(data, Number(d.i)); }); toast('已刪除這筆對應'); },
-  'move-confirm': ({ d, c }) => { change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆調課開始套用'); },
+  'move-confirm': ({ d, c }) => { change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id); }); toast('已確認，這筆照單調課'); },
   // 第 7 項：待確認的四種處理
-  'move-confirm-one': ({ d, c }) => { change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id, { only: true }); }); toast('只套用這一筆；同一張單其他待確認的不變'); },
-  'move-sheet': ({ d }) => {
-    let n = 0;
-    if (d.do === 'confirm') change((data) => { confirmPendingMove(data, d.ck, d.id); });
-    else change((data) => { n = cancelPendingSheet(data, d.ck, d.id); });
-    toast(d.do === 'confirm' ? '整張調課單已套用' : `整張取消 ${n} 筆；要改回來在調課紀錄按「恢復這筆」`);
+  'move-confirm-one': ({ d, c }) => { change((data) => { confirmPendingMove(data, d.ck ?? c.classKey, d.id, { only: true }); }); toast('這一筆照單調課；同一張單其他待確認的不變'); },
+  // 待確認的單整張決定（#491）：會改到節數，提示裡給「復原」
+  'sheet-apply': ({ d }) => { const ids = d.ids.split(','); changeUndoable((data) => { confirmPendingGroup(data, d.ck, ids); }, `已照單調課 ${ids.length} 筆`); },
+  'sheet-reject': ({ d }) => { const ids = d.ids.split(','); changeUndoable((data) => { rejectPendingMoves(data, d.ck, ids); }, `${ids.length} 筆不調課；之後要改回來，在調課紀錄按「恢復這筆」`); },
+  // 要核對的調課改成取消（#492）；ids 已含互相輪換的另外幾筆
+  'issue-moves-cancel': ({ t, d }) => {
+    const ids = d.ids.split(',');
+    app.ui.ackPick = [];
+    keepSheetPlace(t, () => changeUndoable((data) => { setMovesCancelled(data, d.ck, ids, true); }, `已取消 ${ids.length} 筆調課；之後要改回來，在調課紀錄按「恢復這筆」`));
   },
   'mvg-apply': mvgApplyClick,
   'mvg-reject': mvgApplyClick,
@@ -177,7 +179,7 @@ export const movesClick = {
     const f = app.ui.mvFix;
     if (!f?.fromDate || !f?.toDate) { toast('請填原訂與改訂日期'); return; }
     change((data) => { fixPendingMove(data, f.ck, f.id, { subject: f.subject.trim(), from: { date: f.fromDate, period: f.fromPeriod }, to: { date: f.toDate, period: f.toPeriod } }); });
-    app.ui.mvFix = null; toast('已改正並套用這筆調課');
+    app.ui.mvFix = null; toast('已改正，這筆照改過的內容調課');
   },
   'move-keep': ({ d }) => { let now = null; change((data) => { now = toggleKeepMove(data, d.ck, d.id); }); toast(now ? '已恢復：這筆不再由較新的單自動取代（同一節若有兩筆會列為同節多課）' : '已改回由較新的單自動取代'); },
   'mv-sheet-toggle': ({ d }) => { const s0 = new Set(app.ui.mvSheets ?? []); if (s0.has(d.key)) s0.delete(d.key); else s0.add(d.key); app.ui.mvSheets = [...s0]; render(); },
@@ -188,6 +190,19 @@ export const movesClick = {
     app.ui.moveAt = null;
     if (!on) app.ui.mvView = 'list';
     render();
+  },
+  // 跳去調課紀錄之前，記住在看哪一件與當時的篩選（#493）；連結照常換頁
+  'mv-see': ({ d }) => { app.ui.mvBack = { id: d.id, cls: app.ui.mvCls ?? '', kind: app.ui.mvKind ?? '' }; },
+  'mv-back': ({ d }) => {
+    const back = app.ui.mvBack;
+    app.ui.mvBack = null; app.ui.moveAt = null;
+    if (d.id) { app.ui.mvIssue = d.id; app.ui.mvCls = back?.cls ?? ''; app.ui.mvKind = back?.kind ?? ''; }
+    render();
+    const el = (d.id && document.getElementById(`mvi-${d.id}`)) || document.getElementById('mv-issues');
+    if (!el) { window.scrollTo(0, 0); return; }
+    el.style.scrollMarginTop = `${(document.querySelector('.nav')?.offsetHeight ?? 0) + 12}px`;   // 頁首固定在上方，高度隨寬度變
+    el.scrollIntoView({ block: 'start' });
+    el.focus({ preventScroll: true });
   },
   'move-unmark': () => { app.ui.moveAt = null; render(); },
   'no-moves': ({ d }) => { change((data) => { data.settings.noMoves = d.value === '1'; }); toast(d.value === '1' ? '已標記本學期沒有調課' : '已取消標記'); },

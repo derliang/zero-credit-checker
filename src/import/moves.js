@@ -668,7 +668,8 @@ function checkClosed(sheets) {
     if (alone.length && readByWeekday(s)) alone = unclosedRows(s.moves);
     if (!alone.length) continue;
     const joined = new Set(unclosedRows(mine.filter((x) => x.classKey === s.classKey && x.issuedDate === s.issuedDate).flatMap((x) => x.moves)));
-    const open = alone.filter((m) => joined.has(m));
+    // 取消單上的列不調課（也不列待確認），接不接得回都不用提醒
+    const open = alone.filter((m) => joined.has(m) && !(s.slip === 'cancel' && !/更改|更正/.test(m.note ?? '')));
     for (const m of open) m.unclosed = true;
     if (open.length) warn(s.warnings, 'warning', 'moves_not_closed', `${s.className ?? `第 ${s.source.tableIndex} 張調課單`}：第 ${open.map((m) => m.row).join('、')} 列的換課和同一張單其他列對不上（改訂沒有接回原訂），待確認`);
   }

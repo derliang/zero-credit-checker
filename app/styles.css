@@ -704,7 +704,7 @@ table.t.leave-prev { width: 100%; }
 table.t.leave-prev th, table.t.leave-prev td { vertical-align: top; }
 table.t.leave-prev tr.row-skip td { color: var(--muted); }
 .paste-pair h3 { margin: var(--sp-xs) 0 0; font-size: var(--fs-base); line-height: var(--lh-base); }
-/* 套用後的提醒（復原這次套用）：位置列右邊，放不下就排到下一行（Issue 478 方案 C） */
+/* 套用後的提醒（復原這次匯入…）：位置列右邊，放不下就排到下一行（Issue 478 方案 C） */
 .loc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-xs) var(--sp-lg); }
 .loc-row > .crumbs.loc { min-width: 0; }
 .undo-inline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); margin-left: auto; min-width: 0; }

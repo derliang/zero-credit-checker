@@ -8,7 +8,7 @@ import { importers } from '../src/index.js';
 import { importError } from '../src/import/common.js';
 import { hasAttendanceSheet, looksLikeAttendance, readAttendanceWorkbook } from '../src/attendance/import.js';
 import { loadAttendanceFile, previewWorkbook, importSummary, applyAttendanceImport, matchStudents, fileRanges, staleOutside, classFinder, noOf, nameKey, fixedName, rememberName } from './attendance.js';
-import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, fixedBefore, keepStoredRows, movesContext, missingMoves, markReverts, contentDigest } from './school.js';
+import { applyMovesImport, versionsByClass, trackedKeys, previouslyDeleted, fixedBefore, keepStoredRows, movesContext, missingMoves, markReverts, contentDigest, recheckPendingMoves } from './school.js';
 import { newClass, classKeyOf, uid, trackedClasses, canCompute, compute } from './model.js';
 import { verdictView, officialResult } from './ui.js';
 import { compareClassName } from './dashboard.js';
@@ -437,6 +437,23 @@ export function mergeFileWarnings(files) {
   });
 }
 
+/**
+ * 匯入後重新核對這幾班的待確認：這批帶進了較早的單，先前（或同一批）接在它後面的單可能就對得上了。
+ * 這批的列改計入 n.applied，先前就待確認的另計 n.freed。
+ */
+function settlePending(data, files, n) {
+  const keys = new Set(files.flatMap((f) => f.preview.sheets.map((s) => s.classKey)).filter((k) => data.school?.classes?.[k]));
+  const held = () => [...keys].flatMap((k) => data.school.classes[k].moves.filter((m) => m.pending).map((m) => ({ key: `${k}|${m.id}`, m })));
+  const before = held();
+  if (!before.length || !recheckPendingMoves(data, keys)) return;
+  const still = new Set(held().map((x) => x.key));
+  const prints = new Set(files.map((f) => f.digest ?? contentDigest(f.preview, f.fileName)));
+  for (const { key, m } of before) {
+    if (still.has(key)) continue;
+    if (m.fp?.some((x) => prints.has(x))) { n.pending--; n.applied++; } else n.freed = (n.freed ?? 0) + 1;
+  }
+}
+
 /** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡選的 key；cancelledKeys＝選了「照單取消」的；dropMissing＝更正單上已經沒有的舊調課一併刪除 */
 export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], { dropMissing = false, cancelledKeys = [] } = {}) {
   const n = { applied: 0, pending: 0, cancelled: 0, cleaned: 0 };
@@ -453,6 +470,7 @@ export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], 
       n.dropped = (n.dropped ?? 0) + 1;
     }
   }
+  settlePending(data, mv.files, n);
   return n;
 }
 

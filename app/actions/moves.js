@@ -127,8 +127,9 @@ export const movesClick = {
     if (check.warnings.length && d.confirmed !== '1') { app.ui.mv = { ...app.ui.mv, ask: true }; refreshMoveCheck(); return; }
     for (const key of ['from-day', 'to-day', 'from-d', 'to-d', 'subj', 'ask']) if (app.ui.mv) delete app.ui.mv[key];   // 月份、節次留著，下一筆填日期就好
     const subject = value.subject || check.from.subject;   // 單據科目留白：提示寫原訂那節課表上的科目（存的資料不補）
-    applyUndoable(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: value.subject || undefined, from: { date: value.from.date, period: value.from.period }, to: { date: value.to.date, period: value.to.period }, source: '人工登記' }]; })
-      .label = `已新增調課：${fmtDate(value.from.date)} ${periodLabel(value.from.period)}${subject ? ` ${subject}` : ''} → ${fmtDate(value.to.date)} ${periodLabel(value.to.period)}`;
+    const undo = applyUndoable(() => { const s = sch(c); s.moves = [...s.moves, { id: uid('m'), sheetId: '人工', subject: value.subject || undefined, from: { date: value.from.date, period: value.from.period }, to: { date: value.to.date, period: value.to.period }, source: '人工登記' }]; });
+    undo.undoText = '復原這筆新增的調課';
+    undo.label = `已新增調課：${fmtDate(value.from.date)} ${periodLabel(value.from.period)}${subject ? ` ${subject}` : ''} → ${fmtDate(value.to.date)} ${periodLabel(value.to.period)}`;
     render();
   },
   'mv-open': () => { app.ui.mvOpen = true; render(); },

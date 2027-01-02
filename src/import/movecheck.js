@@ -2,7 +2,7 @@
 // 一張單任一列待確認就整張暫緩；更改／取消單先停掉原單的列；同節多課只看全部套用後的結果。
 import { weekdayOf, mondayOf, weekIndex } from '../date.js';
 import { buildActualSchedule, resolveMoves, subjectMatches, periodKey } from '../schedule.js';
-import { pairSheets, groupSheets, isCancelSlip } from '../slips.js';
+import { pairSheets, groupSheets, classCopyWins, isCancelSlip } from '../slips.js';
 
 const at = (x) => `${x.date}#${periodKey(x.period)}`;
 const content = (m) => `${at(m.from)}>${at(m.to)}`;
@@ -106,7 +106,7 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
     }
     if (!sh.teacherCopy || !sh.issuedDate) continue;
     for (const x of context[sh.classKey]?.moves ?? []) {
-      if (x.from && x.to && !x.cancelled && x.issuedDate === sh.issuedDate && x.sheetId !== '人工' && !String(x.sheetId ?? '').includes('#師')) notice(group(sh), x);
+      if (x.from && x.to && x.issuedDate === sh.issuedDate && x.sheetId !== '人工' && !String(x.sheetId ?? '').includes('#師')) notice(group(sh), x);
     }
   }
   for (const g of linked.values()) {
@@ -181,6 +181,9 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
       return [again];
     });
     all.push(...rows.filter((x) => !taken.has(x)));
+    // 先前匯入的教師聯，和這次的班級通知單是同一張單的兩聯：以班級通知單為準，核對時當作沒有（不看匯入先後）
+    const yielded = classCopyWins([...(ctx.moves ?? []).filter((m) => m.pending && !all.includes(m)), ...all]);
+    for (let i = all.length - 1; i >= 0; i--) if (yielded.has(all[i]) && !rows.includes(all[i])) all.splice(i, 1);
     const position = new Map(all.map((m, i) => [m, i]));
     /** resolveMoves 在沒有 importSeq 時看清單位置：傳進去前先照匯入先後排（groupSheets 是照發單日） */
     const inImportOrder = (list) => [...list].sort((a, b) => position.get(a) - position.get(b));

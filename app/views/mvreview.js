@@ -159,7 +159,7 @@ function pairBlock(mv, confirmed, cancelled) {
     const result = now.length !== 1 ? '' : now[0] === 'apply' ? '舊單停用的列不再算，改照新單。' : now[0] === 'cancel' ? '舊單照舊，新單不調課。' : '確認前舊單照舊。';
     return html`<section class="note ${p.ambiguous ? 'warn' : 'info'} mv-pair">
       <b>${mv.many ? `${p.fileName}：` : ''}${p.className}：${p.kind === 'cancel' ? '取消單取消舊單' : '新單取代舊單'}</b>
-      ${p.ambiguous ? html`<div class="small">! 標題同時寫「更改」和「取消」，可能整張已作廢：確認前照舊單，不套用新單。請核對原調課單。</div>` : ''}
+      ${p.ambiguous ? html`<div class="small">! 標題同時寫「更改」和「取消」，可能整張已作廢，預設「照單取消」：新單不調課，舊單照舊。學校仍照新單上課才改選「照單調課」。</div>` : ''}
       <div class="mv-pair-cols">
         <div><h4>舊單 ${sheetLabel(p.oldRows[0] ?? {})}</h4><ul>${p.oldRows.map((m) => line(m, stopped.has(m.id) ? '停用' : '照舊', stopped.has(m.id)))}</ul></div>
         <div><h4>新單 ${sheetLabel(p.newRows[0] ?? {})}</h4><ul>${p.newRows.map((m) => (p.kind === 'cancel' ? line(m, '指認要取消的列', false) : line(m, p.oldRows.some((o) => same(o, m)) ? '' : '和舊單不同', false)))}</ul></div>

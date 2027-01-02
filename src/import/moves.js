@@ -148,7 +148,7 @@ export function parseMovesBlocks(blocks, options = {}) {
   // 標題同時寫更改與取消的單是它自己的標題標的（#311），不因檔名而拿掉
   if (marked && wholeFileCancelled(options.fileName)) for (const s of sheets) if (!s.ambiguous) for (const m of s.moves) delete m.maybeCancelled;
   if (sheets.length && CANCEL_RE.test(options.fileName ?? '') && (marked || !wholeFileCancelled(options.fileName))) warn(warnings, 'info', 'moves_partly_cancelled', `檔名「${options.fileName}」寫有取消：依檔內標記（標題寫取消的單、備註寫取消的列）處理，其他列照常`);
-  if (sheets.length && !marked && wholeFileCancelled(options.fileName)) warn(warnings, 'warning', 'moves_maybe_cancelled', `待確認：可能已取消（檔名「${options.fileName}」），整個檔案預設不套用，確認後再勾選`);
+  if (sheets.length && !marked && wholeFileCancelled(options.fileName)) warn(warnings, 'warning', 'moves_maybe_cancelled', `可能已取消（檔名「${options.fileName}」）：整個檔案預設「照單取消」，不調課；學校仍照這份單上課才改選「照單調課」`);
   checkClosed(sheets);
   // 同班多張單：依序編號
   const byClass = new Map();
@@ -495,7 +495,7 @@ function parseSheet(grid, ctx) {
   const titleCorrect = /更改|更正/.test(titleFlat);
   const titleCancel = CANCEL_RE.test(titleFlat);
   // 同時寫更改與取消（例「更改調課通知單已取消」）多半是整張作廢後加註的：不能當有效的單套用，待使用者確認（#311）
-  if (titleCorrect && titleCancel) warn(warnings, 'warning', 'moves_title_ambiguous', `${label0}：標題「${titleFlat}」同時寫更改與取消，預設不套用，請核對原調課單後確認`);
+  if (titleCorrect && titleCancel) warn(warnings, 'warning', 'moves_title_ambiguous', `${label0}：標題「${titleFlat}」同時寫更改與取消：預設「照單取消」，不調課；學校仍照這張單上課才改選「照單調課」`);
   else if (titleCancel) warn(warnings, 'info', 'moves_cancel_notice', `${label0}：取消調課通知單，用來取消先前的單`);
   if (footerRemark) warn(warnings, 'info', 'moves_footer_remark', `${label0}：表尾備註「${footerRemark.replace(/^※/, '')}」，請留意先前匯入的調課`);
 
@@ -586,7 +586,7 @@ function parseSheet(grid, ctx) {
     if (!subject) warn(mv.warnings, 'warning', 'move_no_subject', `${label}：沒有科目`);
     if (/取消|作廢|撤銷|不調/.test(note)) {
       mv.cancelled = true;
-      warn(mv.warnings, 'warning', 'move_cancelled', `${label}：待確認：可能已取消（備註「${note}」），預設不套用`);
+      warn(mv.warnings, 'warning', 'move_cancelled', `${label}：可能已取消（備註「${note}」），預設「照單取消」，不調課`);
     } else if (wholeFileCancelled(ctx.fileName)) {
       mv.maybeCancelled = `檔名含「${CANCEL_RE.exec(ctx.fileName)[0]}」`;
     }

@@ -295,7 +295,7 @@ test('標題同時寫更改與已取消：預設不套用、列待確認；確�
   const { data, versions } = await school();
   const title = '更改　調　課　通　知　單已取消';
   const r = await parse(slip({ rows: SWAP, title }));
-  assert.ok(r.warnings.concat(r.sheets.flatMap((s) => s.warnings)).some((w) => w.code === 'moves_title_ambiguous' && /預設不套用/.test(w.message)));
+  assert.ok(r.warnings.concat(r.sheets.flatMap((s) => s.warnings)).some((w) => w.code === 'moves_title_ambiguous' && /預設「照單取消」，不調課/.test(w.message) && !/預設不套用/.test(w.message)));
   const check = checkMovesAgainstTimetable(r, versions, SEM);
   assert.deepEqual(check.results.map((x) => [x.status, x.accepted, x.hold]), [['mismatch', false, true], ['mismatch', false, true]]);
   assert.match(check.results[0].message, /可能已取消（標題.*同時寫更改與取消）/);

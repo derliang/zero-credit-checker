@@ -5,7 +5,10 @@ import assert from 'node:assert/strict';
 import { computeClass } from '../src/engine.js';
 import { crossCheck } from '../src/crosscheck.js';
 import { previewMoves, applyMovesBatch } from '../app/importbatch.js';
-import { emptyData, newClass, newSchoolClass, engineInput } from '../app/model.js';
+import { emptyData, newClass, newSchoolClass, engineInput, pendingMovesOf } from '../app/model.js';
+import { recheckPendingMoves } from '../app/school.js';
+import { moveRows, movesView } from '../app/views/moves.js';
+import { freshUi } from '../app/ui.js';
 import { importDialog } from '../app/views/importview.js';
 
 const SEM = { startDate: '2026-08-31', endDate: '2026-10-30' };
@@ -126,4 +129,102 @@ test('匯入預覽畫面：班級通知單那列寫兩邊各寫什麼、教師�
   assert.doesNotMatch(page, /data-action="mv-confirm"/);
   assert.doesNotMatch(page, /教師聯與班級通知單內容不一致/);
   assert.match(page, /匯入：調課 2 筆</);
+});
+
+// ───────── 一律以班級通知單為準，和匯入先後無關（使用者 2027-01-02：「班級聯才是對學生公告的」） ─────────
+
+const THU = '2026-09-10', FRI = '2026-09-11';
+const swap = (subject, a, subject2, b) => [[subject, `${a}#1`, `${b}#1`], [subject2, `${b}#1`, `${a}#1`]];
+/** 依這個順序逐檔匯入、再倒過來匯入一次：五天的課表、待確認筆數都要一樣 */
+function bothWays(...files) {
+  const [a, b] = [files, [...files].reverse()].map((list) => {
+    const d = data();
+    for (const f of list) imp(d, structuredClone(f));
+    const result = computeClass(engineInput(d, d.classes[0]));
+    assert.deepEqual(crossCheck(engineInput(d, d.classes[0]), result).mismatches, []);
+    return { d, days: [MON, TUE, WED, THU, FRI].map((x) => result.schedule.days.get(x)?.get('1')?.subject ?? '空').join(), pending: pendingMovesOf(d, d.classes[0]).length };
+  });
+  assert.deepEqual([b.days, b.pending], [a.days, a.pending]);
+  return { first: a, last: b };
+}
+const stateOf = (d, pick) => moveRows({ data: d, ui: freshUi() }, d.classes[0], {}).filter((r) => pick(r.m)).map((r) => r.by?.status ?? (r.m.pending ? 'pending' : 'applied'));
+const teacherRow = (m) => m.sheetId.includes('#師');
+
+test('教師聯先匯入、內容相同：班級通知單生效並顯示為主，教師聯標重複', () => {
+  const rows = swap('國', MON, '數', TUE);
+  const { last } = bothWays(file('班級.docx', rows), file('教師.pdf', rows, { teacher: true }));
+  assert.equal(last.days, '數學,國文,英文,物理,化學');
+  assert.deepEqual(stateOf(last.d, (m) => !teacherRow(m)), ['applied', 'applied']);
+  assert.deepEqual(stateOf(last.d, teacherRow), ['duplicate', 'duplicate']);
+});
+
+test('教師聯先匯入、換課對象不同：教師聯整條換課鏈都不算，不留下半條', () => {
+  // 班級：國文（一）↔數學（二）。教師聯：國文（一）→三、英文（三）→四、物理（四）→一，和班級聯接在週一
+  const t = file('教師.pdf', [['國', `${MON}#1`, `${WED}#1`], ['英', `${WED}#1`, `${THU}#1`], ['物', `${THU}#1`, `${MON}#1`]], { teacher: true });
+  const { last } = bothWays(notice(), t);
+  assert.equal(last.days, '數學,國文,英文,物理,化學');
+  assert.deepEqual(stateOf(last.d, teacherRow), ['copy', 'copy', 'copy']);
+  const page = (mvView) => String(movesView({ data: last.d, rev: 1, ui: { ...freshUi(), mvView } }, last.d.classes[0], null, {}));
+  assert.match(page('sheet').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '), /9\/1 發第1張 2 ✓ 已核對 看明細 9\/1 發第1張（教師聯） 3 ● 以班級通知單為準 看明細/);
+  const list = page('list');
+  assert.equal(list.match(/● 以班級通知單為準/g).length, 3);
+  assert.match(list, /教師聯只留紀錄；照班級通知單（9\/1 發第1張）調課/);
+});
+
+test('和班級通知單沒有交集的教師聯列照常調課；還沒有班級通知單時先照教師聯', () => {
+  const t = file('教師.pdf', swap('物', THU, '化', FRI), { teacher: true });
+  const { last } = bothWays(notice(), t);
+  assert.equal(last.days, '數學,國文,英文,化學,物理');
+  const d = data();
+  imp(d, copy(swap('國', MON, '英', WED)));
+  assert.equal(week(d), '9/7=英文 9/8=數學 9/9=國文');
+  imp(d, notice());
+  assert.equal(week(d), AS_NOTICE, '班級通知單匯入後改過來');
+});
+
+test('後面又有別張單時，教師聯先匯入也不影響後面那張', () => {
+  const t = file('教師.pdf', swap('國', MON, '英', WED), { teacher: true });
+  const later = file('後發.docx', swap('國', TUE, '物', THU), { issuedDate: '2026-09-03' });   // 調的是班級聯調進週二的國文
+  const { first } = bothWays(notice(), t);
+  assert.equal(first.days, '數學,國文,英文,物理,化學');
+  for (const order of [[notice(), t, later], [t, notice(), later], [t, later, notice()], [later, t, notice()]]) {
+    const d = data();
+    for (const f of order) imp(d, structuredClone(f));
+    assert.equal(week(d), '9/7=數學 9/8=物理 9/9=英文', order.map((f) => f.fileName).join());
+    assert.equal(pendingMovesOf(d, d.classes[0]).length, 0);
+  }
+});
+
+test('班級通知單還待確認：不可改照教師聯調課；教師聯待確認、班級通知單已匯入：不必再問', () => {
+  const odd = file('班級.docx', swap('體', MON, '數', TUE));                     // 科目對不上，待確認
+  const t = file('教師.pdf', swap('國', MON, '英', WED), { teacher: true });
+  const held = bothWays(odd, t);
+  assert.equal(held.last.days, '國文,數學,英文,物理,化學');
+  assert.equal(held.last.pending, 2, '只剩班級通知單那兩筆要確認');
+
+  const d = data();
+  imp(d, file('教師.pdf', swap('體', MON, '英', WED), { teacher: true }));
+  assert.equal(pendingMovesOf(d, d.classes[0]).length, 2);
+  imp(d, notice());
+  assert.equal(pendingMovesOf(d, d.classes[0]).length, 0);
+  assert.equal(week(d), AS_NOTICE);
+  assert.equal(recheckPendingMoves(d), 0);
+});
+
+test('取消班級通知單那幾筆：教師聯不會接手調課；刪掉班級通知單才回到教師聯', () => {
+  const d = data();
+  imp(d, file('教師.pdf', swap('國', MON, '數', TUE), { teacher: true }));
+  imp(d, notice());
+  const sc = d.school.classes[d.classes[0].classKey];
+  const all = sc.moves;
+  sc.moves = all.map((m) => (teacherRow(m) ? m : { ...m, cancelled: true }));
+  assert.equal(week(d), '9/7=國文 9/8=數學 9/9=英文');
+  sc.moves = all.filter(teacherRow);
+  assert.equal(week(d), AS_NOTICE);
+});
+
+test('班級通知單是取消單：同一天發、寫法不同的教師聯整條不調課，匯入先後相同', () => {
+  const c = file('班級取消.docx', swap('國', MON, '數', TUE), { cancel: true });
+  const t = file('教師.pdf', [['國', `${MON}#1`, `${WED}#1`], ['英', `${WED}#1`, `${THU}#1`], ['物', `${THU}#1`, `${MON}#1`]], { teacher: true });
+  assert.equal(bothWays(c, t).last.days, '國文,數學,英文,物理,化學');
 });

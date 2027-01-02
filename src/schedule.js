@@ -1,7 +1,7 @@
 // 實際課表還原：課表版本 → 單雙週 → 補課日 → 調課（逐筆）
 import { weekdayOf, eachDay, weekIndex, mondayOf, isValidDate } from './date.js';
 import { toHalfWidth } from './import/common.js';
-import { pairSheets, groupSheets, orderDateOf, issuedDateOf, rowCancelled } from './slips.js';
+import { pairSheets, groupSheets, isCancelSlip, orderDateOf, issuedDateOf, rowCancelled } from './slips.js';
 
 export { issuedDateOf };
 
@@ -174,11 +174,11 @@ export function buildActualSchedule(input) {
   const moveLog = [];
   const candidates = [];
   const replaced = resolveMoves(input.moves);
-  // 標示更改／取消、卻找不到原單：照常套用，列出來請使用者確認
+  // 標示更改、卻找不到原單：照常套用，列出來請使用者確認。取消單找不到原單就等原單（waiting），不調課也不問
   for (const s of pairSheets(input.moves).orphans) {
     const m = s.rows[0];
-    if (s.rows.some((x) => x.confirmed)) continue;
-    anomalies.push({ code: 'move_correction_no_original', severity: 'warning', moveId: m.id, date: m.from?.date, message: `${moveName(m)}：標示${s.kind === 'cancel' ? '取消' : '更改'}但找不到原單，已照常套用` });
+    if (s.kind === 'cancel' || s.rows.some((x) => x.confirmed)) continue;
+    anomalies.push({ code: 'move_correction_no_original', severity: 'warning', moveId: m.id, date: m.from?.date, message: `${moveName(m)}：標示更改但找不到原單，已照常套用` });
   }
   (input.moves ?? []).forEach((mv, index) => {
     // 待確認的不套用也不列紀錄
@@ -188,6 +188,7 @@ export function buildActualSchedule(input) {
     const r = replaced.get(mv);
     if (r) {
       entry.status = r.status;
+      if (r.status === 'waiting') return;
       entry.replacedBy = { id: r.by.id, sheetId: r.by.sheetId, to: r.by.to, issuedDate: issuedDateOf(r.by), cancelled: !!r.by.cancelled, ...(r.byImport ? { byImport: true } : {}) };
       return;
     }
@@ -418,7 +419,7 @@ const unapplied = (m) => !!(m.autoReplacedBy || m.voided);
  * 撞節被取代（autoReplacedBy）、「整張不套用」（voided）的列本身不套用，但仍參與比較：
  * 被取代過的舊列就是失效，不能因為取代它的那一列後來也失效而復活（Issue #289、#490）。
  * 更改／取消單（2026-12-27 規則 3）先依 slips.js 找原單停掉，剩下的列才照上面的規則比。
- * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice', by:object}>} 不再生效的調課
+ * @returns {Map<object, {status:'superseded'|'duplicate'|'corrected'|'withdrawn'|'notice'|'waiting', by:object}>} 不再生效的調課
  */
 export function resolveMoves(moves) {
   const out = new Map(pairSheets(moves).replaced);
@@ -600,11 +601,13 @@ function conflictLosers(input) {
   const later = importOrder(moves);
   const byId = new Map(moves.map((m) => [m.id, m]));
   const sheetOf = (m) => (m.sheetId && m.sheetId !== '人工' ? paperKey(m) : null);
-  const eligible = (m) => m && !m.keep && !m.pending && !m.cancelled && !!sheetOf(m);
+  // 取消單上的列（指認原單、等原單）不是調課，不參加撞節比較
+  const idle = new Set(moves.some(isCancelSlip) ? [...pairSheets(moves).replaced].filter(([, r]) => r.status === 'notice' || r.status === 'waiting').map(([m]) => m) : []);
+  const eligible = (m) => m && !m.keep && !m.pending && !m.cancelled && !idle.has(m) && !!sheetOf(m);
   // 同一個原訂→改訂的每一次陳述（含重複匯入的列）：之後又寫一次也算那次的先後
   const content = contentKey;
   const said = new Map();
-  for (const m of moves) if (!m.pending && !m.cancelled) (said.get(content(m)) ?? said.set(content(m), []).get(content(m))).push(m);
+  for (const m of moves) if (!m.pending && !m.cancelled && !idle.has(m)) (said.get(content(m)) ?? said.set(content(m), []).get(content(m))).push(m);
   const statements = (m) => said.get(content(m)) ?? [m];
   /** 這幾筆裡說了算的那一筆 */
   // 兩聯：同一天發的教師聯和班級通知單撞節時，以班級通知單為準（不看匯入先後；舊存檔裡已匯入的也一樣）

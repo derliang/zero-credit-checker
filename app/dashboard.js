@@ -305,7 +305,7 @@ export function movesBasis(data) {
         if (!d) continue;
         if (!f.from || d < f.from) f.from = d;
         if (d > f.to) f.to = d;
-        if (!m.cancelled && !unapplied.has(m.id)) dates.set(d, dates.get(d) || !!m.pending);
+        if (!m.cancelled && m.slip !== 'cancel' && !unapplied.has(m.id)) dates.set(d, dates.get(d) || !!m.pending);
       }
     }
   }

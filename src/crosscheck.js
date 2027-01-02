@@ -145,7 +145,7 @@ export function recompute(input) {
   // 依單分組，照「發單日 → 張次」排
   const bundles = new Map();
   live.forEach((m, i) => {
-    const k = m.sheetId && m.sheetId !== '人工' ? [m.source ?? '', m.sheetId, m.className ?? ''].join('|') : `day ${dayOf(m)}`;
+    const k = m.sheetId && m.sheetId !== '人工' ? [m.source ?? '', m.sheetId, m.className ?? '', m.slip === 'cancel' ? 'void' : ''].join('|') : `day ${dayOf(m)}`;
     (bundles.get(k) ?? bundles.set(k, { day: dayOf(m), no: nth(m), at: i, list: [] }).get(k)).list.push(m);
   });
   const sheets = [...bundles.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.no - b.no || a.at - b.at));
@@ -153,7 +153,7 @@ export function recompute(input) {
   const earlier = [];
   const twins = new Set();
   for (const sh of sheets) {
-    const rows = sh.list.filter((m) => whole(m) && !(m.cancelled && !cancelledBySlip(m)));
+    const rows = sh.list.filter((m) => whole(m) && !(m.cancelled && !cancelledBySlip(m) && m.slip !== 'cancel'));
     if (!rows.length) continue;
     const void_ = rows.some((m) => m.slip === 'cancel');
     const fix = !void_ && rows.some((m) => m.slip === 'correct' || /更改|更正/.test(m.note ?? ''));
@@ -165,21 +165,30 @@ export function recompute(input) {
       const probe = fix && noted.length ? noted : rows;
       const overlap = (o) => !dropped.has(o) && probe.some((m) => spot(m.from) === spot(o.from) || spot(m.to) === spot(o.to));
       let target = null, most = 0;
-      for (const old of earlier) {
+      const mirror = (g, m) => [`${spot(g.from)}>${spot(g.to)}`, `${spot(g.to)}>${spot(g.from)}`].includes(`${spot(m.from)}>${spot(m.to)}`);
+      // 取消單：先找整張內容都對得上的單（最近的一張；前面沒有，再看同一天發或沒寫發單日、排在後面的）
+      if (void_) {
+        const fits = (old) => rows.every((m) => old.some((g) => !dropped.has(g) && g.slip !== 'cancel' && mirror(g, m)));
+        const after = sheets.slice(sheets.indexOf(sh) + 1).filter((o) => o.day === sh.day || o.day === '￿').map((o) => o.list.filter((m) => whole(m) && !(m.cancelled && !cancelledBySlip(m))));
+        target = earlier.filter(fits).at(-1) ?? after.find(fits) ?? null;
+      }
+      const exact = !!target;
+      for (const old of exact ? [] : earlier) {
         const n = old.filter(overlap).length;
         if (n && n >= most) { target = old; most = n; }
       }
+      if (void_ && !target) for (const m of rows) dropped.add(m);   // 還沒有原單：取消單本身不調課
       if (target) {
         const pool = target.filter((m) => !dropped.has(m));
-        const gone = new Set(pool.filter(overlap));
+        const gone = new Set(pool.filter(exact ? (g) => rows.some((m) => mirror(g, m)) : overlap));
         const touches = (m) => [...gone].some((g) => [spot(g.from), spot(g.to)].some((s) => s === spot(m.from) || s === spot(m.to)));
         for (let more = true; more;) {
           more = false;
           for (const m of pool) if (!gone.has(m) && touches(m)) { gone.add(m); more = true; }
         }
+        if (void_) for (const m of earlier.flat()) if (!dropped.has(m) && [...gone].some((g) => spot(g.from) === spot(m.from) && spot(g.to) === spot(m.to))) gone.add(m);   // 分在別的檔、內容相同的較早列
         for (const m of gone) dropped.add(m);
-        const echo = (m) => [...gone].some((g) => [`${spot(g.from)}>${spot(g.to)}`, `${spot(g.to)}>${spot(g.from)}`].includes(`${spot(m.from)}>${spot(m.to)}`));
-        if (void_ && rows.every(echo)) for (const m of rows) dropped.add(m);
+        if (void_ && rows.every((m) => [...gone].some((g) => mirror(g, m)))) for (const m of rows) dropped.add(m);
       }
     }
     earlier.push(rows);

@@ -124,14 +124,16 @@ test('重新匯入：沿用取消；這次明確選「照單調課」就改成�
   assert.deepEqual(state(data), ['調課', '調課']);
 });
 
-test('取消單找不到原單：可以選照單取消，但預設留到之後再決定（原單可能還沒匯入）', async () => {
+test('取消單還沒有原單：預設照單取消，寫明之後匯入原單時自動取消（使用者 2027-01-02）', async () => {
   const { data } = await school();
   const mv = previewMoves(data, [await read(slip({ rows: SWAP, title: '取消　調　課　通　知　單' }))], [], SEM);
   const got = radios(view(data, mv));
-  assert.deepEqual(got.map(([k, on]) => [k, on]), [['apply', false], ['cancel', false], ['later', true]]);
-  assert.match(got[1][2], /找不到原單/);
-  apply(data, mv);
-  assert.deepEqual(state(data), ['待確認', '待確認']);
+  assert.deepEqual(got.map(([k, on]) => [k, on]), [['apply', false], ['cancel', true]]);
+  assert.match(got[1][2], /還沒有原單，之後匯入原單時自動取消/);
+  assert.match(view(data, mv), /匯入：調課 0 筆、取消 2 筆</);
+  const n = apply(data, mv);
+  assert.deepEqual([n.applied, n.pending, n.cancelled], [0, 0, 2]);
+  assert.ok(saved(data).every((m) => m.slip === 'cancel' && !m.pending));
 });
 
 test('單上沒寫取消的（科目不符）：沒有「照單取消」，預設之後再決定', async () => {

@@ -13,6 +13,8 @@ export const orderDateOf = (m) => issuedDateOf(m) ?? m.orderDate ?? null;
 /** 張次：匯入時記下檔案裡第幾張（order）；舊存檔用單號裡的號碼 */
 export const sheetOrderOf = (m) => m.order ?? Number(/#師?(\d+)/.exec(m.sheetId ?? '')?.[1] ?? 0);
 
+/** 取消單上的列（匯入時存 slip: 'cancel'）：找到原單就停掉原單，找不到就等原單，本身都不當成調課（使用者 2027-01-02） */
+export const isCancelSlip = (m) => m?.slip === 'cancel';
 const CORRECT_NOTE = /更改|更正/;
 /** 備註寫取消的列（不是整張取消單） */
 export const rowCancelled = (m) => !!m.slipCancel || (/取消|作廢|撤銷|不調/.test(m.note ?? '') && !!issuedDateOf(m));
@@ -25,20 +27,20 @@ export function groupSheets(moves) {
   const groups = new Map();
   (moves ?? []).forEach((m, i) => {
     // 沒有單號的（手動登記、舊存檔）：同一天的視為同一批，才不會把互換拆開
-    const key = m.sheetId && m.sheetId !== '人工' ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}` : `無單號|${orderDateOf(m) ?? ''}`;
+    const key = m.sheetId && m.sheetId !== '人工' ? `${m.source ?? ''}|${m.sheetId}|${m.className ?? ''}${isCancelSlip(m) ? '|取消單' : ''}` : `無單號|${orderDateOf(m) ?? ''}`;
     if (!groups.has(key)) groups.set(key, { key, date: orderDateOf(m), order: sheetOrderOf(m), first: i, rows: [] });
     groups.get(key).rows.push(m);
   });
   const list = [...groups.values()];
   for (const s of list) {
-    s.kind = s.rows.some((m) => m.slip === 'cancel') ? 'cancel'
+    s.kind = s.rows.some(isCancelSlip) ? 'cancel'
       : s.rows.some((m) => m.slip === 'correct' || CORRECT_NOTE.test(m.note ?? '')) ? 'correct' : 'normal';
   }
   return list.sort((a, b) => (a.date ?? '￿').localeCompare(b.date ?? '￿') || a.order - b.order || a.first - b.first);
 }
 
 /** 可以參與比對的列：日期節次齊全、不是待確認、不是使用者手動取消 */
-const usable = (m) => !m.pending && !(m.cancelled && !rowCancelled(m)) && m.from?.date && m.to?.date && m.from.period != null && m.to.period != null;
+const usable = (m) => !m.pending && !(m.cancelled && !rowCancelled(m) && !isCancelSlip(m)) && m.from?.date && m.to?.date && m.from.period != null && m.to.period != null;
 
 /** 同一張舊單裡和 hit 接在同一條換課鏈上的列（共用任一節次即相連） */
 function chainOf(rows, hit) {
@@ -63,6 +65,7 @@ function chainOf(rows, hit) {
  * 原單中重疊列所在的整條換課鏈停用（只停其中幾列會留下接不起來的半條鏈），原單其他鏈照常。
  * @returns {{ replaced: Map<object, {status, by}>, pairs: object[], orphans: object[] }}
  *   status：'corrected'（被更改單取代）｜'withdrawn'（被取消單取消）｜'duplicate'（同一張單重複匯入）｜'notice'（取消單裡只用來指認的列）
+ *   ｜'waiting'（取消單還沒有原單：不調課，原單匯入後自動取消；和匯入先後無關）
  *   pairs：{ sheet, original, stopped, applied }　orphans：找不到原單的更改／取消單
  */
 export function pairSheets(moves) {
@@ -72,6 +75,7 @@ export function pairSheets(moves) {
   const orphans = [];
   const seen = new Map();   // 同日、同內容的單（兩份彙整檔重疊）只留一份
   const live = [];
+  const same = (x, m) => (at(x.from) === at(m.from) && at(x.to) === at(m.to)) || (at(x.from) === at(m.to) && at(x.to) === at(m.from));
   for (const s of sheets) {
     const sig = `${s.date}|${s.kind}|${s.rows.find((m) => m.restated)?.restated ?? ''}|${s.rows[0].slipNo ?? ''}|${s.rows.map((m) => `${at(m.from)}>${at(m.to)}`).sort().join(',')}`;
     const twin = seen.get(sig);
@@ -86,19 +90,31 @@ export function pairSheets(moves) {
       const froms = new Set(keys.map((m) => at(m.from)));
       const tos = new Set(keys.map((m) => at(m.to)));
       let best = null;
-      for (const o of live) {
+      // 取消單先認內容完全相同的那一張（含同一天發、或沒寫發單日而排在後面的）；沒有才看重疊最多的
+      if (s.kind === 'cancel') {
+        const copy = (o) => { const hit = o.rows.filter((m) => !replaced.has(m) && s.rows.some((x) => same(x, m))); return o.kind !== 'cancel' && s.rows.every((m) => hit.some((y) => same(y, m))) ? { o, hit } : null; };
+        for (const o of live) best = copy(o) ?? best;
+        for (const o of sheets.slice(sheets.indexOf(s) + 1)) if (!best && (o.date === s.date || !o.date)) best = copy(o);
+      }
+      const exact = !!best;
+      for (const o of exact ? [] : live) {
         const hit = o.rows.filter((m) => !replaced.has(m) && (froms.has(at(m.from)) || tos.has(at(m.to))));
         if (hit.length && (!best || hit.length >= best.hit.length)) best = { o, hit };   // live 已依時間排序，同分取較近的
       }
       if (best) {
         const stopped = [...chainOf(best.o.rows.filter((m) => !replaced.has(m)), best.hit)];
         const status = s.kind === 'cancel' ? 'withdrawn' : 'corrected';
+        // 同一筆原單可能分在好幾個檔（班級通知單、教師聯分開匯入）：較早、內容相同的列一起取消
+        if (s.kind === 'cancel') for (const o of live) for (const m of o.rows) if (o !== best.o && !replaced.has(m) && stopped.some((x) => at(x.from) === at(m.from) && at(x.to) === at(m.to))) stopped.push(m);
         for (const m of stopped) replaced.set(m, { status, by: s.rows.find((x) => at(x.from) === at(m.from) || at(x.to) === at(m.to)) ?? s.rows[0] });
         // 取消單：內容只是照抄（或反寫）原單＝單純取消；寫了不一樣的安排＝那就是最後結果
-        const pure = s.kind === 'cancel' && s.rows.every((m) => stopped.some((x) => (at(x.from) === at(m.from) && at(x.to) === at(m.to)) || (at(x.from) === at(m.to) && at(x.to) === at(m.from))));
+        const pure = s.kind === 'cancel' && s.rows.every((m) => stopped.some((x) => same(x, m)));
         if (pure) for (const m of s.rows) replaced.set(m, { status: 'notice', by: stopped[0] });
         pairs.push({ sheet: s, original: best.o, stopped, applied: pure ? [] : s.rows });
-      } else orphans.push(s);
+      } else {
+        orphans.push(s);
+        if (s.kind === 'cancel') for (const m of s.rows) replaced.set(m, { status: 'waiting', by: m });
+      }
     }
     live.push(s);
   }

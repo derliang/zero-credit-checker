@@ -116,7 +116,33 @@ a.sline::after { content: '›'; flex: none; font-size: var(--fs-lg); color: var
 .mv-pair h4 { margin: 0 0 var(--sp-xs); }
 .mv-pair-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--sp-md); width: 100%; }
 .mv-off { text-decoration: line-through; opacity: .75; }
-.gcal-steps { margin: var(--sp-md) 0; padding-left: var(--sp-5); display: flex; flex-direction: column; gap: var(--sp-sm); }
+/* 匯入行事曆兩步驟：左右兩張步驟卡加圖解，手機上下疊 */
+.ics-steps { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--sp-md); align-items: stretch; }
+.ics-step { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-md); padding: var(--sp-lg); border: 2px solid var(--select); border-radius: var(--radius-lg); }
+.ics-step p { margin: 0; }
+.ics-step > .actions { margin-top: auto; justify-content: center; }
+.ics-step > .actions .btn { min-height: 44px; }
+.ics-step.wait, .ics-step.done { border: 1px solid var(--line-strong); background: var(--surface-sunk); }
+.ics-step-h { display: flex; align-items: center; gap: var(--sp-md); }
+.ics-step-h h3 { margin: 0; }
+.ics-no { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--radius-pill); border: 1px solid var(--control-border); font-weight: 700; }
+.ics-no.on { background: var(--select); border-color: var(--select); color: var(--on-select); }
+.ics-no.done { background: var(--ok-soft); border-color: var(--ok); color: var(--ok-text); }
+.ics-art { width: 100%; max-width: 280px; height: auto; align-self: center; }
+.ics-art .b { fill: none; stroke: var(--muted); stroke-width: 2; }
+.ics-art .a { fill: none; stroke: var(--select); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.ics-art .f { fill: var(--surface); stroke: var(--select); stroke-width: 2; }
+.ics-art .d { fill: var(--muted); }
+.ics-art text { fill: var(--muted); font-size: var(--fs-xs); }
+.ics-arrow { display: flex; align-items: center; font-size: var(--fs-xl); color: var(--muted); }
+.ics-arrow::before { content: "→"; }
+.ics-why summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--fs-sm); }
+@media screen and (max-width: 719px) {
+  .ics-steps { flex-direction: column; }
+  .ics-step { flex: none; }
+  .ics-arrow { justify-content: center; }
+  .ics-arrow::before { content: "↓"; }
+}
 .toolbar .field.grow { flex: 1 1 320px; }
 .toolbar .field.grow input { width: 100%; }
 .app-foot { padding: var(--sp-md) var(--sp-xl) var(--sp-lg); text-align: center; }
@@ -463,10 +489,17 @@ body:has(.dialog-back) .toast { top: 12px; bottom: auto; }
 .mode-formula { display: block; font-weight: 700; }
 .bulk-t .btn { width: 100%; min-width: 13.5em; justify-content: center; }
 @media screen and (min-width: 641px) { .bulk-t .bulk-imp, .bulk-t .bulk-del { width: 30%; } }
+/* 匯入處理中的進度 */
+.busy-box { display: flex; flex-direction: column; gap: var(--sp-sm); overflow-wrap: anywhere; }
+.busy-box progress { width: 100%; height: 10px; accent-color: var(--select); }
 .roster-rows { display: flex; flex-direction: column; }
-.roster-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-md); border-bottom: 1px solid var(--line); }
+.roster-row { position: relative; padding-right: 7.5em; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-md); border-bottom: 1px solid var(--line); }
+/* 「看名單」固定在列的右上角，展開後按鈕不移位 */
+.roster-row { min-height: 40px; }
 .roster-row > details { margin-left: auto; }
-.roster-row > details[open] { flex: 1 0 100%; }
+.roster-row > details[open] { flex: 1 0 calc(100% + 7.5em); margin-right: -7.5em; }
+.roster-row > details > summary { position: absolute; top: 0; right: 0; }
+.roster-row > details:not([open]) .when-open, .roster-row > details[open] .when-closed { display: none; }
 .same-col .pick-all-wrap { display: flex; justify-content: center; }
 .ov-matrix td.tally { min-width: 3.5em; }
 /* 在調課紀錄看某幾筆時，固定在畫面下緣的「回到問題清單」（Issue 493） */

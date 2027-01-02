@@ -21,6 +21,12 @@ function chooseMoves(keys, choice) {
 }
 
 export const importPreviewClick = {
+  // 必填的發布日、要選的取代／保留：直接跳過去（#482）
+  'tt-goto': ({ d }) => {
+    const el = document.querySelector(d.i == null ? 'input[name="tt-replace"]' : `[data-action="tt-file-from"][data-i="${d.i}"]`);
+    el?.scrollIntoView({ block: 'center' });
+    el?.focus({ preventScroll: true });
+  },
   // 姓名不同的學生：一次全部當同一人／全部取消（全選按鈕，data-value＝'1' 全選）
   'att-same-pick': ({ d }) => { app.ui.impAttRules = pickSame(app.ui.impAttRules, d.key, d.value ? JSON.parse(d.value) : null); later(reprepareAttendance); render(); },
   'roster-rule-off': ({ d }) => {

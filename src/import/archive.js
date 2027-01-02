@@ -64,7 +64,11 @@ export async function expandArchives(list, { accept = ['docx', 'pdf'] } = {}) {
     try {
       const got = await extractArchive(new Uint8Array(await file.arrayBuffer()), { name: file.name, accept });
       for (const s of got.skipped) skipped.push({ path: `${path}/${s.path}`, reason: s.reason });
-      for (const f of got.files) out.push({ file: new File([f.data], f.name, { lastModified: file.lastModified }), path: `${path}/${f.path}` });
+      for (const f of got.files) {
+        const inner = new File([f.data], f.name, { lastModified: file.lastModified });
+        inner.archive = file.name;   // 同檔名的課表靠它分辨（#485）
+        out.push({ file: inner, path: `${path}/${f.path}` });
+      }
       if (!got.files.length && !got.skipped.length) skipped.push({ path, reason: '壓縮檔裡沒有檔案' });
       else if (!got.files.length) skipped.push({ path, reason: '壓縮檔裡沒有 Word 或 PDF' });
     } catch (err) {

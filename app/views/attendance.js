@@ -8,6 +8,7 @@ import { skipCount, studentNoChoices } from '../rulepicks.js';
 import { rosterWarnings } from '../../src/import/clean.js';
 import { seatCandidates } from '../attendance.js';
 import { pickAll, pickToggle } from '../pickall.js';
+import { attendanceOverlaps } from '../importbatch.js';
 import { html, fmtDate, monthLabel, verdictView, readableDates, officialResult, todayIso } from '../ui.js';
 import { dayGrid, groupByDay, monthFilter, pickedMonth, semesterWeek, DAY_GRID_HINT } from './daygrid.js';
 import { ATTENDANCE_TYPE_LABELS, attendanceDetails, isStatPeriod, statRecords, statTotal } from '../../src/attendance/index.js';
@@ -158,6 +159,15 @@ const askCheck = (accept) => html`<label class="check"><input type="checkbox" da
 const rowsOf = (analysis) => analysis.preview.stats.dataRows - analysis.preview.stats.invalidRows;
 const conflictCheck = (accept) => html`<label class="check"><input type="checkbox" data-action="ui-check" data-key="impAttConflict" ${accept ? 'checked' : ''}> 以先出現的列為準匯入（後面那列的那一格不計）</label>`;
 
+/** 只有同一班日期重疊才提示：哪一班、哪一段、以哪個檔為準（#494） */
+function overlapNote(app, items) {
+  const list = attendanceOverlaps(app.data, items);
+  if (!list.length) return html`<p class="small muted">這些檔案沒有同一班日期重疊的地方，全部併入。</p>`;
+  return html`<div class="note info att-overlap">● 同一班有日期重疊：重疊的那幾天改用下面寫的檔，另一個檔那幾天的紀錄不算（新檔裡沒有的就是已經銷掉）。下面的筆數已照這樣計算。
+    <ul>${list.slice(0, 12).map((o) => html`<li>${o.className} ${o.from === o.to ? md(o.from) : `${md(o.from)}～${md(o.to)}`}：以「${o.after}」為準${o.byModified ? '（檔案修改時間比較晚，當成更正版）' : ''}，蓋過「${o.before}」</li>`)}${list.length > 12 ? html`<li>⋯ 另外 ${list.length - 12} 處</li>` : ''}</ul>
+    <div class="small">不是這樣的話，請取消，改成一個一個依序匯入。</div></div>`;
+}
+
 /** 多個檔案：先一張總表，再逐檔展開明細 */
 function attBatch(app, { items, failed, roster }) {
   const accept = !!app.ui.impAttConflict;
@@ -174,8 +184,7 @@ function attBatch(app, { items, failed, roster }) {
     sub: `${items.length + failed.length} 個檔案`,
     pills: html`<span class="pill ok">✓ 可匯入 ${live.length} 個檔</span>${failed.length + items.length - live.length ? html`<span class="pill danger">✕ 不會匯入 ${failed.length + items.length - live.length} 個檔</span>` : ''}${conflicts ? html`<span class="pill danger">✕ 衝突 ${conflicts} 格</span>` : ''}${asks ? html`<span class="pill warn">! 請確認 ${asks} 項</span>` : ''}`,
     body: html`
-      <p class="small muted">依檔案的最後日期由舊到新匯入。日期重疊的部分，以後面的檔為準；下面的筆數已照這個順序計算。</p>
-      ${items.some((x) => x.byModified) ? html`<div class="note info">● 日期重疊的檔案中，${items.filter((x) => x.byModified).map((x) => `「${x.imp.fileName}」`).join('、')}的檔案修改時間比較晚，當成更正版排在後面。如果不是，請取消，改成一個一個依序匯入。</div>` : ''}
+      ${overlapNote(app, items)}
       ${failedFiles(failed)}
       ${ruleBlock(app, items)}
       ${cleanOf(app, items)}

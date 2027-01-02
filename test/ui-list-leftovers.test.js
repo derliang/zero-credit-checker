@@ -8,7 +8,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('行事曆頁有資料時，刪除鈕走頁首的刪除欄位，不夾在一般按鈕中間', () => {
   const src = read('app/views/calendar.js');
-  assert.match(src, /新增線上行事曆<\/button>`\], wipeButton\(app, 'calendar'\)\)\}/);
+  assert.match(src, /\[onlineButton\(app\)\], wipeButton\(app, 'calendar'\)\)\}/);
   assert.doesNotMatch(src, /ICS, true\)\}\$\{wipeButton/);
 });
 

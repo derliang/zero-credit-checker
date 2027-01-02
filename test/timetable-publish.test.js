@@ -125,10 +125,10 @@ test('舊版網站先匯了最後一版的資料：重新匯入後開學版回�
 test('備註和檔名都沒有日期、班級已有版本：要先填發布日，不默默跳過；填了就新增', () => {
   const d = data();
   imp(d, V1());
-  const next = () => file('新課表.docx', ['甲', '數學'], ['己', '公民']);
+  const next = () => file('新課表.docx', ['甲', '英文'], ['己', '公民']);
   assert.deepEqual(planTimetableImport(d, next(), SEM).map((p) => p.status), ['needdate', 'first']);
   const html = view(d, next());
-  assert.match(html, /備註和檔名都沒有日期：1 班已經有課表，填了發布日才能套用/);
+  assert.match(html, /「新課表\.docx」要填上面的發布日才能套用：[^：]*甲[^：]*已經有課表，而這份的備註和檔名都沒有日期/);   // #482：哪個檔、哪一班、為什麼
   assert.match(html, /data-action="tt-apply" disabled/);
   assert.match(html, /套用：請先填發布日/);
   const filled = view(d, next(), { impTtFrom: '2026-10-05' });

@@ -205,6 +205,7 @@ document.addEventListener('keydown', (e) => {
   else if (app.ui.termWiz) { app.ui.termWiz = null; app.ui.termWizBase = null; render(); }
   else if (app.ui.termMenu) { app.ui.termMenu = false; render(); document.querySelector('.term-btn')?.focus(); }
   else if (Object.values(app.ui.imp ?? {}).some(Boolean)) closeImport();
+  else if (app.ui.gcal) { app.ui.gcal = null; render(); }
   else if (app.ui.calForm) { app.ui.calForm = null; render(); }
   else if (app.ui.fxDate) { app.ui.fxDate = null; render(); }
   else if (app.ui.fxNew) { app.ui.fxNew = null; render(); }
@@ -351,12 +352,14 @@ function showDropHint(on) {
   document.body.appendChild(box);
 }
 // 一律擋下瀏覽器的預設動作：否則檔案沒對準就會直接開啟檔案、離開本頁，還沒存檔的修改會不見
+// 行事曆兩步驟視窗本來就說可以把檔案拖進來
+const dropBlocked = () => !!modalDialog() && !app.ui.gcal;
 const draggingFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 window.addEventListener('dragover', (e) => {
   if (!draggingFiles(e)) return;
   e.preventDefault();
   e.dataTransfer.dropEffect = 'copy';
-  if (app.data && !modalDialog()) showDropHint(true);
+  if (app.data && !dropBlocked()) showDropHint(true);
 });
 window.addEventListener('dragleave', (e) => { if (!e.relatedTarget) showDropHint(false); });
 window.addEventListener('drop', (e) => {

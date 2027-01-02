@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>下載版本與範圍（設計稿）</title>
+<style>
+:root{--ink:#1E2430;--muted:#5A6372;--ground:#F4F5F7;--surface:#FFFFFF;--sunk:#F8F9FA;--line:#E2E5E9;--line2:#C9CED5;--ctl:#878E99;--select:#2E3A4B;--soft:#E6E9EE;--on:#FFFFFF;--info-soft:#EAEDF1;--info-text:#3A4556;--warn-soft:#FBF1DC;--warn-text:#6E4A0C;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line2:#454D5A;--ctl:#737B88;--select:#C9D3E2;--soft:#2A3340;--on:#13171D;--info-soft:#242B36;--info-text:#C3CDDA;--warn-soft:#362A12;--warn-text:#EDCB86;color-scheme:dark}}
+:root[data-theme="dark"]{--ink:#E7E9ED;--muted:#A4ABB6;--ground:#13171D;--surface:#1B2028;--sunk:#222833;--line:#2E3540;--line2:#454D5A;--ctl:#737B88;--select:#C9D3E2;--soft:#2A3340;--on:#13171D;--info-soft:#242B36;--info-text:#C3CDDA;--warn-soft:#362A12;--warn-text:#EDCB86;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink);font:15px/24px "Noto Sans TC","Microsoft JhengHei","PingFang TC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 48px;display:flex;flex-direction:column;gap:32px}
+h1{font-size:20px;line-height:28px;margin:0}h2{font-size:16px;margin:0}h3{font-size:15px;margin:0}
+p{margin:0;text-wrap:pretty}
+.small{font-size:13px;line-height:20px}.muted{color:var(--muted)}
+.sec{display:flex;flex-direction:column;gap:12px}
+.ask{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 20px}
+.ask ol{margin:8px 0 0;padding-left:22px;display:flex;flex-direction:column;gap:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line2);background:var(--surface)}
+.btn.sm{min-height:36px;padding:0 12px;font-size:13px}
+.btn.primary{background:var(--select);border-color:var(--select);color:var(--on)}
+.dlg{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.14);container-type:inline-size;width:100%;max-width:960px;overflow:hidden}
+.phone{max-width:390px}
+.dlg>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.row{display:grid;grid-template-columns:140px minmax(0,1fr);gap:16px;padding:16px 24px;border-bottom:1px solid var(--line)}
+.lab{font-weight:700;display:flex;flex-direction:column}.lab small{font-weight:400;color:var(--muted);font-size:13px}
+.body{display:flex;flex-direction:column;gap:8px;min-width:0}
+.line{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chk{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ctl);border-radius:8px;padding:6px 12px;font-size:13px;line-height:20px;min-height:36px;cursor:pointer}
+.chk.fixed{border-style:dashed;color:var(--muted);cursor:default}
+.chk.off{color:var(--muted);cursor:not-allowed}
+input{accent-color:var(--select);margin:0}
+.key{font-size:13px;color:var(--muted);width:5.5em;flex:none}
+.grp{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px;align-items:start}
+.grp .key{width:auto;padding-top:8px}
+.note{font-size:13px;line-height:20px;background:var(--info-soft);color:var(--info-text);border-radius:8px;padding:8px 12px}
+.note.warn{background:var(--warn-soft);color:var(--warn-text)}
+details{border:1px solid var(--line);border-radius:8px}
+summary{display:flex;gap:8px;align-items:center;min-height:44px;padding:0 12px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"▸";color:var(--muted)}details[open]>summary::before{content:"▾"}
+summary .sp{flex:1}
+.pill{font-size:13px;line-height:20px;border-radius:999px;padding:0 10px;background:var(--soft)}
+.pill.cut{background:var(--warn-soft);color:var(--warn-text)}
+.inner{display:flex;flex-direction:column;gap:8px;padding:4px 12px 12px}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{min-height:44px;padding:0 12px;border:0;border-radius:8px 8px 0 0;background:var(--sunk);display:inline-flex;gap:8px;align-items:center}
+.tabs button[aria-selected="true"]{background:var(--select);color:var(--on)}
+.tabs button[aria-selected="true"] .pill{background:var(--surface);color:var(--ink)}
+.panel{display:flex;flex-direction:column;gap:8px}.panel[hidden]{display:none}
+td:first-child{white-space:nowrap}
+.foot{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between;padding:16px 24px;background:var(--sunk)}
+.foot>div:first-child{flex:1 1 280px;min-width:0}
+@container (max-width:640px){.row{grid-template-columns:1fr;gap:8px;padding:12px 16px}.grp{grid-template-columns:1fr;gap:2px}.grp .key{padding-top:0}.dlg>header,.foot{padding:12px 16px}}
+.opts{display:grid;gap:16px}
+.opt{display:flex;flex-direction:column;gap:8px}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:13px;line-height:20px}
+th,td{border-bottom:1px solid var(--line);padding:8px 12px;text-align:left;vertical-align:top}
+th{background:var(--sunk)}
+
+.pick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--surface);border:1px dashed var(--line2);border-radius:12px;padding:12px 16px}
+.pick button{min-height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--ctl);background:var(--surface);font-size:13px}
+.pick button[aria-pressed="true"]{background:var(--select);border-color:var(--select);color:var(--on)}
+[hidden]{display:none!important}
+.queue{display:flex;flex-direction:column;gap:8px;padding:16px 24px}
+.queue li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.queue ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.paper{background:#fff;color:#1E2430;border:1px solid #C9CED5;box-shadow:0 8px 24px rgba(0,0,0,.14);width:100%;max-width:720px;aspect-ratio:210/297;padding:6% 7%;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:22px;overflow:hidden}
+.paper h3{font-size:20px;line-height:28px;text-align:center}
+.paper table{min-width:0;font-size:13px}
+.paper th,.paper td{border:1px solid #878E99;padding:4px 6px;text-align:center}
+.paper th{background:#F1F3F5}
+.paper td.l{text-align:left}
+.paper .verdict{border:2px solid #A8382F;color:#7D2A23;background:#F9E5E2;border-radius:8px;padding:8px 12px;font-weight:700}
+.paper .sign{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #878E99}
+.paper .sign div{height:64px;border-right:1px solid #878E99;padding:4px 8px}
+.paper .sign div:last-child{border-right:0}
+.paper footer{margin-top:auto;display:flex;justify-content:space-between;color:#5A6372;font-size:11px;border-top:1px solid #C9CED5;padding-top:6px}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<div class="sec"><h1>下載報表：版本、範圍、PDF 分檔（#517、#524、#514 設計稿）</h1><p class="small muted">全部是虛構資料。虛線框是給你切換比較的，不是畫面的一部分。</p></div>
+<div class="pick"><b>題目：科目範圍的預設套到哪些報表</b><button data-g="q2" data-v="a" aria-pressed="true">A 只套缺課明細表（建議）</button><button data-g="q2" data-v="b" aria-pressed="false">B 三種依學生的報表都套</button></div><div class="pick"><b>題目：PDF 預設怎麼分</b><button data-g="q3" data-v="a" aria-pressed="true">A 依報表種類分開（建議）</button><button data-g="q3" data-v="b" aria-pressed="false">B 併成一個，可改成分開</button></div><div class="dlg"><header><h2>下載報表：全校</h2><button class="btn sm">關閉</button></header><div class="row"><div class="lab">1 報表<small>可複選</small></div><div class="body"><div class="line"><label class="chk "><input type="checkbox"  checked> 預警單</label><label class="chk "><input type="checkbox"  checked> 缺課明細表</label><label class="chk "><input type="checkbox"  > 各科總表</label><label class="chk "><input type="checkbox"  > 班級總表</label><label class="chk "><input type="checkbox"  > 全校總表</label><label class="chk "><input type="checkbox"  > 待處理清單</label></div><div class="line"><span class="key">其他清單</span><label class="chk "><input type="checkbox"  > 複核清單（Excel）</label><label class="chk "><input type="checkbox"  > 人工決定清單（CSV）</label><label class="chk "><input type="checkbox"  > 缺曠補登差異清單（CSV）</label></div><p class="small muted">「其他清單」格式固定，不跟下面的「格式」走，也不受學生、科目影響。</p><div class="line"><span class="key">格式</span><label class="chk "><input type="checkbox"  > Word</label><label class="chk "><input type="checkbox"  > Excel</label><label class="chk "><input type="checkbox"  checked> PDF</label></div></div></div><div class="row"><div class="lab">2 版本<small>缺課明細表</small></div><div class="body"><div class="line"><label class="chk "><input type="radio" name=ver checked> 簡要（一頁通知）</label><label class="chk "><input type="radio" name=ver > 詳細（申訴、要證據時用）</label></div><p class="small muted">管缺課明細表。換版本＝第 5 區的勾選換成那一版的預設，仍可自己改。預警單固定一頁，不分版本。</p></div></div><div class="row"><div class="lab">3 學生<small>已選 12 位</small></div><div class="body"><div class="line"><span class="chk off">搜尋、快速鈕、名單：和現在一樣，這裡省略</span></div></div></div><div class="row"><div class="lab">4 科目<small>缺課明細表預設已達</small></div><div class="body"><div data-show="q2:a"><div class="line"><label class="chk "><input type="checkbox"  checked> 已達 1/3</label><label class="chk "><input type="checkbox"  > 預警（缺課達 1/4）</label><label class="chk "><input type="checkbox"  > 提醒（缺課達 1/5）</label></div>
+<div class="line"><label class="chk "><input type="checkbox"  > 改成自己指定科目</label></div>
+<p class="note">● 這一區的預設只管缺課明細表。預警單照舊包含提醒、預警與已達 1/3，因為它要在達 1/3 之前通知。</p></div><div data-show="q2:b" hidden><div class="line"><label class="chk "><input type="checkbox"  checked> 已達 1/3</label><label class="chk "><input type="checkbox"  > 預警（缺課達 1/4）</label><label class="chk "><input type="checkbox"  > 提醒（缺課達 1/5）</label></div>
+<div class="line"><label class="chk "><input type="checkbox"  > 改成自己指定科目</label></div>
+<p class="note warn">! 這一區管預警單、缺課明細表、各科總表。預設只有已達 1/3，要發提醒或預警通知得自己勾。</p></div></div></div><div class="row"><div class="lab">5 條項<small>跟著版本</small></div><div class="body"><details><summary><b>預警單</b><span class="sp"></span><span class="pill">全部</span></summary></details><details><summary><b>缺課明細表（簡要）</b><span class="sp"></span><span class="pill">簡要版預設</span></summary></details></div></div><div class="row"><div class="lab">6 檔案怎麼分<small></small></div><div class="body"><div class="line"><span class="key">班級</span><label class="chk "><input type="radio" name=c checked> 依班分開（每班一個資料夾）</label><label class="chk "><input type="radio" name=c > 不分班</label></div>
+<div class="line"><span class="key">學生</span><label class="chk "><input type="radio" name=u checked> 一人一檔（多科合併）</label><label class="chk "><input type="radio" name=u > 一人一科一檔</label><label class="chk "><input type="radio" name=u > 合併成一檔</label></div><div data-show="q3:a"><div class="line"><span class="key">PDF</span><label class="chk "><input type="radio" name=pTrue checked> 依報表種類分開</label><label class="chk "><input type="radio" name=pTrue > 全部併成一個檔</label></div></div><div data-show="q3:b" hidden><div class="line"><span class="key">PDF</span><label class="chk "><input type="radio" name=pFalse > 依報表種類分開</label><label class="chk "><input type="radio" name=pFalse checked> 全部併成一個檔</label></div></div><p class="small muted">分開時每一種開一次列印視窗、各存一次檔。只勾一種報表時兩個選項結果相同。</p></div></div><div data-show="q3:a"><div class="foot"><div aria-live="polite"><b>12 位學生・預警單 12 份＋缺課明細表（簡要）5 份（PDF）</b><br><span class="small muted">預警單、缺課明細表各一個 PDF，依序開 2 次列印視窗。另有 7 位學生沒有已達 1/3 的科目，不出缺課明細表。</span></div><div class="line"><button class="btn">取消</button><button class="btn primary">下載</button></div></div></div><div data-show="q3:b" hidden><div class="foot"><div aria-live="polite"><b>12 位學生・預警單 12 份＋缺課明細表（簡要）5 份（PDF）</b><br><span class="small muted">PDF 併成一個檔。另有 7 位學生沒有已達 1/3 的科目，不出缺課明細表。</span></div><div class="line"><button class="btn">取消</button><button class="btn primary">下載</button></div></div></div></div><div class="sec"><h2>分開匯出時的畫面</h2><div class="dlg"><header><h2>另存 PDF（第 2／3 份）</h2><button class="btn sm">停止</button></header><div class="queue"><ul>
+<li><span><b>預警單</b>　<span class="small muted">12 位學生</span></span><span class="pill">✓ 已開列印視窗</span></li>
+<li><span><b>缺課明細表（簡要）</b>　<span class="small muted">5 份</span></span><button class="btn primary sm">開列印視窗</button></li>
+<li><span><b>班級總表</b>　<span class="small muted">2 班</span></span><span class="pill">等待</span></li></ul>
+<p class="small muted">在列印視窗選「另存為 PDF」，存完回到這裡開下一份。</p></div></div></div><div class="sec"><h2>手機寬度</h2><div class="dlg phone"><header><h2>下載報表</h2><button class="btn sm">關閉</button></header><div class="row"><div class="lab">2 版本<small>缺課明細表</small></div><div class="body"><div class="line"><label class="chk "><input type="radio" name=ver2 checked> 簡要（一頁通知）</label><label class="chk "><input type="radio" name=ver2 > 詳細（申訴、要證據時用）</label></div><p class="small muted">管缺課明細表。換版本＝第 5 區的勾選換成那一版的預設，仍可自己改。預警單固定一頁，不分版本。</p></div></div><div class="row"><div class="lab">4 科目<small>缺課明細表預設已達</small></div><div class="body"><div class="line"><label class="chk "><input type="checkbox"  checked> 已達 1/3</label><label class="chk "><input type="checkbox"  > 預警（缺課達 1/4）</label><label class="chk "><input type="checkbox"  > 提醒（缺課達 1/5）</label></div>
+<div class="line"><label class="chk "><input type="checkbox"  > 改成自己指定科目</label></div>
+<p class="note">● 這一區的預設只管缺課明細表。預警單照舊包含提醒、預警與已達 1/3，因為它要在達 1/3 之前通知。</p></div></div></div></div>
+</main>
+<script>
+document.querySelectorAll('.pick button').forEach(b=>b.onclick=()=>{
+  const g=b.dataset.g;
+  document.querySelectorAll('.pick button[data-g="'+g+'"]').forEach(x=>x.setAttribute('aria-pressed',x===b?'true':'false'));
+  document.querySelectorAll('[data-show^="'+g+':"]').forEach(x=>x.hidden=x.dataset.show!==g+':'+b.dataset.v);
+});
+
+</script>
+</body>
+</html>

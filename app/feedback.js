@@ -64,6 +64,23 @@ function fixButton(fix, p) {
   return el;
 }
 
+/** 匯入視窗開著時，浮著的訊息會蓋住上方的警示：拿下來交給視窗放在內文最上面。有按鈕的不拿 */
+export function takeToast() {
+  const el = document.querySelector('.toast');
+  if (!el || el.querySelector('button')) return '';
+  el.remove();
+  return el.textContent;
+}
+
+/** 匯入視窗的 html；視窗開著時把還浮著的訊息收進內文，關掉視窗就忘掉 */
+export function withToastNote(ui, draw) {
+  let out = String(draw());
+  if (!out) { ui.impNote = ''; return out; }
+  const msg = takeToast();
+  if (msg) { ui.impNote = msg; out = String(draw()); }
+  return out;
+}
+
 export function toast(msg, action) {
   document.querySelectorAll('.toast').forEach((x) => x.remove());
   const el = document.createElement('div');

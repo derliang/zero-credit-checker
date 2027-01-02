@@ -7,6 +7,8 @@ import { freshUi } from '../app/ui.js';
 import { overviewView } from '../app/views/overview.js';
 import { barDates } from '../app/views/homebar.js';
 import { startHash } from '../app/route.js';
+import { withToastNote } from '../app/feedback.js';
+import { importDialog } from '../app/views/importview.js';
 import { app as state } from '../app/state.js';
 
 const data = normalizeData(demoData());
@@ -57,4 +59,23 @@ test('舊的「打開時看檢核結果」改開首頁（#505）', () => {
     assert.equal(startHash(), want);
   }
   state.data = null;
+});
+
+test('匯入視窗開著時，上一次的浮動提示收進視窗內文，不蓋住警示；關掉就忘掉', () => {
+  const toast = { textContent: '已匯入缺曠檔', querySelector: () => null, remove() { globalThis.document.querySelector = () => null; } };
+  globalThis.document = { querySelector: () => toast };
+  try {
+    const ui = { imp: { error: '虛構錯誤' } };
+    const draw = () => importDialog({ data, rev: 1, ui });
+    const out = withToastNote(ui, draw);
+    assert.match(out, /<div class="body">\s*<div class="note info imp-said">● 已匯入缺曠檔<\/div>/);
+    assert.match(withToastNote(ui, draw), /imp-said/);   // 下一次重畫還在
+    ui.imp = {};
+    assert.equal(withToastNote(ui, draw), '');
+    assert.equal(ui.impNote, '');
+    // 有按鈕的提示（例如復原）留著，不收
+    globalThis.document.querySelector = () => ({ querySelector: () => ({}) });
+    ui.imp = { error: '虛構錯誤' };
+    assert.doesNotMatch(withToastNote(ui, draw), /imp-said/);
+  } finally { delete globalThis.document; }
 });

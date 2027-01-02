@@ -181,6 +181,7 @@ export const UI_FIELDS = {
   issueAt: {},
   pendOpen: {},
   ovAll: {},
+  impNote: {},                                         // 匯入視窗開著時，從浮動提示收進來的訊息
   ovPage: {},                                          // 首頁的分頁（sum 總覽、list、chart、cls、todo）
   ovGroups: {},                                        // 名單裡展開的班
   ovFolds: {},                                         // 「待辦與定案」展開的區塊

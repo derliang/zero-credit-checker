@@ -46,7 +46,7 @@ import { pickChoices, dlView } from './actions/download.js';
 import { loadProofList } from './actions/evidence.js';
 import { termWizCtx } from './actions/workspace.js';
 import { curTerm, termKeys, readOnlyNow, oldTermNow, cls, syncVerdicts } from './core.js';
-import { paintProblem } from './feedback.js';
+import { paintProblem, withToastNote } from './feedback.js';
 import { captureFocus, restoreFocus } from './focus.js';
 import { nav, menuExtra, scopeNote } from './nav.js';
 import { syncPickAll } from './pickboxes.js';
@@ -271,7 +271,7 @@ function renderPage() {
   root.innerHTML = slotSpacing(String(nav(r.name, flow, issues, schoolOpen)) + String(body) + String(wipeDialog(app)) + String(rosterWipeDialog(app)) + String(attendanceWipeDialog(app)) + String(versionDialog(app)) + String(appFoot())
     + String(reportPickView(app, pickChoices())) + String(dlView()) + String(movesAskDialog(app)) + String(openAskDialog(app)) + String(originalsDialog(app)) + String(proofDialog(app, ENGINE_VERSION)) + String(verdictLogDialog(app.data.verdictLog, app.ui.verdictLog))
     + (app.ui.todoSide ? String(todoSide(issues, { stepOf: issueStep, hrefOf: issueHref, school: schoolOpen })) : '')
-    + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + String(importDialog(app)) + String(folderDialog(app.ui.folderAsk))
+    + (app.ui.helpSide ? String(helpSide(app.ui.helpSide, app.data)) : '') + withToastNote(app.ui, () => importDialog(app)) + String(folderDialog(app.ui.folderAsk))
     + (app.ui.stepMenu ? String(stepMenu(flow, cur, scopeText(app.data), app.theme, raw(String(termSheetRows({ cur: curTerm(), keys: termKeys() })) + String(menuExtra(r.name) ?? '')), under)) : '')
     + String(termWizard(app.ui.termWiz, app.ui.termWiz ? termWizCtx() : null)));
   root.classList.toggle('read-only', app.termInfo.readOnly);

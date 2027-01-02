@@ -15,12 +15,12 @@ const render = (ui = {}) => String(overviewView({ data: d, rev: 1, ui: { ...fres
 
 test('第一屏：結論句、狀態標籤、進度與資料範圍；下面是三張名單卡與原因清單', () => {
   const s = render();
-  assert.match(s, /class="card ov-verdict"[\s\S]*2 人已達 1\/3[\s\S]*(可出報告|還不能出報告|部分可出報告)/);
+  assert.match(s, /(可出報告|還不能出報告|部分可出報告)[\s\S]*class="card ov-verdict"[\s\S]*2 人已達 1\/3/);
   // 第 3 項（v1.19）：資料來源移到下方「計算依據」，結論卡只留結論與原因
   const verdict = s.slice(s.indexOf('class="card ov-verdict"'), s.indexOf('class="ov-cards"'));
   assert.doesNotMatch(verdict, /尚未匯入缺曠檔|調課單已匯入到|扣除清單/);
   assert.match(s, /class="card ov-basis"[\s\S]*<h2>計算依據<\/h2>[\s\S]*查看哪些節不上課[\s\S]*尚未匯入缺曠檔[\s\S]*調課單已匯入到[\s\S]*不上課的節次/);
-  assert.match(s, /ov-reached[\s\S]*ov-near[\s\S]*ov-absent[\s\S]*id="reasons"[\s\S]*ov-matrix/);
+  assert.match(s, /ov-reached[\s\S]*ov-near[\s\S]*ov-matrix[\s\S]*ov-absent[\s\S]*id="reasons"/);
   assert.ok(!s.includes('aria-label="判定前檢查"'));
 });
 

@@ -57,7 +57,7 @@ export const viewChange = {
     if (t.value === '__all__' || t.value.startsWith('__grade:')) {
       app.ui.cross = true;
       app.ui.range = t.value === '__all__' ? null : { grade: Number(t.value.slice(8)) };
-      if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render();
+      if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/home'; else render();
       return;
     }
     app.ui.cross = false;
@@ -69,6 +69,6 @@ export const viewChange = {
     }
     app.data.currentClassId = t.value;
     if (app.ui.leaveText?.trim()) refreshLeavePreview();
-    if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/overview'; else render();
+    if (['student', 'subject'].includes(parseRoute().name)) location.hash = '#/home'; else render();
   },
 };

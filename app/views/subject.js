@@ -76,7 +76,7 @@ export function subjectView(app, cls, result, studentId, subject) {
   const st = result.students.find((s) => s.student.id === studentId);
   const s = result.subjects.find((x) => x.subject === subject);
   const sr = st?.subjects.find((x) => x.subject === subject);
-  if (!st || !s || !sr) return html`<div class="page"><div class="card empty-state">找不到這位學生或科目。<a class="btn" href="#/overview">回檢核結果</a></div></div>`;
+  if (!st || !s || !sr) return html`<div class="page"><div class="card empty-state">找不到這位學生或科目。<a class="btn" href="#/home">回首頁</a></div></div>`;
   const variant = app.ui.variant;
   const other = variant === 'noExclusion' ? 'majorExcluded' : 'noExclusion';
   const shown = reportModeOf(app);

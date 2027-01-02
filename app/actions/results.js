@@ -1,4 +1,4 @@
-// 第 6 步 檢核結果、待處理、學生頁的動作（#324）：確認收起、重大變故、定案、通知與申復
+// 檢核結果（首頁）、待處理、學生頁的動作（#324）：確認收起、重大變故、定案、通知與申復
 import { compute, computeAll, classView, trackedClasses, toggleImportedMajor, setActualCourse } from '../model.js';
 import { setMajorReview, isReviewed, addWarning, addAppeal, removeRecord } from '../decisions.js';
 import { decisionRows, decisionCsv } from '../decisionlist.js';
@@ -48,8 +48,13 @@ const pendBatchAckClick = ({ d, a }) => {
   }, `${a === 'pend-batch-ack' ? '已確認' : '已刪除'} ${items.length} 筆`);
 };
 
+const toggled = (list = [], id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+
 export const resultsClick = {
   'ov-all': ({ d }) => { app.ui.ovAll = { ...app.ui.ovAll, [d.v]: !app.ui.ovAll?.[d.v] }; render(); },
+  // #528：名單按班收合、「待辦與定案」的收合區塊
+  'ov-group': ({ d }) => { app.ui.ovGroups = toggled(app.ui.ovGroups, d.id); render(); },
+  'ov-fold': ({ d }) => { app.ui.ovFolds = toggled(app.ui.ovFolds, d.id); render(); },
   'ov-class': ({ d, e }) => {
     e.preventDefault(); app.ui.ovClosed = (app.ui.ovClosed ?? []).includes(d.id) ? app.ui.ovClosed.filter((x) => x !== d.id) : [...(app.ui.ovClosed ?? []), d.id]; render();
   },
@@ -185,8 +190,9 @@ export const resultsClick = {
   'peek-close': () => { app.ui.peek = null; render(); },
   // 結論卡的數字格也用這個跳到名單
   'goto-reasons': ({ t, d }) => {
-    // #307：手機一次只看一欄，按數字卡要先切到那一欄
-    if (t.classList.contains('ov-tile')) { app.ui.ovTab = d.v; render(); }
+    // #307：手機一次只看一欄，按數字卡要先切到那一欄；#528：名單與原因清單各在自己的分頁
+    if (t.classList.contains('ov-tile')) { app.ui.ovPage = 'list'; app.ui.ovTab = d.v; render(); }
+    else if (!d.v) { app.ui.ovPage = 'todo'; if (!(app.ui.ovFolds ?? []).includes('reasons')) app.ui.ovFolds = [...(app.ui.ovFolds ?? []), 'reasons']; render(); }
     const target = document.getElementById(d.v || 'reasons');
     target?.scrollIntoView({ block: 'start' });
     if (target && d.v) markJump(target);

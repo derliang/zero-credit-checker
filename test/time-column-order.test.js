@@ -33,7 +33,7 @@ test('日格表的週次按開學日推算；沒設開學日或開學週之前�
 test('首頁頁首：週次寫在日期前面', () => {
   const data = demoData();
   const model = homeModel(data, 1, { classIds: data.classes.map((c) => c.id), today: '2026-12-07' });
-  const out = String(homeView({ data, rev: 1, ui: {} }, { flow: flowStatus(data, null, null, null), issues: { open: [] }, model, members: data.classes, scope: { cross: true, range: null } }));
+  const out = String(homeView({ data, rev: 1, ui: {} }, { flow: flowStatus(data, null, null, null), issues: { open: [] }, model, members: data.classes, studentId: 's1' }));
   assert.match(out, /缺曠資料到第 \d+ 週　\d+\/\d+（.）/);
 });
 

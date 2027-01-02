@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { demoData } from '../app/demo.js';
 import { flowStatus } from '../app/flow.js';
 import { homeModel, allLeaves, weekly, weekTotals, streaks, studentWeeks, calendarGrid, halfSummary, reachedAsOf, levelStudents, subjectMargins } from '../app/home.js';
-import { homeView, tileOf } from '../app/views/home.js';
+import { homeView } from '../app/views/home.js';
 import { maskText, studentNames, MASK } from '../app/projection.js';
 import { compareSubjects, subjectRank } from '../src/subject-order.js';
 import { heatLevel } from '../app/views/chartcard.js';
@@ -46,38 +46,29 @@ test('缺資料超過 5 個上課日：本週寫「—」，頁首提示只算�
   const late = model('2027-01-06');
   assert.ok(late.stale);
   assert.equal(weekTotals(data, allLeaves(late), late), null);
-  const out = view({ model: late });
+  const out = view({ model: late, members: [cls], studentId: 's1' });
   assert.match(out, /缺曠資料只到 /);
-  assert.match(out, /本週還沒有缺曠資料/);
-  assert.doesNotMatch(out, />0 節</);
 });
 
-test('首頁全校、班級、學生三個視角畫得出來，判定表不放在首頁', () => {
-  const school = view();
-  assert.match(school, /全校請假情形/);
-  assert.match(school, /控制中心/);
-  assert.equal(school.match(/class="home-tile /g).length, 6);
+test('首頁個人視角：細列（資料日期、下載）在上面，沒有控制中心、沒有分頁（#498、#505）', () => {
   const one = model(TODAY, [cls.id]);
-  const byClass = view({ model: one, scope: { cross: false, cls }, members: [cls] });
-  assert.match(byClass, /學生×週/);
-  assert.match(byClass, /#\/home\/s1\?class=/);
-  const bySt = view({ model: one, scope: { cross: false, cls }, members: [cls], studentId: 's1' });
+  const bySt = view({ model: one, members: [cls], studentId: 's1' });
   assert.match(bySt, /缺曠日曆/);
   assert.match(bySt, /下載預警單/);
-  assert.match(bySt, /<details class="card home-center">/);
+  assert.match(bySt, /class="card hm-bar[\s\S]*缺曠(（手動登記）)?到[\s\S]*調課單[\s\S]*課表[\s\S]*本週該做/);
+  assert.doesNotMatch(bySt, /控制中心|home-tile|pg-tabs/);
 });
 
-test('還不能計算時仍有控制中心，不寫數字', () => {
-  const out = view({ model: { ready: false } });
-  assert.match(out, /控制中心/);
+test('五步還沒做完：首頁寫還差幾步，列出五步並指到下一步（#505）', () => {
+  const d = demoData();
+  d.classes.forEach((c) => { c.absences = []; });
+  d.attendance = { imports: [] };
+  const flow = flowStatus(d, null, null, null);
+  const out = String(homeView(app(d), { flow, issues: null, model: { ready: false }, members: d.classes }));
+  assert.match(out, /還差 1 步就看得到檢核結果/);
+  assert.equal(out.match(/class="hm-step"/g).length, 5);
+  assert.match(out, /href="#\/leave">匯入缺曠檔</);
   assert.doesNotMatch(out, /已達 1\/3/);
-});
-
-test('拼圖狀態：完成＝ok、待確認＝warn、缺資料＝gap', () => {
-  const m = { ready: false };
-  assert.equal(tileOf({ key: 'classes', state: 'done', summary: '檢核 1 位學生' }, m).kind, 'ok');
-  assert.equal(tileOf({ key: 'moves', state: 'attn', summary: '1 件待處理' }, m).kind, 'warn');
-  assert.equal(tileOf({ key: 'calendar', state: 'todo', summary: '尚未開始' }, m).kind, 'gap');
 });
 
 test('連續缺課：計入節次每節都有公假以外的紀錄才算一天，假日不中斷', () => {
@@ -100,8 +91,8 @@ test('熱度色階 0～5；學生×週、日曆、各科餘裕、二分之一、
   assert.equal(heatLevel(10, 10), 5);
   const m = model(TODAY, [cls.id]);
   const one = m.classes[0];
-  const sw = studentWeeks(data, one, m.week);
-  assert.equal(sw.weeks.length, 8);
+  const sw = studentWeeks(data, one);
+  assert.equal(sw.weeks.length, 10);
   assert.ok(sw.rows[0].sum >= sw.rows.at(-1).sum);
   assert.equal(calendarGrid(data, one, 's1', m.week).at(-1).days.length, 5);
   const row = one.students.find((s) => s.student.id === 's1');
@@ -138,4 +129,18 @@ test('週次：開學日那一週是第 1 週，週一起算', () => {
   assert.equal(weekCount(data), 3);
   assert.equal(weekNo({}, '2026-09-07'), 1);
   assert.equal(weekCount({}), 1);
+});
+
+test('學生×週的合計是本學期累計；可依座號與合計排序、切全部假別（#495）', () => {
+  const m = model(TODAY, [cls.id]);
+  const one = m.classes[0];
+  const front = studentWeeks(data, one, { sort: 'seat' });
+  assert.deepEqual(front.rows.map((r) => r.student.seat), [...front.rows].map((r) => r.student.seat).sort((a, b) => a - b));
+  const back = studentWeeks(data, one, { from: 11, to: 21, sort: 'seat' });
+  assert.deepEqual(back.rows.map((r) => r.sum), front.rows.map((r) => r.sum));
+  const total = (rows) => rows.reduce((n, r) => n + r.sum, 0);
+  assert.equal(total(front.rows), one.leaves.filter((x) => x.hard).length);
+  assert.equal(total(studentWeeks(data, one, { all: true }).rows), one.leaves.length);
+  const asc = studentWeeks(data, one, { sort: 'sum-asc' }).rows.map((r) => r.sum);
+  assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
 });

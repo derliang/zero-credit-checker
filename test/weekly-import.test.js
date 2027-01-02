@@ -142,6 +142,6 @@ test('手機：列內刪除鈕的確認字樣不折成直排', () => {
 test('手機版面：建名單的姓名縮排、訊息不蓋住關閉鈕、扣除類別改卡片式', () => {
   const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
   assert.match(read('../app/styles.css'), /\.att-roster \.att-list li > div \{ padding-left: 33px; \}/);
-  assert.match(appSource(), /dialog > header'\) \?\? document\.querySelector\('\.nav'\);\s*if \(head\)/);
+  assert.match(appSource(), /dialog > header'\);\s*const head = dialog \?\? document\.querySelector\('\.nav'\);/);
   assert.match(read('../app/views/settings.js'), /<td class="td-head td-full l">[\s\S]*<td data-label=[\s\S]*<td class="td-end">/);
 });

@@ -86,10 +86,10 @@ function movesOn(data, classKey, changes, at, until) {
  * from 與 semester 和 planTimetableImport 一樣。
  * @returns {Array<{ classKey: string, className: string, at: string, until: string|null, prevId: string, changes: object[], moves: object[] }>}
  */
-export function diffTimetableImport(data, tt, semester = null, from = '') {
+export function diffTimetableImport(data, tt, semester = null, from = '', twin = null) {
   const opening = semester?.startDate || '';
   const out = [];
-  for (const p of planTimetableImport(data, tt, semester, from)) {
+  for (const p of planTimetableImport(data, tt, semester, from, twin)) {
     if (p.status !== 'new' && p.status !== 'conflict') continue;
     const { classKey, className } = p.tc;
     const moved = new Map(p.moved.map((m) => [m.id, m.to]));
@@ -115,8 +115,8 @@ export function diffTimetableFiles(data, files, chosenKeys, options = {}) {
   const copy = structuredClone(data);
   const out = [];
   for (const f of orderTimetableFiles(files, semester)) {
-    out[f.i] = diffTimetableImport(copy, f.tt, semester, f.from);
-    applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from });
+    out[f.i] = diffTimetableImport(copy, f.tt, semester, f.from, f.twin);
+    applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from, twin: f.twin });
   }
   return out;
 }
@@ -128,7 +128,7 @@ export function diffTimetableFiles(data, files, chosenKeys, options = {}) {
 export function timetableAftermath(data, files, chosenKeys, options = {}) {
   const semester = options.semester ?? null;
   const copy = structuredClone(data);
-  for (const f of orderTimetableFiles(files, semester)) applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from });
+  for (const f of orderTimetableFiles(files, semester)) applyTimetableImport(copy, f.tt, chosenKeys, { ...options, from: f.from, twin: f.twin });
   const released = [];
   const groups = new Map();
   for (const [key, sc] of Object.entries(copy.school?.classes ?? {})) {

@@ -560,7 +560,18 @@ section.pick { position: relative; pointer-events: auto; width: min(520px, 100%)
 .top .spacer { flex: 1 1 0; min-width: 0; }
 /* 手動存檔的狀態最長，寬到 1699px 前欄距都用小的，頁首才留在一列（Issue 479） */
 @media screen and (min-width: 720px) and (max-width: 1699px) { .top { column-gap: var(--sp-sm); } }
-@media screen and (min-width: 720px) and (max-width: 1399px) { .top .tab-long { display: none; } }
+@media screen and (min-width: 720px) and (max-width: 1699px) { .top .tab-long { display: none; } }
+/* 寬版一定一列：放不下時依序縮「檢核對象」、品牌字、班級選單，配色鈕不掉到第二行（Issue 479） */
+@media screen and (min-width: 1101px) {
+  .top { flex-wrap: nowrap; }
+  .top > * { flex-shrink: 0; }
+  .top .class-focus { flex-shrink: 1; min-width: 44px; }
+  .top .brand { flex-shrink: 100; min-width: 44px; }
+  .top .scope-text { flex-shrink: 1000; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .top .brand-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .top .class-pick { min-width: 0; }
+  .top .btn { white-space: nowrap; }
+}
 .flow { display: flex; gap: var(--sp-1h); align-items: stretch; width: 100%; padding: var(--sp-xs) 0 var(--sp-sm); container: flow / inline-size; }
 /* 上一步｜六步｜下一步同一列（2026-12-30，取代頁底列與頁首下方的狀態列） */
 .flow-div { flex: none; width: 1px; background: var(--line); }
@@ -1602,9 +1613,10 @@ html { scroll-padding-top: calc(var(--nav-h, 96px) + var(--sp-sm)); }   /* 跳�
   body.scrolled .top .theme-seg, body.scrolled .top .scope-text { display: none; }   /* 捲動後收成一行；儀表板與配色在步驟選單裡 */
 }
 @media screen and (max-width: 719px) {
-  .top { flex-wrap: nowrap; }
-  .top .class-focus, .top .scope-text, .top .leave-demo, .top .save-wrap.quiet, .nav > .data-dates { display: none; }
-  .top .brand { min-width: 0; flex: 0 1 auto; }
+  .top .class-focus, .top .scope-text, .top .leave-demo, .top .save-wrap.quiet, .nav > .data-dates, .top .spacer { display: none; }
+  .top .brand { min-width: 0; flex: 1 1 0; }
+  .top .btn { white-space: nowrap; }
+  .top .save-wrap:not(.quiet) { order: 1; flex: 1 1 100%; justify-content: flex-end; }   /* 有事要處理的儲存狀態自己一列（Issue 479） */
   .brand-page { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .brand-page small { font-weight: 400; color: var(--muted); }
 }
@@ -2091,10 +2103,6 @@ table.t.tw-table :is(th, td):nth-child(2) { text-align: center; white-space: now
 .tt-diff td.chg { background: var(--warn-soft); font-weight: 700; }
 
 /* 班級總表：看年級或全校時一班一張、可收合 */
-.ov-class { border-top: 1px solid var(--line); padding-top: var(--sp-sm); margin-top: var(--sp-sm); }
-.ov-class > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--sp-sm); flex-wrap: wrap; }
-.ov-class > summary::before { content: "▸"; color: var(--muted); }
-.ov-class[open] > summary::before { content: "▾"; }
 
 /* 設定每一頁的還原列與確認視窗（DESIGN.md §28） */
 .reset-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-sm) var(--sp-lg); padding: var(--sp-sm) var(--sp-sm) var(--sp-sm) var(--sp-lg); border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--surface); }

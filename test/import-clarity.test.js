@@ -53,6 +53,19 @@ test('內容完全相同、檔名不同又沒日期：算已匯入，不要求�
   assert.deepEqual(planTimetableImport(app.data, app.ui.imp.tt, SEM).map((x) => x.status), ['same']);
 });
 
+test('還沒設學期日期時，一次匯入一有日期一沒日期的同內容課表：只算一版（#483）', async () => {
+  for (const names of [['虛構課表.docx', '虛構課表(1005).docx'], ['虛構課表(1005).docx', '虛構課表.docx']]) {
+    reset(emptyData());
+    await readImport('tt', names.map((n) => file(n, sheet('高一甲班'))));
+    assert.match(dialog(), /1 班已匯入過/);
+    assert.doesNotMatch(dialog(), /要填發布日|>必填</);
+    apply();
+    const versions = app.data.school.classes['高一甲'].timetableVersions;
+    assert.equal(versions.length, 1, names.join());
+    assert.equal(versions[0].published, '2026-10-05');
+  }
+});
+
 test('要填發布日：寫明哪個檔、哪一班、為什麼，有「去填」；不必填的欄標不必填', async () => {
   reset(data());
   await readImport('tt', [file('虛構舊.docx', sheet('高一甲班')), file('虛構新.docx', sheet('高一甲班', '公民')), file('虛構別班.docx', sheet('高一乙班'))]);

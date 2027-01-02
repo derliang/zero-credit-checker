@@ -1,4 +1,4 @@
-// 缺課通知（缺課明細表的簡要版，#517，DESIGN.md §60）：一位學生一頁、多科列在同一張表。
+// 缺課通知（缺課明細表的簡要版，#517，DESIGN.md §62）：一位學生一頁、多科列在同一張表。
 // 數字直接取自引擎結果；「缺課合計＝曠＋事＋缺」對不起來就停止輸出。逐日明細、行事曆與調課依據在詳細版。
 import { para, table, buildDocx, docHead, pageFooter } from './docx-writer.js';
 import { SZ, PAGE, fitWidths } from './theme.js';

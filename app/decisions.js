@@ -67,7 +67,8 @@ function snapshot(data, manual = false) {
   for (const t of cal.trash ?? []) put('calendarDeleted', JSON.stringify(t.mark ?? t), null);
   for (const r of data.rules ?? []) put('rule', r.id, { kind: r.kind, match: r.kind === 'name' ? undefined : r.match, to: r.kind === 'name' ? undefined : r.to, on: r.on !== false });
   for (const [k, v] of Object.entries(data.settings ?? {})) if (!UI_SETTINGS.has(k)) put('setting', k, v);
-  for (const [k, v] of Object.entries(data.semester ?? {})) put('semester', k, v);
+  // semester.src 只記日期是哪裡來的（行事曆、規定、手動），不是人工決定（#504）
+  for (const [k, v] of Object.entries(data.semester ?? {})) if (k !== 'src') put('semester', k, v);
   for (const w of warningsOf(data)) put('warning', w.id, w);
   for (const a of appealsOf(data)) put('appeal', a.id, a);
   for (const f of data.finals ?? []) put('final', f.id, f);

@@ -77,6 +77,8 @@ test('標題同時寫更改與取消：三種都能選，預設「照單取消�
     ['cancel', true, '照單取消（2 筆不調課，先前的調課單照舊）'],
     ['later', false, '之後再決定（先存成待確認，還沒調課）'],
   ]);
+  const unit = out.slice(out.indexOf('mv-group'), out.indexOf('mv-choice'));
+  assert.equal(unit.match(/待確認：可能已取消/g).length, 1, '每一列原因相同時只寫一次');
   assert.match(out, /匯入：調課 0 筆、取消 2 筆</);
   const n = apply(data, mv);
   assert.deepEqual([n.applied, n.pending, n.cancelled], [0, 0, 2]);

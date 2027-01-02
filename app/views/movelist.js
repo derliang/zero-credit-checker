@@ -69,7 +69,7 @@ function body(app, d, renderRow, keepOpen) {
   const pending = d.rows.filter((r) => r.m.pending).map((r) => r.m);
   const actions = item.actions.filter((a) => !a.whole || pending.length > 1 || needsWhole(pending));
   return html`${why.map((l) => html`<p class="small">${l}</p>`)}${perMove}
-    ${fix.length ? html`<ul class="pend-items">${fix.map(renderRow)}</ul>` : ''}
+    ${fix.length ? html`<ul class="pend-items">${fix.map((r) => renderRow(r, pending.length))}</ul>` : ''}
     ${item.moveIds?.length ? sheetEvidence(app, item, keepOpen) : ''}
     <div class="actions no-print">${actions.map(action)}
       ${item.moveIds?.length ? html`<a class="btn sm" data-action="mv-see" data-id="${item.id}" href="#/moves?move=${item.moveIds.map(encodeURIComponent).join(',')}">在調課紀錄看這${item.moveIds.length > 1 ? '幾' : '一'}筆</a>` : item.href && !item.href.startsWith('#/moves') ? html`<a class="btn sm" href="${item.href}">前往處理</a>` : ''}</div>`;

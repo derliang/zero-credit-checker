@@ -64,7 +64,7 @@ export function movesView(app, cls, result, scoped = {}) {
     ${noteStack(scoped.cross ? '' : moveNote(app), count && confirmed ? '' : movesStatus(app.data), only,
       auto ? html`<div class="note info auto-sum" role="status">● 本次自動取代 ${auto} 筆：較新的調課單和先前的不一致，以較新的為準（發單日較晚；同一天或沒寫看後匯入）；被取代的那筆標「已由…取代」，按「恢復這筆」可改回。</div>` : '',
       ...leftoverNotes(app, keys))}
-    ${moveIssueCard(app, list, (r) => pendRow(app, r, rows))}
+    ${moveIssueCard(app, list, (r, n) => pendRow(app, r, rows, n))}
     ${uncountedCard(app, extra, rows, !!issues)}
     ${moveCalCard(app, rows, scopeLabel(app, cls, scoped))}
     ${movesBody(app, cls, result, rows, scoped, flaggedMoves(list))}
@@ -374,15 +374,18 @@ function uncountedCard(app, list, rows, counted) {
     ${[...papers.values()].map((g) => {
       const pending = g.filter((r) => r.m.pending).map((r) => r.m);
       const acts = pending.length > 1 || (pending.length && needsWhole(pending)) ? sheetActions(g[0].k, pending) : [];
-      return html`<ul class="pend-items">${g.map((r) => pendRow(app, r, rows))}</ul>${acts.length ? html`<div class="actions no-print">${acts.map((a) => html`<button type="button" class="btn sm ${a.primary ? 'primary' : ''}" data-action="${a.action}" data-ck="${a.data.ck}" data-ids="${a.data.ids}">${a.label}</button>`)}</div>` : ''}`;
+      return html`<ul class="pend-items">${g.map((r) => pendRow(app, r, rows, pending.length))}</ul>${acts.length ? html`<div class="actions no-print">${acts.map((a) => html`<button type="button" class="btn sm ${a.primary ? 'primary' : ''}" data-action="${a.action}" data-ck="${a.data.ck}" data-ids="${a.data.ids}">${a.label}</button>`)}</div>` : ''}`;
     })}</details>`;
 }
 
 const kindOf = (r) => (r.m.pending ? pendingKind(r.m) : 'conflict');
 const kindName = (k) => (k === 'conflict' ? '同節多課' : k === 'linked' ? '同張單其他筆有問題' : KIND_NAMES[k]);
 
-/** 一筆待確認（或同節多課）的處理列：問題一句話、調課或不調課、當天課表（第 7 項） */
-function pendRow(app, r, rows) {
+/**
+ * 一筆待確認（或同節多課）的處理列：問題一句話、調課或不調課、當天課表（第 7 項）。
+ * inCard：這張卡片共幾筆待確認。同組就是全部時，「這組…」和卡片最下方「整張…」是同一件事，列上不重複放（#491）
+ */
+function pendRow(app, r, rows, inCard = 0) {
   const fix = app.ui.mvFix;
   const p = pendingPair(r.m);
   p.table ||= tableSubject(r.sc, r.m.from);   // 單據與課表的科目都寫出來
@@ -404,6 +407,7 @@ function pendRow(app, r, rows) {
   const sheet = (r.sc.moves ?? []).filter((m) => m.sheetId === r.m.sheetId && m.source === r.m.source);
   const group = r.m.pending && sheet.length > 1 && canSplitSheet(sheet) ? swapGroups(sheet).find((g) => g.some((m) => m.id === r.m.id)) ?? [] : [];
   const mates = group.filter((m) => m.pending).map((m) => m.id);
+  const same = mates.length > 1 && mates.length === inCard;
   const asIs = () => (mates.length > 1
     ? html`<button class="btn sm" data-action="mvg-apply" data-ck="${r.k}" data-id="${r.m.id}" data-ids="${mates.join(',')}">這組照單調課（${mates.length} 筆）</button>`
     : html`<button class="btn sm" data-action="move-confirm-one" data-ck="${r.k}" data-id="${r.m.id}">這筆照單調課</button>`);
@@ -414,7 +418,7 @@ function pendRow(app, r, rows) {
   return html`<li class="pend-item${isAt(app, r.m) ? ' row-focus' : ''}${linked ? ' pend-linked' : ''}" ${isAt(app, r.m) ? raw('tabindex="-1"') : ''}>
     <div class="pend-line">${isAt(app, r.m) ? AT_PILL : ''}<span class="pend-span">${moveSpan(r.m, rowSubject(r))}</span><span class="pill ${linked ? 'info' : 'danger'}">${kindName(kindOf(r))}</span></div>
     <p class="pend-why">${why}</p>
-    <div class="actions no-print">${maybe || revert ? '' : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}再調課…` : '修正後調課…'}</button>${asIs()}` : ''}${off}`}
+    <div class="actions no-print">${maybe || revert ? '' : html`${r.m.pending ? html`<button class="btn sm primary" data-action="move-fix" data-ck="${r.k}" data-id="${r.m.id}">${differ ? `改成${p.table}再調課…` : '修正後調課…'}</button>${same ? '' : asIs()}` : ''}${same ? '' : off}`}
       <span class="spacer"></span>${r.m.pending && (r.sc.timetableVersions ?? []).length > 1 ? html`<button class="btn sm" data-action="mv-ver" data-value="${r.k}|${r.m.id}" aria-expanded="${verOpen}">換一版課表比對</button>` : ''}<button class="btn sm" data-action="mv-day" data-value="${r.k}|${r.m.id}" aria-expanded="${dayOpen}">${dayOpen ? '收起' : '看'} ${days} 課表</button></div>
     ${editing ? fixForm(fix) : ''}${verOpen ? html`<div class="pend-sub">${versionCompare(r)}</div>` : ''}${dayOpen ? html`<div class="pend-sub">${dayTables(app, r, rows)}</div>` : ''}</li>`;
 }

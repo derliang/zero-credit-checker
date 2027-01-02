@@ -54,13 +54,13 @@ export function sheetEvidence(app, item, open, { marked = true } = {}) {
       <td class="td-full" data-label="原訂">${slot(from)}</td><td class="td-full" data-label="改訂">${slot(to)}</td>
       <td class="td-end no-print"><button type="button" class="btn sm" data-action="move-cancel" data-ck="${cls.classKey}" data-id="${m.id}">${m.cancelled ? '恢復這筆' : '取消這筆'}</button></td></tr>`)}</tbody></table></div>`;
   const earlier = rows.filter((r) => r.tag === '較早的單');
-  const body = split ? html`${earlier.length ? table(earlier) : ''}${sheets.map((list) => groupCards(app, cls, list))}` : table(rows);
+  const body = split ? html`${earlier.length ? table(earlier) : ''}${sheets.map((list) => groupCards(app, cls, list, sheets.flat().filter((r) => isWaiting(r.m)).length))}` : table(rows);
   return html`<details class="small sheet-fold" data-sheet="${key}" data-class="${cls.id}" data-ids="${(item.moveIds ?? []).join(',')}" ${app.ui.sheetOpen?.[key] ?? open ? 'open' : ''}><summary class="pick-row strong">點開看整張調課單與前後課表（${rows.length} 筆）</summary>
     ${body}</details>`;
 }
 
-/** 一張單的各互換組：每組自己的調課／不調課，整張的按鈕只在卡片最下方（#491）；勾選後下方批次列一次處理（#308、DESIGN.md §36.7） */
-function groupCards(app, cls, list) {
+/** 一張單的各互換組：每組自己的調課／不調課，整張的按鈕只在卡片最下方，只剩一組待確認時和整張是同一件事，這裡不重複放（#491）；勾選後下方批次列一次處理（#308、DESIGN.md §36.7） */
+function groupCards(app, cls, list, inCard) {
   const ck = cls.classKey;
   const byMove = new Map(list.map((r) => [r.m, r]));
   const groups = swapGroups(list.map((r) => r.m));
@@ -76,11 +76,12 @@ function groupCards(app, cls, list) {
   const card = (g, i) => {
     const ids = g.map((m) => m.id);
     const wait = g.filter(isWaiting).map((m) => m.id);
+    const sole = wait.length === inCard;
     const unit = g.length > 1 ? '組' : '筆';
     const name = isSwapPair(g) ? `⇄ 第 ${i + 1} 組互換` : g.length > 1 ? `⇄ 第 ${i + 1} 組（${g.length} 筆相關）` : `第 ${i + 1} 組：單向調課`;
     const why = g.find((m) => isWaiting(m) && pendingKind(m) !== 'linked') ?? g.find(isWaiting);
     const kind = why && (pendingKind(why) === 'subject' ? '單上科目和課表不同' : pendingKind(why) === 'version' ? '課表版本不同' : '同張單其他筆有問題');
-    const [tone, state, buttons] = wait.length ? ['warn', `! 待確認：${kind}`, html`${act('mvg-apply', wait, `這${unit}照單調課`, true)}${act('mvg-reject', wait, `這${unit}不調課`)}`]
+    const [tone, state, buttons] = wait.length ? ['warn', `! 待確認：${kind}`, sole ? '' : html`${act('mvg-apply', wait, `這${unit}照單調課`, true)}${act('mvg-reject', wait, `這${unit}不調課`)}`]
       : g.every((m) => m.cancelled) ? ['info', '● 不調課', act('mvg-restore', ids, `恢復這${unit}調課`)]
         : ['ok', g.some((m) => m.cancelled) ? '✓ 部分套用' : '✓ 已套用', act('mvg-cancel', ids, `取消這${unit}調課`)];
     const on = wait.length && wait.some((id) => picked.has(`${ck}:${id}`));
@@ -88,7 +89,7 @@ function groupCards(app, cls, list) {
       <div class="swap-head"><b>${name}</b><span class="pill ${tone}">${state}</span><span class="spacer"></span><span class="actions no-print">${buttons}</span></div>
       <table class="t stack"><thead><tr><th class="swap-check no-print"><span class="sr-only">選取</span></th><th>單上科目</th><th>原訂</th><th>改訂</th></tr></thead><tbody>
       ${g.map((m) => { const r = byMove.get(m); return html`<tr>
-        <td class="swap-check no-print">${wait.length && m.pending ? html`<input type="checkbox" data-action="mvg-pick" data-ck="${ck}" data-ids="${wait.join(',')}" data-id="${m.id}" ${on ? raw('checked') : ''} aria-label="選取 ${m.subject ?? '這筆'}（整${unit}一起選）">` : ''}</td>
+        <td class="swap-check no-print">${wait.length && !sole && m.pending ? html`<input type="checkbox" data-action="mvg-pick" data-ck="${ck}" data-ids="${wait.join(',')}" data-id="${m.id}" ${on ? raw('checked') : ''} aria-label="選取 ${m.subject ?? '這筆'}（整${unit}一起選）">` : ''}</td>
         <td data-label="單上科目">${m.subject ?? '—'}</td><td class="td-full" data-label="原訂">${slot(r.from)}</td><td class="td-full" data-label="改訂">${slot(r.to)}</td></tr>`; })}
       </tbody></table></div>`;
   };

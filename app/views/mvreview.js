@@ -4,7 +4,7 @@ import { readableDates } from '../ui.js';
 import { html, fmtDate, periodLabel } from '../ui.js';
 import { sheetLabel } from '../../src/schedule.js';
 
-/** 這一列可以勾「仍要套用」 */
+/** 這一列可以選「照單調課」 */
 export const askable = (r) => r.status === 'mismatch' || (r.status === 'cancelled' && !!r.from && !!r.to);
 
 const fileOf = (key) => String(key).split('|')[0];
@@ -54,10 +54,10 @@ const CANCEL = (r, n) => (r.status === 'cancelled' ? `照單取消（${n} 筆不
 const LATER = (r) => (r.cause === 'revert' ? '之後再決定（先存成待確認，維持目前安排）' : '之後再決定（先存成待確認，還沒調課）');
 export const CHOICE_WORD = { apply: '照單調課', cancel: '照單取消', later: '之後再決定' };
 
-/** 核對訊息裡「勾選才套用」這類舊說法：選項已經寫清楚，不重複也不互相矛盾 */
+/** 核對訊息開頭的日期節次（列上已經有）與「勾選才套用」這類舊說法：選項已經寫清楚，不重複也不互相矛盾 */
 export const reviewMessage = (r) => (r.cause === 'revert'
   ? '內容和先前匯入、後來已被別張單改掉的相同：可能只是重新匯入舊檔，也可能是學校改回原安排。'
-  : String(r.message ?? '').replace(/，勾選才套用/g, '').replace(/按確認後整張一起套用，把/g, '選「照單調課」會整張一起調，把').replace(/，預設不套用/g, ''));
+  : String(r.message ?? '').replace(/^〔[^〕]*〕/, '').replace(/，勾選才套用/g, '').replace(/按確認後整張一起套用，把/g, '選「照單調課」會整張一起調，把').replace(/，預設不套用/g, ''));
 
 /** 學過的對應（規則 17）：整張待確認的列都是使用者確認過的同一種寫法，先幫忙勾好 */
 export function suggestedKeys(mv) {

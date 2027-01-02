@@ -162,3 +162,20 @@ test('#488 按鈕與勾選框不可只寫「套用」：看得出套用的是什
   }
   assert.deepEqual(bad, []);
 });
+
+test('#491 同組就是整張：列上不再放「這組…」，只留卡片最下方一組；另有別組時照放', () => {
+  const why = '單據「英」與課表「數學」不符';
+  const one = setup(EXAM().slice(0, 2).map((m) => ({ ...m, pending: true, pendingReason: why })));
+  const got = buttons(card(one.out())).map(([a, , text]) => [a, text]);
+  assert.ok(!got.some(([a]) => a === 'mvg-apply' || a === 'mvg-reject'), JSON.stringify(got));
+  assert.deepEqual(got.filter(([, t]) => WHOLE.test(t)).map(([, t]) => t), ['整張照單調課（2 筆）', '整張不調課（2 筆維持目前課表）']);
+  const two = buttons(card(setup(WAIT(why)).out())).map(([, , t]) => t);
+  assert.equal(two.filter((t) => t === '這組照單調課（2 筆）').length, 4);
+});
+
+test('#492 摘要的筆數和標題相同：原訂、改訂不各算一處', () => {
+  const item = setup(EXAM()).issue();
+  assert.match(item.title, /有 4 筆要核對/);
+  assert.match(item.detail, / 等 4 筆$/);
+  assert.doesNotMatch(item.detail, /處/);
+});

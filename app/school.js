@@ -639,7 +639,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
       if (edited) { sc.moves = sc.moves.map((x) => (x === edited ? { ...x, fp: [...new Set([...(x.fp ?? []), print])].slice(-20) } : x)); continue; }
       const base = { id: mv.id, sheetId: sheet.id, subject: mv.subject, from: { date: mv.from.date, period: mv.from.period }, to: { date: mv.to.date, period: mv.to.period }, ...(mv.note ? { note: mv.note } : {}), ...(sheet.issuedDate ? { issuedDate: sheet.issuedDate } : {}), source: fileName,
         fp: [print], ...(parser ? { parser } : {}), ...(sheet.sheetNo != null ? { slipNo: sheet.sheetNo } : {}), ...(byId.get(mv.id)?.restated ? { restated: importSeq } : {}) };
-      // 備註寫取消的列預設只記成取消；使用者勾了「仍要套用」才當一般調課
+      // 備註寫取消的列預設只記成取消；使用者選「照單調課」才當一般調課
       if (mv.cancelled && !ok.has(mv.id)) { add.push(unique({ ...base, cancelled: true, slipCancel: true })); n.cancelled++; }
       else if (ok.has(mv.id)) {
         // 簡稱不符、使用者在預覽勾了「依日期節次套用」：記下確認，重新匯入不必再勾，計算也不再當成錯誤
@@ -665,7 +665,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], canc
     const keepChoice = (m) => {
       if (m.restated) return m;   // 改回舊安排是新的一次決定，不沿用舊那筆的確認或取消
       if (m.cancelled) {
-        // 之前勾過「仍要套用」的同一筆，重新匯入不蓋回取消
+        // 之前選過「照單調課」的同一筆，重新匯入不蓋回取消
         if (!sc.moves.some((x) => x.confirmed && !x.cancelled && (x.id === m.id || sameSlip(x, m)) && same(x, m))) return m;
         const { cancelled, slipCancel, ...rest } = m;
         n.cancelled--; n.applied++;

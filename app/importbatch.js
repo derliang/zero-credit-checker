@@ -396,13 +396,13 @@ export function mergeFileWarnings(files) {
   });
 }
 
-/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡勾選的 key；dropMissing＝更正單上已經沒有的舊調課一併刪除 */
-export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], { dropMissing = false } = {}) {
+/** 依序套用每個檔；confirmedKeys、restoreKeys 是預覽裡選的 key；cancelledKeys＝選了「照單取消」的；dropMissing＝更正單上已經沒有的舊調課一併刪除 */
+export function applyMovesBatch(data, mv, confirmedKeys = [], restoreKeys = [], { dropMissing = false, cancelledKeys = [] } = {}) {
   const n = { applied: 0, pending: 0, cancelled: 0, cleaned: 0 };
   mv.files.forEach((f, i) => {
     const mine = `${i}|`;
     const idsOf = (keys) => keys.filter((k) => k.startsWith(mine)).map((k) => k.slice(mine.length));
-    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName, digest: f.digest, parser: f.parser });
+    const one = applyMovesImport(data, f.preview, f.check, { confirmedIds: idsOf(confirmedKeys), cancelledIds: idsOf(cancelledKeys), restoreIds: idsOf(restoreKeys), fileName: f.fileName, digest: f.digest, parser: f.parser });
     for (const [k, v] of Object.entries(one)) n[k] = (n[k] ?? 0) + v;
   });
   if (dropMissing) {

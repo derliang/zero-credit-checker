@@ -125,5 +125,5 @@ test('匯入預覽畫面：班級通知單那列寫兩邊各寫什麼、教師�
   assert.match(page, /● 以班級通知單為準/);
   assert.doesNotMatch(page, /data-action="mv-confirm"/);
   assert.doesNotMatch(page, /教師聯與班級通知單內容不一致/);
-  assert.match(page, /套用 2 筆調課/);
+  assert.match(page, /匯入：調課 2 筆</);
 });

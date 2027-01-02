@@ -591,16 +591,18 @@ export function keepStoredRows(data, preview, check, print) {
  * - 核對相符或使用者確認過的 → 套用；取消的 → 以 cancelled 留紀錄。
  * - 簡稱不符且未確認的 → 存成「待確認」（pending: true），引擎不套用；到「課表與調課」確認後才套用。
  * - 其他問題（原訂節次沒課、沒有課表、資料有誤）→ 不存，和以前相同。
+ * - 單上寫了取消、使用者在預覽選「照單取消」（cancelledIds）→ 直接記成取消，不列待確認（#487）。
  * - 使用者先前刪除過的列 → 不加回，除非單號列在 restoreIds（筆數在 skippedDeleted）。
  * 沒存下來的筆記在匯入來源的 unapplied（班級、科目、原訂、改訂、原因），讀不出來的表格數記在 unreadable。
  * @returns {{ applied: number, pending: number, cancelled: number, cleaned: number }}
  */
-export function applyMovesImport(data, preview, check, { confirmedIds = [], restoreIds = [], fileName = '', digest = null, parser = null } = {}) {
+export function applyMovesImport(data, preview, check, { confirmedIds = [], cancelledIds = [], restoreIds = [], fileName = '', digest = null, parser = null } = {}) {
   const print = digest ?? contentDigest(preview, fileName);
   const byId = new Map(check.results.map((r) => [r.moveId, r]));
   const ok = new Set([...check.results.filter((r) => r.accepted).map((r) => r.moveId), ...confirmedIds]);
   const n = { applied: 0, pending: 0, cancelled: 0 };
   const restore = new Set(restoreIds);
+  const declined = new Set(cancelledIds.filter((id) => !ok.has(id)));   // 預覽選了「照單取消」
   const unapplied = [];
   const skip = (sheet, mv, reason) => {
     if (!mv.cancelled) unapplied.push({ className: sheet.className ?? '', subject: mv.subject ?? '', from: mv.from ? { date: mv.from.date, period: mv.from.period } : null, to: mv.to ? { date: mv.to.date, period: mv.to.period } : null, reason });
@@ -625,6 +627,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
       return { ...m, id: `${m.id}~${k}` };
     };
     const restored = new Set();
+    const overruled = new Set();   // 單上寫了取消、使用者這次明確選「照單調課」：蓋過先前的取消
     for (const mv of sheet.moves) {
       if (!mv.from || !mv.to) { skip(sheet, mv, '單據資料有誤'); continue; }
       if (byId.get(mv.id)?.superseded) { n.superseded = (n.superseded ?? 0) + 1; continue; }   // 教師聯和班級通知單不同：以班級通知單為準
@@ -643,10 +646,14 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
         const r = byId.get(mv.id);
         const confirmed = r?.status === 'mismatch' || mv.cancelled || !!r?.previousVersion;
         if (isAliasCase(r)) learnAlias(data, sheet.classKey, mv.subject, r.timetableSubject);
-        add.push(unique({ ...base, ...(confirmed ? { confirmed: true } : {}) })); n.applied++;
+        const row = unique({ ...base, ...(confirmed ? { confirmed: true } : {}) });
+        if (r?.saysCancel && r.status === 'mismatch') overruled.add(row);
+        add.push(row); n.applied++;
       }
       else if (byId.get(mv.id)?.status === 'mismatch') {
         const r = byId.get(mv.id);
+        // 照單取消：和存成待確認之後按「不調課」同一種紀錄，可在調課紀錄按「恢復這筆」
+        if (declined.has(mv.id)) { add.push(unique({ ...base, cancelled: true, log: logMove({ pendingReason: r.message }, 'reject') })); n.cancelled++; continue; }
         add.push(unique({ ...base, pending: true, pendingReason: r.message, ...(r.fileHold ? { fileHold: true } : {}), ...(isAliasCase(r) ? { seen: r.timetableSubject } : {}) })); n.pending++;
       } else skip(sheet, mv, byId.get(mv.id)?.message || '無法和課表核對');
     }
@@ -665,7 +672,7 @@ export function applyMovesImport(data, preview, check, { confirmedIds = [], rest
         return { ...rest, confirmed: true };
       }
       // 「不套用改回」的那一筆（restated）不能牽連原本那一筆跟著取消
-      const off = sc.moves.find((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m));
+      const off = !overruled.has(m) && sc.moves.find((x) => x.cancelled && !x.slipCancel && !x.restated && (x.id === m.id || sameSlip(x, m)) && same(x, m));
       if (off) return { ...m, cancelled: true, ...(off.voided ? { voided: true } : {}) };
       if (!sc.moves.some((x) => x.confirmed && same(x, m))) return m;
       const { pending, pendingReason, seen, ...rest } = m;

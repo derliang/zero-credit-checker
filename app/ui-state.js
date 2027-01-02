@@ -239,6 +239,7 @@ export const UI_FIELDS = {
   impIcsAllRemoved: {},
   impIcsAllHeld: {},
   impMvConfirm: {},
+  impMvCancel: {},                                     // 選了「照單取消」的列（#487）
   impMvRestore: {},
   impMvPrev: {},
   impMvDropMissing: {},

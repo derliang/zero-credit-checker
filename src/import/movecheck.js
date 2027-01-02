@@ -309,6 +309,9 @@ export function checkMovesAgainstTimetable(movesPreview, versionsByClass, semest
         if (src?.classGuess) problems.push({ row: src.row, why: `班級欄寫「${src.classGuess}」，認不出是哪一班，先依表尾署名當成 ${src.className}`, cause: 'other', id: m.id, file: true });
         if (src?.unclosed) problems.push({ row: src.row, why: '和同一張單其他列的換課對不上', cause: 'other', id: m.id, file: true });
         if (src?.maybeCancelled) problems.push({ row: src.row, why: `可能已取消（${src.maybeCancelled}）`, cause: 'pair', id: m.id, file: true });
+        // 單上寫了取消：預覽可以直接選「照單取消」（#487）
+        if (src?.maybeCancelled) for (const x of mine) results.get(x.id).saysCancel = 'maybe';
+        else if (orphanCancel.has(m.id)) r.saysCancel = 'orphan';
         if (orphanCancel.has(m.id)) problems.push({ row: src?.row, why: '取消單找不到要取消的原單', cause: 'pair', id: m.id, file: true });
         // 可能作廢的列（已取消、刪除線）本來就要確認時（科目不符等），也要寫出這個原因，而且不能預設勾選（#311）
         const own = (src?.maybeCancelled || src?.struck) && problems.find((p) => p.id === m.id && (p.why.startsWith('可能已取消') || p.why.includes('刪除線')));

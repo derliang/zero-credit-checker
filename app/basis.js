@@ -2,6 +2,7 @@
 import { rulebook, LAW, RULEBOOK_VERSION } from '../src/rulebook.js';
 import { ENGINE_VERSION } from '../src/index.js';
 import { formatShortDate } from '../src/report/model.js';
+import { issuedDateOf } from '../src/schedule.js';
 import { calendarBasis } from './dashboard.js';
 import { timetableOf, movesOf } from './model.js';
 import { finalsOf, lockedFinal } from './final.js';
@@ -32,6 +33,16 @@ function movesText(data, classes) {
   return `${sheets} 張${manual ? `，另有人工登記 ${manual} 筆` : ''}`;
 }
 
+/** 最後一張通知單上調動的科目、日期與節次（班級總表附錄，#530） */
+function lastNoticeText(data, classes) {
+  const moves = classes.flatMap((c) => movesOf(data, c)).filter((m) => !m.cancelled && issuedDateOf(m));
+  const last = moves.map(issuedDateOf).sort().at(-1);
+  if (!last) return '';
+  const at = (s) => `${formatShortDate(s.date)} 第${s.period}節`;
+  const rows = moves.filter((m) => issuedDateOf(m) === last).map((m) => `${m.subject ?? ''} ${at(m.from)}${m.to ? `→${at(m.to)}` : ''}`.trim());
+  return `；最後通知 ${formatShortDate(last)}：${rows.join('、')}`;
+}
+
 function calendarText(data) {
   const c = calendarBasis(data);
   if (!c.fileName) return c.imported || c.manual ? '沒有匯入紀錄的檔名（含手動標記）' : '沒有匯入行事曆';
@@ -50,5 +61,7 @@ export function basisFor(data, cls) {
     // 曠課門檻改過就不是法規值，改列在本校設定
     own: rows.filter((r) => r.source !== 'law').map((r) => [r.label, r.text]),
     data: [['課表', timetableText(data, classes)], ['調課單', movesText(data, classes)], ['行事曆', calendarText(data)]],
+    // 班級總表只列這兩列（#530）：調課單寫到最後通知，行事曆不放
+    classData: [['課表', timetableText(data, classes)], ['調課單', `${movesText(data, classes)}${lastNoticeText(data, classes)}`]],
   };
 }

@@ -12,7 +12,6 @@ import { MODES, MODE_LABELS, officialModeOf, deductionText, ELECTIVE_NOTE, elect
 import { formatDate, formatDateTime, TRIAL_TEXT, COUNTED_LEAVE_TEXT, dataFingerprint } from './model.js';
 import { dateItems } from './warning.js';
 import { enrollmentText } from '../enrollment.js';
-import { decisionListDocx, decisionTitle, decisionSheet } from './decision-section.js';
 import { gaugeCell } from './gauge.js';
 import { GAUGE } from './palette.js';
 import { basisDocx, basisSheets } from './basis-section.js';
@@ -101,11 +100,12 @@ export function buildSummary(result, opts = {}) {
   return {
     ...(omit.length ? { omit } : {}),
     scope, mode, modeLabel: MODE_LABELS[mode], officialMode, trial, ruleText,
-    title: `缺課達 1/3、預警與提醒科目總表${trial ? `（${TRIAL_TEXT}）` : ''}`,
+    // 班級總表的大標寫學期與班級（#530）
+    title: `${scope === 'class' ? [opts.termLabel, opts.className, '班級總表'].filter(Boolean).join('　') : '缺課達 1/3、預警與提醒科目總表'}${trial ? `（${TRIAL_TEXT}）` : ''}`,
     schoolName: opts.schoolName ?? '', termLabel: opts.termLabel ?? '', className: opts.className ?? '',
     dataDates: opts.dataDates ?? '',
     student, rows, warned, details, skipped, hasMajor,
-    hasDecision: rows.some((r) => r.decision), decisionList: opts.decisionList ?? [], appendix: opts.appendix ?? null,
+    hasDecision: rows.some((r) => r.decision), appendix: appendixOf(opts.appendix, scope),
     studentCount: new Set(rows.map((r) => r.studentId)).size,
     generatedAt, generatedAtText: formatDateTime(generatedAt, ds),
     fingerprintShort: fingerprint ? fingerprint.slice(0, 16) : '',
@@ -118,6 +118,9 @@ export function buildSummary(result, opts = {}) {
     ],
   };
 }
+
+/** 附錄只留需要的節（#521、#530）：各科總表只有法規；班級總表是法規和本次使用的資料（不含行事曆） */
+const appendixOf = (b, scope) => (b ? { ...b, own: [], data: scope === 'class' ? b.classData ?? [] : [] } : null);
 
 const CLASS_WARNING = '本表含全班資料，不可提供給家長。';
 /** 要印的說明：整段取消時，不得提供家長的警語照印 */
@@ -133,9 +136,9 @@ function columns(m) {
     { key: 'absent', label: '曠課', width: 5, num: true },
     { key: 'personal', label: '事假', width: 5, num: true },
     { key: 'missing', label: '缺', width: 4, num: true },
-    { key: 'numerator', label: '缺課節數', width: 5, num: true },
-    { key: 'ratio', label: '缺課比例', width: m.scope === 'class' ? 13 : 7, num: true },   // 班級總表這欄多一條短條
-    { key: 'over', label: '超過門檻', width: 6, num: true },
+    { key: 'numerator', label: m.scope === 'class' ? '缺曠事假節數' : '缺課節數', width: m.scope === 'class' ? 7 : 5, num: true },
+    { key: 'ratio', label: m.scope === 'class' ? '缺曠事假比例' : '缺課比例', width: m.scope === 'class' ? 13 : 7, num: true },   // 班級總表這欄多一條短條
+    { key: 'over', label: m.scope === 'class' ? '超過 1/3 節數' : '超過門檻', width: 6, num: true },
     { key: 'reachedOn', label: '達標日期', width: 13 },
     ...(m.hasMajor ? [{ key: 'still', label: '排除重大變故後', width: 11.5 }] : []),
     ...(m.hasDecision ? [{ key: 'decision', label: '學校決定', width: 16 }] : []),
@@ -197,15 +200,15 @@ export function renderSummaryDocx(m) {
   const sum = cols.reduce((a, c) => a + c.width, 0);
   const widths = cols.map((c) => Math.floor((W * c.width) / sum));
   widths[widths.length - 1] += W - widths.reduce((a, b) => a + b, 0);
-  const BREAK = { 應出席節數: '應出席\n節數', 缺課比例: '缺課\n比例', 超過門檻: '超過\n門檻', 排除重大變故後: '排除重大\n變故後', '缺課／應出席節數': '缺課／\n應出席節數' };
+  const BREAK = { 應出席節數: '應出席\n節數', 缺課比例: '缺課\n比例', 超過門檻: '超過\n門檻', 缺曠事假節數: '缺曠事假\n節數', 缺曠事假比例: '缺曠事假\n比例', '超過 1/3 節數': '超過 1/3\n節數', 排除重大變故後: '排除重大\n變故後', '缺課／應出席節數': '缺課／\n應出席節數' };
   const th = (content) => ({ content: BREAK[content] ?? content, fill: HEAD, color: INK, b: true, align: 'center', sz: SZ.dense });
   const td = (content, c) => ({ content: (c.key === 'reachedOn' ? String(content).replace(' ', '\n') : content) ?? '', sz: SZ.dense, align: c.num ? 'center' : undefined });
   const has = picker(m.omit);
   const notes = notesOf(m);
   const detailW = [0.11, 0.12, 0.11, 0.12].map((k) => Math.floor(W * k)).concat(W - [0.11, 0.12, 0.11, 0.12].reduce((a, k) => a + Math.floor(W * k), 0));
   const body = [
-    docHead({ org: [m.schoolName, m.termLabel].filter(Boolean).join('　'), title: m.title, who: who(m), status: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　') }),
-    ...(has('list') ? [docSection('已達 1/3'), table([
+    docHead({ org: [m.schoolName, m.scope === 'class' ? '' : m.termLabel].filter(Boolean).join('　'), title: m.title, who: who(m), status: [m.dataDates, `製表 ${m.generatedAtText}`].filter(Boolean).join('　｜　') }),
+    ...(has('list') ? [docSection(m.scope === 'class' ? '缺課已達 1/3' : '已達 1/3'), table([
       cols.map((c) => th(c.label)),
       ...(m.rows.length ? m.rows.map((r) => cols.map((c, i) => (c.key === 'ratio' && m.scope === 'class'
         ? gaugeCell({ fraction: r.ratio, ratio: r.ratioText, level: 'reached' }, widths[i])
@@ -227,7 +230,6 @@ export function renderSummaryDocx(m) {
       ], widths, { headerRows: 1 })];
     }) : []),
     para('', { after: 0 }),
-    ...(m.decisionList.length ? [decisionTitle(), ...decisionListDocx(m.decisionList, W), para('', { after: 0 })] : []),
     ...notes.map((n) => para({ text: n, color: MUTE, sz: SZ.note }, { after: 20 })),
     ...(m.skipped.length ? [para({ text: skippedText(m), color: STATUS.reached.text, sz: SZ.dense, b: true }, { before: 80, after: 0 })] : []),
   ];
@@ -239,14 +241,14 @@ export function renderSummaryXlsx(m) {
   const n = cols.length;
   const sh = new Sheet('總表');
   sh.merge(1, 1, 1, n, { v: m.title, s: 'title' });
-  sh.merge(2, 1, 2, n, { v: [m.schoolName, m.termLabel, who(m)].filter(Boolean).join('　'), s: 'sub' });
+  sh.merge(2, 1, 2, n, { v: [m.schoolName, m.scope === 'class' ? '' : m.termLabel, who(m)].filter(Boolean).join('　'), s: 'sub' });
   sh.merge(3, 1, 3, n, { v: [m.dataDates, `製表 ${m.generatedAtText}`, `資料指紋 ${m.fingerprintShort || '—'}`].filter(Boolean).join('　｜　'), s: 'note' });
   const has = picker(m.omit);
   const L = (key) => colName(cols.findIndex((c) => c.key === key) + 1);
   const shown = (...keys) => keys.every((k) => cols.some((c) => c.key === k));   // 公式用到的欄都有印才寫公式
   let r = 5;
   if (has('list')) {
-    sh.merge(4, 1, 4, n, { v: '已達 1/3', s: 'sub' });
+    sh.merge(4, 1, 4, n, { v: m.scope === 'class' ? '缺課已達 1/3' : '已達 1/3', s: 'sub' });
     sh.row(5, cols.map((c) => c.label), 'th');
     sh.freeze = { row: 6, col: 1 };
     sh.printTitleRows = [5, 5];
@@ -281,7 +283,7 @@ export function renderSummaryXlsx(m) {
     e.layout();
     return e;
   }) : [];
-  const extra = [...early, ...(m.decisionList.length ? [decisionSheet(m.decisionList)] : []), ...basisSheets(m.appendix)];
+  const extra = [...early, ...basisSheets(m.appendix)];
   if (!detailLines(m).length || !has('details')) return buildXlsx([sh, ...extra], { title: m.title, created: m.generatedAt });
   const d = new Sheet('缺課明細');
   const detailW = pickDetail(m, [10, 16, 16, 14, 80]);

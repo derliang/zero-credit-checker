@@ -5,11 +5,12 @@ import { SZ, fitWidths } from './theme.js';
 import { HEAD, INK, MUTE } from './palette.js';
 
 export const BASIS_TITLE = '附錄：判定依據';
+// 沒有列的節整節不印，序號往前遞補（各科總表、班級總表只留部分節次，#513、#521、#530）
 export const basisParts = (b) => [
-  { title: '一、法規', note: b.lawName, head: ['條文', '本程式的用法'], rows: b.law },
-  { title: '二、校內規則與本工具預設', head: ['依據', '規則'], rows: b.own },
-  { title: '三、本次使用的資料', head: ['資料', '內容'], rows: b.data },
-];
+  { title: '法規', note: b.lawName, head: ['條文', '本程式的用法'], rows: b.law },
+  { title: '校內規則與本工具預設', head: ['依據', '規則'], rows: b.own },
+  { title: '本次使用的資料', head: ['資料', '內容'], rows: b.data },
+].filter((p) => p.rows?.length).map((p, i) => ({ ...p, title: `${'一二三'[i]}、${p.title}` }));
 export const basisLead = (b) => [b.version, b.final].filter(Boolean);
 
 export function basisDocx(b, W) {

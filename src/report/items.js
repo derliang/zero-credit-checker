@@ -29,6 +29,8 @@ const SUMMARY_ITEMS = {
   ],
 };
 
+const CLASS_LABEL = { numerator: '缺曠事假節數', ratio: '缺曠事假比例', over: '超過 1/3 節數' };
+
 /** 鍵＝資料種類：預警單、缺課明細表、各科總表（每生）、班級總表、全校總表、待處理清單 */
 export const ITEMS = Object.freeze({
   slip: {
@@ -47,7 +49,8 @@ export const ITEMS = Object.freeze({
     ],
   },
   summary: SUMMARY_ITEMS,
-  class: SUMMARY_ITEMS,
+  // 班級總表的三個欄名不同（#530）
+  class: { ...SUMMARY_ITEMS, tables: SUMMARY_ITEMS.tables.map((t) => (t.key === 'list' ? { ...t, items: t.items.map((c) => ({ ...c, label: CLASS_LABEL[c.key] ?? c.label })) } : t)) },
   school: {
     sections: list([['tiles', '人數總覽'], ['todo', '要先處理的'], ['grades', '各年級'], ['charts', '圖表頁'], ['reached', '已達名單'], ['near', '預警名單'], ['remind', '提醒名單'], ['classes', '班級分布'], ['subjects', '科目分布'], ['complete', '資料完整度'], ['basis', '計算依據'], ['sign', '簽核欄']]),
     tables: [

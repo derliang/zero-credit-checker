@@ -1180,7 +1180,7 @@ table.att-batch th, table.att-batch td.num, table.att-batch td:first-child { whi
   /* 放不下（例如範例模式多一顆「離開範例」）就換行，不把班級選單擠到看不見 */
   .top { column-gap: var(--sp-sm); }
   .top .class-focus { flex: 0 0 auto; }
-  .top .class-pick { max-width: 11em; min-width: 0; flex: 0 1 auto; }
+  .top .class-pick { max-width: 15em; min-width: 0; flex: 0 1 auto; }
   .top .save-wrap { flex: 0 1 auto; min-width: 0; }
   .top .save-wrap .actions { flex-wrap: nowrap; }
   .top .save-wrap .pill { white-space: normal; }
@@ -2272,7 +2272,8 @@ td:has(> .row-pick) { white-space: nowrap; }
 /* 週次表頭和下面的節數分開：寫「第 N 週」加週一日期、換底色（Issue 496） */
 table.grid.stu-week thead th { background: var(--select-soft); color: var(--select); font-size: var(--fs-sm); line-height: var(--lh-sm); }
 .stu-week thead th small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
-.stu-week td.sum { font-weight: 700; border-left: 2px solid var(--line-strong); }
+.stu-week td.sum { font-weight: 700; border-right: 2px solid var(--line-strong); }
+table.grid.stu-week :is(th.wk, td) { padding-inline: var(--sp-xs); }
 .th-sort { border: 0; background: none; padding: 0; min-height: 32px; font: inherit; color: inherit; cursor: pointer; }
 @media print { .home-heat.stu-week td, .home-heat.stu-week thead th { min-width: 0; padding: 2px; text-align: center; } }
 td.heat1 { background: var(--holiday-soft); }

@@ -173,8 +173,8 @@ export function studentWeekTab(data, model, cls, { href = homeStudentHref, ui = 
   };
   const day = (w) => { const d = weekMonday(data, w); return `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`; };
   const body = html`${tools}<p class="small stu-week-note">第 ${weeks[0]}～${weeks.at(-1)} 週，格內是每週<b>${types}</b>節數，顏色愈深愈多；合計＝本學期累計。<span class="no-print">點學生看個人。</span></p>
-    <div class="scroll"><table class="grid home-heat stu-week" data-freeze="1"><thead><tr>${head('seat', '座號・學生')}${weeks.map((w) => html`<th class="wk">第${w}週${data.semester.startDate ? html`<small>${day(w)}</small>` : ''}</th>`)}${head('sum', '合計')}</tr></thead>
-    <tbody>${rows.map((r) => html`<tr><th scope="row"><a href="${href(cls.id, r.student.id)}">${nameOf(r.student)}</a></th>${r.cells.map((n) => heatCell(heatLevel(n, max), n || ''))}<td class="sum">${r.sum}</td></tr>`)}</tbody></table></div>`;
+    <div class="scroll"><table class="grid home-heat stu-week" data-freeze="2"><thead><tr>${head('seat', '座號・學生')}${head('sum', '合計')}${weeks.map((w) => html`<th class="wk">第${w}週${data.semester.startDate ? html`<small>${day(w)}</small>` : ''}</th>`)}</tr></thead>
+    <tbody>${rows.map((r) => html`<tr><th scope="row"><a href="${href(cls.id, r.student.id)}">${nameOf(r.student)}</a></th><td class="sum">${r.sum}</td>${r.cells.map((n) => heatCell(heatLevel(n, max), n || ''))}</tr>`)}</tbody></table></div>`;
   const top = [...rows].sort((a, b) => b.sum - a.sum)[0];
   const what = all ? '請假' : '缺';
   return { body, point: top?.sum ? `${nameOf(top.student)}本學期${what}最多（${top.sum} 節）。` : `本學期沒有${types.replace(/（.*/, '')}。` };

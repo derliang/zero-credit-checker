@@ -67,7 +67,7 @@ test('學生×週（#495～#497）：一次 10 週、前後段切換、排序與
     assert.match(second, /data-key="stuWeekHalf" data-value="1">‹ 前十週/);
     const full = draw({ stuWeekAll: '1' });
     assert.deepEqual(weeksIn(full), range(1, m.totalWeeks));
-    assert.match(full, /data-freeze="1"/);
+    assert.match(full, /data-freeze="2"/);
     // 沒缺曠的格子是空白，不放小點
     assert.doesNotMatch(table(full), />·</);
     assert.match(first, /格內是每週<b>曠課、事假、缺<\/b>節數/);

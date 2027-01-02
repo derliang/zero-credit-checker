@@ -1,4 +1,5 @@
 // 單一學生（DESIGN.md §5「學生」、mockups/學生.html）：三個分頁——各科判定、缺曠檢核、請假紀錄
+import { fileIcon, fileLabel, fmtClass } from '../filebtn.js';
 import { listNeighbours } from '../listorder.js';
 import { pickAll } from '../pickall.js';
 import { totalDoubts } from '../credits.js';
@@ -52,14 +53,14 @@ function exportCard(app, st, subs, variant, pend, gate) {
   const sumOff = stale || st.blocked || (pend ? '缺曠驗算不一致' : flagged ? '' : '依所選算法沒有達 1/3 的科目');
   const repOff = stale || st.blocked || (pend ? '缺曠驗算不一致' : gate.reason);
   const row = (title, text, off, buttons) => html`<div class="export-row"><div><b>${title}</b><p class="small muted">${text}</p>${off ? html`<p class="small st-warn">! 現在不能下載：${off}</p>` : ''}</div><div class="actions">${buttons}</div></div>`;
-  const two = (action, off, extra) => ['docx', 'xlsx'].map((k) => html`<button class="btn sm" data-action="${action}" ${extra} data-kind="${k}" data-student="${id}" ${off ? 'disabled' : ''}>${icon('download', 16)} ${k === 'docx' ? 'Word' : 'Excel'}</button>`);
+  const two = (action, off, extra) => ['docx', 'xlsx'].map((k) => html`<button class="btn sm ${fmtClass(k)}" data-action="${action}" ${extra} data-kind="${k}" data-student="${id}" ${off ? 'disabled' : ''}>${fileLabel(k)}</button>`);
   return html`<section class="card no-print export-card" aria-label="匯出資料">
     <h2>匯出這位學生的資料</h2>
     ${staleNote(app)}
     <p class="small muted">依「${modeLabel(mode)}」${mode === officialOf(app.data) ? '（正式）' : '（參考）'}計算；算法在「各科判定」上方的「改算法」設定。</p>
     ${row('預警單', '通知用：列出達預警與已達 1/3 的科目。', slipOff, two('slip-dl', slipOff, ''))}
     ${row('各科總表', '一張表列出所有達 1/3 的科目。', sumOff, two('report-summary', sumOff, raw('data-scope="student"')))}
-    ${row('缺課明細表', '每科一份逐節明細，含簽核欄。', repOff, html`<button class="btn sm primary" data-action="report-bundle" data-scope="student" data-student="${id}" ${repOff ? 'disabled' : ''}>${icon('download', 16)} 下載各科（zip）</button><button class="btn sm" data-action="pick-open" data-scope="student" data-student="${id}" ${repOff ? 'disabled' : ''}>挑選科目…</button>`)}
+    ${row('缺課明細表', '每科一份逐節明細，含簽核欄。', repOff, html`<button class="btn sm primary" data-action="report-bundle" data-scope="student" data-student="${id}" ${repOff ? 'disabled' : ''}>${fileLabel('zip', '各科')}</button><button class="btn sm" data-action="pick-open" data-scope="student" data-student="${id}" ${repOff ? 'disabled' : ''}>挑選科目…</button>`)}
     ${held.length && !pend ? html`<a class="fix-link small" href="#/todo">到「待處理」看暫停原因與處理 ›</a>` : ''}
   </section>`;
 }
@@ -166,9 +167,9 @@ export function studentView(app, cls, result, studentId) {
     <div class="page-head">
       <div class="ph-main"><h1><span class="muted">${cls.name}${homeroomTag(app.data, cls)}</span> <span class="nw">${seatName(st.student)}</span>・${tabName}</h1><p class="sub">依「${modeLabel(mode)}」${trial ? '（參考試算）' : '（正式）'}${asOf ? `・資料截至 ${fmtDate(asOf, false)}` : ''}</p></div>
       <div class="actions no-print">
-        ${tab === 'subjects' ? html`<button type="button" class="btn" data-action="slip-dl" data-kind="docx" data-student="${studentId}" ${slipOff ? 'disabled' : ''} title="${slipOff ? `現在不能下載：${slipOff}` : 'Word 檔；Excel 與缺課明細表在頁面下方'}">${icon('download', 18)}下載預警單（Word）</button>
-        <button type="button" class="btn" data-action="report-summary" data-scope="student" data-kind="docx" data-student="${studentId}" ${sumOff ? 'disabled' : ''} title="${sumOff ? `現在不能下載：${sumOff}` : 'Word 檔；Excel 與缺課明細表在頁面下方'}">${icon('download', 18)}下載各科總表（Word）</button>
-        <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${cls.id}" data-student="${studentId}" title="挑科目、報表與格式，或加同班其他學生">自訂下載…</button>
+        ${tab === 'subjects' ? html`<button type="button" class="btn fmt-word" data-action="slip-dl" data-kind="docx" data-student="${studentId}" ${slipOff ? 'disabled' : ''} title="${slipOff ? `現在不能下載：${slipOff}` : 'Word 檔；Excel 與缺課明細表在頁面下方'}">${fileLabel('word', '預警單', 18)}</button>
+        <button type="button" class="btn fmt-word" data-action="report-summary" data-scope="student" data-kind="docx" data-student="${studentId}" ${sumOff ? 'disabled' : ''} title="${sumOff ? `現在不能下載：${sumOff}` : 'Word 檔；Excel 與缺課明細表在頁面下方'}">${fileLabel('word', '各科總表', 18)}</button>
+        <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${cls.id}" data-student="${studentId}" title="挑科目、報表與格式，或加同班其他學生">${fileIcon('files')}自訂下載…</button>
         <button type="button" class="btn ghost export-jump" data-action="export-jump">更多下載</button>` : ''}
       </div>
     </div>

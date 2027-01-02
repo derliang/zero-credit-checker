@@ -1,5 +1,6 @@
 // 缺課明細表「選擇項目」面板（設計稿 1a，使用者 2026-12-06 選定）：
 // 原本的下載按鈕維持完整版；按「選擇項目…」開這個面板，基本資料一定包含，其餘項目可勾選。
+import { fileLabel, fmtClass } from '../filebtn.js';
 import { REPORT_SECTIONS } from '../../src/report/index.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { html, modeLabel, officialOf } from '../ui.js';
@@ -61,7 +62,7 @@ export function reportPickView(app, subjects = []) {
         <label class="check"><input type="checkbox" data-action="pick-format" data-key="pickWord" ${word ? 'checked' : ''}>Word</label>
         <label class="check"><input type="checkbox" data-action="pick-format" data-key="pickExcel" ${excel ? 'checked' : ''}>Excel</label></span></div>
       <div class="pick-row"><button class="btn" data-action="pick-close">取消</button>
-        <button class="btn primary" data-action="pick-download" ${!staleReason(app.data) && (word || excel) && (!subjects.length || chosen.length) ? '' : 'disabled'}>下載${full ? '完整版' : '選擇版'}${subjects.length && chosen.length < subjects.length ? `（${chosen.length} 科）` : ''}</button></div>
+        <button class="btn ${word !== excel ? fmtClass(word ? 'word' : 'excel') : 'primary'}" data-action="pick-download" ${!staleReason(app.data) && (word || excel) && (!subjects.length || chosen.length) ? '' : 'disabled'}>${fileLabel(word !== excel ? (word ? 'word' : 'excel') : p.scope === 'subject' ? 'files' : 'zip', full ? '完整版' : '選擇版')}${subjects.length && chosen.length < subjects.length ? `（${chosen.length} 科）` : ''}</button></div>
     </section>
   </div>`;
 }

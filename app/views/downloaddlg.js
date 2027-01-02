@@ -1,7 +1,9 @@
 // 自訂下載視窗（清單第 22 項，設計稿「下載報表」2026-12-28 核准）。
 // 五區：報表（可複選，含格式）、學生、科目、條項（逐份收合，#260）、檔案怎麼分；底下先說清楚會產生幾份再下載。
-// 每個勾選清單都有一顆「全選」（全部勾了變「全不選」，全站原則 2026-12-28）；學生另有「只選已超標」。
+// 每個勾選清單都有一顆「全選」（全部勾了變「全不選」，全站原則 2026-12-28）；
+// 學生區改用兩排可複選的快速鈕（範圍、狀態）和「全部清除」，開啟時不預選（#502）。
 // 只畫畫面：名單與規劃由 main.js 用 app/download.js 算好傳進來。
+import { fileLabel, fmtClass } from '../filebtn.js';
 import { html, raw } from '../ui.js';
 import { pickAll, pickToggle } from '../pickall.js';
 import { REPORT_KINDS, FORMATS, SPLITS, byClassOf } from '../download.js';
@@ -78,12 +80,30 @@ export function shownSubjects(stats, dl, roster, sel) {
   return { shown: first, hidden: stats.length - first.length };
 }
 
+/** 下載鈕寫明會拿到什麼：一個檔寫它的格式，多個檔是 zip，PDF 走列印 */
+function goKind(files) {
+  const saved = files.filter((f) => f.format !== 'pdf');
+  if (!saved.length) return files.length ? 'pdf' : 'files';
+  return saved.length === 1 ? saved[0].format : 'zip';
+}
+
 const groupText = (g, sel) => {
   const picked = g.students.filter((s) => sel.has(s.key)).length;
-  const over = g.students.filter((s) => s.over.length);
-  const isDefault = picked === over.length && over.every((s) => sel.has(s.key));
-  return isDefault ? `（${over.length} 位達提醒・${g.students.length} 人）` : `（已選 ${picked}／${g.students.length}）`;
+  return picked ? `（已選 ${picked}／${g.students.length}）` : `（${g.students.filter((s) => s.over.length).length} 位達提醒・${g.students.length} 人）`;
 };
+
+const QUICK = {
+  range: ['範圍', [['all', '全部'], ['1', '高一'], ['2', '高二'], ['3', '高三']]],
+  status: ['狀態', [['reached', '達 0 分'], ['near', '預警'], ['remind', '提醒']]],
+};
+
+function quickRows(dl, roster) {
+  const grades = new Set(roster.map((g) => String(g.grade)));
+  return Object.entries(QUICK).map(([row, [label, list]]) => html`<div class="dl-line" role="group" aria-label="快速選學生：${label}"><span class="small muted dl-key">${label}</span>${list.filter(([k]) => row !== 'range' || k === 'all' || grades.has(k)).map(([k, text]) => {
+    const on = (dl.quick?.[row] ?? []).includes(k);
+    return html`<button type="button" class="btn sm${on ? ' on' : ''}" data-action="dl-quick" data-row="${row}" data-key="${k}" aria-pressed="${on ? 'true' : 'false'}">${text}</button>`;
+  })}</div>`);
+}
 
 /**
  * @param {object} dl app.ui.dl
@@ -132,7 +152,8 @@ export function downloadDialog(dl, m) {
       </div></div>
       <div class="dl-sec"><div class="dl-lab">2 學生<small>已選 ${sel.size} 位</small></div><div class="dl-body">
         <div class="dl-line"><input type="search" class="dl-q" data-action="dl-q" value="${dl.q ?? ''}" placeholder="找學生：姓名、學號或座號" aria-label="找學生：姓名、學號或座號">
-          ${pickToggle('dl-all', sel.size, m.roster.reduce((n, g) => n + g.students.length, 0), { unit: '位', what: '要下載的學生' })}<button type="button" class="btn sm" data-action="dl-over" title="提醒、預警、已達 1/3 都算">只選達提醒門檻的</button></div>
+          <button type="button" class="btn sm" data-action="dl-clear" ${sel.size || dl.quick ? '' : 'disabled'}>全部清除</button></div>
+        ${quickRows(dl, m.roster)}
         <div class="dl-list">${noMatch ? html`<p class="small muted dl-empty">找不到「${dl.q.trim()}」</p>` : groups}${m.roster.length ? '' : html`<p class="small muted dl-empty">這個範圍還沒有可以計算的班級</p>`}</div>
       </div></div>
       <div class="dl-sec"><div class="dl-lab">3 科目${pick ? html`<small>已選 ${prefs.subjects.length} 科</small>` : ''}</div><div class="dl-body">
@@ -153,6 +174,6 @@ export function downloadDialog(dl, m) {
       </div></div>
     </div>
     <footer class="dl-foot"><div class="dl-sum" aria-live="polite"><b>${m.summary.line}</b>${m.summary.note ? html`<br><span class="small muted">${m.summary.note}</span>` : ''}</div>
-      <div class="dl-btns"><button type="button" class="btn" data-action="dl-close">取消</button><button type="button" class="btn primary" data-action="dl-go" ${m.plan.files.length && !(String(m.staleNote ?? '') && !(m.prefs ?? prefs).reports.every((k) => k === 'todo')) ? '' : 'disabled'}>下載</button></div></footer>
+      <div class="dl-btns"><button type="button" class="btn" data-action="dl-close">取消</button><button type="button" class="btn ${fmtClass(goKind(m.plan.files)) || 'primary'}" data-action="dl-go" ${m.plan.files.length && !(String(m.staleNote ?? '') && !(m.prefs ?? prefs).reports.every((k) => k === 'todo')) ? '' : 'disabled'}>${fileLabel(goKind(m.plan.files))}</button></div></footer>
   </section></div>`;
 }

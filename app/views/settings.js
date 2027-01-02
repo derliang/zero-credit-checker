@@ -1,4 +1,5 @@
 // 設定（第 15 項，五區）：計算規則、提醒與顯示、學校與報表、匯入與對應、資料與備份
+import { fileLabel } from '../filebtn.js';
 import { aliasesOf, codesOf } from '../rules.js';
 import { unlockCard } from './termview.js';
 import { myRulesCard, rulesDialog } from './myrules.js';
@@ -329,7 +330,7 @@ function backupTab(app) {
   return html`<section class="card" id="backup" tabindex="-1">
     <h2>備份與還原</h2>
     <p class="small muted">${app.mode === 'folder' ? `資料自動存在資料夾「${app.store?.name ?? ''}」，並在「備份」子資料夾保留最近 ${retentionOf(app.data).keep} 份。` : app.mode === 'demo' ? '範例資料不會存檔。' : '手動存檔模式：修改後請下載存檔。'}</p>
-    <div class="actions"><button class="btn" data-action="export-backup" ${app.mode === 'demo' ? 'disabled' : ''}>下載備份</button>${fileButton('backup', '從備份還原…', '.json,application/json')}</div>
+    <div class="actions"><button class="btn" data-action="export-backup" ${app.mode === 'demo' ? 'disabled' : ''}>${fileLabel('backup')}</button>${fileButton('backup', '從備份還原…', '.json,application/json')}</div>
     <p class="small muted">學期日期在「第 3 步 學期與行事曆」設定。還原時先出預覽，確認後才取代目前資料。</p>
   </section>`;
 }

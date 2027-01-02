@@ -1,4 +1,5 @@
 // 智慧提醒的畫面（設計稿 docs/design/mockups/智慧提醒.html）：只陳述事實，不改判定、不算待處理。
+import { fileLabel } from '../filebtn.js';
 import { html, periodLabel, wdName } from '../ui.js';
 import { reviewRows, studentPatterns, weekGaps, gradePeers, previewLevels, flipText, FLIP_PERIODS, PEER_DIFF, PEER_MIN_CLASSES, PATTERN_TOTAL, PATTERN_DAY_SHARE, PATTERN_PERIOD_SHARE, PATTERN_SUBJECT_RATIO, PATTERN_SUBJECT_MIN } from '../reminders.js';
 import { seatName, stuHref, subjHref } from './overview.js';
@@ -23,7 +24,7 @@ export function reviewCard(students, { variant, mode, cross, clsName, scopeName 
     <a class="link vd-who" href="${subjHref(r.st, r.subject)}">${cross ? `${r.st.className} ` : ''}${seatName(r.st.student)}・${r.subject}</a>
     <span>${pill(r)}</span><span>${r.numerator}／${r.total}</span><span class="small"><b>${flipText(r)}</b></span></div>`;
   return html`<section class="card rm-review" aria-labelledby="rm-review-h">
-    <div class="card-head"><h2 id="rm-review-h">請複核：差 1～${FLIP_PERIODS} 節就翻盤 ${rows.length} 筆</h2><span class="pill info">不影響判定</span><button type="button" class="btn sm no-print" data-action="review-export">下載複核清單</button></div>
+    <div class="card-head"><h2 id="rm-review-h">請複核：差 1～${FLIP_PERIODS} 節就翻盤 ${rows.length} 筆</h2><span class="pill info">不影響判定</span><button type="button" class="btn sm no-print fmt-excel" data-action="review-export">${fileLabel('excel', '複核清單')}</button></div>
     <div>${rows.slice(0, OPEN_ROWS).map(row)}
     ${rows.length > OPEN_ROWS ? html`<details class="rm-more"><summary>看全部 ${rows.length} 筆</summary>${rows.slice(OPEN_ROWS).map(row)}</details>` : ''}</div>
   </section>`;

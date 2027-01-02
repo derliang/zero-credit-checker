@@ -65,8 +65,16 @@ const FIELDS = {
   backupDays: ['更早的每天一份保留', (s) => `${retentionOf({ settings: s }).days} 天`],
 };
 
-/** 設定鍵 → 畫面名稱（人工決定紀錄用） */
-export const settingLabel = (key) => FIELDS[key]?.[0] ?? key;
+/** 沒有「本頁還原預設值」、但改了會記進人工決定紀錄的設定 */
+const OTHER_LABELS = {
+  movesConfirmed: '確認調課單都已匯入', noMoves: '本學期沒有調課', ceremonies: '始業式與休業式', markTypes: '自訂扣除類別',
+  attendanceCodes: '缺曠代號對照', fixedItems: '固定行事項目', warningNote: '預警單本校附註', schoolName: '學校名稱', signers: '簽核欄文字',
+};
+/** 只是畫面記住的狀態（下載視窗的勾選、提示收起），不是人工決定，清單不列 */
+export const NOT_DECISIONS = new Set(['downloadPrefs', 'termSnooze', 'closingNotice', 'denomNotice', 'morningNotice', 'narrowNotice', 'weekNotice']);
+
+/** 設定鍵 → 畫面名稱（人工決定紀錄用）；認不得的鍵寫「其他設定」，不把程式裡的英文代號印出去 */
+export const settingLabel = (key) => FIELDS[key]?.[0] ?? OTHER_LABELS[key] ?? '其他設定';
 
 const THEME = { light: '淺色', dark: '深色', system: '跟隨系統' };
 const hasSubjectSettings = (c) => Object.keys(c.subjectSettings ?? {}).length > 0;

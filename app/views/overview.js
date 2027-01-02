@@ -1,4 +1,5 @@
 // 檢核結果（清單 27）：結論、三張名單卡、原因清單（讀 app/issues.js，和待處理頁同一份）、預設收起的全班矩陣、明細抽屜。
+import { fileIcon, fileLabel, fmtClass } from '../filebtn.js';
 import { pickRowBox } from '../batch.js';
 import { setListOrder } from '../listorder.js';
 import { doubtLookup } from '../credits.js';
@@ -171,27 +172,27 @@ export function overviewView(app, cls, result, { cross = false } = {}) {
   const reportCount = reportItems(result, { mode, variant }).length;
   // 下載（使用者 2026-12-30 重新設計）：放在結論卡右側。主要按鈕只有一顆（缺課明細表）；
   // 其餘一種報表一列：左邊名稱與說明、右邊同寬的下載按鈕；挑選、列印收在最下面一列
-  const dl = (attrs, label, primary = false) => html`<button type="button" class="btn${primary ? ' primary' : ' sm'}" ${raw(attrs)}>${primary ? icon('download', 18) : ''}${label}</button>`;
+  const dl = (attrs, label, primary = false, kind = '') => html`<button type="button" class="btn${primary ? ' primary' : ' sm'}${kind ? ` ${fmtClass(kind)}` : ''}" ${raw(attrs)}>${label}</button>`;
   const row = (name, note, buttons) => html`<li><div class="ov-dl-name"><b>${name}</b>${note ? html`<span class="small muted">${note}</span>` : ''}</div><div class="ov-dl-btns">${buttons}</div></li>`;
   // 全校總表（DESIGN.md §27）：固定出全校，看年級或單一班時寫明
   const viewing = cross ? rangeName(app.data, ui) : cls.name;
-  const schoolRow = row('全校總表', `${viewing === '全校' ? '一律全校' : `一律全校，不是只有${viewing}`}・PDF 從列印視窗另存`, html`${dl(`data-action="school-summary" data-kind="docx" ${staleReason(app.data) ? 'disabled' : ''}`, 'Word')}${dl(`data-action="school-summary" data-kind="pdf" title="開啟列印視窗，選「另存為 PDF」" ${staleReason(app.data) ? 'disabled' : ''}`, 'PDF')}`);
+  const schoolRow = row('全校總表', `${viewing === '全校' ? '一律全校' : `一律全校，不是只有${viewing}`}・PDF 從列印視窗另存`, html`${dl(`data-action="school-summary" data-kind="docx" ${staleReason(app.data) ? 'disabled' : ''}`, fileLabel('word'), false, 'word')}${dl(`data-action="school-summary" data-kind="pdf" title="開啟列印視窗，選「另存為 PDF」" ${staleReason(app.data) ? 'disabled' : ''}`, fileLabel('pdf'), false, 'pdf')}`);
   const downloads = html`<section class="ov-dl no-print" aria-labelledby="ov-dl-h"><h2 id="ov-dl-h">${cross ? `下載${rangeName(app.data, ui)}報表` : '下載報表'}</h2>
-    ${cross ? html`${dl(`data-action="report-bundle" data-scope="school" ${reached.length && !blockReason ? '' : 'disabled'} title="${blockReason || '已達 1/3 的科目，每科一份 Word＋Excel 加每位學生的總表；每班一個資料夾'}"`, '缺課明細表（每班一個資料夾）', true)}
+    ${cross ? html`${dl(`data-action="report-bundle" data-scope="school" ${reached.length && !blockReason ? '' : 'disabled'} title="${blockReason || '已達 1/3 的科目，每科一份 Word＋Excel 加每位學生的總表；每班一個資料夾'}"`, fileLabel('zip', '缺課明細表（每班一個資料夾）', 18), true)}
       <ul class="ov-dl-list">
-        ${row('預警單', '依班分開・Word（ZIP）', dl(`data-action="slip-school" data-mode="${mode}" data-students="${slips.map((x) => `${x.st.classId}:${x.st.student.id}`).join(',')}" ${slips.length && !oldRules ? '' : 'disabled'} title="${oldRules || '每位要預警的學生一份；每班一個資料夾'}"`, '下載'))}
-        ${row('班級總表', (allNoAbsence ? NO_ABSENCE : '') || (noSummary ? `依班分開・${noSummary} 班沒有缺曠紀錄，不產生` : '依班分開'), dl(`data-action="summary-school" ${schoolSumOff ? 'disabled' : ''} title="${schoolSumOff || '每班一份 Word＋Excel；每班一個資料夾'}"`, '下載'))}
-        ${row('待處理清單', 'Excel', dl(`data-action="todo-export" ${issues.open.length ? '' : 'disabled'} title="${issues.open.length ? '待處理事項列成一份 Excel，含班級、分類與說明' : '沒有待處理的事'}"`, '下載'))}
+        ${row('預警單', '依班分開・Word（ZIP）', dl(`data-action="slip-school" data-mode="${mode}" data-students="${slips.map((x) => `${x.st.classId}:${x.st.student.id}`).join(',')}" ${slips.length && !oldRules ? '' : 'disabled'} title="${oldRules || '每位要預警的學生一份；每班一個資料夾'}"`, fileLabel('zip')))}
+        ${row('班級總表', (allNoAbsence ? NO_ABSENCE : '') || (noSummary ? `依班分開・${noSummary} 班沒有缺曠紀錄，不產生` : '依班分開'), dl(`data-action="summary-school" ${schoolSumOff ? 'disabled' : ''} title="${schoolSumOff || '每班一份 Word＋Excel；每班一個資料夾'}"`, fileLabel('zip')))}
+        ${row('待處理清單', 'Excel', dl(`data-action="todo-export" ${issues.open.length ? '' : 'disabled'} title="${issues.open.length ? '待處理事項列成一份 Excel，含班級、分類與說明' : '沒有待處理的事'}"`, fileLabel('excel'), false, 'excel'))}
         ${schoolRow}
       </ul>
-      <div class="ov-dl-row">${dl('data-action="dl-open-dialog" data-scope="school" title="挑學生、科目、報表與格式再下載"', '自訂下載…')}</div>`
-      : html`${dl(`data-action="report-bundle" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'} title="${blockReason || '已達 1/3 的科目，每科一份 Word＋Excel，加上每位學生的總表'}"`, `缺課明細表（${reportCount} 份）`, true)}
+      <div class="ov-dl-row">${dl('data-action="dl-open-dialog" data-scope="school" title="挑學生、科目、報表與格式再下載"', html`${fileIcon('files')}自訂下載…`)}</div>`
+      : html`${dl(`data-action="report-bundle" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'} title="${blockReason || '已達 1/3 的科目，每科一份 Word＋Excel，加上每位學生的總表'}"`, fileLabel('zip', `缺課明細表（${reportCount} 份）`, 18), true)}
       <ul class="ov-dl-list">
-        ${row('預警單', `${slips.length} 人・Word（ZIP）`, dl(`data-action="slip-all" data-mode="${mode}" data-students="${slips.map((x) => x.st.student.id).join(',')}" ${slips.length && !oldRules ? '' : 'disabled'} title="${sumOff}"`, '下載'))}
-        ${row('班級總表', noData ? `${cls.name}・${NO_ABSENCE}` : cls.name, html`${dl(`data-action="report-summary" data-scope="class" data-kind="docx" ${classSumOff ? 'disabled' : ''} title="${classSumOff}"`, 'Word')}${dl(`data-action="report-summary" data-scope="class" data-kind="xlsx" ${classSumOff ? 'disabled' : ''} title="${classSumOff}"`, 'Excel')}`)}
+        ${row('預警單', `${slips.length} 人・Word（ZIP）`, dl(`data-action="slip-all" data-mode="${mode}" data-students="${slips.map((x) => x.st.student.id).join(',')}" ${slips.length && !oldRules ? '' : 'disabled'} title="${sumOff}"`, fileLabel('zip')))}
+        ${row('班級總表', noData ? `${cls.name}・${NO_ABSENCE}` : cls.name, html`${dl(`data-action="report-summary" data-scope="class" data-kind="docx" ${classSumOff ? 'disabled' : ''} title="${classSumOff}"`, fileLabel('word'), false, 'word')}${dl(`data-action="report-summary" data-scope="class" data-kind="xlsx" ${classSumOff ? 'disabled' : ''} title="${classSumOff}"`, fileLabel('excel'), false, 'excel')}`)}
         ${schoolRow}
       </ul>
-      <div class="ov-dl-row">${dl(`data-action="dl-open-dialog" data-scope="class" data-cls="${cls.id}" title="挑學生、科目、報表與格式再下載"`, '自訂下載…')}${dl(`data-action="pick-open" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'}`, '挑選缺課明細表項目…')}${dl('data-action="print"', '列印這頁')}</div>`}
+      <div class="ov-dl-row">${dl(`data-action="dl-open-dialog" data-scope="class" data-cls="${cls.id}" title="挑學生、科目、報表與格式再下載"`, html`${fileIcon('files')}自訂下載…`)}${dl(`data-action="pick-open" data-scope="flagged" ${reportCount && !blockReason ? '' : 'disabled'}`, '挑選缺課明細表項目…')}${dl('data-action="print"', '列印這頁')}</div>`}
   </section>`;
   // 多元選修、分組課程達 1/3 的另外標出（#331）
   const subjectName = (st, subject, reached = false) => {

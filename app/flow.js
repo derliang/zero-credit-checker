@@ -1,4 +1,4 @@
-// 工作流程導覽（DESIGN.md §1 第 6 條、§3、§4）：六個步驟的完成狀態與一行摘要。純函式，不碰畫面。
+// 工作流程導覽（DESIGN.md §1 第 6 條、§3、§4、§61）：五個步驟的完成狀態與一行摘要；檢核結果就是首頁。純函式，不碰畫面。
 import { monthDay as md, localDay } from '../src/date.js';
 import { overlayOf, rollAbsences } from './roll.js';
 import { creditStats, creditCheck } from './credits.js';
@@ -13,14 +13,19 @@ export const STEPS = Object.freeze([
   { key: 'calendar', num: 3, label: '學期與行事曆', route: '#/calendar', phase: 'prep' },
   { key: 'moves', num: 4, label: '調課單', route: '#/moves', phase: 'weekly' },
   { key: 'leave', num: 5, label: '請假與缺曠', route: '#/leave', phase: 'weekly' },
-  { key: 'overview', num: 6, label: '檢核結果', route: '#/overview', phase: 'weekly' },
 ]);
+
+/** 五步做完看到的結果（首頁，#505）：不是步驟，但待處理清單仍有一組歸在這裡 */
+export const RESULT = Object.freeze({ key: 'overview', num: '⌂', label: '檢核結果', route: '#/home' });
+
+/** 五步都有資料了沒（沒開始的才擋；待確認、缺一部分照樣看得到結果） */
+export const stepsReady = (flow) => flow.steps.every((s) => s.state !== 'todo');
 
 /** 路由名稱 → 第幾步（學生頁、單科明細屬於檢核結果）；不在流程裡的回傳 null */
 export function stepOfRoute(name) {
   if (name === 'student' || name === 'subject') return 'overview';
   if (name === 'roll') return 'leave';   // 週課表補登屬於「請假與缺曠」這一步
-  return STEPS.some((s) => s.key === name) ? name : null;
+  return name === 'overview' || STEPS.some((s) => s.key === name) ? name : null;
 }
 
 const trackedIds = (c) => new Set(trackedStudents(c).map((s) => s.id));
@@ -47,7 +52,7 @@ export function hasAbsenceData(data, classes) {
  * state：done 完成（沒有阻擋問題才打 ✓）、info 有資料但不代表完成（中性）、attn 待確認、todo 未開始、blocked 資料不足
  * @param {object} data 存檔資料
  * @param {{students?:number, heldSubjects?:number, classHeld?:boolean}|null} [verdicts] 檢核結果（目前範圍）：已達人數、暫停判定科數、是否整班暫停；沒有就不寫
- * @param {{ok: boolean}|null} [final] 能不能出報告（app/issues.js 的 finalStatus）：第 6 步摘要和結論卡一致
+ * @param {{ok: boolean}|null} [final] 能不能出報告（app/issues.js 的 finalStatus）：首頁那一列的摘要和結論卡一致
  * @param {{open: object[]}|null} [issues] 待處理清單（app/issues.js）：第 4、5 步的待確認數字讀這一份，和待處理頁一致
  * @returns {{ steps: Array<{key,num,label,route,phase,state,summary}>, prepDone: boolean, guide: boolean, prepCount: number, attention: number }}
  */
@@ -123,6 +128,7 @@ export function flowStatus(data, verdicts = null, issues = null, final = null) {
   const prepDone = prep.every((s) => s.state !== 'todo');
   return {
     steps,
+    result: { ...RESULT, ...st.overview, open: byStep.get('overview') ?? 0 },
     prepDone,
     guide: !prepDone || !hasAtt,   // 第一次匯入缺曠前，底部保留「上一步／下一步」列帶著走
     prepCount: prep.filter((s) => s.state !== 'todo').length,

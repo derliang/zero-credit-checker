@@ -1,7 +1,7 @@
 // 外框（DESIGN.md §3、§4）：頂部第一列、流程導覽列、手機步驟選單、步驟頁首、空白狀態選擇卡
 import { homeroomOf } from '../homeroom.js';
 import { html, icon, raw, modeLabel, officialOf } from '../ui.js';
-import { STEPS, canGoNext } from '../flow.js';
+import { STEPS, RESULT, canGoNext } from '../flow.js';
 import { trackedStudents, trackedClasses, normGrade, countedPeriodsOf } from '../model.js';
 import { periodsText, pmText, MISSING_RULE } from '../../src/wording.js';
 import { gradeOfClass, GRADE_NAMES, compareClassName } from '../dashboard.js';
@@ -22,7 +22,7 @@ const summaryOf = (s, current) => (s.key === current && s.state === 'todo' ? '�
  * kind：ok 已完成／warn 還差／info 有資料或還沒開始；pageWarn 是這頁自己知道的缺漏（可帶一顆處理按鈕）。
  */
 export function stepStatus(flow, key, pageWarn = '') {
-  const s = flow?.steps.find((x) => x.key === key);
+  const s = key === 'overview' ? flow?.result : flow?.steps.find((x) => x.key === key);
   if (!s) return null;
   if (pageWarn) {
     const w = typeof pageWarn === 'string' ? { text: pageWarn } : pageWarn;
@@ -41,7 +41,8 @@ function nextButton(flow, i, status) {
   const cur = flow.steps[i];
   const next = flow.steps[i + 1];
   if (status?.action) return html`<span class="flow-next own">${status.action}</span>`;
-  if (!next) return '';
+  // 第 5 步之後就是首頁的檢核結果
+  if (!next) return complete(cur) && status?.kind !== 'warn' ? html`<a class="flow-next go" href="${RESULT.route}" data-nav="root"><small>下一步</small><b>看檢核結果 ›</b></a>` : '';
   if (complete(cur) && status?.kind !== 'warn') return html`<a class="flow-next go" href="${next.route}" data-nav="root"><small>下一步・第 ${next.num} 步</small><b>${next.label} ›</b></a>`;
   const href = fixRoute(cur);
   const inner = html`<small>這一步還沒完成</small><b>${href === cur.route ? '查看清單' : '去處理 ›'}</b>`;
@@ -89,7 +90,7 @@ export function flowMobile(flow, current, open, pageWarn = '', under = null) {
   const prev = i > 0 ? flow.steps[i - 1] : null;
   return html`<div class="flow-m">
     <div class="flow-m-row"><a class="flow-home${current === 'home' ? ' on' : ''}" href="#/home" data-nav="root" aria-label="首頁" aria-current="${current === 'home' ? 'page' : 'false'}">⌂</a>${prev ? html`<a class="flow-prev" href="${prev.route}" data-nav="root" aria-label="上一步：${prev.label}">${icon('left', 22)}</a>` : html`<span class="flow-prev off" aria-hidden="true">${icon('left', 22)}</span>`}
-      <button type="button" class="flow-m-now ${status?.kind ?? ''}" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog"><b>${shown ? `${shown.num}／6 ${shown.label}` : '工作流程'} ${open ? '▴' : '▾'}</b>${status ? html`<small>${status.text}</small>` : below ? html`<small>${UNDER}</small>` : ''}</button>
+      <button type="button" class="flow-m-now ${status?.kind ?? ''}" data-action="ui-toggle" data-key="stepMenu" aria-expanded="${!!open}" aria-haspopup="dialog"><b>${shown ? `${shown.num}／5 ${shown.label}` : '工作流程'} ${open ? '▴' : '▾'}</b>${status ? html`<small>${status.text}</small>` : below ? html`<small>${UNDER}</small>` : ''}</button>
       ${s ? nextButton(flow, i, status) : ''}</div>
     <div class="flow-m-bar" aria-hidden="true">${flow.steps.map((x) => html`<span class="${x.key === current ? 'now' : x.state}"></span>`)}</div>
   </div>`;
@@ -237,18 +238,18 @@ const complete = (s) => s.state === 'done' || s.state === 'info';
 
 /** 依資料狀態只挑一件事（免學習方案第 1 點）。回傳 { text, label, href } */
 export function nextTask(flow, open = 0, final = null) {
-  const step = flow.steps.slice(0, 5).find((s) => !complete(s));
+  const step = flow.steps.find((s) => !complete(s));
   // 課表不齊：結果是暫定的，不能寫「資料都到齊了」
   if (!open && ['temp', 'none'].includes(final?.key) && step?.state !== 'todo') return { text: '課表還不齊，結果是暫定的', label: '到課表匯入', href: '#/timetable' };
   // 影響結論的事都處理完了：就是可以定案，剩下的只是可再核對
-  if (final?.ok && step?.state !== 'todo') return { text: open ? `可以定案了（另有 ${open} 件可再核對）` : '可以定案了', label: '下載缺課明細表', href: '#/overview' };
+  if (final?.ok && step?.state !== 'todo') return { text: open ? `可以定案了（另有 ${open} 件可再核對）` : '可以定案了', label: '下載缺課明細表', href: '#/home' };
   if (step?.state === 'todo') return { text: NOT_YET[step.key][0], label: NOT_YET[step.key][1], href: step.route };
   if (step) {
     const href = fixRoute(step);
     return { text: `第 ${step.num} 步${step.label}：${step.summary}`, label: href === '#/todo' ? '去處理' : href === '#/settings' ? '到設定修正' : `到第 ${step.num} 步`, href };
   }
   if (open) return { text: `有 ${open} 件待處理`, label: '去處理', href: '#/todo' };
-  return { text: '資料都到齊了', label: '看檢核結果', href: '#/overview' };
+  return { text: '資料都到齊了', label: '看檢核結果', href: '#/home' };
 }
 
 /**
@@ -266,7 +267,7 @@ export function todoButton(issues, open = false, school = null) {
 /** 第 10 項：點「待處理 N」打開的側邊清單：依步驟分組，每件都能直接跳到那一筆 */
 export function todoSide(issues, { stepOf, hrefOf, school = null }) {
   const open = issues?.open ?? [];
-  const groups = STEPS.map((s) => ({ s, items: open.filter((it) => stepOf(it) === s.key) })).filter((g) => g.items.length);
+  const groups = [...STEPS, RESULT].map((s) => ({ s, items: open.filter((it) => stepOf(it) === s.key) })).filter((g) => g.items.length);
   return html`<div class="side-back no-print" data-action="ui-toggle" data-key="todoSide"></div>
   <aside class="drawer todo-side no-print" role="dialog" aria-modal="true" aria-labelledby="todo-side-title">
     <header class="todo-side-head"><h2 id="todo-side-title" tabindex="-1">待處理（${open.length} 件）</h2>

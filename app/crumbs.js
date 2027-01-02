@@ -27,24 +27,19 @@ export function crumbsFor(data, where) {
 function homeCrumbs(data, { args = [], ui = {} }) {
   const owner = args[0] ? data.classes.find((c) => c.students.some((s) => s.id === args[0])) : null;
   const cls = owner ?? (ui.cross ? null : data.classes.find((c) => c.id === data.currentClassId));
-  const home = { label: '首頁', href: '#/home?range=school' };
+  const home = { label: '首頁', href: SCHOOL_HREF };
   if (owner) return [home, { label: owner.name, href: `#/home?class=${encodeURIComponent(owner.id)}` }, { label: seatName(owner.students.find((s) => s.id === args[0])) }];
   if (ui.cross && ui.range) return [home, { label: rangeName(data, ui) }];
-  return cls ? [home, { label: cls.name }] : [{ label: '首頁' }];
+  if (!cls) return [{ label: '首頁' }];
+  return [home, ...gradeCrumb(gradeOfClass(data, cls)), { label: cls.name }];
 }
 
 function pageCrumbs(data, { route, args = [], ui = {} }) {
   const cur = data.classes.find((c) => c.id === data.currentClassId);
-  const result = { label: step('overview').label, href: SCHOOL_HREF };
-  const last = (list) => list.map((x, i) => (i === list.length - 1 ? { label: x.label } : x));
-  if (route === 'overview') {
-    if (ui.cross) return last(ui.range ? [result, { label: rangeName(data, ui) }] : [result]);
-    return last(cur ? [result, ...gradeCrumb(gradeOfClass(data, cur)), { label: cur.name }] : [result]);
-  }
   if (route === 'student' || route === 'subject') {
     const cls = data.classes.find((c) => c.students.some((s) => s.id === args[0])) ?? cur;
     const st = cls?.students.find((s) => s.id === args[0]);
-    const up = [result, ...(cls ? [...gradeCrumb(gradeOfClass(data, cls)), { label: cls.name, href: classHref(cls.id) }] : [])];
+    const up = cls ? [...gradeCrumb(gradeOfClass(data, cls)), { label: cls.name, href: classHref(cls.id) }] : [];
     const who = st ? seatName(st) : '學生';
     if (route === 'student') return [...up, { label: `${who}・${STUDENT_TABS[ui.stuTab] ?? STUDENT_TABS.subjects}` }];
     return [...up, { label: who, href: `#/student/${encodeURIComponent(args[0] ?? '')}?tab=subjects` }, { label: args[1] ?? '' }];

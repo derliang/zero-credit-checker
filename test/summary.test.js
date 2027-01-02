@@ -110,7 +110,7 @@ test('畫面：下載集中兩處（設計稿第 14 項）：學生頁個人檔�
     subject: String(subjectView(s.app, s.cls, s.result, st.student.id, '數學')),
   };
   for (const html of Object.values(pages)) assert.doesNotMatch(html, /data-action="(report-mode|calc-mode)"|pill info">參考試算/);
-  assert.match(pages.overview, /class="ov-dl[\s\S]*data-action="report-bundle" data-scope="flagged"[\s\S]*data-action="slip-all"[\s\S]*data-action="report-summary" data-scope="class" data-kind="xlsx"/);
+  assert.match(pages.overview, /class="hm-dl[\s\S]*data-action="report-bundle" data-scope="flagged"[\s\S]*data-action="slip-all"[\s\S]*data-action="report-summary" data-scope="class" data-kind="xlsx"/);
   assert.doesNotMatch(pages.overview, /data-scope="student-flagged"|data-action="slip-dl"/);
   assert.match(pages.student, /data-action="report-summary" data-scope="student"/);
   assert.match(pages.subject, /下載缺課明細表Word檔<\/button>/);

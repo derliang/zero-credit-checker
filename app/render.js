@@ -35,7 +35,7 @@ import { enhanceWideTables, watchWideTables } from './widetable.js';
 import { measureSticky, watchSticky } from './stickylist.js';
 import { stepMenu, todoSide, openAskDialog, stepHead, scopeText, helpSide } from './views/shell.js';
 import { rangeClasses, rangeName } from './views/rangecard.js';
-import { flowStatus, STEPS } from './flow.js';
+import { flowStatus, STEPS, stepsReady } from './flow.js';
 import { undoBar } from './views/undo.js';
 import { movesAskDialog } from './views/movesconfirm.js';
 import { originalsDialog } from './views/originals.js';
@@ -122,7 +122,7 @@ function renderPage() {
   app.termInfo = { cur: curTerm(), newest: termKeys()[0], readOnly: readOnlyNow(), oldTerm: oldTermNow(), unlocked: app.unlocked.has(curTerm()) && termKeys()[0] !== curTerm() };
   if (r.name === 'import') { location.replace('#/classes'); return; }   // 舊「匯入資料」頁已取消：入口分散到各步驟
   // 常見的舊名稱轉到現在對應的頁（設計稿第二份第 24 項）
-  if (ROUTE_ALIAS[r.name]) { location.replace(`#/${ROUTE_ALIAS[r.name]}`); return; }
+  if (ROUTE_ALIAS[r.name]) { const q = String(r.query); location.replace(`#/${ROUTE_ALIAS[r.name]}${q ? `?${q}` : ''}`); return; }
   if (r.name !== 'classes') delete app.ui.clsFirst;   // 下次進第 1 步重新排：要檢核的班在前
   if (['student', 'subject'].includes(r.name) && r.query.get('class')) {
     // 跨班總覽點進來：切到該生所在班級（返回總覽時仍是跨班）
@@ -168,7 +168,7 @@ function renderPage() {
     location.replace('#/home'); return;
   }
   // 檢核結果 ?range=grade:1（分布列點年級）、?class=（點班級）
-  if (['overview', 'home'].includes(r.name) && (r.query.get('range') || r.query.get('class'))) {
+  if (r.name === 'home' && (r.query.get('range') || r.query.get('class'))) {
     const g = /^grade:(\d)$/.exec(r.query.get('range') ?? '');
     const id = r.query.get('class');
     const before = scopeKey();
@@ -190,7 +190,7 @@ function renderPage() {
   const view = classView(app.data, c);
   if (r.name === 'timetable' && r.query.get('date')) { app.ui.ttDate = r.query.get('date'); app.ui.ttTab = 'actual'; history.replaceState(null, '', '#/timetable'); }
   if (r.name === 'timetable' && r.query.get('tab')) { app.ui.ttTab = r.query.get('tab'); history.replaceState(null, '', '#/timetable'); }
-  if (r.name === 'overview' && r.query.get('anomalies')) { app.ui.showAnomalies = true; }
+  if (r.name === 'home' && r.query.get('anomalies')) { app.ui.showAnomalies = true; }
   if (r.name !== 'moves') app.ui.mvOpen = false;
   if (r.name === 'student') {
     // 換了學生回到「各科判定」；?tab=att 等直接開指定分頁（學生缺曠清單的「看檢核」）
@@ -227,13 +227,6 @@ function renderPage() {
       else body = ready ? todoView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還沒有可處理的資料');
       break;
     }
-    case 'overview': {
-      app.verdictModel = syncVerdicts();
-      if (crossOn) {
-        body = all ? overviewView(app, pseudo, all, { cross: true }) : needs('還不能檢核：需要 0 學分檢核對象與學期日期', stepHead('overview', '檢核結果'));
-      } else body = ready ? overviewView(app, view, result) : needs(result?.error ? `計算發生錯誤：${result.error.message}` : '還不能檢核：需要 0 學分檢核對象與學期日期', stepHead('overview', '檢核結果'));
-      break;
-    }
     case 'student': body = ready ? studentView(app, view, result, r.args[0]) : needs('還不能計算'); break;
     case 'subject': body = ready ? subjectView(app, view, result, r.args[0], r.args[1]) : needs('還不能計算'); break;
     case 'timetable': body = timetableView(app, view, ready ? result : null, scoped); break;
@@ -250,13 +243,16 @@ function renderPage() {
   const issues = crossOn ? (all ? issuesFor(app, pseudo, all) : null) : ready ? issuesFor(app, view, result) : null;
   const final = issues ? finalStatus(crossOn ? all : result, issues) : null;
   const flow = flowStatus(app.data, verdicts, issues, final);
+  // 首頁就是檢核結果（#505）：五步做完直接看結果；沒做完看「還差幾步」；網址帶學生是個人視角
   if (r.name === 'home') {
     app.ui.narrow = !!window.matchMedia?.('(max-width: 719px)').matches;
     const scopeMembers = crossOn ? members : c ? [c] : [];
-    body = homeView(app, {
-      flow, issues, members: scopeMembers, model: homeModel(app.data, app.rev, { classIds: scopeMembers.map((x) => x.id) }),
-      scope: { cross: crossOn, range: app.ui.range, cls: c }, studentId: r.args[0] ? decodeURIComponent(r.args[0]) : '',
-    });
+    const studentId = r.args[0] ? decodeURIComponent(r.args[0]) : '';
+    if (!studentId && stepsReady(flow) && (crossOn ? all : ready)) {
+      app.verdictModel = syncVerdicts();
+      body = crossOn ? overviewView(app, pseudo, all, { cross: true }) : overviewView(app, view, result);
+    } else if (!studentId && stepsReady(flow) && result?.error) body = needs(`計算發生錯誤：${result.error.message}`);
+    else body = homeView(app, { flow, issues, members: scopeMembers, model: homeModel(app.data, app.rev, { classIds: scopeMembers.map((x) => x.id) }), studentId });
   }
   const { cur, under } = stepMarks(r.name);
   // 範圍縮到年級或班級時，「待處理」另寫全校件數（#300）
@@ -307,21 +303,21 @@ function renderPage() {
   applyProjection(root, () => studentNames(app.data));
   restoreFocus(focus);
   paintProblem();
-  const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ home: '首頁', todo: '待處理', overview: '檢核結果', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
+  const page = !KNOWN_ROUTES.includes(r.name) ? '找不到這個頁面' : ({ home: '首頁', todo: '待處理', student: '學生', subject: '單科明細', timetable: '課表', calendar: '學期與行事曆', moves: '調課單', leave: '請假與缺曠', roll: '週課表補登', settings: '設定', classes: '班級與學生', copyright: '版權聲明' })[r.name] ?? '';
   document.title = `${page}・0 學分檢核小幫手`;
 }
 
-const PAGE_NAMES = { todo: '待處理', overview: '檢核結果', roll: '週課表補登', settings: '設定', copyright: '版權聲明' };
+const PAGE_NAMES = { todo: '待處理', roll: '週課表補登', settings: '設定', copyright: '版權聲明' };
 
-const KNOWN_ROUTES = ['home', 'todo', 'overview', 'student', 'subject', 'timetable', 'calendar', 'moves', 'leave', 'roll', 'settings', 'classes', 'copyright'];
+const KNOWN_ROUTES = ['home', 'todo', 'student', 'subject', 'timetable', 'calendar', 'moves', 'leave', 'roll', 'settings', 'classes', 'copyright'];
 
-const ROUTE_ALIAS = { semester: 'calendar', term: 'calendar', absences: 'leave', attendance: 'leave', results: 'overview', check: 'overview' };
+const ROUTE_ALIAS = { semester: 'calendar', term: 'calendar', absences: 'leave', attendance: 'leave', results: 'home', check: 'home', overview: 'home' };
 
 /** 不存在的網址：有名字的頁面、回得去的按鈕（設計稿第二份第 24 項） */
 function notFound(back) {
   return html`<div class="page">
     <div class="card empty-state"><h2>找不到這個頁面</h2><p>網址可能打錯，或是舊版的連結。</p>
-    <div class="actions"><a class="btn primary" href="#/overview" data-nav="root">回檢核結果</a>${back && back.hash !== '#/overview' ? html` <a class="btn" href="${back.hash}" data-nav="back">回上一頁</a>` : ''}</div></div></div>`;
+    <div class="actions"><a class="btn primary" href="#/home" data-nav="root">回首頁</a>${back && back.hash !== '#/home' ? html` <a class="btn" href="${back.hash}" data-nav="back">回上一頁</a>` : ''}</div></div></div>`;
 }
 
 /** 位置列：麵包屑只看路由與範圍，返回鈕看足跡 */
@@ -333,7 +329,6 @@ function pageLoc(r) {
 function hereLabel(r) {
   const step = STEPS.find((s) => s.key === r.name);
   if (r.name === 'home') return '首頁';
-  if (r.name === 'overview') return '檢核結果';
   if (step) return `第 ${step.num} 步 ${step.label}`;
   if (r.name === 'student' || r.name === 'subject') {
     const s = app.data.classes.flatMap((c) => c.students).find((x) => x.id === r.args[0]);

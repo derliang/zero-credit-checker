@@ -176,11 +176,14 @@ export const UI_FIELDS = {
   rollReason: {},
   rollUntil: {},
 
-  // ---------- 第 6 步：檢核結果、待處理、學生頁 ----------
+  // ---------- 檢核結果（首頁）、待處理、學生頁 ----------
   showAnomalies: { init: false },
   issueAt: {},
   pendOpen: {},
   ovAll: {},
+  ovPage: {},                                          // 首頁的分頁（sum 總覽、list、chart、cls、todo）
+  ovGroups: {},                                        // 名單裡展開的班
+  ovFolds: {},                                         // 「待辦與定案」展開的區塊
   ovClosed: {},
   ovFilter: {},
   ovMatrix: { init: true },

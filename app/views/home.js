@@ -1,23 +1,18 @@
-// 首頁 #/home（DESIGN.md §52；模擬頁 H1～H4）：上半請假儀表板（跟著「目前查看」換全校、年級、班級、個人），下半控制中心。
-// 首頁只放數字和連結；判定表與名單在第 6 步檢核結果。
+// 首頁的圖卡（和檢核結果合併後由 app/views/overview.js 使用），以及個人視角、「還差幾步」畫面（DESIGN.md §52、§61）。
 import { fileIcon } from '../filebtn.js';
 import { html, raw, fmtDate } from '../ui.js';
-import { officialModeOf } from '../../src/constants.js';
-import { movesOf } from '../model.js';
-import { GRADE_NAMES } from '../dashboard.js';
-import { homeroomOf } from '../homeroom.js';
-import { mondayOf, addDays } from '../../src/date.js';
+import { addDays } from '../../src/date.js';
 import {
-  MIX, allLeaves, weekly, weekTotals, reachedAsOf, levelStudents, halfSummary, topClasses, streaks,
-  weekdayPeriod, typeMix, studentWeeks, WEEK_PAGE, calendarGrid, subjectMargins, rollEditCount,
+  MIX, weekly, topClasses, streaks,
+  weekdayPeriod, typeMix, studentWeeks, WEEK_PAGE, calendarGrid, subjectMargins,
 } from '../home.js';
 import { weekNo, weekMonday } from '../../src/weeks.js';
 import { chartCard, heatCell, heatLevel } from './chartcard.js';
 import { seatName } from './overview.js';
 import { typeLabel } from '../leavecounts.js';
-import { TERMS } from '../../src/wording.js';
 import { printHead } from '../printhead.js';
-import { WAIVED_TEXT, waivedNote, waivedTag } from '../decisionlist.js';
+import { homeBar, quickDownloads } from './homebar.js';
+import { waivedNote, waivedTag } from '../decisionlist.js';
 
 const enc = encodeURIComponent;
 export const homeClassHref = (id) => `#/home?class=${enc(id)}`;
@@ -29,43 +24,22 @@ const WEEKDAYS = ['週一', '週二', '週三', '週四', '週五'];
 const day = (iso) => fmtDate(iso);
 const nameOf = (s) => seatName(s);
 
-// ---------- 四格數字 ----------
+// ---------- 個人視角的四格數字 ----------
 
 const stat = (label, value, note = '') => html`<div class="home-stat card"><span class="small muted">${label}</span><b class="home-num">${value}</b>${note ? html`<span class="small">${note}</span>` : ''}</div>`;
 const asOfNote = (model) => (model.stale ? html`<span class="pill warn">! 資料到 ${day(model.through)}</span>` : '');
 const pill = (cls, text) => html`<span class="pill ${cls}">${text}</span>`;
 
-function stats(app, model, leaves, view) {
-  const mode = officialModeOf(app.data.settings.officialMode);
+function studentStats(app, model, view) {
   const stale = asOfNote(model);
-  const wk = weekTotals(app.data, leaves, model);
-  const weekStat = view.kind === 'student'
-    ? stat('列入各科（全學期）', `${view.row.counted} 節`, html`${['absent', 'personal', 'missing'].map((t) => `${typeLabel(t)} ${view.row.types?.[t] ?? 0}`).join('・')} ${stale}`)
-    : stat(view.kind === 'class' ? `本週請假（${view.cls.name}）` : '本週請假', wk ? `${wk.now} 節` : '—',
-      wk ? (wk.prev == null ? '第一週' : wk.now === wk.prev ? '和上週相同' : `比上週${wk.now > wk.prev ? '多' : '少'} ${Math.abs(wk.now - wk.prev)} 節`)
-        : html`${stale} ${model.stale ? '本週還沒有缺曠資料' : '還沒有缺曠資料'}`);
-  const half = halfSummary(model);
-  if (view.kind === 'student') {
-    const row = view.row;
-    const reached = row.model?.subjects.filter((s) => s.level === 'reached') ?? [];
-    const closest = row.model?.subjects.filter((s) => s.level !== 'reached' && s.left != null).sort((a, b) => a.left - b.left)[0];
-    const h = view.cls.half.get(row.student.id);
-    return html`<div class="home-stats">${weekStat}
-      ${stat('已達 1/3', `${reached.length} 科`, html`${reached.length ? html`${pill('danger', '✕ 已達')} ${reached.map((s, i) => html`${i ? '、' : ''}${s.subject}${waivedTag(app.data, view.cls.id, row.student.id, s.subject)}`)}` : ''} ${stale}`)}
-      ${stat('最接近的科目', closest?.subject ?? '—', html`${closest ? html`${closest.level === 'near' ? pill('warn', '! 預警') : ''} 再缺 ${closest.left} 節就達 1/3` : ''} ${stale}`)}
-      ${stat('1/2 適性輔導', h?.total ? `${Math.round((h.missed / h.total) * 100)}%` : '—', html`${h?.total ? `${h.missed} 節／${h.total} 節，門檻 ${Math.ceil(h.total / 2)} 節（公假除外）` : ''} ${stale}`)}</div>`;
-  }
-  const reached = levelStudents(model, 'reached');
-  const subjects = reached.reduce((n, s) => n + s.model.subjects.filter((x) => x.level === 'reached').length, 0);
-  const prevEnd = model.week > 1 ? addDays(weekMonday(app.data, model.week), -1) : '';
-  const before = prevEnd ? reachedAsOf(model, mode, prevEnd) : null;
-  const diff = before ? reached.length - before.students : 0;
-  const near = levelStudents(model, 'near');
-  const who = (list) => (view.kind === 'class' && list.length ? `${nameOf(list[0].student)}${list.length > 1 ? ' 等' : ''}` : '');
-  return html`<div class="home-stats">${weekStat}
-    ${stat('已達 1/3', `${reached.length} 人・${subjects} 科次`, html`${reached.length ? pill('danger', '✕ 已達') : ''} ${who(reached) || (diff > 0 ? `比上週多 ${diff} 人` : '')} ${stale}`)}
-    ${stat('預警', `${near.length} 人`, html`${near.length ? pill('warn', '! 預警') : ''} ${who(near) || (near.length ? '再缺幾節就達 1/3' : '')} ${stale}`)}
-    ${stat('達 1/2 要適性輔導', `${half.reached} 人`, html`${half.reached ? '公假除外' : half.closest ? `最接近達 ${half.closest}%` : ''} ${stale}`)}</div>`;
+  const row = view.row;
+  const reached = row.model?.subjects.filter((s) => s.level === 'reached') ?? [];
+  const closest = row.model?.subjects.filter((s) => s.level !== 'reached' && s.left != null).sort((a, b) => a.left - b.left)[0];
+  const h = view.cls.half.get(row.student.id);
+  return html`<div class="home-stats">${stat('列入各科（全學期）', `${row.counted} 節`, html`${['absent', 'personal', 'missing'].map((t) => `${typeLabel(t)} ${row.types?.[t] ?? 0}`).join('・')} ${stale}`)}
+    ${stat('已達 1/3', `${reached.length} 科`, html`${reached.length ? html`${pill('danger', '✕ 已達')} ${reached.map((s, i) => html`${i ? '、' : ''}${s.subject}${waivedTag(app.data, view.cls.id, row.student.id, s.subject)}`)}` : ''} ${stale}`)}
+    ${stat('最接近的科目', closest?.subject ?? '—', html`${closest ? html`${closest.level === 'near' ? pill('warn', '! 預警') : ''} 再缺 ${closest.left} 節就達 1/3` : ''} ${stale}`)}
+    ${stat('1/2 適性輔導', h?.total ? `${Math.round((h.missed / h.total) * 100)}%` : '—', html`${h?.total ? `${h.missed} 節／${h.total} 節，門檻 ${Math.ceil(h.total / 2)} 節（公假除外）` : ''} ${stale}`)}</div>`;
 }
 
 // ---------- 圖 ----------
@@ -205,7 +179,7 @@ function marginTab(row, noteOf) {
   return { body, point: reached.length ? `${reached.join('、')}已達 1/3。` : list.length ? '目前沒有科目達 1/3。' : '目前沒有缺課紀錄。' };
 }
 
-function chartFor(app, model, leaves, view) {
+export function homeChart(app, model, leaves, view) {
   const ui = app.ui;
   const data = app.data;
   let title;
@@ -229,7 +203,7 @@ function chartFor(app, model, leaves, view) {
 
 // ---------- 右欄 ----------
 
-function streakCard(app, model) {
+export function streakCard(app, model) {
   const list = streaks(app.data, model);
   return html`<section class="card"><h2>連續缺課 3 天以上</h2>
     ${list.length ? html`<div class="scroll"><table class="t"><thead><tr><th>班級</th><th>學生</th><th>連續天數</th><th>最後到校</th><th class="no-print">操作</th></tr></thead>
@@ -238,7 +212,7 @@ function streakCard(app, model) {
     <p class="small muted">給輔導室提早介入；不含公假。第 1～7 節都有請假紀錄才算一天，假日不中斷。</p></section>`;
 }
 
-function topCard(app, model) {
+export function topCard(app, model) {
   const list = model.stale ? [] : topClasses(app.data, model);
   const max = Math.max(1, ...list.map((c) => c.total));
   return html`<section class="card"><h2>本週請假最多的班</h2>
@@ -249,122 +223,50 @@ function topCard(app, model) {
 function studentSide(view) {
   const sid = view.row.student.id;
   return html`<section class="card no-print"><h2>這位學生</h2><div class="actions">
-    <a class="btn" href="#/student/${enc(sid)}?class=${enc(view.cls.id)}">各科判定（第 6 步）</a>
+    <a class="btn" href="#/student/${enc(sid)}?class=${enc(view.cls.id)}">各科判定</a>
     <button type="button" class="btn" data-action="dl-open-dialog" data-scope="student" data-cls="${view.cls.id}" data-student="${sid}" data-report="slip">${fileIcon('files')}下載預警單</button></div></section>`;
 }
 
-/** 只在列印時出現的「已達 1/3 的學生」（§53.6、模擬頁 E4）：畫面上的名單在第 6 步 */
-function printReached(data, model) {
-  const rows = model.classes.filter((c) => c.hasData).flatMap((c) => c.students.filter((s) => !s.pending && s.level === 'reached').map((s) => ({
-    className: c.name, student: s.student, n: [...c.used].filter((k) => k.startsWith(`${s.student.id}|`)).length, subjects: s.model.subjects.filter((x) => x.level === 'reached').length,
-    waived: s.model.subjects.filter((x) => x.level === 'reached' && waivedNote(data, c.id, s.student.id, x.subject)).map((x) => x.subject),
-  }))).sort((a, b) => b.n - a.n);
-  return html`<section class="card print-only home-print-reached"><h2>已達 1/3 的學生</h2>
-    ${rows.length ? html`<table class="t"><thead><tr><th>班級</th><th>學生</th><th>${TERMS.inSubjects}</th><th>狀態</th></tr></thead>
-      <tbody>${rows.map((r) => html`<tr><td>${r.className}</td><td>${nameOf(r.student)}</td><td>${r.n}</td><td>✕ ${r.subjects} 科${r.waived.length ? `（${r.waived.join('、')} ${WAIVED_TEXT}）` : ''}</td></tr>`)}</tbody></table>` : html`<p>目前沒有人已達 1/3。</p>`}</section>`;
-}
+// ---------- 五步還沒做完（#505） ----------
 
-// ---------- 控制中心 ----------
+const STEP_GO = { classes: '匯入學生名冊', timetable: '匯入全校課表', calendar: '設定學期', moves: '匯入調課單', leave: '匯入缺曠檔' };
+const STEP_TODO = { moves: '還沒匯入；這學期沒有調課也可以在調課單頁標記', leave: '還沒有缺曠資料' };
 
-/** 拼圖狀態：ok 完成、warn 待確認、gap 缺資料 */
-export function tileOf(step, model) {
-  const stale = model.ready ? model.stale : null;
-  let kind = step.state === 'done' ? 'ok' : step.state === 'attn' ? 'warn' : step.state === 'info' && step.key === 'overview' && step.summary !== '尚未匯入缺曠' ? 'ok' : 'gap';
-  let summary = step.summary;
-  let mark = kind === 'ok' ? '✓ 完成' : kind === 'warn' ? `! ${step.summary}` : '! 缺資料';
-  if (step.key === 'leave' && model.ready && model.through) {
-    summary = `資料到 ${day(model.through)}`;
-    if (stale) { kind = 'gap'; mark = `! 少 ${stale.weeks.length || 1} 週`; }
-  }
-  if (step.key === 'overview' && model.ready && model.through) {
-    summary = `已達 ${levelStudents(model, 'reached').length} 人・預警 ${levelStudents(model, 'near').length} 人`;
-    if (stale && kind !== 'gap') mark = `! 只算到 ${day(model.through)}`;
-  }
-  return { kind, summary, mark, stale: !!stale && step.key === 'overview' };
-}
-
-function tiles(flow, model) {
-  return html`<div class="home-tiles">${flow.steps.map((s) => {
-    const t = tileOf(s, model);
-    return html`<a class="home-tile ${t.kind}" href="${s.route}" data-nav="root"><span class="small muted">第 ${s.num} 步</span><b>${s.label}</b><span class="small">${t.summary}</span>
-      <span class="pill ${t.kind === 'ok' && !t.stale ? 'ok' : 'warn'}">${t.mark}</span></a>`;
-  })}</div>`;
-}
-
-function todoRows(app, model, members, issues, view) {
-  const rows = [];
-  const pending = members.reduce((n, c) => n + movesOf(app.data, c, { withPending: true }).filter((m) => m.pending).length, 0);
-  if (pending) rows.push({ mark: '!', text: `${view.kind === 'class' ? '本班' : '調課單'}有 ${pending} 筆調課待確認，確認前照原課表計算`, label: '去確認', href: '#/moves?move=pending' });
-  if (model.ready) {
-    if (!model.through) rows.push({ mark: '!', text: '還沒有缺曠資料', label: '匯入缺曠檔', href: '#/leave' });
-    else if (model.stale) rows.push({ mark: '!', text: `缺曠檔少了第 ${model.stale.weeks.join('、')} 週（之後 ${model.stale.days} 個上課日沒有紀錄）`, label: '匯入缺曠檔', href: '#/leave' });
-    else if (model.through < mondayOf(model.today) && model.today <= app.data.semester.endDate) rows.push({ mark: '●', text: `本週的缺曠檔還沒匯入（資料到 ${day(model.through)}）`, label: '匯入缺曠檔', href: '#/leave' });
-    if (model.behind.length) rows.push({ mark: '!', text: `${model.behind.map((c) => c.name).slice(0, 4).join('、')}${model.behind.length > 4 ? `等 ${model.behind.length} 班` : ''}缺曠資料不完整`, label: '匯入缺曠檔', href: '#/leave' });
-    if (view.kind === 'class') {
-      const n = rollEditCount(view.cls);
-      if (n) rows.push({ mark: '●', text: `本班有 ${n} 格補登，和學務處紀錄不同`, label: '看補登', href: '#/roll' });
-    }
-  }
-  const open = issues?.open.length ?? 0;
-  if (open) rows.push({ mark: '●', text: `待處理 ${open} 件`, label: '看待處理', href: '#/todo' });
-  return rows;
-}
-
-function downloads(view) {
-  const attrs = view.kind === 'class' ? raw(`data-scope="class" data-cls="${view.cls.id.replace(/"/g, '&quot;')}"`) : raw('data-scope="school"');
-  const btn = (report, label) => html`<button type="button" class="btn sm" data-action="dl-open-dialog" data-report="${report}" ${attrs}>${fileIcon('files')}${label}</button>`;
-  return html`<div class="home-downloads"><h3>常用下載</h3>${btn('slip', '預警單')}${view.kind === 'school' ? btn('school', '全校總表') : ''}${btn('evidence', '缺課明細表')}</div>`;
-}
-
-function controlCenter(app, { flow, model, members, issues, view }) {
-  const rows = todoRows(app, model, members, issues, view);
-  const body = html`${tiles(flow, model)}
-    <div class="home-bottom"><div class="home-week"><h3>本週該做</h3>
-      ${rows.length ? html`<ul class="plain-list">${rows.map((r) => html`<li><span>${r.mark} ${r.text}</span><a class="btn sm" href="${r.href}">${r.label}</a></li>`)}</ul>` : html`<p class="small muted">✓ 這週沒有要做的事。</p>`}</div>
-      ${model.ready ? downloads(view) : ''}</div>`;
-  if (view.kind === 'student') {
-    const done = flow.steps.filter((s) => tileOf(s, model).kind === 'ok').length;
-    return html`<details class="card home-center"><summary>控制中心　本班六塊拼圖：${done} 塊完成${done < 6 ? `，! ${6 - done} 塊待處理` : ''}</summary>${body}</details>`;
-  }
-  return html`<section class="card home-center" aria-labelledby="home-center-h"><div class="card-head"><h2 id="home-center-h">控制中心</h2><span class="small muted">六塊拼圖拼齊，上面的數字才完整；點一塊進那一步</span></div>${body}</section>`;
+function stepList(flow) {
+  const left = flow.steps.filter((s) => s.state === 'todo');
+  const title = left.length ? `還差 ${left.length} 步就看得到檢核結果` : `還看不到檢核結果：${flow.result.summary}`;
+  return html`<div class="page home"><div class="page-head"><div class="ph-main"><h1>${title}</h1><p class="sub">五步做完，這一頁就是檢核結果。</p></div></div>
+    <section class="card" aria-label="五個步驟"><ol class="hm-steps">${flow.steps.map((s) => {
+    const todo = s.state === 'todo';
+    const now = todo && s === left[0];
+    return html`<li class="hm-step"><span class="num ${todo ? (now ? 'now' : '') : s.state === 'attn' ? 'attn' : 'done'}">${s.num}</span>
+      <span class="hm-step-t"><b>${s.label}</b><span class="small muted">${todo ? STEP_TODO[s.key] ?? s.summary : `${s.state === 'attn' ? '! ' : '✓ '}${s.summary}`}</span></span>
+      ${todo || s.state === 'attn' ? html`<a class="btn sm${now ? ' primary' : ''}" href="${s.route}">${todo ? STEP_GO[s.key] : '去處理'}</a>` : ''}</li>`;
+  })}</ol></section></div>`;
 }
 
 // ---------- 整頁 ----------
 
 /**
+ * 個人視角與「還差幾步」畫面。全校、年級、班級做完五步後由 overviewView 畫（app/render.js 決定）。
  * @param {object} app
- * @param {{ flow: object, issues: object|null, model: object, members: object[], scope: { cross: boolean, range?: object, cls?: object }, studentId?: string }} o
+ * @param {{ flow: object, issues: object|null, model: object, members: object[], studentId?: string }} o
  */
-export function homeView(app, { flow, issues, model, members, scope, studentId }) {
-  const scopeName = scope.cross ? (scope.range?.grade != null ? GRADE_NAMES[scope.range.grade] : '全校') : scope.cls?.name ?? '';
-  let view = { kind: scope.cross ? (scope.range?.grade != null ? 'grade' : 'school') : 'class', label: scopeName };
-  if (model.ready && !scope.cross) {
-    view.cls = model.classes[0];
-    const row = studentId ? view.cls.students.find((s) => s.student.id === studentId) : null;
-    if (row) view = { kind: 'student', cls: view.cls, row, label: nameOf(row.student) };
-  }
-  const head = view.kind === 'student' ? `${view.label} 請假情形` : `${scopeName}請假情形`;
-  if (!model.ready) {
-    return html`<div class="page home"><div class="page-head"><div class="ph-main"><h1>${head}</h1><p class="sub">資料還不齊，拼齊下面幾塊就看得到數字。</p></div></div>
-      ${controlCenter(app, { flow, model, members, issues, view })}</div>`;
-  }
-  const leaves = view.kind === 'student' ? view.cls.leaves.filter((x) => x.sid === view.row.student.id) : allLeaves(model);
-  const teacher = view.kind === 'class' ? homeroomOf(app.data, view.cls.cls) : '';
-  const sub = model.through
-    ? `${view.kind === 'student' ? `${view.cls.name}・` : teacher ? `導師：${teacher}・` : ''}缺曠資料到第 ${model.week} 週　${day(model.through)}`
-    : '還沒有缺曠資料';
-  const stale = model.stale ? html`<div class="note warn home-stale">! 缺曠資料只到 ${day(model.through)}，少了 ${model.stale.weeks.length || 1} 週。下面的數字都只算到那天。<a class="btn sm primary no-print" href="#/leave">匯入缺曠檔</a></div>`
-    : !model.through ? html`<div class="note warn home-stale">! 還沒有缺曠資料。<a class="btn sm primary no-print" href="#/leave">匯入缺曠檔</a></div>` : '';
+export function homeView(app, { flow, issues, model, members, studentId }) {
+  const cls = model.ready && studentId ? model.classes.find((c) => c.students.some((s) => s.student.id === studentId)) : null;
+  if (!cls) return stepList(flow);
+  const row = cls.students.find((s) => s.student.id === studentId);
+  const view = { kind: 'student', cls, row, label: nameOf(row.student) };
+  const leaves = cls.leaves.filter((x) => x.sid === studentId);
+  const sub = model.through ? `${cls.name}・缺曠資料到第 ${model.week} 週　${day(model.through)}` : '還沒有缺曠資料';
   return html`<div class="page home">
-    <div class="page-head"><div class="ph-main"><h1>${head}</h1><p class="sub">${sub}</p></div></div>
+    <div class="page-head"><div class="ph-main"><h1>${view.label} 請假情形</h1><p class="sub">${sub}</p></div></div>
     ${printHead(app.data, model.through)}
-    ${stale}
-    ${stats(app, model, leaves, view)}
+    ${homeBar(app, { classes: members, model, view, issues, downloads: quickDownloads(view) })}
+    ${studentStats(app, model, view)}
     <div class="home-main">
-      ${chartFor(app, model, leaves, view)}
-      <div class="home-side">${view.kind === 'student' ? studentSide(view) : html`${view.kind !== 'class' ? topCard(app, model) : ''}${streakCard(app, model)}`}</div>
+      ${homeChart(app, model, leaves, view)}
+      <div class="home-side">${studentSide(view)}</div>
     </div>
-    ${view.kind === 'student' ? '' : printReached(app.data, model)}
-    ${controlCenter(app, { flow, model, members, issues, view })}
   </div>`;
 }

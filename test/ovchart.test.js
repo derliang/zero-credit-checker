@@ -8,7 +8,6 @@ import { freshUi } from '../app/ui.js';
 import { overviewView } from '../app/views/overview.js';
 import { riskRows, riskGrid, weeklyLevels, slotDetail } from '../app/ovchart.js';
 import { homeModel } from '../app/home.js';
-import { homeView } from '../app/views/home.js';
 import { printHead, printTime } from '../app/printhead.js';
 
 const data = normalizeData(demoData());
@@ -51,14 +50,14 @@ test('每週人數：依缺課日期累計，跨過門檻的那一週才算；�
   assert.deepEqual(weeks.map((w) => [w.remind, w.near, w.reached]), [[0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 0, 1]]);
 });
 
-test('學生×週（#495～#497）：一次 10 週、前後段切換、排序與假別，首頁和檢核結果一樣', () => {
+test('學生×週（#495～#497）：一次 10 週、前後段切換、排序與假別', () => {
   const table = (out) => out.slice(out.indexOf('stu-week"'), out.indexOf('</table>', out.indexOf('stu-week"')));
   const weeksIn = (out) => [...table(out).matchAll(/class="wk">第(\d+)週/g)].map((m) => Number(m[1]));
   const m = homeModel(data, 1, { classIds: [members[0].id] });
   assert.ok(m.totalWeeks > 10);
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-  const home = (ui) => String(homeView(app(ui), { flow: { steps: [] }, issues: { open: [] }, model: m, members: [members[0]], scope: { cross: false, cls: members[0] } }));
-  for (const draw of [home, (ui) => one({ ovchartTab: 'stuweek', ...ui })]) {
+  {
+    const draw = one;   // 首頁就是檢核結果（#505）：班級畫面的圖表分頁
     const first = draw({ stuWeekHalf: '1' });
     assert.deepEqual(weeksIn(first), range(1, 10));
     assert.match(first, /data-key="stuWeekHalf" data-value="2">後十週/);
@@ -95,7 +94,8 @@ test('看全校：主圖是風險分布，點格子在圖下列出名單', () =>
 test('看單一班：節次熱度是主圖，點格子列出學生與日期；另有風險分布、每週趨勢、學生×週', () => {
   const out = card(one());
   assert.match(out, /aria-selected="true"[^>]*>節次熱度/);
-  for (const label of ['風險分布', '每週趨勢', '學生×週']) assert.match(out, new RegExp(`>${label}</button>`));
+  for (const label of ['風險分布', '每週趨勢']) assert.match(out, new RegExp(`>${label}</button>`));
+  assert.match(one(), />學生×週<\/button>/);
   const key = /data-key="ovSlot" data-value="([^"]+)"/.exec(out)[1];
   assert.match(card(one({ ovSlot: key })), /class="risk-detail"[^]*#\/student\//);
 });
@@ -119,18 +119,17 @@ test('列印頁首：列印時間、資料到哪天；投影模式開著時寫�
   try { assert.match(String(printHead(d, '')), /沒有缺曠資料）　投影模式：姓名已隱藏/); } finally { delete globalThis.sessionStorage; }
 });
 
-test('首頁與檢核結果都有列印頁首；首頁另附只印的已達名單', () => {
+test('首頁有列印頁首；分頁內容與按班收合的名單列印時全部印出（#528）', () => {
   assert.match(school(), /class="print-only print-head"/);
-  const model = homeModel(data, 1, { classIds: members.map((c) => c.id), today: '2026-12-31' });
-  const html = String(homeView(app({ cross: true }), { flow: { steps: [] }, issues: null, model, members, scope: { cross: true, cls: members[0] } }));
-  assert.match(html, /class="print-only print-head"/);
-  assert.match(html, /home-print-reached[^]*已達 1\/3 的學生/);
+  const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(css, /@media screen \{ \.pg-off \{ display: none !important; \} \}/);
+  assert.match(school(), /class="pg-panel pg-off" id="pg-list"[\s\S]*class="ov-group-body pg-off">\s*<div class="ov-person">/);
 });
 
-test('列印樣式：控制中心不印、圖表卡不跨頁、分頁名稱印在圖上方', () => {
+test('列印樣式：下載鈕不印、圖表卡不跨頁、分頁名稱印在圖上方', () => {
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
   assert.match(css, /\.print-only \{ display: none; \}/);
-  assert.match(css, /\.projection-note, \.home-center \{ display: none !important; \}/);
+  assert.match(css, /\.projection-note, \.hm-dl \{ display: none !important; \}/);
   assert.match(css, /\.chart-card, \.exc \{ break-inside: avoid; \}/);
   assert.match(school(), /<h3 class="print-only">風險分布<\/h3>/);
 });

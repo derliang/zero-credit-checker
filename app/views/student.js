@@ -120,7 +120,7 @@ function slotChoice(app, cls, result, att, studentId, date, slot) {
 
 export function studentView(app, cls, result, studentId) {
   const st = result.students.find((s) => s.student.id === studentId);
-  if (!st) return html`<div class="page"><div class="card empty-state">找不到這位學生。<a class="btn" href="#/overview">回檢核結果</a></div></div>`;
+  if (!st) return html`<div class="page"><div class="card empty-state">找不到這位學生。<a class="btn" href="#/home">回首頁</a></div></div>`;
   const variant = app.ui.variant;
   const doubts = totalDoubts(app.data, cls, result);
   const subs = st.subjects;

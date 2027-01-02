@@ -77,8 +77,12 @@ export function toast(msg, action) {
   document.body.appendChild(el);
   // 對話框開著時放在標題列下方，不蓋住右上角的 ✕；平常放在頂端導覽（含步驟條）下方，不遮住步驟條（設計稿第二份第 28 項）
   setTimeout(() => {
-    const head = document.querySelector('.dialog-back .dialog > header') ?? document.querySelector('.nav');
-    if (head) { el.style.top = `${Math.max(12, head.getBoundingClientRect().bottom + 8)}px`; el.style.bottom = 'auto'; }
+    const dialog = document.querySelector('.dialog-back .dialog > header');
+    const head = dialog ?? document.querySelector('.nav');
+    // 位置列（右邊有「復原這次套用」與路徑）還看得到時，放在它下面，不蓋住
+    const row = dialog ? null : document.querySelector('.loc-row') ?? document.querySelector('.crumbs.loc');
+    const below = Math.max(head?.getBoundingClientRect().bottom ?? 0, row?.getBoundingClientRect().bottom ?? 0);
+    if (below) { el.style.top = `${Math.max(12, below + 8)}px`; el.style.bottom = 'auto'; }
   });
   setTimeout(() => el.remove(), Math.max(action ? 10000 : 3000, msg.length * 100));
 }

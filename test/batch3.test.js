@@ -265,6 +265,8 @@ test('提示不蓋住底部按鈕；錯誤訊息持續顯示在操作位置', ()
   const css = readFileSync(new URL('../app/styles.css', import.meta.url), 'utf8');
   const main = appSource();
   assert.match(css, /\.toast \{ position: fixed; top: 72px;/);
+  // 浮動提示放在位置列下面，不蓋住列上的文字
+  assert.match(main, /querySelector\('\.loc-row'\) \?\? document\.querySelector\('\.crumbs\.loc'\)/);
   assert.match(main, /function problem\(msg\)/);
   assert.match(main, /problem\(`發生錯誤：\$\{err\.message\}`\)/);
   assert.doesNotMatch(main, /[^.\w]toast\(`發生錯誤/);

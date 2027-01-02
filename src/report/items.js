@@ -55,8 +55,8 @@ export const ITEMS = Object.freeze({
     sections: list([['tiles', '人數總覽'], ['todo', '要先處理的'], ['grades', '各年級'], ['charts', '圖表頁'], ['reached', '已達名單'], ['near', '預警名單'], ['remind', '提醒名單'], ['classes', '班級分布'], ['subjects', '科目分布'], ['complete', '資料完整度'], ['basis', '計算依據'], ['sign', '簽核欄']]),
     tables: [
       cols('list', '名單', [['ratio', '缺／應出席'], ['leave', '曠・事'], ['gap', '超過／還差幾節'], ['crossing', '達標日']]),
-      cols('classes', '班級分布', [['teacher', '導師'], ['absent', '曠課節'], ['personal', '事假節'], ['status', '資料狀態']]),
-      cols('subjects', '科目分布', [['classes', '班數'], ['absent', '曠課節'], ['personal', '事假節'], ['total', '人次合計']]),
+      cols('classes', '班級分布', [['teacher', '導師'], ['absent', '曠課'], ['personal', '事假'], ['status', '資料狀態']]),
+      cols('subjects', '科目分布', [['classes', '班數'], ['absent', '曠課'], ['personal', '事假'], ['total', '人次合計']]),
     ],
   },
   todo: {

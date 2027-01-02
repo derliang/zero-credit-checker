@@ -44,11 +44,11 @@ function barTable(bar, cellWidth) {
   const tiny = `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>`;
   const cells = [
     ...segs.map((x) => ({ paras: [tiny], fill: x.fill, borders: NO_BORDERS })),
-    ...(labelW ? [{ paras: [P([{ text: ` ${bar.label}`, b: true, sz: SZ.dense }], { line: 200 })], borders: NO_BORDERS }] : []),
+    ...(labelW ? [{ paras: [P([{ text: ` ${bar.label}`, b: true, sz: SZ.dense }])], borders: NO_BORDERS }] : []),
     ...(rest ? [{ paras: [tiny], borders: NO_BORDERS }] : []),
   ];
   const widths = [...segs.map((x) => x.w), ...(labelW ? [labelW] : []), ...(rest ? [rest] : [])];
-  return table([cells], widths, { noBorders: true, padV: 0, padH: 0, rowHeight: labelW ? 200 : 150, rowRule: 'exact' }) + tiny;
+  return table([cells], widths, { noBorders: true, padV: 0, padH: 0, rowHeight: labelW ? 280 : 150, rowRule: labelW ? 'atLeast' : 'exact' }) + tiny;
 }
 
 function wordCell(c, width, o = {}) {
@@ -164,7 +164,7 @@ function wordBlock(b) {
     }
     case 'p': return P(runs(b.parts, { sz: SZ.note, color: MUTE }), { after: 80, line: 250 });
     case 'h2': return P([{ text: b.text, b: true, sz: SZ.head }], { keepNext: true, before: 160, after: 60 });
-    case 'box': return table([[{ paras: [P([{ text: b.head, b: true, sz: SZ.body }]), P([{ text: b.text, sz: SZ.dense }])], borders: around({ sz: 16, color: INK }) }]], [PAGE_W], { noBorders: true, padV: 60, padH: 150 }) + gapPara(120);
+    case 'box': return table([[{ paras: [P([{ text: b.head, b: true, sz: SZ.body }]), ...(b.lines ?? [b.text]).map((t) => P([{ text: t, sz: SZ.dense }]))], borders: around({ sz: 16, color: INK }) }]], [PAGE_W], { noBorders: true, padV: 60, padH: 150 }) + gapPara(120);
     case 'table': return wordTable(b) + gapPara(150);
     case 'break': return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>';
     case 'sign': {
@@ -233,7 +233,7 @@ function blockHtml(b) {
     case 'tiles': return `<div class="tiles">${b.tiles.map((t) => `<div class="tile ${t.level}"><p>${symHtml(t.level)}${esc(t.label)}</p><b>${esc(t.value)}<span> 人</span></b><p class="sub">${esc(t.sub)}</p></div>`).join('')}</div>`;
     case 'p': return `<p class="${b.style}">${html(b.parts)}</p>`;
     case 'h2': return `<h2>${esc(b.text)}</h2>`;
-    case 'box': return `<div class="box"><p class="bh">${esc(b.head)}</p><p>${esc(b.text)}</p></div>`;
+    case 'box': return `<div class="box"><p class="bh">${esc(b.head)}</p>${(b.lines ?? [b.text]).map((t) => `<p>${esc(t)}</p>`).join('')}</div>`;
     case 'table': return tableHtml(b);
     case 'break': return '<div class="page-break"></div>';
     case 'sign': return `<table class="sign"><tr>${b.names.map((n) => `<td>${esc(n)}</td>`).join('')}</tr></table>`;

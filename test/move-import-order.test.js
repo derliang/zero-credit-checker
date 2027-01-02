@@ -84,15 +84,18 @@ test('別天發的單確認過同樣的一列：這張還有列待確認時，�
   assert.ok(states[0][0].filter((x) => x.includes('09-01')).every((x) => x.endsWith('待確認')));
 });
 
-test('有一列因原訂節次沒課而沒存：剩下的列不自動放行，不會只調半張單', () => {
-  const into8 = slip(1, ['國一>一8']);                   // 調進原本沒課的第 8 節，使用者確認
+test('有一列原訂節次沒課：整張都存成待確認，前一張匯入後一起解除，不必重匯', () => {
+  const into8 = slip(1, ['國一>一8']);                   // 調進原本沒課的第 8 節
   const from8 = slip(3, ['國一8>三', '英三>一']);
   const d = data();
   put(d, [from8]);
-  assert.deepEqual(state(d), ['高三甲#1@2026-09-03-2：待確認']);
-  put(d, [into8], (mv) => mv.rows.map((r) => r.key));
-  assert.equal(recheckPendingMoves(d), 0);
-  assert.ok(sc(d).moves.find((m) => m.issuedDate === '2026-09-03').pending);
+  assert.deepEqual(state(d), ['高三甲#1@2026-09-03-1：待確認', '高三甲#1@2026-09-03-2：待確認']);
+  put(d, [into8]);
+  assert.ok(state(d).every((x) => x.endsWith('調課')));
+  const e = data();
+  put(e, [into8]);
+  put(e, [from8]);
+  assert.deepEqual([state(d), week(d)], [state(e), week(e)]);
 });
 
 test('依調課單分組的摘要：發單日較新的單逐列取代時，收合就看得到幾筆被取代、取代先前幾筆', () => {

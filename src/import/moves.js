@@ -273,7 +273,7 @@ const sameSubject = (a, b) => !a || !b || abbreviationMatches(a, b) || abbreviat
 
 /**
  * 學校的調課單檔同時有「班級通知單」（表尾是班級）和「任課教師聯」（表尾是老師、每列自帶班級），同一筆調課兩邊都有（Issue #79）。
- * 班級通知單已有的，教師聯那筆拿掉；教師聯彼此重複的也只留一筆。只在教師聯出現的保留，並提醒使用者確認。
+ * 班級通知單已有的，教師聯那筆拿掉；教師聯彼此重複的也只留一筆（都要同一發單日）。只在教師聯出現的保留，並提醒使用者確認。
  * @returns {number} 拿掉的筆數
  */
 /** 單據標題寫了取消（取消調課通知單、「更改…已取消」）：兩聯一聯寫取消、一聯沒寫，就不是同一份內容 */
@@ -283,17 +283,18 @@ function dropTeacherDuplicates(sheets) {
   const subKey = (s, x) => `${s.classKey}|${x.subject}|${x.from.date}#${x.from.period}`;
   const subs = new Set(sheets.filter((s) => !s.teacherCopy).flatMap((s) => s.substitutes.map((x) => subKey(s, x))));
   for (const s of sheets) if (s.teacherCopy) s.substitutes = s.substitutes.filter((x) => !subs.has(subKey(s, x)) && !!subs.add(subKey(s, x)));
-  const kept = sheets.filter((s) => !s.teacherCopy).flatMap((s) => s.moves.map((m) => ({ k: s.classKey, m, c: saysCancel(s) })));
+  const kept = sheets.filter((s) => !s.teacherCopy).flatMap((s) => s.moves.map((m) => ({ k: s.classKey, m, c: saysCancel(s), d: s.issuedDate ?? null })));
   let n = 0;
   for (const s of sheets) {
     if (!s.teacherCopy) continue;
     s.moves = s.moves.filter((m) => {
       // 讀不出班級的列（例如「此致」占掉班級欄）：用時段與科目對班級通知單
-      const dup = m.from && m.to && kept.some((x) => (s.classKey == null || x.k === s.classKey) && x.c === saysCancel(s) && sameSlot(x.m.from, m.from) && sameSlot(x.m.to, m.to) && sameSubject(x.m.subject, m.subject));
-      if (dup) { n++; return false; }
-      kept.push({ k: s.classKey, m, c: saysCancel(s) });
+      const alike = m.from && m.to ? kept.filter((x) => (s.classKey == null || x.k === s.classKey) && x.c === saysCancel(s) && sameSlot(x.m.from, m.from) && sameSlot(x.m.to, m.to) && sameSubject(x.m.subject, m.subject)) : [];
+      // 不同天發的是另一張單（較晚的那次算數），和分批匯入一樣留著；讀不出班級的列本來就存不了，照舊拿掉
+      if (alike.some((x) => s.classKey == null || x.d === (s.issuedDate ?? null))) { n++; return false; }
+      kept.push({ k: s.classKey, m, c: saysCancel(s), d: s.issuedDate ?? null });
       // 取消單的列只用來指認原單，不需要班級通知單
-      if (s.classKey != null && s.slip !== 'cancel') warn(m.warnings, 'warning', 'move_teacher_only', `${s.className} ${m.subject ?? '無科目'}：只出現在任課教師聯，這個檔案的班級通知單沒有這一筆，請確認`);
+      if (s.classKey != null && s.slip !== 'cancel' && !alike.length) warn(m.warnings, 'warning', 'move_teacher_only', `${s.className} ${m.subject ?? '無科目'}：只出現在任課教師聯，這個檔案的班級通知單沒有這一筆，請確認`);
       return true;
     });
     if (s.classKey == null && s.moves.length) warn(s.warnings, 'error', 'moves_no_class', `第 ${s.source.tableIndex} 張調課單第 ${s.moves.map((m) => m.row).join('、')} 列讀不出班級，沒有套用`);
@@ -304,7 +305,8 @@ function dropTeacherDuplicates(sheets) {
 /**
  * 一次匯入多個檔時，任課教師聯和班級通知單常分在不同檔（學校把班級通知單放一個檔、教師聯依科別或逐師另存）。
  * 逐檔去重找不到另一檔的班級通知單，會把每一筆都報成「只出現在任課教師聯」。這裡把整批的單合起來再比一次。
- * 「同一筆」＝同班、原訂與改訂同日同節、兩聯的標題都寫取消或都沒寫（科目寫法不同、簡稱錯字不影響）：
+ * 「同一筆」＝同班、同一發單日、原訂與改訂同日同節、兩聯的標題都寫取消或都沒寫（科目寫法不同、簡稱錯字不影響）。
+ * 不同天發的是另一張單：分批匯入時會各自存下、較晚的那次算數，整批匯入也不可拿掉，否則兩種匯法算出不同課表。
  * - 教師聯的列在任何一個檔的班級通知單裡有 → 拿掉，不提醒；
  * - 教師聯彼此重複（同一筆出現在分科檔與逐師 PDF）→ 只留第一筆；
  * - 取消調課通知單的列只用來指認要取消的原單，不需要班級通知單，不提醒；
@@ -319,16 +321,19 @@ export function dropTeacherDuplicatesAcrossFiles(previews) {
   const out = previews.map((p) => structuredClone(p));
   const at = (x) => `${x.date.slice(5).replace('-', '/')} 第 ${x.period} 節`;
   const fromKey = (k, m) => (k != null && m.from && m.to ? `${k}|${m.from.date}#${m.from.period}` : null);
-  const fullKey = (k, m, c) => `${fromKey(k, m)}>${m.to.date}#${m.to.period}|${c ? '取消' : ''}`;
+  const contentKey = (k, m, c) => `${fromKey(k, m)}>${m.to.date}#${m.to.period}|${c ? '取消' : ''}`;
+  const fullKey = (k, m, c, s) => `${contentKey(k, m, c)}|${s.issuedDate ?? ''}`;
   const notices = new Map();   // 同班同一原訂節次 → 班級通知單上的每一筆
   const seen = new Set();      // 已經有的「同一筆」
+  const contents = new Set();  // 已經有的內容（不看發單日）
   for (const p of out) for (const s of p.sheets ?? []) {
     if (s.teacherCopy) continue;
     for (const m of s.moves) {
       const f = fromKey(s.classKey, m);
       if (!f) continue;
       (notices.get(f) ?? notices.set(f, []).get(f)).push({ m, s, c: saysCancel(s) });
-      seen.add(fullKey(s.classKey, m, saysCancel(s)));
+      seen.add(fullKey(s.classKey, m, saysCancel(s), s));
+      contents.add(contentKey(s.classKey, m, saysCancel(s)));
     }
   }
   let dropped = 0;
@@ -342,12 +347,14 @@ export function dropTeacherDuplicatesAcrossFiles(previews) {
       s.moves = s.moves.filter((m) => {
         const f = fromKey(s.classKey, m);
         if (!f) return true;
-        const k = fullKey(s.classKey, m, c);
+        const k = fullKey(s.classKey, m, c, s);
         if (seen.has(k)) { dropped++; mine++; return false; }
         seen.add(k);
-        if (s.slip === 'cancel') quiet.add(`${s.id}#${m.row}`);
+        // 取消單、或內容別張單已經寫過（只是發單日不同）：不提醒「只出現在任課教師聯」
+        if (s.slip === 'cancel' || contents.has(contentKey(s.classKey, m, c))) quiet.add(`${s.id}#${m.row}`);
+        contents.add(contentKey(s.classKey, m, c));
         // 同一張單的兩聯發單日相同；不同天發的單（例如後來的取消單、更改單）各自配對原單，不算兩聯不一致
-        const other = (notices.get(f) ?? []).filter((x) => x.s.issuedDate && x.s.issuedDate === s.issuedDate && fullKey(x.s.classKey, x.m, x.c) !== k);
+        const other = (notices.get(f) ?? []).filter((x) => x.s.issuedDate && x.s.issuedDate === s.issuedDate && fullKey(x.s.classKey, x.m, x.c, x.s) !== k);
         if (other.length) {
           const how = (cancel, to) => (other.some((x) => x.c !== c) ? `標題${cancel ? '寫取消' : '沒寫取消'}` : `寫調到 ${at(to)}`);
           const message = `${s.className} ${m.subject ?? '無科目'} ${at(m.from)}：教師聯${how(c, m.to)}，班級通知單${[...new Set(other.map((x) => how(x.c, x.m.to)))].join('、')}，兩聯不一致，以班級通知單為準`;

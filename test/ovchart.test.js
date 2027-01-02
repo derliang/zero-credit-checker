@@ -51,18 +51,28 @@ test('每週人數：依缺課日期累計，跨過門檻的那一週才算；�
   assert.deepEqual(weeks.map((w) => [w.remind, w.near, w.reached]), [[0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 0, 1]]);
 });
 
-test('學生×週：預設最近 8 週，切「全部週次」從第 1 週起；首頁和檢核結果一樣', () => {
-  const weeksIn = (out) => [...out.slice(out.indexOf('stu-week"'), out.indexOf('</thead>', out.indexOf('stu-week"'))).matchAll(/<th>(\d+)<\/th>/g)].map((m) => Number(m[1]));
+test('學生×週（#495～#497）：一次 10 週、前後段切換、排序與假別，首頁和檢核結果一樣', () => {
+  const table = (out) => out.slice(out.indexOf('stu-week"'), out.indexOf('</table>', out.indexOf('stu-week"')));
+  const weeksIn = (out) => [...table(out).matchAll(/class="wk">第(\d+)週/g)].map((m) => Number(m[1]));
   const m = homeModel(data, 1, { classIds: [members[0].id] });
-  assert.ok(m.week > 8, '範例資料要超過 8 週');
+  assert.ok(m.totalWeeks > 10);
+  const range = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
   const home = (ui) => String(homeView(app(ui), { flow: { steps: [] }, issues: { open: [] }, model: m, members: [members[0]], scope: { cross: false, cls: members[0] } }));
   for (const draw of [home, (ui) => one({ ovchartTab: 'stuweek', ...ui })]) {
-    const recent = draw({});
-    assert.deepEqual(weeksIn(recent), Array.from({ length: 8 }, (_, i) => m.week - 7 + i));
-    assert.match(recent, /data-key="stuWeekAll" data-value="1">全部週次/);
+    const first = draw({ stuWeekHalf: '1' });
+    assert.deepEqual(weeksIn(first), range(1, 10));
+    assert.match(first, /data-key="stuWeekHalf" data-value="2">後十週/);
+    const second = draw({ stuWeekHalf: '2' });
+    assert.deepEqual(weeksIn(second), range(11, m.totalWeeks));
+    assert.match(second, /data-key="stuWeekHalf" data-value="1">‹ 前十週/);
     const full = draw({ stuWeekAll: '1' });
-    assert.deepEqual(weeksIn(full), Array.from({ length: m.week }, (_, i) => i + 1));
+    assert.deepEqual(weeksIn(full), range(1, m.totalWeeks));
     assert.match(full, /data-freeze="1"/);
+    // 沒缺曠的格子是空白，不放小點
+    assert.doesNotMatch(table(full), />·</);
+    assert.match(first, /格內是每週<b>曠課、事假、缺<\/b>節數/);
+    assert.match(draw({ stuWeekTypes: 'all' }), /格內是每週<b>全部假別/);
+    assert.match(draw({ stuWeekSort: 'seat' }), /aria-sort="ascending"/);
   }
 });
 

@@ -2265,7 +2265,14 @@ td:has(> .row-pick) { white-space: nowrap; }
 .home-heat td, .home-cal td { min-width: 3em; }
 .home-heat tbody th { text-align: left; white-space: nowrap; font-weight: 400; }
 /* 學生×週「最近 8 週／全部週次」切換；列印時全部週次要收進紙寬 */
-.stu-week-span { margin-bottom: var(--sp-sm); }
+.stu-week-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-sm); margin-bottom: var(--sp-sm); }
+.stu-week-tools .btn[aria-pressed="true"] { background: var(--select); border-color: var(--select); color: var(--on-select); }
+.stu-week-note { margin: 0 0 var(--sp-sm); }
+/* 週次表頭和下面的節數分開：寫「第 N 週」加週一日期、換底色（#496） */
+table.grid.stu-week thead th { background: var(--select-soft); color: var(--select); font-size: var(--fs-sm); line-height: var(--lh-sm); }
+.stu-week thead th small { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+.stu-week td.sum { font-weight: 700; border-left: 2px solid var(--line-strong); }
+.th-sort { border: 0; background: none; padding: 0; min-height: 32px; font: inherit; color: inherit; cursor: pointer; }
 @media print { .home-heat.stu-week td, .home-heat.stu-week thead th { min-width: 0; padding: 2px; text-align: center; } }
 td.heat1 { background: var(--holiday-soft); }
 td.heat2 { background: var(--line-strong); }

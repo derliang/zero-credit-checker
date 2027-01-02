@@ -187,21 +187,40 @@ export function typeMix(leaves) {
   return out;
 }
 
-/** 班級視角「學生×週」：預設最近 8 週（span 給資料週數＝全部），節數多的學生在前 */
-export function studentWeeks(data, cls, lastWeek, span = 8) {
+/** 「學生×週」一次顯示幾週 */
+export const WEEK_PAGE = 10;
+
+/**
+ * 班級視角「學生×週」：一次看一段（#495）。前段＝第 1～10 週，後段＝第 11 週到期末。
+ * sum＝本學期累計（不限顯示的那一段）；all＝算全部假別，否則只算曠課、事假、缺。
+ * sort：sum（多到少，預設）、sum-asc、seat、seat-desc。max＝整學期單週最大值（兩段同一套深淺）。
+ */
+export function studentWeeks(data, cls, { from = 1, to = WEEK_PAGE, all = false, sort = 'sum' } = {}) {
   const weeks = [];
-  for (let w = Math.max(1, lastWeek - span + 1); w <= lastWeek; w++) weeks.push(w);
+  for (let w = from; w <= to; w++) weeks.push(w);
   const by = new Map(cls.students.map((s) => [s.student.id, new Map()]));
   for (const x of cls.leaves) {
-    if (!x.hard) continue;
+    if (!all && !x.hard) continue;
     const m = by.get(x.sid);
     const w = weekNo(data, x.date);
     if (m) m.set(w, (m.get(w) ?? 0) + 1);
   }
-  const rows = cls.students.map((s) => ({ student: s.student, cells: weeks.map((w) => by.get(s.student.id).get(w) ?? 0) }))
-    .map((r) => ({ ...r, sum: r.cells.reduce((a, b) => a + b, 0) }))
-    .sort((a, b) => b.sum - a.sum || (a.student.seat ?? 999) - (b.student.seat ?? 999));
-  return { weeks, rows };
+  let max = 0;
+  const seat = (r) => r.student.seat ?? 999;
+  const rows = cls.students.map((s) => {
+    const m = by.get(s.student.id);
+    let sum = 0;
+    for (const n of m.values()) { sum += n; max = Math.max(max, n); }
+    return { student: s.student, cells: weeks.map((w) => m.get(w) ?? 0), sum };
+  });
+  const order = {
+    sum: (a, b) => b.sum - a.sum || seat(a) - seat(b),
+    'sum-asc': (a, b) => a.sum - b.sum || seat(a) - seat(b),
+    seat: (a, b) => seat(a) - seat(b),
+    'seat-desc': (a, b) => seat(b) - seat(a),
+  };
+  rows.sort(order[sort] ?? order.sum);
+  return { weeks, rows, max };
 }
 
 /**

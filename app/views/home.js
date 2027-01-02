@@ -9,7 +9,7 @@ import { homeroomOf } from '../homeroom.js';
 import { mondayOf, addDays } from '../../src/date.js';
 import {
   MIX, allLeaves, weekly, weekTotals, reachedAsOf, levelStudents, halfSummary, topClasses, streaks,
-  weekdayPeriod, typeMix, studentWeeks, calendarGrid, subjectMargins, rollEditCount,
+  weekdayPeriod, typeMix, studentWeeks, WEEK_PAGE, calendarGrid, subjectMargins, rollEditCount,
 } from '../home.js';
 import { weekNo, weekMonday } from '../../src/weeks.js';
 import { chartCard, heatCell, heatLevel } from './chartcard.js';
@@ -26,7 +26,6 @@ export const homeStudentHref = (classId, sid) => `#/home/${enc(sid)}?class=${enc
 
 
 const WEEKDAYS = ['週一', '週二', '週三', '週四', '週五'];
-const RECENT_WEEKS = 8; // 「學生×週」預設顯示幾週
 const day = (iso) => fmtDate(iso);
 const nameOf = (s) => seatName(s);
 
@@ -145,19 +144,40 @@ function mixTab(data, model, leaves) {
   return { body, point: total ? `曠課、事假、缺占全部請假的 ${Math.round((hard / total) * 100)}%（${hard}／${total} 節）。` : '目前沒有請假紀錄。' };
 }
 
-/** 學生×週熱度格；href＝點學生要去哪（首頁是個人視角，檢核結果是學生頁） */
-export function studentWeekTab(data, model, cls, { href = homeStudentHref, all = false } = {}) {
-  const more = model.week > RECENT_WEEKS;
-  const full = all && more;
-  const { weeks, rows } = studentWeeks(data, cls, model.week, full ? model.week : RECENT_WEEKS);
-  const max = Math.max(0, ...rows.flatMap((r) => r.cells));
-  const pick = (value, label) => html`<button type="button" aria-pressed="${full === !!value}" data-action="ui" data-key="stuWeekAll" data-value="${value}">${label}</button>`;
-  const body = html`${more ? html`<div class="seg sm stu-week-span no-print" role="group" aria-label="顯示幾週">${pick('', `最近 ${RECENT_WEEKS} 週`)}${pick('1', '全部週次')}</div>` : ''}<div class="scroll"><table class="grid home-heat stu-week" data-freeze="1"><thead><tr><th>學生＼週次</th>${weeks.map((w) => html`<th>${w}</th>`)}</tr></thead>
-    <tbody>${rows.map((r) => html`<tr><th scope="row"><a href="${href(cls.id, r.student.id)}">${nameOf(r.student)}</a></th>${r.cells.map((n) => heatCell(heatLevel(n, max), n || '·'))}</tr>`)}</tbody></table></div>
-    <p class="small muted">第 ${weeks[0]}～${weeks.at(-1)} 週，每週曠課、事假、缺節數；顏色愈深愈多。<span class="no-print">點學生看個人。</span></p>`;
-  const top = rows[0];
-  const since = full ? '本學期' : `最近 ${weeks.length} 週`;
-  return { body, point: top?.sum ? `${nameOf(top.student)}${since}缺最多（${top.sum} 節）。` : `${full ? '本學期' : '這幾週'}沒有曠課、事假、缺。` };
+/**
+ * 學生×週熱度格；href＝點學生要去哪（首頁是個人視角，檢核結果是學生頁）。
+ * ui：stuWeekHalf（'1'／'2'，沒選＝今天所在那一段）、stuWeekAll（全部週次）、stuWeekSort、stuWeekTypes（'all'＝全部假別）。
+ */
+export function studentWeekTab(data, model, cls, { href = homeStudentHref, ui = {} } = {}) {
+  const total = model.totalWeeks;
+  const paged = total > WEEK_PAGE;
+  const full = paged && !!ui.stuWeekAll;
+  const half = !paged ? '1' : ui.stuWeekHalf || (weekNo(data, model.today) > WEEK_PAGE ? '2' : '1');
+  const from = full || half === '1' ? 1 : WEEK_PAGE + 1;
+  const to = full || half === '2' ? total : Math.min(total, WEEK_PAGE);
+  const all = ui.stuWeekTypes === 'all';
+  const sort = ui.stuWeekSort || 'sum';
+  const { weeks, rows, max } = studentWeeks(data, cls, { from, to, all, sort });
+  const set = (key, value, label, attrs = '') => html`<button type="button" ${raw(attrs)} data-action="ui" data-key="${key}" data-value="${value}">${label}</button>`;
+  const typeBtn = (value, label) => set('stuWeekTypes', value, label, `aria-pressed="${all === !!value}"`);
+  const types = all ? '全部假別（含病假、公假等）' : '曠課、事假、缺';
+  const tools = html`<div class="stu-week-tools no-print">
+    ${paged ? html`${full ? '' : set('stuWeekHalf', half === '1' ? '2' : '1', half === '1' ? '後十週 ›' : '‹ 前十週', 'class="btn sm"')}${set('stuWeekAll', full ? '' : '1', '全部週次', `class="btn sm" aria-pressed="${full}"`)}` : ''}
+    <div class="seg sm" role="group" aria-label="熱度算哪些假別">${typeBtn('', '事缺曠')}${typeBtn('all', '全部假別')}</div></div>`;
+  // 點表頭排序：同一欄再點一次反向
+  const head = (key, label) => {
+    const desc = key === 'sum' ? sort === 'sum' : sort === 'seat-desc';
+    const on = sort === key || sort === `${key}-asc` || sort === `${key}-desc`;
+    const next = key === 'sum' ? (sort === 'sum' ? 'sum-asc' : 'sum') : (sort === 'seat' ? 'seat-desc' : 'seat');
+    return html`<th aria-sort="${on ? (desc ? 'descending' : 'ascending') : 'none'}">${set('stuWeekSort', next, html`${label}<span aria-hidden="true">${on ? (desc ? ' ▼' : ' ▲') : ' ↕'}</span>`, 'class="th-sort"')}</th>`;
+  };
+  const day = (w) => { const d = weekMonday(data, w); return `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`; };
+  const body = html`${tools}<p class="small stu-week-note">第 ${weeks[0]}～${weeks.at(-1)} 週，格內是每週<b>${types}</b>節數，顏色愈深愈多；合計＝本學期累計。<span class="no-print">點學生看個人。</span></p>
+    <div class="scroll"><table class="grid home-heat stu-week" data-freeze="1"><thead><tr>${head('seat', '座號・學生')}${weeks.map((w) => html`<th class="wk">第${w}週${data.semester.startDate ? html`<small>${day(w)}</small>` : ''}</th>`)}${head('sum', '合計')}</tr></thead>
+    <tbody>${rows.map((r) => html`<tr><th scope="row"><a href="${href(cls.id, r.student.id)}">${nameOf(r.student)}</a></th>${r.cells.map((n) => heatCell(heatLevel(n, max), n || ''))}<td class="sum">${r.sum}</td></tr>`)}</tbody></table></div>`;
+  const top = [...rows].sort((a, b) => b.sum - a.sum)[0];
+  const what = all ? '請假' : '缺';
+  return { body, point: top?.sum ? `${nameOf(top.student)}本學期${what}最多（${top.sum} 節）。` : `本學期沒有${types.replace(/（.*/, '')}。` };
 }
 
 function calendarTab(data, model, cls, sid) {
@@ -197,7 +217,7 @@ function chartFor(app, model, leaves, view) {
       { key: 'margin', label: '各科餘裕', ...marginTab(view.row, (subject) => waivedNote(data, view.cls.id, view.row.student.id, subject)) }, { key: 'mix', label: '假別組成', ...mix }];
   } else if (view.kind === 'class') {
     title = `${view.cls.name}・學生×週`;
-    tabs = [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(data, model, view.cls, { all: !!ui.stuWeekAll }) }, { key: 'slot', label: '節次熱度', ...slotTab(data, leaves) },
+    tabs = [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(data, model, view.cls, { ui }) }, { key: 'slot', label: '節次熱度', ...slotTab(data, leaves) },
       { key: 'trend', label: '每週趨勢', ...trendChart(data, model, leaves, ui.narrow) }, { key: 'mix', label: '假別組成', ...mixTab(data, model, leaves) }];
   } else {
     title = `${view.label}・每週請假`;

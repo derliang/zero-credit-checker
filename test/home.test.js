@@ -100,8 +100,8 @@ test('熱度色階 0～5；學生×週、日曆、各科餘裕、二分之一、
   assert.equal(heatLevel(10, 10), 5);
   const m = model(TODAY, [cls.id]);
   const one = m.classes[0];
-  const sw = studentWeeks(data, one, m.week);
-  assert.equal(sw.weeks.length, 8);
+  const sw = studentWeeks(data, one);
+  assert.equal(sw.weeks.length, 10);
   assert.ok(sw.rows[0].sum >= sw.rows.at(-1).sum);
   assert.equal(calendarGrid(data, one, 's1', m.week).at(-1).days.length, 5);
   const row = one.students.find((s) => s.student.id === 's1');
@@ -138,4 +138,18 @@ test('週次：開學日那一週是第 1 週，週一起算', () => {
   assert.equal(weekCount(data), 3);
   assert.equal(weekNo({}, '2026-09-07'), 1);
   assert.equal(weekCount({}), 1);
+});
+
+test('學生×週的合計是本學期累計；可依座號與合計排序、切全部假別（#495）', () => {
+  const m = model(TODAY, [cls.id]);
+  const one = m.classes[0];
+  const front = studentWeeks(data, one, { sort: 'seat' });
+  assert.deepEqual(front.rows.map((r) => r.student.seat), [...front.rows].map((r) => r.student.seat).sort((a, b) => a - b));
+  const back = studentWeeks(data, one, { from: 11, to: 21, sort: 'seat' });
+  assert.deepEqual(back.rows.map((r) => r.sum), front.rows.map((r) => r.sum));
+  const total = (rows) => rows.reduce((n, r) => n + r.sum, 0);
+  assert.equal(total(front.rows), one.leaves.filter((x) => x.hard).length);
+  assert.equal(total(studentWeeks(data, one, { all: true }).rows), one.leaves.length);
+  const asc = studentWeeks(data, one, { sort: 'sum-asc' }).rows.map((r) => r.sum);
+  assert.deepEqual(asc, [...asc].sort((a, b) => a - b));
 });

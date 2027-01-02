@@ -48,6 +48,8 @@ async function downloadFromDialog(scope, kinds, formats) {
       if (!box.disabled && box.checked !== want.includes(key)) await dom.change(box, want.includes(key));
     }
   }
+  // 開啟時都不勾（#502）：用快速鈕選全部學生
+  await dom.click(dom.byAction('dl-quick', { row: 'range', key: 'all' }));
   const before = dom.downloads.length;
   await dom.click('dl-go');
   // 有未確認的調課單或待處理事項會先問一次
@@ -57,6 +59,8 @@ async function downloadFromDialog(scope, kinds, formats) {
     await new Promise((ok) => setTimeout(ok, 650));
     await dom.click(yes);
   }
+  // 產生檔案時逐份重畫進度（#506），下載完才結束
+  for (let i = 0; i < 200 && dom.downloads.length === before && !app.ui.problem; i++) await new Promise((ok) => setTimeout(ok, 50));
   assert.equal(dom.downloads.length, before + 1, `${kinds} 沒有下載到檔案：${app.ui.problem?.msg ?? ''} ${[...dom.all('[role=dialog] h2')].map((x) => x.textContent)} ${dom.logged}`);
   return dom.downloads.at(-1);
 }

@@ -17,19 +17,19 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').re
 const main = appSource();
 const css = read('app/styles.css');
 
-test('復原列不再是 .page，所以位置列不會畫兩次；復原列接在位置列下面（第 20 項）', () => {
+test('套用提醒不是 .page，所以位置列不會畫兩次；放在位置列右邊（Issue 478）', () => {
   const app = { rev: 3, ui: { undo: { rev: 3, label: '已套用 5 筆調課' } } };
   const s = String(undoBar(app));
-  assert.match(s, /^<div class="undo-bar no-print">/);
+  assert.match(s, /^<div class="undo-inline no-print" role="status">/);
   assert.doesNotMatch(s, /class="page/);
-  assert.match(main, /loc\?\.insertAdjacentHTML\('afterend', \(undo \? joinArrows\(undo\) : ''\) \+ scopeNote\(r\.name\)\);/);
+  assert.match(main, /<div class="loc-row">\$\{loc\}\$\{joinArrows\(undo\)\}<\/div>/);
 });
 
-test('要注意的細節放在復原列：浮動提示只寫一句話（第 28 項）', () => {
+test('要注意的細節放在套用提醒裡：浮動提示只寫一句話（第 28 項）', () => {
   const app = { rev: 1, ui: { undo: { rev: 1, label: '已套用 12 筆調課', notes: [{ tone: 'warn', text: '2 筆待確認（確認前不套用）', href: '#/moves', link: '看待確認' }] } } };
   const s = String(undoBar(app));
-  assert.match(s, /note warn/);
-  assert.match(s, /! 2 筆待確認（確認前不套用） <a class="fix-link" href="#\/moves">看待確認 ›<\/a>/);
+  assert.match(s, /pill warn/);
+  assert.match(s, /<a class="pill warn undo-note" href="#\/moves">! 2 筆待確認（確認前不套用）・看待確認 ›<\/a>/);
   assert.match(s, /data-action="apply-undo">復原這次套用/);
   assert.match(main, /toast\(`調課單已匯入：\$\{done\}`\)/);
   // 浮動提示放在頂端導覽（含步驟條）下面，不遮住步驟條

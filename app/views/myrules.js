@@ -1,4 +1,5 @@
 // 設定頁「我的規則」（#319，DESIGN.md §43；模擬頁 修正規則.html、修正規則-補充.html）
+import { fileLabel } from '../filebtn.js';
 import { editRule, removeRule, ruleLevel, rulesLogOf, rulesOf, setRuleOn } from '../rules.js';
 import { noOf } from '../attendance.js';
 import { ruleUsage } from '../ruleuse.js';
@@ -82,7 +83,7 @@ export function myRulesCard(app) {
   const list = rulesOf(data);
   return html`<section class="card">
     <h2>我的規則（${list.length} 條）</h2>
-    <div class="actions">${list.length ? html`<button class="btn" data-action="rules-export">匯出規則</button>` : ''}
+    <div class="actions">${list.length ? html`<button class="btn" data-action="rules-export">${fileLabel('rules')}</button>` : ''}
       <label class="btn">匯入規則<input type="file" class="hidden" accept=".json,application/json" data-action="rules-file"></label>
       <button class="btn" data-action="rule-log">規則紀錄</button></div>
     ${list.length ? GROUPS.map(([level, title, note]) => {

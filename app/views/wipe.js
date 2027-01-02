@@ -1,4 +1,5 @@
 // 「全部刪除」的入口（各步驟頁最下方，和匯入鈕分開）與確認視窗
+import { fileLabel } from '../filebtn.js';
 import { html, raw, icon } from '../ui.js';
 import { WIPE_KINDS, wipeCounts, wipeSummary, rosterWipeCounts, attendanceWipeCounts } from '../wipe.js';
 import { rangeClasses, rangeName } from './rangecard.js';
@@ -66,7 +67,7 @@ export function wipeDialog(app) {
       <p>刪除後，相關的應出席節數、缺課數與判定會立刻重算；要重新匯入正確的檔案才會恢復。之前手動刪除或停用的紀錄也會一併清掉。</p>
       ${manual && n.manual ? html`<label class="check"><input type="checkbox" data-action="wipe-manual" ${w.manual ? raw('checked') : ''}>連${manual}一起刪（不勾就保留）</label>` : ''}
       ${filesCheck(app)}
-      <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
+      <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">${fileLabel('backup')}</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="wipe-cancel">取消</button>
       <button type="button" class="btn danger" data-action="wipe-confirm" ${total ? '' : raw('disabled')}>確定刪除 ${total} ${n.unit}</button></footer>
@@ -99,7 +100,7 @@ export function rosterWipeDialog(app) {
       <p>一起刪除：這些學生的請假與缺曠紀錄 <b>${n.records} 筆</b>${notices ? html`、預警通知與申復紀錄 <b>${notices} 筆</b>` : ''}。</p>
       <p class="small muted">課表、行事曆、調課單不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
       ${filesCheck(app)}
-      <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
+      <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">${fileLabel('backup')}</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="roster-wipe-cancel">取消</button>
       <button type="button" class="btn row-del confirm" data-action="roster-wipe-confirm" ${n.students ? '' : raw('disabled')}>確定刪除 ${n.students} 人</button></footer>
@@ -122,7 +123,7 @@ export function attendanceWipeDialog(app) {
       </ul>
       <p class="small muted">名單、課表、調課單、行事曆不受影響。刪除後可以馬上復原；做了其他修改就不能復原。</p>
       ${filesCheck(app)}
-      <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">下載備份</button></p>
+      <p class="small">建議先下載備份：<button type="button" class="btn sm" data-action="export-backup">${fileLabel('backup')}</button></p>
     </div>
     <footer><button type="button" class="btn" data-action="att-wipe-cancel">取消</button>
       <button type="button" class="btn row-del confirm" data-action="att-wipe-confirm" ${n.total || n.files ? '' : raw('disabled')}>確定刪除全校缺曠紀錄</button></footer>

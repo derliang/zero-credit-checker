@@ -1,4 +1,5 @@
 // 開始頁（設計稿 P01）：三個入口並排、要準備的檔案攤成小卡。已有未存的修改時，換資料來源要再按一次確認（同刪除班級的「再按一次」）。
+import { fileLabel } from '../filebtn.js';
 import { html, icon } from '../ui.js';
 import { unsavedCount } from '../storage.js';
 
@@ -62,7 +63,7 @@ export function setupView(app, { folderAccess }) {
       <h1>0 學分檢核小幫手</h1>
       <p class="sub muted">檢查每位學生各科缺課有沒有達到 1/3。資料只存在你的電腦，不會上傳。</p>
     </div>
-    ${unsaved ? html`<div class="note warn" role="status">! ${app.mode === 'manual' ? `目前的資料有 ${unsaved} 項修改還沒下載` : '目前的資料還有修改沒寫入資料夾'}。換成其他資料前請先下載存檔，否則這些修改會遺失。<button class="u-ml8 btn sm" data-action="manual-download">${icon('download', 16)} 下載存檔</button></div>` : ''}
+    ${unsaved ? html`<div class="note warn" role="status">! ${app.mode === 'manual' ? `目前的資料有 ${unsaved} 項修改還沒下載` : '目前的資料還有修改沒寫入資料夾'}。換成其他資料前請先下載存檔，否則這些修改會遺失。<button class="u-ml8 btn sm" data-action="manual-download">${fileLabel('save')}</button></div>` : ''}
     <div class="start-entries">${recalled ? html`${resume}${first}` : html`${first}${resume}`}${demo}</div>
     ${fileCards()}
   </div>`;

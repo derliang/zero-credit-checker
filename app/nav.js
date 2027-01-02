@@ -1,4 +1,5 @@
 // 頂部導覽列（#324）：儲存狀態、目前查看、步驟列、提示條（DESIGN.md §3）
+import { fileIcon } from './filebtn.js';
 import { termPrompt } from './terms.js';
 import { termMenu, termPromptBar, readOnlyBar } from './views/termview.js';
 import { projectionOn } from './projection.js';
@@ -29,7 +30,7 @@ const wide = (text) => html`<span class="tab-long">${text}</span>`;
 export function saveStatus() {
   if (app.mode === 'demo') return html``;   // 下方黃色提示已寫明不存檔，頂端列的位置留給「離開範例」
   // 手動模式還沒改過也沒下載過：寫「還沒有修改」，不說「已下載」（設計稿第二份第 35 項）
-  if (app.mode === 'manual') return html`<span id="save-status" class="actions"><span class="pill ${app.manualDirty ? 'warn' : app.manualDownloaded ? 'ok' : 'info'}"><span>${app.manualDirty ? html`! ${wide('手動存檔：')}${app.manualDirty} 項${wide('修改尚')}未下載` : app.manualDownloaded ? html`✓ 已下載${wide('最新存檔')}` : '還沒有修改'}</span></span><button class="btn sm" data-action="manual-download">${icon('download', 16)} <span>下載${wide('存檔')}</span></button></span>`;
+  if (app.mode === 'manual') return html`<span id="save-status" class="actions"><span class="pill ${app.manualDirty ? 'warn' : app.manualDownloaded ? 'ok' : 'info'}"><span>${app.manualDirty ? html`! ${wide('手動存檔：')}${app.manualDirty} 項${wide('修改尚')}未下載` : app.manualDownloaded ? html`✓ 已下載${wide('最新存檔')}` : '還沒有修改'}</span></span><button class="btn sm" data-action="manual-download">${fileIcon('save')} <span>下載${wide('存檔')}</span></button></span>`;
   const s = app.save;
   const name = app.store?.name ?? '';
   if (s.state === 'saving' || s.state === 'pending') return html`<span id="save-status" class="pill info">● 儲存中…</span>`;

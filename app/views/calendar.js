@@ -1,4 +1,5 @@
 // 第 3 步 學期與行事曆：開學日、休業式、學期週數；匯入行事曆（預覽對話框）；行事曆標記清單
+import { fileIcon } from '../filebtn.js';
 import { html, icon } from '../ui.js';
 import { wipeButton, wipeUndoNote } from './wipe.js';
 import { semesterWeeks } from '../../src/weeks.js';
@@ -12,7 +13,7 @@ import { fixedTable, semesterNote, fixedDateDialog, fixedNewDialog } from './fix
 
 const ICS = '.ics,text/calendar';
 
-const downloadLinks = (links, cls) => links.map((href, i) => html`<a class="btn ${cls}" href="${href}" target="_blank" rel="noopener noreferrer" data-action="gcal-dl">${icon('download', 18)} ${cls ? '下載' : '再下載一次'} .ics${links.length > 1 ? ` ${i + 1}` : ''}</a>`);
+const downloadLinks = (links, cls) => links.map((href, i) => html`<a class="btn ${cls}" href="${href}" target="_blank" rel="noopener noreferrer" data-action="gcal-dl">${fileIcon('ics', 18)}${cls ? '下載' : '再下載一次'}行事曆檔${links.length > 1 ? ` ${i + 1}` : ''}</a>`);
 const PICK = '選剛下載的行事曆檔…';
 /** 選檔視窗停在哪裡，照瀏覽器做得到的說 */
 const pickHint = () => (canStartInDownloads(globalThis.window)

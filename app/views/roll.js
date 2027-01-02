@@ -2,6 +2,7 @@
 // 一張週課表（欄＝週一至週五、列＝節次，吃實際課表：課表版本、調課、行事曆），兩種進入方式：
 //   A 以學生為主：選一位學生，選筆刷，點或拖曳刷格；點日期標題刷整天、點節次標題刷整排。
 //   B 以節為主：點某一節，彈出全班座號大按鈕，點座號切換，或輸入「3 12 25」Enter。
+import { fileLabel } from '../filebtn.js';
 import { daySlots } from '../../src/index.js';
 import { html, fmtDate, wdName, icon, todayIso, officialResult } from '../ui.js';
 import { trackedStudents, attendanceOf, compute, addDays, mondayOf, weekdayOf } from '../model.js';
@@ -105,7 +106,7 @@ export function rollView(app, cls, result, scoped = {}) {
   const slot = app.ui.rollSlot && wk.days.includes(app.ui.rollSlot.split('#')[0]) ? app.ui.rollSlot : '';
 
   const acts = html`<button class="btn" data-action="roll-undo" ${events.length ? '' : 'disabled'} title="復原最後一次補登（Ctrl+Z）">復原</button>
-    <button class="btn" data-action="roll-export" ${diff.length ? '' : 'disabled'}>${icon('download', 18)} 匯出差異清單</button>`;
+    <button class="btn" data-action="roll-export" ${diff.length ? '' : 'disabled'}>${fileLabel('csv', '差異清單', 18)}</button>`;
 
   // 工具：menu＝點格子（或拖曳框選）後，就地跳出類別選單，滑鼠不用移到工具列；brush＝先選筆刷再連續刷
   const tool = app.ui.rollTool === 'brush' ? 'brush' : 'menu';

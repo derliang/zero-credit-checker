@@ -52,7 +52,7 @@ test('缺課明細表下載檔：Word、Excel 的欄序都是 週次→日期→
   const xml = (bytes, part) => new TextDecoder().decode(readZip(bytes).get(part));
 
   const doc = [...xml(renderDocx(m), 'word/document.xml').matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((x) => x[1]);
-  const week = doc.indexOf('週次', doc.indexOf('原定') - 3);
+  const week = doc.indexOf('週次', doc.indexOf('學分節數') - 3);
   assert.equal(doc[week + 1], '日期', 'Word 週次表');
 
   const book = renderXlsx(m);

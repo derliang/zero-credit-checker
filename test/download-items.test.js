@@ -209,7 +209,7 @@ test('全校總表：取消欄位後整欄拿掉，表寬不變、各列格數�
     if (b.head) assert.equal(b.head.length, b.widths.length, b.name);
   }
   const html = schoolHtmlDocument(m);
-  assert.ok(!html.includes('達標日') && !html.includes('缺／應') && !html.includes('導師</th>') && !html.includes('科次合計'));
+  assert.ok(!html.includes('達標日') && !html.includes('缺／應') && !html.includes('導師</th>') && !html.includes('人次合計'));
   assert.ok(html.includes('姓名') && html.includes('科目'));
   assert.ok(renderSchoolDocx(m).length > 1000);
 });

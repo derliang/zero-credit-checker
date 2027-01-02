@@ -85,7 +85,7 @@ test('匯入後只列新變成預警／已達的；原本就預警的不重列�
   assert.equal(r.held, 1);
   const html = String(importDialog({ data: emptyData(), ui: { ...freshUi(), imp: { changes: r } } }));
   assert.match(html, /新變成「預警」或「已達」/);
-  assert.match(html, /1 人・2 科次/);
+  assert.match(html, /1 人・2 人次/);
 });
 
 test('levelSnapshot：同一份資料前後比較沒有新增；某科升級才列出', () => {

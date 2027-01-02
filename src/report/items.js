@@ -43,7 +43,7 @@ export const ITEMS = Object.freeze({
     tables: [
       cols('info', '基本資料', [['studentNo', '學號'], ['teachers', '任課教師'], ['semester', '學期期間'], ['dataDates', '資料更新']]),
       cols('result', '結論表', [['total', '應出席節數'], ['absent', '曠課'], ['personal', '事假'], ['missing', '缺'], ['numerator', '缺課節數'], ['percent', '缺課比例'], ['threshold', '1/3 門檻'], ['verdict', '判定'], ['gap', '還差幾節']]),
-      cols('week', '週次表', [['range', '日期'], ['allotted', '原定'], ['sessions', '上課節數'], ['counted', '缺課節數'], ['cumulative', '累計缺課節數']]),
+      cols('week', '週次表', [['range', '日期'], ['allotted', '學分節數'], ['sessions', '應上課節數'], ['counted', '缺曠事假節數'], ['cumulative', '累計缺曠事假']]),
     ],
   },
   summary: SUMMARY_ITEMS,
@@ -53,7 +53,7 @@ export const ITEMS = Object.freeze({
     tables: [
       cols('list', '名單', [['ratio', '缺／應出席'], ['leave', '曠・事'], ['gap', '超過／還差幾節'], ['crossing', '達標日']]),
       cols('classes', '班級分布', [['teacher', '導師'], ['absent', '曠課節'], ['personal', '事假節'], ['status', '資料狀態']]),
-      cols('subjects', '科目分布', [['classes', '班數'], ['absent', '曠課節'], ['personal', '事假節'], ['total', '科次合計']]),
+      cols('subjects', '科目分布', [['classes', '班數'], ['absent', '曠課節'], ['personal', '事假節'], ['total', '人次合計']]),
     ],
   },
   todo: {

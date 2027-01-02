@@ -133,8 +133,8 @@ export function renderDocx(model) {
     body.push(heading('週次對照表', num()));
     const byCredits = model.basis === 'credits';
     body.push(note(byCredits
-      ? `每週上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週與換課表的那一週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週調到不計節次的節數－該週被扣除的節數${model.totalsDetail[0]?.rule.length ? `（${model.totalsDetail[0].rule.join('、')}）` : '（沒有勾選不上課的類別）'}＋該週週末補課節數（只加在有扣除項目的算法）。缺課只計曠課、事假、缺；其他假別列出但不計入。`
-      : '每週上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課、事假、缺；其他假別列出但不計入。', { keepNext: true }));
+      ? `每週應上課節數＝該週表定節數（${h.credits} 學分＝每週 ${h.credits} 節；${model.weekRule === 'partialActual' ? '開學週、休業式週等零星週與換課表的那一週依原始課表' : '開學週、休業式週等零星週也算整週'}）－該週調到不計節次的節數－該週被扣除的節數${model.totalsDetail[0]?.rule.length ? `（${model.totalsDetail[0].rule.join('、')}）` : '（沒有勾選不上課的類別）'}＋該週週末補課節數（只加在有扣除項目的算法）。缺課只計曠課、事假、缺；其他假別列出但不計入。`
+      : '每週應上課節數＝該週實際課表（含調課）屬於該模式的節數。缺課只計曠課、事假、缺；其他假別列出但不計入。', { keepNext: true }));
     const mw = 1500;
     const keys = [null, 'range', ...(byCredits ? ['allotted'] : []), 'sessions', 'counted', 'cumulative'];
     const keep = (cells) => cells.filter((_, i) => keys[i] == null || has(`week.${keys[i]}`));
@@ -143,7 +143,7 @@ export function renderDocx(model) {
     // 日期欄吃剩下的寬度；沒印日期時分給其他欄
     if (hasRange) widths[1] = W - widths.reduce((a, b) => a + b, 0);
     else widths.splice(0, widths.length, ...fitWidths(widths, W));
-    const head = keep([th('週次'), th('日期'), ...(byCredits ? [th('原定')] : []), th('上課節數'), th('缺課節數'), th('累計缺課節數')]);
+    const head = keep([th('週次'), th('日期'), ...(byCredits ? [th('學分節數')] : []), th('應上課節數'), th('缺曠事假節數'), th('累計缺曠事假')]);
     const wrows = [head];
     model.weeks.forEach((w, i) => {
       const fill = i % 2 ? C.zebra : undefined;
@@ -199,7 +199,7 @@ export function renderDocx(model) {
       ]).filter(Boolean),
     ]);
     body.push(table(wrows, widths, { headerRows: 1 }));
-    body.push(note('上課節數為橘色者，表示該週有不上課的節次（明細列於該週下方）。◆＝跨過 1/3 的那一節；▲＝家長曾提出異議。', { before: 60 }));
+    body.push(note('應上課節數為橘色者，表示該週有不上課的節次（明細列於該週下方）。◆＝跨過 1/3 的那一節；▲＝家長曾提出異議。', { before: 60 }));
   }
 
   // ---------- 四、應出席節數明細 ----------

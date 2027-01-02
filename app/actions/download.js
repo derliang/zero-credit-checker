@@ -468,7 +468,7 @@ export const downloadClick = {
       const out = summaryReport(app.data, c, result, d.scope === 'student' ? d.student : undefined, { mode: reportModeOf(app) });
       downloadFile(out[d.kind]);
       keepProof('各科總表', 'summary', [{ classId: c.id, ...(d.scope === 'student' ? { students: [d.student] } : {}) }], { mode: reportModeOf(app) });
-      toast(`已產生 ${out[d.kind].fileName}（${out.model.rows.length} 科次）`);
+      toast(`已產生 ${out[d.kind].fileName}（${out.model.rows.length} 人次）`);
     } catch (err) { problem(err.message); }
   },
   // 自訂下載（清單第 22 項）

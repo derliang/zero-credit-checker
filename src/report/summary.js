@@ -176,7 +176,7 @@ const skippedText = (m) => (m.skipped.length
   : '');
 const who = (m) => (m.scope === 'student'
   ? `${m.className}　${m.student.seat ?? ''} 號　${m.student.name ?? ''}（學號 ${m.student.studentNo ?? '—'}）`
-  : `${m.className}　已達 1/3：${m.studentCount} 人、${m.rows.length} 科次　預警 ${m.warned.filter((w) => w.level === 'near').length} 科次　提醒 ${m.warned.filter((w) => w.level === 'remind').length} 科次`);
+  : `${m.className}　已達 1/3：${m.studentCount} 人、${m.rows.length} 人次　預警 ${m.warned.filter((w) => w.level === 'near').length} 人次　提醒 ${m.warned.filter((w) => w.level === 'remind').length} 人次`);
 
 /** 最後一張表的末兩列、後面的空行與說明（最後一段除外）加 keepNext */
 function keepTail(body, notes) {

@@ -50,7 +50,6 @@ test('檢核結果名單卡寫「N 人・M 人次」，不寫「人次科」（#
   const out = String(overviewView(app, classView(data, cls), compute(data, cls, 1)));
   assert.doesNotMatch(out, /人次科/);
   assert.match(out, /\d+ 人・\d+ 人次/);
-  assert.doesNotMatch(out, /\d+ 科次/);
 });
 
 test('課表版本清單：整列可點、沒有查看按鈕與欄位、寫「共 N 版本」', () => {

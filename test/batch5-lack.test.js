@@ -21,6 +21,8 @@ import { dialogRoster, planDownload, planSummary, DEFAULT_PREFS } from '../app/d
 const appOf = (data) => ({ data, rev: 1, ui: freshUi() });
 const overview = (data, cls, result) => String(overviewView(appOf(data), classView(data, cls), result));
 const verdict = (s) => s.slice(s.indexOf('class="card ov-verdict"'), s.indexOf('class="ov-cards"'));
+// 能不能出報告的標籤和「下一步」在最上面那一列（#498），結論在下面的卡
+const area = (s) => s.slice(s.indexOf('class="card hm-bar'), s.indexOf('class="ov-cards"'));
 const count = (s, re) => (s.match(re) ?? []).length;
 
 /** 把課表的起用日往後挪，前面幾週沒有課表 */
@@ -70,8 +72,8 @@ test('課表不完整：檢核結果寫「暫定」與補匯入口，下載鈕�
   const c = d.classes[0];
   const s = overview(d, c, compute(d, c, 'p3'));
   const top = verdict(s);
-  assert.match(top, /暫定/);
-  assert.match(top, /href="#\/timetable"/);
+  assert.match(s.slice(s.indexOf('class="card hm-bar'), s.indexOf('class="card ov-verdict"')), /暫定/);
+  assert.match(area(s), /href="#\/timetable"/);
   assert.doesNotMatch(top, /<b>[1-9]\d* 人<\/b>/, '有人數的數字都標暫定');
   assert.match(s, /data-scope="flagged" disabled/);
 });
@@ -85,7 +87,7 @@ test('沒有課表：寫「無法計算」、人數寫「—」，不列待處�
   assert.ok(!issues.items.some((x) => /課表/.test(x.title)), issues.items.map((x) => x.title).join('／'));
   assert.throws(() => summaryReport(d, c, r), /還沒匯入課表/);
   const top = verdict(overview(d, c, r));
-  if (!issues.open.length) assert.match(top, /無法計算：還沒匯入課表/);
+  if (!issues.open.length) assert.match(overview(d, c, r), /無法計算：還沒匯入課表/);
   assert.match(top, /<b>—<\/b>/);
   assert.doesNotMatch(top, /<b>0 人<\/b>/);
   assert.deepEqual(classLacks(d, c, r).map((x) => x.short).slice(0, 1), ['缺課表']);
@@ -100,15 +102,16 @@ test('沒有缺曠紀錄：人數寫「—」不寫「0 人」，寫缺什麼，
   const issues = issuesFor(appOf(d), classView(d, c), r);
   assert.ok(!issues.items.some((x) => /缺曠資料/.test(x.title)));
   const top = verdict(overview(d, c, r));
-  assert.equal(count(top, /<b>—<\/b>/g), 3);
+  assert.equal(count(top, /<b>—<\/b>/g), 5);   // 三張名單數字＋適性輔導、本週缺課（#505）
   assert.doesNotMatch(top, /\d 人<\/b>/);
-  assert.match(top, /還沒有請假或缺曠紀錄/);
+  const head = area(overview(d, c, r));
+  assert.match(head, /還沒有請假或缺曠紀錄/);
   assert.match(top, /缺課要匯入後才知道/);
   assert.doesNotMatch(top, /可出報告|可定案|可以下載報告了/);
   const cards = overview(d, c, r);
   assert.doesNotMatch(cards.slice(cards.indexOf('class="ov-cards"'), cards.indexOf('aria-label="計算依據"')), /class="small muted">0 人/);
-  assert.match(top, /href="#\/leave"/);
-  assert.equal(flowStatus(d, undefined, issues).steps.find((x) => x.key === 'overview').state, 'info');
+  assert.match(head, /href="#\/leave"/);
+  assert.equal(flowStatus(d, undefined, issues).result.state, 'info');
 });
 
 test('沒有任何調課紀錄：單班寫一行提醒；確認過調課單或標了沒有調課就不寫', () => {
@@ -131,7 +134,7 @@ test('全校：「各班資料還缺什麼」逐班列出，不算待處理', ()
   const members = trackedClasses(d);
   const all = computeAll(d, 'x1', members);
   const s = String(overviewView(appOf(d), { id: '__all__', name: '全校', members, timetableVersions: members.flatMap((x) => classView(d, x).timetableVersions) }, all, { cross: true }));
-  const card = s.slice(s.indexOf('aria-label="各班資料還缺什麼"'), s.indexOf('class="ov-cards"'));
+  const card = s.slice(s.indexOf('aria-label="各班資料還缺什麼"'), s.indexOf('id="pg-todo"'));
   assert.match(card, /不算待處理/);
   for (const c of members) assert.match(card, new RegExp(`>${c.name}・`));
 });
@@ -140,7 +143,7 @@ test('「看原因清單」緊跟在狀態標籤旁，不在進度列下面', ()
   const d = demoData();
   const c = d.classes[1];
   const s = overview(d, c, compute(d, c, 'b1'));
-  assert.match(verdict(s), /<div class="row"><span class="pill[^"]*">[^<]*<\/span><button type="button" class="btn sm primary no-print" data-action="goto-reasons">(看原因清單|看要核對的事) ↓<\/button>/);
+  assert.match(s, /<div class="hm-line"><span class="pill[^"]*">[^<]*<\/span><button type="button" class="btn sm primary no-print" data-action="goto-reasons">(看原因清單|看要核對的事) ↓<\/button>/);
   assert.equal(count(s, /看原因清單|看要核對的事/g), 1);
 });
 

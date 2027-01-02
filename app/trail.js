@@ -8,7 +8,7 @@ import { html, raw } from './ui.js';
 export const TRAIL_MAX = 10;
 
 /** 路由本身（不含 ?參數）：#/student/s1?tab=leave → #/student/s1 */
-export const routeKey = (hash = '') => (hash.split('?')[0] || '#/overview');
+export const routeKey = (hash = '') => (hash.split('?')[0] || '#/home');
 
 /**
  * 換頁後的足跡。純函式，方便測試。

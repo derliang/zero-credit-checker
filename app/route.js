@@ -45,14 +45,14 @@ export function openingView() {
   if (app.ui.cross) app.ui.range = null;
   const h = location.hash;
   if (!h || h === '#' || h === '#/') { if (app.data.classes.length) history.replaceState(null, '', startHash()); }
-  else if (s.defaultPage === 'todo' && h === '#/overview') history.replaceState(null, '', '#/todo');
+  else if (s.defaultPage === 'todo' && (h === '#/home' || h === '#/overview')) history.replaceState(null, '', '#/todo');
 }
 
-/** 「打開時的頁面」：首頁（預設）、檢核結果、待處理 */
-export const startHash = () => ({ results: '#/overview', todo: '#/todo' })[app.data?.settings?.defaultPage] ?? '#/home';
+/** 「打開時的頁面」：首頁（預設，就是檢核結果，舊的 'results' 也算）、待處理 */
+export const startHash = () => ({ todo: '#/todo' })[app.data?.settings?.defaultPage] ?? '#/home';
 
 export function parseRoute() {
-  const [path, query] = (location.hash.slice(1) || '/overview').split('?');
+  const [path, query] = (location.hash.slice(1) || '/home').split('?');
   const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
   return { name: parts[0] || 'home', args: parts.slice(1), query: new URLSearchParams(query ?? '') };
 }

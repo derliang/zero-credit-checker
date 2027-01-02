@@ -58,7 +58,7 @@ export function importDialog(app) {
         ${d.sub ? html`<span class="small muted">${d.sub}</span>` : ''}
         ${d.pills ? html`<div class="actions">${d.pills}</div>` : ''}
       </header>
-      <div class="body">${zipNote(p.zip)}${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。${p.next.next ? `之後還有：${laterKinds(p.next.next)}。按「取消」後面的都不匯入。` : '按「取消」兩種都不匯入。'}</div>` : ''}${d.body}</div>
+      <div class="body">${app.ui.impNote ? html`<div class="note info imp-said">● ${app.ui.impNote}</div>` : ''}${zipNote(p.zip)}${p.error && d.kind !== 'error' ? html`<div class="note danger">✕ ${p.error}</div>` : ''}${p.next ? html`<div class="note info import-next">● 套用後接著預覽${KIND_NAME[p.next.kind]}（${p.next.files.length} 個檔案）。${p.next.next ? `之後還有：${laterKinds(p.next.next)}。按「取消」後面的都不匯入。` : '按「取消」兩種都不匯入。'}</div>` : ''}${d.body}</div>
       <footer><span class="small muted">${d.note}</span><button class="btn" data-action="import-clear">${d.close ?? (d.apply ? '取消' : '關閉')}</button>${p.next ? html`<button class="btn" data-action="import-next">略過${KIND_NAME[p.kind] ?? '調課單'}，看${KIND_NAME[p.next.kind]}</button>` : ''}${d.apply}</footer>
     </section>
   </div>`;

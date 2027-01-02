@@ -26,11 +26,15 @@ const detailLine = (d) => html`<span class="small muted final-detail">${d}</span
 const detailList = (list) => html`${list.slice(0, DETAIL_SHOWN).map(detailLine)}${list.length > DETAIL_SHOWN ? html`<details><summary class="small">還有 ${list.length - DETAIL_SHOWN} 筆</summary>${list.slice(DETAIL_SHOWN).map(detailLine)}</details>` : ''}`;
 
 function freshList(facts, wait) {
+  // #529：期限還沒過不列各班（重新匯出也過不了），只寫一行；過了期限仍是舊檔的班才請他重匯
+  const due = facts.classes.filter((c) => !(facts.today <= c.deadline));
+  const later = facts.classes.filter((c) => facts.today <= c.deadline).map((c) => c.deadline).sort().at(-1);
   return html`<h4>缺曠資料</h4>
-    ${facts.classes.map((c) => {
+    ${due.map((c) => {
       const stale = !c.exportedOn || c.exportedOn <= c.deadline;
-      return html`<div class="final-row"><span>${stale || c.coveredTo < c.lastDay ? '●' : '✓'}</span><span>${c.name}・${c.coveredTo || c.exportedOn ? `資料到 ${md(c.coveredTo)}・匯出於 ${md(c.exportedOn)}` : '還沒有缺曠資料'}${stale && c.exportedOn ? html` <span class="pill warn">請重新匯出</span>` : ''}</span></div>`;
+      return html`<div class="final-row"><span>${stale || c.coveredTo < c.lastDay ? '●' : '✓'}</span><span>${c.name}・${c.coveredTo || c.exportedOn ? `資料到 ${md(c.coveredTo)}・匯出於 ${md(c.exportedOn)}` : '還沒有缺曠資料'}${stale ? html` <span class="pill warn">請在 ${md(c.deadline)} 之後重新匯出缺曠檔</span>` : ''}</span></div>`;
     })}
+    ${later ? html`<p class="small">${md(later)} 之後才能定案。</p>` : ''}
     <p class="small muted">缺曠定案等待期：${waitText(wait)}（<a href="#/settings?tab=school">到設定改</a>）。最後一份缺曠檔要在期限之後匯出。</p>`;
 }
 

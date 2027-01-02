@@ -5,7 +5,7 @@ import { flowStatus, stepOfRoute, canGoNext } from '../app/flow.js';
 import { emptyData, normalizeData, newClass } from '../app/model.js';
 import { demoData } from '../app/demo.js';
 
-const by = (f) => Object.fromEntries(f.steps.map((s) => [s.key, s]));
+const by = (f) => ({ ...Object.fromEntries(f.steps.map((s) => [s.key, s])), overview: f.result });
 
 test('流程：空白資料 → 一次準備三步都未開始，檢核結果寫缺什麼', () => {
   const f = flowStatus(emptyData());

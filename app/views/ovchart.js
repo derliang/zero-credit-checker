@@ -1,9 +1,9 @@
 // 檢核結果的圖表卡（DESIGN.md §53.3；模擬頁 ui-第二輪/V1、V2）：全校、年級＝風險熱度圖；班級＝節次熱度圖；各有每週人數趨勢。
 // 點列往下一層，點格子在圖下列出是誰。資料在 app/ovchart.js。
+import { studentWeekTab } from './home.js';
 import { html, fmtDate, periodLabel, officialOf } from '../ui.js';
 import { riskRows, riskGrid, weeklyLevels, slotDetail } from '../ovchart.js';
 import { homeModel, allLeaves, weekdayPeriod } from '../home.js';
-import { studentWeekTab } from './home.js';
 import { chartCard, heatCell, heatLevel } from './chartcard.js';
 import { coverageTab } from './coverage.js';
 import { seatName, subjHref, stuHref } from './overview.js';
@@ -139,7 +139,7 @@ function slotTab(app, model, cls, cross) {
  * @param {object} result
  * @param {object[]} students 這一頁列名單用的學生（跨班時帶 classId、className）
  */
-export function overviewChart(app, cls, result, students, { cross, variant, mode, unknown, lastDate, title }) {
+export function overviewChart(app, cls, result, students, { cross, variant, mode, unknown, lastDate, title, stuweek = true }) {
   const opts = { cross, variant, mode: mode ?? officialOf(app.data), unknown, lastDate };
   const scope = cross ? cls.members ?? [] : [cls];
   const model = homeModel(app.data, app.rev, { classIds: scope.map((c) => c.id) });
@@ -148,9 +148,10 @@ export function overviewChart(app, cls, result, students, { cross, variant, mode
   const slot = { key: 'slot', label: '節次熱度', ...slotTab(app, model, cls, cross) };
   let tabs = [risk, trend, slot];
   if (!cross) {
-    // 班級：節次熱度是主圖
-    const week = model.ready && model.week ? [{ key: 'stuweek', label: '學生×週', ...studentWeekTab(app.data, model, model.classes[0], { all: !!app.ui.stuWeekAll, href: (classId, sid) => `#/student/${encodeURIComponent(sid)}?class=${encodeURIComponent(classId)}` }) }] : [];
-    tabs = [slot, risk, trend, ...week];
+    // 班級：節次熱度是主圖；首頁上另一張卡已經有學生×週（stuweek: false），不重複放
+    tabs = stuweek && model.ready && model.classes[0]
+      ? [slot, risk, trend, { key: 'stuweek', label: '學生×週', ...studentWeekTab(app.data, model, model.classes[0], { ui: app.ui }) }]
+      : [slot, risk, trend];
   }
   const ids = new Set(scope.map((c) => c.id));
   const cover = coverageTab(app, app.data.classes.filter((c) => ids.has(c.id)));

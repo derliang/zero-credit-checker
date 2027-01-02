@@ -47,8 +47,8 @@ test('#307 提醒自成第三欄（取代 #259 放在預警欄下方），提醒
 test('#263 年級與班級畫面的上層可點回（#298 起由麵包屑負責）', () => {
   const { data, view } = setup();
   assert.doesNotMatch(view(), /scope-trail/);
-  const list = crumbsFor(data, { route: 'overview', ui: { cross: false } });
-  assert.deepEqual(list.map((c) => c.href ?? ''), ['#/home', '#/overview?range=school', '#/overview?range=grade:1', '']);
+  const list = crumbsFor(data, { route: 'home', ui: { cross: false } });
+  assert.deepEqual(list.map((c) => c.href ?? ''), ['#/home?range=school', '#/home?range=grade:1', '']);
 });
 
 test('#262 整批刪除表寫出檔案數與筆數，單位照資料種類；舊存檔沒記檔名也寫得出來', () => {

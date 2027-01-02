@@ -17,21 +17,18 @@ const school = { cross: true, range: null };
 
 test('#298 步驟頁兩層；第一格是「首頁」', () => {
   assert.deepEqual(labels({ route: 'leave', ui: school }), ['首頁', '第 5 步 請假與缺曠']);
-  assert.deepEqual(labels({ route: 'overview', ui: school }), ['首頁', '第 6 步 檢核結果']);
   assert.deepEqual(labels({ route: 'roll', ui: school }), ['首頁', '第 5 步 請假與缺曠', '週課表補登']);
   assert.deepEqual(labels({ route: 'todo', ui: school }), ['首頁', '待處理']);
   assert.deepEqual(labels({ route: 'settings', ui: { setTab: 'data' } }), ['首頁', '設定', '資料與備份']);
 });
 
 test('#298 年級、班級、學生、科目逐層往下；上層可點、本頁不是連結', () => {
-  assert.deepEqual(labels({ route: 'overview', ui: { cross: true, range: { grade: 1 } } }), ['首頁', '第 6 步 檢核結果', '高一']);
-  assert.deepEqual(labels({ route: 'overview', ui: { cross: false } }), ['首頁', '第 6 步 檢核結果', '高一', cls.name]);
   const list = crumbsFor(data, { route: 'subject', args: [stu.id, '數學'], ui: school });
-  assert.deepEqual(list.map((c) => c.label), ['首頁', '第 6 步 檢核結果', '高一', cls.name, `${stu.seat} 號 ${stu.name}`, '數學']);
-  assert.deepEqual(list.map((c) => !!c.href), [true, true, true, true, true, false]);
-  assert.equal(list[1].href, '#/overview?range=school');
-  assert.equal(list[3].href, `#/overview?class=${encodeURIComponent(cls.id)}`);
-  assert.equal(list[4].href, `#/student/${encodeURIComponent(stu.id)}?tab=subjects`);
+  assert.deepEqual(list.map((c) => c.label), ['首頁', '高一', cls.name, `${stu.seat} 號 ${stu.name}`, '數學']);
+  assert.deepEqual(list.map((c) => !!c.href), [true, true, true, true, false]);
+  assert.equal(list[0].href, '#/home');
+  assert.equal(list[2].href, `#/home?class=${encodeURIComponent(cls.id)}`);
+  assert.equal(list[3].href, `#/student/${encodeURIComponent(stu.id)}?tab=subjects`);
 });
 
 test('#298 學生頁的麵包屑只看學生與分頁，和從哪裡進來、目前查看哪裡都無關', () => {
@@ -47,22 +44,23 @@ test('#298 位置列：報讀得出階層；返回鈕寫目的地；點上層不
   const out = String(locBar({ hash: '#/moves', label: '第 4 步 調課單' }, list));
   assert.match(out, /<nav class="crumbs loc no-print" aria-label="位置">/);
   assert.match(out, /title="回到：第 4 步 調課單">‹ 返回/);
-  assert.equal(out.match(/<li/g).length, 6);
+  assert.equal(out.match(/<li/g).length, 5);
   assert.match(out, /aria-current="page">數學/);
   assert.match(out, /data-key="crumbOpen"/);
-  assert.deepEqual(nextTrail([{ hash: '#/moves', label: 'x', y: 0 }], { from: { hash: '#/subject/s1/a', label: 'a' }, to: '#/overview?class=c', kind: 'up' }).trail, []);
+  assert.deepEqual(nextTrail([{ hash: '#/moves', label: 'x', y: 0 }], { from: { hash: '#/subject/s1/a', label: 'a' }, to: '#/home?class=c', kind: 'up' }).trail, []);
 });
 
 const issues = { open: [{ title: '虛構事項', href: '#/moves', group: 'moves' }] };
 const flow = flowStatus(data, null, issues, null);
 
-test('#299 明細頁不標任何一步為目前，只在所屬步驟標「你在這一步底下」，沒有大按鈕', () => {
+test('#299 明細頁不標任何一步為目前，沒有大按鈕；五張步驟卡沒有檢核結果（#505）', () => {
   const out = String(flowNav(flow, null, {}, '', 'overview'));
-  assert.doesNotMatch(out, /aria-current="page"|flow-next|flow-prev| on /);
-  assert.equal(out.match(/● 你在這一步底下/g).length, 1);
-  assert.match(out, /class="st under"[^>]*aria-label="第 6 步 檢核結果：[^"]*你在這一步底下"/);
-  const m = String(flowMobile(flow, null, false, '', 'overview'));
-  assert.match(m, /6／6 檢核結果/);
+  assert.doesNotMatch(out, /aria-current="page"|flow-next|flow-prev| on |檢核結果/);
+  const roll = String(flowNav(flow, null, {}, '', 'leave'));
+  assert.equal(roll.match(/● 你在這一步底下/g).length, 1);
+  assert.match(roll, /class="st under"[^>]*aria-label="第 5 步 請假與缺曠：[^"]*你在這一步底下"/);
+  const m = String(flowMobile(flow, null, false, '', 'leave'));
+  assert.match(m, /5／5 請假與缺曠/);
   assert.match(m, /你在這一步底下/);
   assert.doesNotMatch(m, /flow-next|class="now"/);
   const main = appSource();
@@ -76,7 +74,7 @@ test('#305 每張步驟卡的報讀文字和畫面上的狀態一致', () => {
     const warn = current === 'classes' ? { count: 1, text: '虛構班名單是空的' } : '';
     const out = String(flowNav(flow, current, {}, warn));
     const cards = [...out.matchAll(/<a href="[^"]*" data-nav="root" class="st[^"]*" aria-current="([^"]*)" aria-label="([^"]*)"[\s\S]*?<small class="st-sum">([^<]*)/g)];
-    assert.equal(cards.length, 6);
+    assert.equal(cards.length, 5);
     for (const [, cur, spoken, shown] of cards) {
       const text = shown.trim();
       assert.ok(spoken.includes(text.replace(/^[✓!●]\s*/, '')), `${current}：畫面「${text}」，報讀「${spoken}」`);
@@ -111,7 +109,7 @@ test('#299：步驟列壓窄時，「你在這一步底下」留在同一欄，�
 test('#298 首頁的麵包屑：首頁、首頁 › 班、首頁 › 班 › 學生', () => {
   assert.deepEqual(labels({ route: 'home', ui: school }), ['首頁']);
   assert.deepEqual(labels({ route: 'home', ui: { cross: true, range: { grade: 1 } } }), ['首頁', '高一']);
-  assert.deepEqual(labels({ route: 'home', ui: { cross: false } }), ['首頁', cls.name]);
+  assert.deepEqual(labels({ route: 'home', ui: { cross: false } }), ['首頁', '高一', cls.name]);
   const list = crumbsFor(data, { route: 'home', args: [stu.id], ui: { cross: false } });
   assert.deepEqual(list.map((c) => c.label), ['首頁', cls.name, `${stu.seat} 號 ${stu.name}`]);
   assert.deepEqual(list.map((c) => !!c.href), [true, true, false]);

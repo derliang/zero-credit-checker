@@ -1,6 +1,6 @@
 // 1.21.2 全站介面通案（使用者 2026-12-28）：
 //  - 長清單：標題與欄名黏在頁首下方、依日期排的加月份分隔列、矮畫面只黏欄名、每頁一條捲軸
-//  - 頁首六張步驟卡同高、狀態最多一行、兩組之間一條淡分隔線
+//  - 頁首五張步驟卡同高、狀態最多一行、兩組之間一條淡分隔線
 //  - 用詞：行事曆只說「不上課／照常上課」；1/3、1/2 的分母一律叫「應出席節數」（法規原文照舊）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -81,14 +81,14 @@ test('長清單樣式：位移用頁首高度變數，矮畫面只黏欄名；�
   assert.doesNotMatch(appSource() + src('stickylist.js'), /--nav-h['"]?, ?['"]?\d/, '頁首高度是量的，不寫死');
 });
 
-test('頁首六張步驟卡：同高、狀態最多一行、完整文字在 title；兩組之間一條淡分隔線，太窄時藏起來', () => {
+test('頁首五張步驟卡：同高、狀態最多一行、完整文字在 title；兩組之間一條淡分隔線，太窄時藏起來', () => {
   const out = String(flowNav(flowStatus(demoData()), 'leave', { leave: '缺曠檔匯入到 12/2' }));
   assert.match(out, /<\/div><span class="flow-div" aria-hidden="true"><\/span><div class="flow-group" role="group" aria-label="每週例行">/);
   assert.match(out, /aria-label="一次準備"[\s\S]*aria-label="每週例行"/);
   const cards = [...out.matchAll(/<a [^>]*class="st[^"]*"[^>]*title="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)];
-  assert.equal(cards.length, 6);
+  assert.equal(cards.length, 5);
   for (const [, title, body] of cards) {
-    assert.match(body, /^<span class="num[^"]*" aria-hidden="true">\d<\/span><b class="st-t">[^<]+<\/b><small class="st-sum">/, '號碼圈、標題、狀態的順序六張都一樣');
+    assert.match(body, /^<span class="num[^"]*" aria-hidden="true">\d<\/span><b class="st-t">[^<]+<\/b><small class="st-sum">/, '號碼圈、標題、狀態的順序五張都一樣');
     assert.ok(title.length > 3);
   }
   assert.match(css, /\.st \{ flex: 1 1 0; min-width: 0; box-sizing: border-box; height: var\(--st-h\); display: grid;/);
